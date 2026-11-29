@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {normalize}=require('../../../playback-command-core'),{createRemoteControlServer}=require('../../../remote-control-server');
-const { positionAt } = require('../../../playback-clock');
+const { positionAt, publish, project, current } = require('../../../playback-clock');
 assert.deepEqual(normalize('toggle'),{action:'toggle'});assert.deepEqual(normalize({action:'next'}),{action:'next'});
 for(const bad of [null,[],{},'bad',{action:'seek',value:Infinity},{action:'volume',value:'40'},{action:'mute',value:1}])assert.equal(normalize(bad),null);
 assert.deepEqual(normalize({action:'mute',value:false}),{action:'mute',value:false});assert.equal(normalize({action:'volume',value:500}).value,100);assert.equal(normalize({action:'seek',value:-5}).value,0);
@@ -12,6 +12,11 @@ assert.equal(positionAt({ ...fast, clockRunning: false }, 2000), 2, 'buffering f
 assert.equal(positionAt(fast, 5000), 8, 'a projected position cannot exceed the duration');
 assert.equal(positionAt(fast, 900), 2, 'a backward wall-clock adjustment cannot rewind the position');
 assert.equal(positionAt({ position: 2, updatedAt: 1000, playing: true }, 1500), 2.5, 'legacy snapshots retain ordinary speed');
+publish(fast);
+assert.equal(project(2000), 4, 'the published snapshot is the only clock');
+assert.equal(current().rate, 2);
+publish({ ...fast, clockRunning: false });
+assert.equal(project(4000), 2, 'a published pause does not grow a second clock');
 function request(port,route,body){return new Promise((resolve,reject)=>{const req=http.request({hostname:'127.0.0.1',port,path:route,method:body===undefined?'GET':'POST'},res=>{let text='';res.on('data',b=>text+=b);res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(text)}));});req.on('error',reject);req.end(body===undefined?undefined:JSON.stringify(body));});}
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ripple-control-test-')),configPath=path.join(dir,'remote.json'),calls=[];let accept=true;

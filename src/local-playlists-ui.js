@@ -102,7 +102,7 @@
     if (target.matches('[data-play-index]')) {
       const track = state.tracks.find((entry) => entry.id === target.dataset.playIndex);
       const index = state.tracks.indexOf(track);
-      if (index >= 0) { switchView('player'); selectTrack(index, true); }
+      if (index >= 0) { openPlayDestination(); selectTrack(index, true); }
       return;
     }
     if (card) { openId = openId === card.dataset.id ? '' : card.dataset.id; render(); }
@@ -154,7 +154,7 @@
     const resolved = Core.resolve(read(), id, state.tracks);
     if (!resolved || !resolved.live.length) return toast('这个歌单没有可播放的歌曲');
     replacePlayQueue(resolved.live.map(({ track }) => track.id));
-    switchView('player');
+    openPlayDestination();
     selectTrack(state.tracks.indexOf(resolved.live[0].track), true);
     toast(`开始播放「${resolved.playlist.name}」 · 共 ${resolved.live.length} 首`);
   }

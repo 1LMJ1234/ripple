@@ -112,7 +112,7 @@
   function songAction(action) {
     const index = state.tracks.findIndex(track => track.id === songId), song = state.tracks[index];
     dismiss(false); if (!song) return;
-    if (action === 'play') { selectTrack(index, true); switchView('player'); }
+    if (action === 'play') { selectTrack(index, true); openPlayDestination(); }
     else if (action === 'next') { queueLibraryNext(index); restoreSongFocus(); }
     else if (action === 'like') { toggleTrackLike(song); toast(state.liked.has(song.id) ? '已收藏歌曲' : '已取消收藏'); restoreSongFocus(); }
     else if (action === 'artist') { switchView('library'); const input = document.getElementById('librarySearch'); input.value = song.artist || ''; renderTrackList(); input.focus({ preventScroll: true }); }

@@ -46,6 +46,7 @@
   </div>
   <div class="vol"><span>🔈</span><input id="volume" type="range" min="0" max="100" value="50" aria-label="音量"><span id="volVal">50</span></div>
   <p class="msg" id="msg" hidden></p>
+<script src="playback-clock.js"></script>
 <script src="particle-motes.js"></script>
 <script src="window-motion.js"></script>
 <script>
@@ -54,7 +55,15 @@
   const token = (location.hash.match(/tk=([0-9a-f]+)/i) || [])[1] || '';
   const $ = (id) => document.getElementById(id);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
-  let duration = 0, seeking = false;
+  let duration = 0, seeking = false, snapshot = null, progressTimer = 0;
+  function showPosition() {
+    clearTimeout(progressTimer);
+    if (!snapshot || seeking) return;
+    const position = window.PlaybackClock ? PlaybackClock.positionAt(snapshot) : (snapshot.position || 0);
+    $('seek').value = duration ? Math.round((position / duration) * 1000) : 0;
+    $('cur').textContent = fmt(position);
+    if (snapshot.clockRunning && duration > position) progressTimer = setTimeout(showPosition, 200);
+  }
   function fail(text) { $('msg').hidden = false; $('msg').textContent = text; }
   async function cmd(action, value) {
     try {
@@ -68,15 +77,13 @@
       const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`);
       if (res.status === 403) return fail('令牌无效：请重新扫码');
       const s = await res.json();
-      if (s.empty) { $('title').textContent = '尚未播放'; return; }
+      if (s.empty) { snapshot = null; clearTimeout(progressTimer); $('title').textContent = '尚未播放'; return; }
       $('title').textContent = s.title || '未知曲目';
       $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
       $('toggle').textContent = s.playing ? 'Ⅱ' : '▶';
       duration = s.duration || 0;
-      if (!seeking) {
-        $('seek').value = duration ? Math.round((s.position / duration) * 1000) : 0;
-        $('cur').textContent = fmt(s.position);
-      }
+      snapshot = s;
+      if (!seeking) showPosition();
       $('dur').textContent = fmt(duration);
       if (!$('volume').matches(':active')) { $('volume').value = s.volume ?? 0; $('volVal').textContent = Math.round(s.volume ?? 0); }
       $('msg').hidden = true;
