@@ -635,7 +635,7 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /function bindQueueReorderRow[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*moveQueueItem/);
   assert.match(renderer, /function keyboardShortcuts\(event\)\s*\{[\s\S]{0,180}?if \(event\.defaultPrevented\) return;/);
   assert.match(renderer, /async function restoreStreamPosition\(trackId, position, selectionGeneration[^)]*\)[\s\S]*?audio\.currentTime\s*=/);
-  assert.match(renderer, /async function refreshOnlineTrackStream\(track, options = \{\}\)[\s\S]*?const restoreAt = [^\n]*audio\.currentTime[\s\S]*?audio\.src = track\.url;[\s\S]*?await restoreStreamPosition\(key, restoreAt, selectionGeneration\)/);
+  assert.match(renderer, /async function refreshOnlineTrackStream\(track, options = \{\}\)[\s\S]*?const restoreAt = [^\n]*publishedMedia\(\)\.position[\s\S]*?audio\.src = track\.url;[\s\S]*?await restoreStreamPosition\(key, restoreAt, selectionGeneration\)/);
   assert.match(renderer, /await restoreStreamPosition\(key, restoreAt, selectionGeneration\)[\s\S]*?state\.trackSelectionGeneration !== selectionGeneration\) return false/);
   assert.match(renderer, /function setPlaybackIntent\(wanted, options = \{\}\)/);
   assert.match(renderer, /function handleAutoAdvanceFailure\(track\)[\s\S]*?session\.failures >= 3/);

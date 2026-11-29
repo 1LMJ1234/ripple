@@ -1741,6 +1741,7 @@ function bindEvents() {
     window.SceneMaterials?.clear();
     window.SceneCinema?.destroy();window.ReedMeadow?.destroy();
     window.NextScenes?.destroy();
+    window.NarrativeScenes?.deactivate();
     state.playbackEngine?.destroy();
   });
   $('#playerView').addEventListener('pointermove', updateParallax);
@@ -3696,7 +3697,7 @@ async function refreshOnlineTrackStream(track, options = {}) {
   if (!key) return false;
   const existing = state.streamRefreshes.get(key);
   if (existing?.cancelGeneration === state.streamCancelGeneration) return existing.promise;
-  const restoreAt = state.tracks[state.current]?.id === key ? Number(audio.currentTime) || 0 : 0;
+  const restoreAt = state.tracks[state.current]?.id === key ? publishedMedia().position : 0;
   const selectionGeneration = state.trackSelectionGeneration;
   const loading = showStreamLoading(`${track.title} · 刷新音源`, track);
   const cancelGeneration = state.streamCancelGeneration;
@@ -5733,9 +5734,10 @@ function pushWallpaperTimeline(force = false) {
   if (!force && now - wallpaperTimelineAt < 240) return;
   wallpaperTimelineAt = now;
   const track = state.tracks[state.current];
+  const media = publishedMedia();
   postWallpaperMedia('timeline', {
-    position: Number(audio.currentTime) || 0,
-    duration: Number.isFinite(audio.duration) ? audio.duration : Number(track?.duration) || 0
+    position: media.position,
+    duration: media.duration > 0 ? media.duration : Number(track?.duration) || 0
   });
 }
 
