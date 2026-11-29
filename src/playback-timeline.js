@@ -269,7 +269,8 @@
       const range = SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), audio.duration);
       if (index < 0 || !range) return;
       if (ListeningTools.setSegment(range.startSeconds, range.endSeconds, track().id)) {
-        if (Math.abs(time - audio.currentTime) > .035) returnPoint = time;
+        MusicSpace.sampleMediaClock();
+        if (Math.abs(time - current()) > .035) returnPoint = time;
         setPlaybackIntent(true);
         void playAudio();
       }

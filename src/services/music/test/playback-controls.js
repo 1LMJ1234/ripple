@@ -32,6 +32,18 @@ assert.match(musicSpace, /const rate=Number\(audio\.playbackRate\)>0\?Number\(au
 assert.match(fnBody(musicSpace, 'seek', 'escape'), /audio\.currentTime=/);
 assert.match(timeline, /const current = \(\) => MusicSpace\.clock\(\)/);
 assert.doesNotMatch(fnBody(renderer, 'restorePlaybackPosition', 'clearPlaybackPosition'), /MusicSpace\.clock\(\)/);
+const loopAt = timeline.indexOf("$('#playbackTimelineLoop').addEventListener");
+const loop = timeline.slice(loopAt, timeline.indexOf("$('#playbackTimelineSave')", loopAt));
+assert.equal(loop.includes('audio.currentTime'), false, 'loop return uses the published clock');
+assert.match(loop, /MusicSpace\.sampleMediaClock\(\)/);
+assert.match(loop, /Math\.abs\(time - current\(\)\) > \.035/);
+assert.match(timeline.slice(timeline.indexOf('function jump'), timeline.indexOf('function positionChanged')), /audio\.currentTime = target/);
+const session = fnBody(renderer, 'bindMediaSession', 'syncMediaPositionState');
+assert.doesNotMatch(session, /audio\.currentTime\s*[-+]/);
+assert.match(session, /publishedMedia\(\)\.position -/);
+assert.match(session, /media\.position \+/);
+assert.match(session, /audio\.currentTime =/);
+assert.match(session, /seekTime\)\) audio\.currentTime = details\.seekTime/);
 assert.deepEqual(normalize('toggle'),{action:'toggle'});assert.deepEqual(normalize({action:'next'}),{action:'next'});
 for(const bad of [null,[],{},'bad',{action:'seek',value:Infinity},{action:'volume',value:'40'},{action:'mute',value:1}])assert.equal(normalize(bad),null);
 assert.deepEqual(normalize({action:'mute',value:false}),{action:'mute',value:false});assert.equal(normalize({action:'volume',value:500}).value,100);assert.equal(normalize({action:'seek',value:-5}).value,0);
