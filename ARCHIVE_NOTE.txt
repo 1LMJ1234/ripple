@@ -1,0 +1,1 @@
+Omitted for size: src/assets/lyric-fonts, src/assets/narrative, src/assets/scene-previews, mobile/.toolchain, mobile/build, node_modules, dist, artifacts, outputs. These remain on the laptop.  

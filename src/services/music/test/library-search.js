@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const search=require('../../../library-search');
+const indexed=search.text(['夜航（Live ２０２６）','Ripple Artist','海边 / Session','Ambient']);
+for(const query of ['Artist 夜航','ＬＩＶＥ 2026','session ambient','夜航（Live','ripple ARTIST'])assert(search.matches(indexed,search.terms(query)),query);
+for(const query of ['live 2025','artist 不存在','夜航ripple'])assert(!search.matches(indexed,search.terms(query)),query);
+assert.deepEqual(search.terms('  Live　live   ＬＩＶＥ '),['live']);
+assert.deepEqual(search.terms(' / （） '),[]);
+assert(search.matches(search.text(['AC/DC','Björk']),search.terms('acdc björk')));
+assert(!search.matches(search.text(['abc','def']),search.terms('cde')),'terms cannot span unrelated metadata fields');
+assert.equal(search.text([null,undefined]),'\u0001');
+assert(search.matches(search.text(['Night 🌙','C++']),search.terms('🌙 c++')),'symbols remain searchable');
+assert(!search.matches(search.text(['Day ☀']),search.terms('🌙')),'symbol-only queries do not become empty queries');
+const tracks=Array.from({length:5000},(_,i)=>search.text([`曲目 ${i}`,`歌手 ${i%7}`,i===4510?'现场 Live 2026':'Studio']));
+assert.deepEqual(tracks.map((text,i)=>search.matches(text,search.terms('live 歌手 2026'))?i:-1).filter(i=>i>=0),[4510]);
+console.log('[PASS] library search: independent terms, version labels, NFKC, punctuation, field boundaries and all 5000 entries');

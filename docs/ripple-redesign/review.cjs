@@ -1,0 +1,57 @@
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-warm-preview-')));
+app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('force-device-scale-factor', '1');
+const checks = [], errors = [];
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({width:1600,height:1000,frame:false,show:false,webPreferences:{offscreen:true,contextIsolation:true,nodeIntegration:false}});
+  const run = code => win.webContents.executeJavaScript(code);
+  const delay = () => new Promise(resolve => setTimeout(resolve, 450));
+  win.webContents.on('console-message', (_, level, message) => {if(level === 3) errors.push(message);});
+  await win.loadFile(path.join(__dirname, 'index.html'));
+  await run('document.fonts.ready.then(() => true)');
+  await run(`document.querySelector('.mode[data-mode="vinyl"]').click()`);
+  await delay();
+  const capture = async name => {
+    await delay();
+    const shot = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(__dirname,name+'.png'),shot.toPNG());
+    return shot.getSize();
+  };
+  const metrics = await run(`(() => {const v=document.querySelector('#view');return {width:innerWidth,height:innerHeight,viewHeight:v.clientHeight,contentHeight:v.scrollHeight,horizontalOverflow:document.documentElement.scrollWidth>innerWidth,main:document.querySelector('.room-main').getBoundingClientRect().toJSON()}})()`);
+  await capture('01-唱片室');
+  for(const mode of ['standard','immersive','lyrics','vinyl']){
+    await run(`document.querySelector('.mode[data-mode="${mode}"]').click()`);
+    checks.push({name:'mode-'+mode,pass:await run(`document.querySelector('.mode[data-mode="${mode}"]').classList.contains('active') && Number(document.querySelector('#progress').value)===83`)});
+    if(mode==='lyrics')await capture('02-歌词舞台');
+  }
+  await run(`document.querySelector('[data-route="rack"]').click()`);
+  await capture('03-唱片架');
+  checks.push({name:'rack-items',pass:await run(`document.querySelectorAll('.browse-record').length===6`)});
+  await run(`const s=document.querySelector('#searchInput');s.value='Blue';s.dispatchEvent(new Event('input',{bubbles:true}));`);
+  checks.push({name:'rack-search',pass:await run(`document.querySelectorAll('.browse-record').length===1`)});
+  await run(`document.querySelector('.browse-record').click()`);
+  checks.push({name:'select-record',pass:await run(`document.querySelector('#nowTitle').textContent==='Blue Hours' && document.querySelector('#turntable')!==null`)});
+  await run(`document.querySelector('#queueButton').click()`);
+  await delay();
+  checks.push({name:'queue-open',pass:await run(`document.querySelector('#inspector').classList.contains('open') && document.activeElement.id==='closeInspector'`)});
+  await run(`document.querySelector('#appearanceButton').click()`);
+  checks.push({name:'single-inspector',pass:await run(`document.querySelectorAll('.inspector.open').length===1 && document.querySelector('#inspector h2').textContent==='当前外观'`)});
+  await run(`document.querySelector('#closeInspector').click();document.querySelector('#progress').value=126;document.querySelector('#progress').dispatchEvent(new Event('input',{bubbles:true}));`);
+  checks.push({name:'seek-preview',pass:await run(`document.querySelector('#elapsed').textContent==='02:06'`)});
+  await run(`document.querySelector('#playButton').click()`);
+  checks.push({name:'play-visual',pass:await run(`document.querySelector('#app').classList.contains('playing')`)});
+  await run(`document.querySelector('#playButton').click();document.querySelector('#hubButton').click();document.querySelector('[data-record="0"]').click();document.querySelector('#progress').value=83;document.querySelector('#progress').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#toast').classList.remove('show');`);
+  win.setSize(820,720);
+  await delay();
+  const small = await run(`({width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth,transportVisible:document.querySelector('.transport').getBoundingClientRect().bottom<=innerHeight+1})`);
+  checks.push({name:'small-window',pass:!small.overflow&&small.transportVisible});
+  await capture('04-紧凑窗口');
+  checks.push({name:'no-console-errors',pass:errors.length===0});
+  fs.writeFileSync(path.join(__dirname,'review.json'),JSON.stringify({scope:'Visual design prototype only; no real audio engine',metrics,small,checks,errors},null,2));
+  console.log(JSON.stringify({metrics,small,checks,errors},null,2));
+  win.destroy();app.exit(checks.every(x=>x.pass)?0:1);
+}).catch(error=>{console.error(error);app.exit(1);});

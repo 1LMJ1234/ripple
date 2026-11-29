@@ -1,0 +1,42 @@
+/* The library footer shares the established control and menu tokens. */
+#librarySearch::-webkit-search-cancel-button { display: none; }
+#librarySearch { min-width: 0; }
+#librarySearch:focus-visible { outline: none; box-shadow: none; }
+#librarySearchClear { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; padding: 0; border: 0; border-radius: var(--ui-radius-compact); color: var(--secondary); background: transparent; font-size: 19px; line-height: 1; }
+#librarySearchClear[hidden] { display: none; }
+#librarySearchClear:hover { color: var(--text); background: rgba(var(--accent-rgb),.12); }
+#librarySearchClear:focus-visible { outline: 2px solid rgba(var(--accent-rgb),.8); outline-offset: -2px; }
+.library-result-toolbar { display: flex; align-items: center; gap: 12px; margin-inline: var(--ui-page-gutter); padding: 0 4px; min-height: 36px; flex: 0 0 auto; }
+#libraryView #libraryFilterSummary { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--tertiary); font-size: 11px; line-height: 1.5; }
+.library-sort-controls { display: flex; gap: 6px; flex: 0 0 auto; }
+.library-sort-controls button { min-height: 36px; height: 36px; padding: 0 10px; color: var(--secondary); background: rgba(var(--ink-rgb),.045); border: 1px solid var(--ui-surface-line); border-radius: var(--ui-radius-compact); font-size: 11px; }
+#librarySort { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 130px; }
+#librarySort i { font-style: normal; color: var(--tertiary); }
+#librarySortReverse { width: 36px; padding: 0; font-size: 17px; }
+.library-sort-controls button:disabled { opacity: .4; cursor: default; }
+.library-sort-controls button:not(:disabled):hover { background: rgba(var(--accent-rgb),.12); color: var(--text); }
+.library-sort-controls button:focus-visible,.library-sort-menu button:focus-visible { outline: 2px solid rgba(var(--accent-rgb),.8); outline-offset: 2px; }
+body .library-sort-menu { position: fixed; inset: auto; margin: 0; padding: 6px; width: 280px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ui-surface-line); border-radius: var(--ui-radius-card); background: var(--ui-surface-fill); color: var(--text); box-shadow: var(--ui-surface-shadow); }
+.library-sort-menu::-webkit-scrollbar { width: 4px; }
+.library-sort-menu::-webkit-scrollbar-thumb { border: 0; border-radius: 4px; background: rgba(218,230,250,.2); }
+.library-sort-menu::-webkit-scrollbar-track { background: transparent; }
+.library-sort-menu::-webkit-scrollbar-button { display: none; height: 0; }
+.library-sort-menu::backdrop { background: transparent; }
+.library-sort-menu button { display: grid; grid-template-columns: minmax(0,1fr) 18px; align-content: center; gap: 2px 6px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: var(--ui-radius-compact); text-align: left; color: var(--secondary); background: transparent; }
+.library-sort-menu button strong { font-size: 12px; font-weight: 500; line-height: 1.4; }
+.library-sort-menu button small { grid-row: 2; font-size: 10px; color: var(--tertiary); line-height: 1.5; }
+.library-sort-menu button::after { content: ''; grid-column: 2; grid-row: 1 / 3; align-self: center; }
+.library-sort-menu button[aria-checked="true"] { color: var(--text); background: rgba(var(--accent-rgb),.12); }
+.library-sort-menu button[aria-checked="true"]::after { content: '✓'; color: var(--accent); }
+.library-sort-menu button:hover { background: rgba(var(--ink-rgb),.065); }
+@media (max-width:960px) { .library-result-toolbar { gap: 6px; } #libraryView #libraryFilterSummary { font-size: 10px; } }
+@media (max-height:700px) {
+  #libraryView .personal-dock { min-height: 58px; margin-bottom: 0; }
+  #libraryView .library-explorer { margin-bottom: 0; }
+  #libraryView #libraryList { gap: 6px; }
+  body .library-sort-menu { padding: 5px; }
+  .library-sort-menu button { min-height: 40px; grid-template-rows: auto; }
+  .library-sort-menu button small { display: none; }
+  .library-sort-menu button::after { grid-row: 1; }
+}
+@media (forced-colors:active) { body .library-sort-menu { background: Canvas; color: CanvasText; border-color: CanvasText; } .library-sort-menu button[aria-checked="true"] { outline: 1px solid Highlight; } }

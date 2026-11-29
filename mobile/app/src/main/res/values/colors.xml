@@ -1,0 +1,5 @@
+<resources>
+    <color name="ripple_background">#070812</color>
+    <color name="ripple_accent">#8EA8FF</color>
+    <color name="ic_launcher_background">#090B18</color>
+</resources>

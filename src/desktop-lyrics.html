@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" data-form="stage">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Ripple 桌面歌词</title>
+    <link rel="stylesheet" href="desktop-lyrics.css" />
+    <link rel="stylesheet" href="lyric-fonts.css" />
+    <link rel="stylesheet" href="desktop-appearance.css" />
+  <link rel="stylesheet" href="companion-ui.css">
+</head>
+  <body data-companion="desktop" data-surface="clear">
+    <main id="lyricShell" class="lyric-shell locked" aria-live="polite">
+      <div class="aura" aria-hidden="true"></div>
+      <div class="drag-surface">
+        <div class="track-line">
+          <span id="source">RIPPLE</span>
+          <strong id="track">等待播放</strong>
+          <small id="artist">导入音乐后，歌词会显示在这里</small>
+        </div>
+        <div class="lyrics">
+          <div id="mainLine">让声音开始呼吸</div>
+          <div id="outgoingLine" aria-hidden="true" hidden></div>
+          <div id="transLine"></div>
+          <div id="nextLine"></div>
+          <div id="nextTransLine"></div>
+        </div>
+        <div class="progress"><i id="progress"></i></div>
+      </div>
+      <nav class="toolbar" aria-label="桌面歌词控制">
+        <button data-action="previous" title="上一首">┃◀</button>
+        <button data-action="play" id="desktopPlay" title="播放或暂停">▶</button>
+        <button data-action="next" title="下一首">▶┃</button>
+        <button data-action="fontDown" title="减小歌词">A−</button>
+        <button data-action="fontUp" title="放大歌词">A+</button>
+        <button data-action="resize" title="切换窗口大小">▣</button>
+        <button data-action="surface" title="切换融入桌面 / 玻璃底板" aria-label="切换歌词底板">◧</button>
+        <button data-action="form" title="切换歌词版式" aria-label="切换歌词版式">舞台</button>
+        <button data-action="lock" title="锁定并开启鼠标穿透">⌁</button>
+        <button data-action="close" title="关闭桌面歌词">×</button>
+      </nav>
+      <nav id="desktopLockedControls" class="locked-controls" aria-label="穿透模式播放控制">
+        <div class="locked-media" hidden>
+          <button type="button" data-action="previous" aria-label="上一首">┃◀</button>
+          <button type="button" data-action="play" id="desktopLockedPlay" aria-label="播放或暂停">▶</button>
+          <button type="button" data-action="next" aria-label="下一首">▶┃</button>
+        </div>
+        <button type="button" data-action="unlock" aria-label="解除鼠标穿透" title="解除鼠标穿透">⌁</button>
+      </nav>
+      <span class="resize-hint">拖动边缘调整大小</span>
+    </main>
+    <script src="particle-motes.js"></script>
+    <script src="window-motion.js"></script>
+    <script src="listening-engine.js"></script>
+    <script src="lyric-presentation.js"></script>
+    <script src="desktop-lyrics.js"></script>
+  </body>
+</html>

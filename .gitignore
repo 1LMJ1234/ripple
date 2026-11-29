@@ -1,0 +1,7 @@
+node_modules
+dist/
+artifacts/
+outputs/
+*.tgz
+.DS_Store
+mobile/app/build/

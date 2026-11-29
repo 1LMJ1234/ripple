@@ -1,0 +1,17 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { create } = require('../../../queue-history');
+const q = create(['a','b','c']);
+q.record(['c','a','b']); q.record(['c','b']); q.record([]);
+assert.deepEqual(q.step('undo'), ['c','b']);
+assert.deepEqual(q.step('undo'), ['c','a','b']);
+assert.deepEqual(q.step('redo'), ['c','b']);
+q.record(['new']); assert.equal(q.step('redo'), null);
+q.reset(['b']); assert.equal(q.step('undo'), null);
+for(let i=0;i<30;i++) q.record([String(i)]);
+assert.equal(q.inspect().undo,20);
+const ids=q.step('undo'); ids.push('external mutation');
+assert.deepEqual(q.step('redo'),['29']);
+q.record(['29']); assert.equal(q.inspect().undo,20);
+q.reset([]); assert.deepEqual(q.inspect(),{undo:0,redo:0});
+console.log('Queue history: bounded undo, redo, branching, reset and snapshot isolation passed');

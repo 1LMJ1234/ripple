@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Ripple 遥控</title>
+<style>
+  :root { --gold:#c9ae76; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; margin:0; }
+  body {
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+    padding:32px 22px calc(28px + env(safe-area-inset-bottom));
+    background:radial-gradient(120% 90% at 50% 0%, #20261f, #141714 68%);
+    color:#e9e7de; font:15px/1.5 "HarmonyOS Sans SC","Segoe UI Variable",sans-serif;
+    user-select:none; text-align:center;
+  }
+  small.brand { letter-spacing:4px; font-size:10px; color:#c9ae76; }
+  .title { font-size:21px; font-weight:650; min-height:30px; }
+  .artist { color:#acb3a8; font-size:13px; min-height:20px; }
+  .time { font-variant-numeric:tabular-nums; color:#acb3a8; font-size:12px; display:flex; justify-content:space-between; width:100%; max-width:340px; }
+  input[type=range] { width:100%; max-width:340px; accent-color:#c9ae76; height:26px; }
+  .transport { display:flex; align-items:center; gap:26px; margin-top:6px; }
+  button { border:1px solid rgba(233,231,222,.16); background:rgba(233,231,222,.07); color:#e9e7de;
+    border-radius:50%; width:56px; height:56px; font-size:19px; }
+  button:active { background:rgba(201,174,118,.25); }
+  #toggle { width:74px; height:74px; font-size:26px; background:var(--gold); color:#171a18; border-color:transparent; }
+  .msg { color:#acb3a8; font-size:13px; max-width:320px; }
+  .vol { display:flex; align-items:center; gap:10px; width:100%; max-width:340px; font-size:12px; color:#acb3a8; }
+</style>
+<link rel="stylesheet" href="companion-ui.css">
+</head>
+<body data-companion="remote">
+  <small class="brand">RIPPLE · 遥控</small>
+  <div>
+    <div class="title" id="title">连接中…</div>
+    <div class="artist" id="artist"></div>
+  </div>
+  <span class="time"><span id="cur">00:00</span><span id="dur">00:00</span></span>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
+  <div class="transport">
+    <button id="prev" aria-label="上一首">⏮</button>
+    <button id="toggle" aria-label="播放或暂停">▶</button>
+    <button id="next" aria-label="下一首">⏭</button>
+  </div>
+  <div class="vol"><span>🔈</span><input id="volume" type="range" min="0" max="100" value="50" aria-label="音量"><span id="volVal">50</span></div>
+  <p class="msg" id="msg" hidden></p>
+<script src="particle-motes.js"></script>
+<script src="window-motion.js"></script>
+<script>
+(() => {
+  'use strict';
+  const token = (location.hash.match(/tk=([0-9a-f]+)/i) || [])[1] || '';
+  const $ = (id) => document.getElementById(id);
+  const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
+  let duration = 0, seeking = false;
+  function fail(text) { $('msg').hidden = false; $('msg').textContent = text; }
+  async function cmd(action, value) {
+    try {
+      const res = await fetch(`/api/cmd?tk=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ action, value }) });
+      if(!res.ok){fail(res.status===403?'令牌无效：请重新扫码':'指令未送达，请确认电脑播放器正在运行');return;}
+      await tick();
+    } catch { fail('网络不可用'); }
+  }
+  async function tick() {
+    try {
+      const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`);
+      if (res.status === 403) return fail('令牌无效：请重新扫码');
+      const s = await res.json();
+      if (s.empty) { $('title').textContent = '尚未播放'; return; }
+      $('title').textContent = s.title || '未知曲目';
+      $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
+      $('toggle').textContent = s.playing ? 'Ⅱ' : '▶';
+      duration = s.duration || 0;
+      if (!seeking) {
+        $('seek').value = duration ? Math.round((s.position / duration) * 1000) : 0;
+        $('cur').textContent = fmt(s.position);
+      }
+      $('dur').textContent = fmt(duration);
+      if (!$('volume').matches(':active')) { $('volume').value = s.volume ?? 0; $('volVal').textContent = Math.round(s.volume ?? 0); }
+      $('msg').hidden = true;
+    } catch { fail('无法连接电脑，请检查同一网络'); }
+  }
+  $('toggle').addEventListener('click', () => cmd('toggle'));
+  $('prev').addEventListener('click', () => cmd('prev'));
+  $('next').addEventListener('click', () => cmd('next'));
+  $('seek').addEventListener('input', () => { seeking = true; $('cur').textContent = fmt(($('seek').value / 1000) * duration); });
+  $('seek').addEventListener('change', () => { cmd('seek', ($('seek').value / 1000) * duration); seeking = false; });
+  $('volume').addEventListener('change', () => { cmd('volume', Number($('volume').value)); $('volVal').textContent = $('volume').value; });
+  if (!token) fail('链接不完整：请使用扫码或完整链接打开');
+  void tick();
+  setInterval(tick, 1200);
+})();
+</script>
+</body>
+</html>

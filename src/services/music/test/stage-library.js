@@ -1,0 +1,58 @@
+'use strict';
+const assert=require('node:assert/strict'),C=require('../../../stage-catalog'),D=require('../../../stage-direction');
+const Folio=require('../../../lyric-layout-stage'),Typography=require('../../../lyric-presentation');
+const ids=C.stages.map(s=>s.id);assert.equal(new Set(ids).size,ids.length);
+const grouped=C.groups.filter(g=>g.id!=='all').flatMap(g=>C.list(g.id).map(s=>s.id));
+assert.deepEqual([...grouped].sort(),[...ids].sort(),'Category filters preserve every existing stage exactly once');
+assert.deepEqual(C.list('unknown'),[]);assert.equal(C.find('__proto__'),null);
+for(const stage of C.list('folio')){
+ assert(Folio.has(stage.id));
+ assert.equal(Folio.plan(stage.id,9,14).filter(row=>row.role==='current').length,1);
+ assert.deepEqual(Folio.plan(stage.id,-1,14),[]);
+ assert(Folio.plan(stage.id,13,14).every(row=>row.index<14));
+}
+assert.deepEqual(Folio.plan('folio_press',9,14).map(row=>row.index),[8,9,10,11,12,13]);
+assert.equal(Folio.plan('folio_press',9,14)[0].headline,true);
+assert.equal(Folio.defaultMotion('folio_glow'),'words');
+assert.deepEqual(Typography.subtitleRows('triple',{current:'原文',next:'下句'}),['current','next']);
+assert.deepEqual(Typography.subtitleRows('current-translation',{current:'原文',translation:'Translation',next:'下句'}),['current','translation']);
+assert.deepEqual(Typography.subtitleRows('translation-current',{current:'原文',translation:'Translation'}),['translation','current']);
+assert.deepEqual(Typography.subtitleRows('translation',{translation:' ',next:'即将演唱'},true),['next']);
+assert.deepEqual(Typography.subtitleRows('translation',{next:'即将演唱'},false),[]);
+assert.deepEqual(Typography.subtitleRows('off',{next:'即将演唱'},true),[]);
+const font=Typography.fontStack('"Ripple Paper Serif", "SimSun", serif');
+assert(font.startsWith('"Ripple Paper Serif", "SimSun"')&&font.includes('"Yu Mincho"')&&font.endsWith(', serif'));
+assert.equal(font.match(/SimSun/g).length,1);
+const wordBoxes=[{width:140,height:56},{width:76,height:32},{width:109,height:38},{width:82,height:46}];
+const positions=Folio.scatterPlacement(wordBoxes,510,220);
+assert.equal(positions.length,wordBoxes.length);
+assert.equal(positions.filter(p=>p.lead).length,1);
+assert.deepEqual(positions,Folio.scatterPlacement(wordBoxes,510,220));
+for(const [i,a] of positions.entries()){
+ assert(a.x>=0&&a.y>=0&&a.x+a.width<=510&&a.y+a.height<=220);
+ assert(positions.slice(i+1).every(b=>a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y));
+}
+assert.deepEqual(Folio.scatterPlacement(wordBoxes,72,90),[]);
+const arc=Folio.arcPlacement([19,24,42,24,19],280,42);
+assert(Math.abs(arc[2].angle)<1e-8);
+assert(arc.every((point,i)=>!i||point.x>arc[i-1].x));
+assert(arc[0].y>arc[2].y&&arc[4].y>arc[2].y);
+assert.deepEqual(Folio.arcPlacement([240,240],280,42),[]);
+const lineHeights=[26,40,84,43,22],wheel=Folio.clockPlacement(lineHeights,2,600,360);
+assert.equal(wheel[2].y,0);
+assert(wheel.every((point,i)=>!i||point.y-wheel[i-1].y>(lineHeights[i]+lineHeights[i-1])/2));
+assert.deepEqual(Folio.clockPlacement(lineHeights,2,300,110),[]);
+assert(Folio.paintFrame(0,0,2,false,'left').x<0);
+assert(Folio.paintFrame(0,0,2,false,'stamp').scale>1);
+assert.deepEqual(Folio.paintFrame(0,0,.08,false,'stamp'),Folio.paintFrame(0,0,2,true,'stamp'));
+assert.equal(Folio.paintFrame(0,.14,.2,false,'stamp').alpha,1);
+const lines=Array.from({length:100},(_,i)=>({t:i*.14,text:'原创时间轴歌词 '+i}));
+for(const style of ['prism','halo','letterpress'])for(const [w,h]of [[600,330],[1400,650]])for(const shot of D.shots){
+ for(const boundary of [.14,4.2,8.4]){
+  const a=D.camera(lines,boundary-1e-7,w,h,style,.65,false,.65,shot),b=D.camera(lines,boundary+1e-7,w,h,style,.65,false,.65,shot);
+  assert(Math.hypot(a.x-b.x,a.y-b.y)<.01,style+' '+shot+' retains continuity through dense lyrics');
+  assert(Math.abs(a.scale-b.scale)<1e-4);
+ }
+ for(const t of [0,.21,5,12.7]){const p=D.camera(lines,t,w,h,style,.65,true,.65,shot);assert.equal(p.from,p.to);assert.equal(p.scale,1);assert(['x','y','angle'].every(k=>Number.isFinite(p[k])));}
+}
+console.log('[PASS] Stage library filters retain all stages, invalid IDs do not collide with prototypes, and new camera paths remain continuous with dense lyrics');

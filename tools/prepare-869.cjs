@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('fs');
+const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));pkg.version='8.69.0';pkg.build.directories.output='dist/release-8.69.0';if(!pkg.scripts.test.includes('/personalization.js'))pkg.scripts.test+=' && node src/services/music/test/personalization.js';fs.writeFileSync('package.json',JSON.stringify(pkg,null,2)+'\n');
+const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));lock.version=pkg.version;lock.packages[''].version=pkg.version;fs.writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+let experience=fs.readFileSync('artifacts/visual-audit/experience-868-verify.js','utf8');
+experience=experience.replace('await wait(900);',`await app.ev('(async()=>{const at=performance.now();while(!ListeningGuide.inspect().open&&performance.now()-at<5000)await new Promise(r=>setTimeout(r,80));})()');`);
+experience=experience.replace('p=getComputedStyle(document.getElementById("immersiveScrim"))','p=getComputedStyle(n,"::before")');
+experience=experience.replace("v.scrim.includes('linear-gradient')&&v.scrimDisplay!=='none'", "v.scrim==='none'&&v.scrimDisplay==='none'");
+fs.writeFileSync('artifacts/visual-audit/experience-868-verify.js',experience);
+let verify=fs.readFileSync('artifacts/visual-audit/verify-all.js','utf8');if(!verify.includes('personal-869-verify.js'))verify=verify.replace('const suites = [',"const suites = [\n  {name:'Particle arrival, unmodified scenery and listening customization layouts',file:'personal-869-verify.js',marker:'SUMMARY'},");fs.writeFileSync('artifacts/visual-audit/verify-all.js',verify);
+let release=fs.readFileSync('tools/release-868.cjs','utf8').replaceAll('8.68','8.69').replaceAll('868','869').replace('PASS 50 unit groups','PASS 51 unit groups');fs.writeFileSync('tools/release-869.cjs',release);
+let final=fs.readFileSync('tools/finalize-868.cjs','utf8').replaceAll('8.68','8.69').replaceAll('868','869').replaceAll('experience-869','experience-868').replace('report.results.length===20','report.results.length===21').replace('unitGroups:50','unitGroups:51');
+final=final.replace('[PASS] Shared floating surfaces fit corners, short windows and narrow viewports without losing their anchor','[PASS] Listening personalization validates bounds, keeps defaults safe and round-trips local preferences');
+final=final.replace("const immersive=read(","const personal=read('artifacts/visual-audit/personal-869-verify.json');assert(personal.packaged&&personal.results.length>=30&&personal.results.every(r=>r.ok),'Arrival and listening customization must pass');\nconst immersive=read(");
+final=final.replace('targetedAssertions:{','targetedAssertions:{personal:personal.results.length,').replace('experienceVerification:experience,','personalVerification:personal,experienceVerification:experience,').replace('assertions:experience.results.length+','assertions:personal.results.length+experience.results.length+').replace('docs/listening-experience-8.69.md','docs/personal-arrival-8.69.md');fs.writeFileSync('tools/finalize-869.cjs',final);

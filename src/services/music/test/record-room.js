@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+class Element {
+  constructor(){this.children=[];this.listeners={};this.dataset={};this.style={};this.hidden=false;this.textContent='';this.classes=new Set();this.classList={contains:x=>this.classes.has(x),remove:(...xs)=>xs.forEach(x=>this.classes.delete(x)),toggle:(x,on)=>on?this.classes.add(x):this.classes.delete(x)};}
+  addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}setAttribute(){}append(n){this.children.push(n);}replaceChildren(...ns){this.children=ns;}querySelector(){return new Element();}querySelectorAll(){return this.children;}getAnimations(){return [];}remove(){}
+  fire(name,event){return this.listeners[name]?.[0]?.(event);}
+}
+async function main(){
+  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);},responses=[],cacheReads=[],cacheWrites=[];
+  const context={console,Set,Map,Math,String,Number,JSON,Array,btoa:s=>Buffer.from(s).toString('base64'),setTimeout,clearTimeout,navigator:{onLine:true},
+    state:{tracks:[],current:-1,playQueue:[],liked:new Set(),comfortMotion:true,mine:{qq:{generation:1,uin:'A',playlists:[{id:'same',name:'A private',count:1}]}}},
+    document:{hidden:false,body:{classList:{contains:()=>false}},querySelectorAll:()=>[],createElement:()=>new Element(),addEventListener(){}},
+    $:get,escapeHtml:s=>String(s),PLATFORM_LABELS:{qq:'QQ'},audio:{paused:true,addEventListener(){}},cacheEpoch:()=>1,
+    runScopedCacheMutation:(_scope,_epoch,fn)=>Promise.resolve(fn()),persistLibrary(){},queuedTrackFromOnline:item=>({...item,id:item.platform+':'+item.id}),
+    ripple:{playlistTracks:()=>new Promise(r=>responses.push(r)),netTaskCancel:()=>Promise.resolve(),cacheGet:async(_scope,key)=>{cacheReads.push(key);return key==='playlist:qq:same'?{result:{tracks:[{id:'old-A-secret'}]}}:null;},cacheSet:async(_scope,key,value)=>cacheWrites.push({key,value})},
+    matchMedia:()=>({matches:false})};
+  context.window=context;context.appendTrackRecord=t=>{context.state.tracks.push(t);return context.state.tracks.length-1;};
+  vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('../../../record-room.js'),'utf8'),context);
+  context.RecordRoom.init(get('#vinylRoom'));context.RecordRoom.refresh();get('#rackFilter').fire('change',{target:{value:'playlists'}});
+  const remote=()=>get('#recordShelf').children.find(e=>e.dataset.record?.startsWith('remote:'));
+  const a=remote().fire('click');assert.equal(responses.length,1);
+  context.state.mine.qq={generation:2,uin:'B',playlists:[{id:'same',name:'B private',count:1}]};context.RecordRoom.refresh();const b=remote().fire('click');
+  responses[1]({tracks:[{id:'B-only',title:'B private track',artist:'B'}]});await b;
+  responses[0]({tracks:[{id:'A-only',title:'A private track',artist:'A'}]});await a;
+  assert.equal(context.state.tracks.length,1);assert.equal(context.state.tracks[0].id,'qq:B-only');assert(context.RecordRoom.inspect().picked.includes(':B:'));assert.equal(cacheWrites.length,1);assert.equal(cacheWrites[0].key,'rack:qq:B:same');
+  context.state.mine.qq={generation:3,uin:'C',playlists:[{id:'same',name:'C private',count:1}]};context.navigator.onLine=false;context.RecordRoom.refresh();await remote().fire('click');
+  assert.deepEqual(cacheReads,['rack:qq:C:same']);assert.equal(context.state.tracks.length,1);assert.match(get('#rackStatus').textContent,/没有本机快照/);
+  context.navigator.onLine=true;const leaving=remote().fire('click');context.RecordRoom.leave();responses[2]({tracks:[{id:'C-late',title:'Late hidden reply'}]});await leaving;
+  assert.equal(context.state.tracks.length,1);assert.equal(context.RecordRoom.inspect().pendingTimers,0);
+  console.log('[PASS] Record rack ignores late account and hidden-view replies; private snapshots are scoped to the verified account identity');
+}
+module.exports=main;
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});

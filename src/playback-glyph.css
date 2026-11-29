@@ -1,0 +1,31 @@
+/* Equal vertex counts let an interrupted morph reverse from the visible shape. */
+.playback-glyph {
+  position:relative;
+  display:inline-block;
+  width:18px;
+  height:18px;
+  font-size:0;
+  vertical-align:middle;
+  pointer-events:none;
+}
+body[data-companion="mini"] .playback-glyph { width:14px; height:14px; }
+.playback-glyph::before,.playback-glyph::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:currentColor;
+}
+.playback-glyph::before { clip-path:polygon(18% 4%,55% 26%,55% 74%,18% 96%); }
+.playback-glyph::after { clip-path:polygon(54% 25%,95% 49%,95% 51%,54% 75%); }
+[aria-pressed="true"] > .playback-glyph::before { clip-path:polygon(15% 8%,40% 8%,40% 92%,15% 92%); }
+[aria-pressed="true"] > .playback-glyph::after { clip-path:polygon(60% 8%,85% 8%,85% 92%,60% 92%); }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.comfort-motion,.reduced-motion) .playback-glyph::before,
+  body:not(.comfort-motion,.reduced-motion) .playback-glyph::after {
+    transition:clip-path var(--motion-hover,145ms) cubic-bezier(.22,.72,.23,1);
+  }
+}
+@media(forced-colors:active) {
+  .playback-glyph::before,.playback-glyph::after { background:ButtonText; forced-color-adjust:none; }
+  button:disabled > .playback-glyph::before,button:disabled > .playback-glyph::after { background:GrayText; }
+}

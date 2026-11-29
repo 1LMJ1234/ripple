@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN" data-form="bar">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="dark">
+<title>Ripple 迷你播放器</title>
+<style>
+  :root { --gold:#c9ae76; --ink:#e9e7de; --dim:#acb3a8; --surface:rgba(23,26,24,.92); --line:rgba(233,231,222,.14); }
+  * { box-sizing:border-box; margin:0; user-select:none; }
+  html,body { height:100%; background:transparent; overflow:hidden; font:12px/1.4 "HarmonyOS Sans SC","Segoe UI Variable","Microsoft YaHei UI",sans-serif; }
+  body { display:flex; align-items:center; padding:5px; }
+  .card {
+    position:relative; width:100%; height:100%; display:grid; grid-template-columns:64px 1fr; gap:12px; align-items:center;
+    padding:10px 12px 10px 10px; border-radius:20px; background:var(--surface);
+    border:1px solid var(--line); box-shadow:0 18px 44px rgba(0,0,0,.42), inset 0 1px 0 rgba(233,231,222,.07);
+    -webkit-app-region:drag;
+    transition:opacity 240ms cubic-bezier(.22,.72,.22,1),transform 240ms cubic-bezier(.22,.72,.22,1),border-radius 240ms;
+  }
+  .card.leaving { opacity:0; transform:scale(.955); }
+  .art { position:relative; width:64px; height:64px; border-radius:14px; overflow:hidden; background:linear-gradient(145deg,#2a302b,#1a1f1b); display:grid; place-items:center; transition:width 240ms,border-radius 240ms; }
+  .art span { font-family:Georgia,serif; font-size:26px; color:var(--gold); }
+  .main { display:grid; gap:6px; min-width:0; -webkit-app-region:no-drag; }
+  .titles { min-width:0; -webkit-app-region:drag; }
+  .title { font-size:13px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .artist { font-size:10px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:1px; }
+  .seek { display:flex; align-items:center; gap:8px; }
+  input[type=range] { flex:1; min-width:0; width:0; height:14px; accent-color:var(--gold); }
+  time { font-variant-numeric:tabular-nums; color:var(--dim); font-size:10px; }
+  .controls { display:flex; align-items:center; gap:10px; justify-content:flex-end; }
+  button { -webkit-app-region:no-drag; width:28px; height:28px; border-radius:50%; border:1px solid var(--line); background:rgba(233,231,222,.06); color:var(--ink); font-size:11px; cursor:pointer; }
+  button:hover { background:rgba(201,174,118,.22); }
+  #toggle { width:34px; height:34px; background:var(--gold); color:#171a18; border-color:transparent; font-size:13px; }
+  #close { width:20px; height:20px; position:absolute; top:6px; right:8px; border:0; background:transparent; color:var(--dim); font-size:11px; }
+  #form { width:20px; height:20px; position:absolute; top:6px; right:32px; border:0; background:transparent; color:var(--dim); font-size:10px; }
+  :root[data-theme="light"] { --gold:#816533; --ink:#29312d; --dim:#62685f; --surface:rgba(252,250,245,.97); --line:rgba(41,49,45,.18); }
+  .empty .title { color:var(--dim); font-weight:500; }
+  /* 形式二：极简条。只保留封面、标题、一条 2px 进度和播放键。 */
+  :root[data-form="pill"] .art { width:40px; height:40px; border-radius:12px; }
+  :root[data-form="pill"] .art span { font-size:18px; }
+  :root[data-form="pill"] .card { grid-template-columns:40px 1fr; gap:9px; padding:8px 10px; border-radius:16px; }
+  :root[data-form="pill"] .main { gap:4px; }
+  :root[data-form="pill"] .title { font-size:12px; }
+  :root[data-form="pill"] .artist { font-size:9px; margin-top:0; }
+  :root[data-form="pill"] .seek { gap:0; }
+  :root[data-form="pill"] .seek :is(time,#prev,#next) { display:none; }
+  :root[data-form="pill"] .controls { gap:6px; }
+  :root[data-form="pill"] #prev,:root[data-form="pill"] #next { display:none; }
+  :root[data-form="pill"] #toggle { width:26px; height:26px; font-size:11px; }
+  :root[data-form="pill"] input[type=range] { height:8px; }
+  /* 形式三：封面优先。封面放大，文字压在右侧，进度藏在底部细线里。 */
+  :root[data-form="cover"] .card { grid-template-columns:78px 1fr; gap:12px; padding:8px 12px 8px 8px; border-radius:22px; }
+  :root[data-form="cover"] .art { width:78px; height:78px; border-radius:18px; }
+  :root[data-form="cover"] .art span { font-size:30px; }
+  :root[data-form="cover"] .seek { gap:6px; }
+  :root[data-form="cover"] .controls { position:absolute; right:12px; bottom:10px; }
+  :root[data-form="cover"] #prev,:root[data-form="cover"] #next { display:none; }
+  :root[data-form="cover"] #toggle { width:30px; height:30px; }
+  :root[data-form="cover"] .seek { padding-right:44px; }
+</style>
+<link rel="stylesheet" href="companion-ui.css">
+<link rel="stylesheet" href="playback-glyph.css">
+</head>
+<body data-companion="mini">
+  <div class="card" id="card">
+    <div class="art" aria-hidden="true"><span id="artLetter">♪</span></div>
+    <div class="main empty" id="main">
+      <div class="titles">
+        <div class="title" id="title">尚未播放</div>
+        <div class="artist" id="artist">在主窗口选择音乐</div>
+      </div>
+      <div class="seek"><time id="cur">00:00</time><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度" disabled><time id="dur">00:00</time></div>
+      <div class="controls">
+        <button id="prev" aria-label="上一首" disabled>⏮</button>
+        <button id="toggle" aria-label="播放" aria-pressed="false" disabled><span class="playback-glyph" aria-hidden="true">▶</span></button>
+        <button id="next" aria-label="下一首" disabled>⏭</button>
+      </div>
+    </div>
+    <button id="form" aria-label="切换迷你播放器形式" title="切换形式">▤</button>
+    <button id="close" aria-label="关闭迷你播放器">×</button>
+  </div>
+<script src="particle-motes.js"></script>
+<script src="window-motion.js"></script>
+<script src="playback-clock.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
+  const FORMS = ['bar', 'pill', 'cover', 'record', 'focus'];
+  const seek = $('seek');
+  let snapshot = null, progressTimer = 0;
+  let seekPointer = null, cancelledSeek = false;
+  const currentForm = () => { try { const saved = localStorage.getItem('ripple-mini-form'); return FORMS.includes(saved) ? saved : 'bar'; } catch { return 'bar'; } };
+  const applyForm = (form) => { document.documentElement.dataset.form = FORMS.includes(form) ? form : 'bar'; $('form').textContent=({bar:'标准条',pill:'轻量条',cover:'封面',record:'唱片',focus:'专注'})[document.documentElement.dataset.form]; $('form').title='切换形式 · 当前'+$('form').textContent; };
+  function showTime(position) {
+    const time = fmt(position);
+    if ($('cur').textContent !== time) $('cur').textContent = time;
+    if (seek.getAttribute('aria-valuetext') !== time) seek.setAttribute('aria-valuetext', time);
+  }
+  function updateProgress() {
+    clearTimeout(progressTimer);
+    if (!snapshot || seekPointer !== null || document.hidden) return;
+    const position = PlaybackClock.positionAt(snapshot);
+    const duration = snapshot.duration || 0;
+    const value = duration > 0 ? String(Math.round(position / duration * 1000)) : '0';
+    if (seek.value !== value) seek.value = value;
+    showTime(position);
+    if (snapshot.clockRunning && duration > position) progressTimer = setTimeout(updateProgress, 120);
+  }
+  function cancelSeek() {
+    if (seekPointer === null) return;
+    seekPointer = null;
+    cancelledSeek = true;
+    updateProgress();
+  }
+  const render = () => {
+    if (!snapshot) return;
+    const has = Boolean(snapshot.title);
+    $('card').classList.toggle('empty', !has);
+    $('title').textContent = has ? snapshot.title : '尚未播放';
+    $('artist').textContent = has ? [snapshot.artist, snapshot.album].filter(Boolean).join(' · ') : '在主窗口选择音乐';
+    $('artLetter').textContent = has ? (snapshot.title.trim()[0] || '♪').toUpperCase() : '♪';
+    $('toggle').setAttribute('aria-pressed',String(Boolean(snapshot.playing)));
+    document.body.classList.toggle('reduced-motion',Boolean(snapshot.reducedMotion));
+    $('toggle').setAttribute('aria-label',snapshot.playing?'暂停':'播放');
+    document.documentElement.dataset.theme=snapshot.resolvedTheme||'light';
+    for(const id of ['toggle','prev','next'])$(id).disabled=!has;
+    seek.disabled = !has || !(snapshot.duration > 0);
+    $('dur').textContent = fmt(snapshot.duration);
+    updateProgress();
+  };
+  applyForm(currentForm());
+  $('form').addEventListener('click', () => {
+    const next = FORMS[(FORMS.indexOf(document.documentElement.dataset.form) + 1) % FORMS.length];
+    applyForm(next);
+    try { localStorage.setItem('ripple-mini-form', next); } catch {}
+    // 换形式时从控件位置散一次光尘，切换不突兀。
+    if (!snapshot?.reducedMotion) window.ParticleMotes?.burstAt($('card'), 'view', { count: 14 });
+  });
+  window.mini.onState(next => {
+    const selectionChanged = next.selection !== snapshot?.selection;
+    snapshot = next;
+    if (selectionChanged) cancelSeek();
+    render();
+  });
+  $('toggle').addEventListener('click', () => window.mini.command('toggle'));
+  $('prev').addEventListener('click', () => window.mini.command('prev'));
+  $('next').addEventListener('click', () => window.mini.command('next'));
+  seek.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    seekPointer = event.pointerId;
+    cancelledSeek = false;
+    clearTimeout(progressTimer);
+  });
+  window.addEventListener('pointerup', event => {
+    if (seekPointer !== event.pointerId) return;
+    seekPointer = null;
+    setTimeout(updateProgress, 0);
+  }, true);
+  window.addEventListener('pointercancel', event => {
+    if (seekPointer === event.pointerId) cancelSeek();
+  }, true);
+  window.addEventListener('blur', cancelSeek);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelSeek();
+    updateProgress();
+  });
+  seek.addEventListener('keydown', event => {
+    if (event.key === 'Escape') cancelSeek();
+    else if (seekPointer === null) cancelledSeek = false;
+  });
+  seek.addEventListener('input', () => {
+    if (cancelledSeek) { updateProgress(); return; }
+    showTime((seek.value / 1000) * (snapshot?.duration || 0));
+    if (!snapshot?.reducedMotion) window.ParticleMotes?.trail(seek, 'scrub');
+  });
+  seek.addEventListener('change', () => {
+    if (cancelledSeek || !(snapshot?.duration > 0)) { updateProgress(); return; }
+    const position = (seek.value / 1000) * snapshot.duration;
+    window.mini.command('seek', position);
+    snapshot = { ...snapshot, position, updatedAt: Date.now() };
+    updateProgress();
+  });
+  // 关闭：先让卡片散成光点再真正关窗。
+  $('close').addEventListener('click', () => window.mini.close());
+
+})();
+</script>
+</body>
+</html>

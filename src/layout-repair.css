@@ -1,0 +1,24 @@
+/* Stable content viewports and a single surface per information group. */
+html[data-theme] body #mineView #mineHome { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-content:start; align-items:start; padding:16px; }
+#mineHome > #localPlaylists { grid-column:1 / -1; }
+html[data-theme] body #mineHome > .mine-platform { margin:0; min-width:0; padding:18px; background:var(--bg-surface); border:1px solid var(--border-subtle); box-shadow:none; border-radius:18px; }
+html[data-theme] body #mineHome .mine-login-card { min-height:160px; height:auto; padding:12px 0 0; background:transparent; border:0; box-shadow:none; border-radius:0; }
+#mineHome .mine-platform-head { flex-wrap:wrap; gap:8px; }
+#mineHome .local-playlist-actions { display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; max-width:100%; }
+#mineHome .local-playlist-actions input { min-width:130px; width:clamp(130px,20vw,240px); max-width:100%; }
+html[data-theme] body #libraryView .library-card { display:flex; flex-direction:column; }
+html[data-theme] body #libraryView .list-head { position:relative; top:auto; flex:0 0 42px; z-index:1; background:var(--bg-surface); }
+html[data-theme] body #libraryView #trackList { flex:1 1 auto; min-height:0; max-height:none; overflow-y:auto; scroll-padding-block:6px; scroll-snap-type:y proximity; scrollbar-gutter:stable; }
+#libraryView #trackList > .track-row { scroll-snap-align:start; }
+html[data-theme] body #libraryView .library-header { min-height:88px; padding-block:12px; }
+html[data-theme] body #versionNotice { padding-block:10px; margin-bottom:10px; }
+html[data-theme] body #effectPanel .lyric-layout-setting > .setting { margin:12px 0 0; padding:16px 0; border:0; border-top:1px solid var(--border-subtle); border-radius:0; background:transparent; box-shadow:none; }
+.lyric-layout-setting .lyric-font-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); }
+html[data-theme] body #effectPanel .lyric-layout-setting[data-font-only="true"] > .setting:not(.lyric-font-setting) { display:none; }
+html[data-theme] body #effectPanel .lyric-layout-setting[data-font-only="true"] > summary { display:none; }
+html[data-theme] body #effectPanel .lyric-layout-setting[data-font-only="false"] > .lyric-font-setting { display:none; }
+html[data-theme] body #effectPanel .settings-detail[open] { background:var(--bg-surface); }
+@media(max-width:1000px) { #mineHome .local-playlist-actions { margin-left:0; width:100%; } }
+
+@media(max-width:1200px) { html[data-theme] body #mineView #mineHome { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px) { html[data-theme] body #mineView #mineHome { grid-template-columns:minmax(0,1fr); } }

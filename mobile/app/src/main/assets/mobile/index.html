@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#080914">
+  <link rel="stylesheet" href="app.css">
+  <title>Ripple Mobile</title>
+</head>
+<body data-page="home">
+  <canvas id="ambient" aria-hidden="true"></canvas>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="brand" data-go="home" aria-label="Ripple 首页"><span class="brand-mark"></span><span>RIPPLE</span></button>
+      <div class="top-actions"><span id="libraryCount" class="status-pill">正在扫描</span><button class="icon-btn" data-go="settings" aria-label="设置">⚙</button></div>
+    </header>
+
+    <main>
+      <section id="home" class="page active">
+        <div class="hero glass">
+          <div class="eyebrow">YOUR SOUND UNIVERSE</div>
+          <h1>让每一首本地音乐<br><em>重新有生命。</em></h1>
+          <p>无需账号，离线可用。Ripple 会在设备内整理、播放并记住你的音乐。</p>
+          <div class="hero-actions"><button id="smartPlay" class="primary">智能推荐播放</button><button data-go="library" class="secondary">打开曲库</button></div>
+          <div class="orb"><i></i><i></i><i></i><span>R</span></div>
+        </div>
+        <div class="section-head"><div><small>MOOD RADIO</small><h2>此刻想听什么？</h2></div></div>
+        <div class="mood-grid">
+          <button class="mood melancholy" data-mood="melancholy"><span>凌晨情绪</span><small>缓慢 · 深邃</small></button>
+          <button class="mood focus" data-mood="focus"><span>专注流</span><small>克制 · 清晰</small></button>
+          <button class="mood energy" data-mood="energy"><span>能量场</span><small>强劲 · 高燃</small></button>
+          <button class="mood discovery" data-mood="discovery"><span>旧歌重逢</span><small>从收藏中发现</small></button>
+        </div>
+        <div class="section-head"><div><small>RECENTLY ADDED</small><h2>新加入设备</h2></div><button data-go="library">查看全部</button></div>
+        <div id="recentList" class="track-list compact"></div>
+      </section>
+
+      <section id="library" class="page">
+        <div class="page-title"><small>LOCAL COLLECTION</small><h1>本地曲库</h1><p>歌曲、歌手与收藏，全部保存在设备内。</p></div>
+        <label class="search glass"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索歌名、歌手或专辑"></label>
+        <div class="tabs"><button class="active" data-filter="tracks">歌曲</button><button data-filter="favorites">我喜欢</button><button data-filter="artists">歌手</button><button data-filter="playlists">歌单</button></div>
+        <div class="library-actions"><button id="playAll" class="primary small">▶ 全部播放</button><button id="rescan" class="secondary small">重新扫描</button><button id="onlineSearch" class="secondary small">在线找歌</button><span id="resultCount"></span></div>
+        <div id="libraryList" class="track-list"></div>
+        <div id="emptyState" class="empty hidden"><div class="empty-disc"></div><h3>还没有发现音乐</h3><p>允许 Ripple 读取音频，或先把歌曲下载到手机。</p><button id="grantAccess" class="primary">允许访问音乐</button></div>
+      </section>
+
+      <section id="scenes" class="page">
+        <div class="page-title"><small>IMMERSIVE VISUALS</small><h1>动态空间</h1><p>声音驱动的轻量场景、环境光效与真实粒子。</p></div>
+        <div id="scenePreview" class="scene-preview-mobile glass" data-scene="cyber"><canvas id="sceneCanvas"></canvas><div class="scene-copy"><small>NOW ACTIVE</small><strong id="sceneActiveName">赛博像素海</strong><span>触摸画面可与光场互动</span></div></div>
+        <div class="section-head"><div><small>AUDIO REACTIVE</small><h2>动态场景</h2></div><span id="scenePerformance">自适应画质</span></div>
+        <div class="scene-grid-mobile">
+          <button class="active" data-mobile-scene="cyber"><i></i><strong>赛博像素海</strong><small>三频分区 · 波环扩散</small></button>
+          <button data-mobile-scene="rain"><i></i><strong>雨夜霓虹</strong><small>折射雨滴 · 城市倒影</small></button>
+          <button data-mobile-scene="lightsea"><i></i><strong>忧郁光海</strong><small>深蓝潮汐 · 孤寂微光</small></button>
+          <button data-mobile-scene="aurora"><i></i><strong>极光丝幕</strong><small>柔性光带 · 空间呼吸</small></button>
+          <button data-mobile-scene="lunar"><i></i><strong>月尘静域</strong><small>月尘漂浮 · 银蓝星芒</small></button>
+          <button data-mobile-scene="obsidian"><i></i><strong>黑曜镜厅</strong><small>高级暗金 · 镜面回响</small></button>
+        </div>
+        <div class="settings-group glass scene-controls"><h3>环境粒子</h3><div class="particle-options"><button class="active" data-particle="mist">薄雾</button><button data-particle="embers">余烬</button><button data-particle="moondust">月尘</button><button data-particle="bubbles">气泡</button><button data-particle="off">关闭</button></div><label class="setting-row"><span><b>粒子强度</b><small>会自动根据设备性能调整数量</small></span><input id="particleAmount" type="range" min="20" max="100" value="58"></label><label class="setting-row"><span><b>触摸互动提示</b><small>进入场景时短暂显示，随后自动消失</small></span><input id="interactionHint" type="checkbox" class="switch" checked></label></div>
+      </section>
+
+      <section id="player" class="page player-page">
+        <div id="playerBackdrop" class="player-backdrop" aria-hidden="true"></div>
+        <button id="exitImmersive" class="exit-immersive hidden" aria-label="退出沉浸模式">×</button>
+        <div class="player-head"><button class="icon-btn" data-go="home" aria-label="收起播放器">⌄</button><button id="openQueue" aria-label="打开播放队列"><small>NOW PLAYING</small><strong id="queuePosition">播放队列</strong></button><button id="outputDevice" class="icon-btn output-btn" aria-label="选择音频输出设备">◉</button></div>
+        <div class="player-layout">
+          <div class="player-visual-column">
+            <div id="coverStage" class="cover-stage" role="img" aria-label="歌曲封面；左右滑动切歌，上下滑动调节音量，双击收藏"><div class="cover-glow"></div><div id="cover" class="cover"><span>R</span></div><div class="cover-gesture-hint"><span>↔ 切歌</span><span>↕ 音量</span><span>双击收藏</span></div></div>
+            <div class="track-meta"><button id="playerTitle" aria-label="搜索同名歌曲">选择一首歌曲</button><button id="playerArtist" aria-label="查看歌手歌曲">Ripple Mobile</button></div>
+          </div>
+          <div class="player-control-column">
+            <button id="lyricsBtn" class="lyric-stage" aria-label="查看完整歌词"><span class="lyric-label">LYRICS</span><span id="lyrics" class="lyrics"><span class="active">音乐与光，正在等待相遇</span></span><small id="lyricMatchBadge" class="lyric-match-badge">自动匹配已开启</small></button>
+            <div class="progress-wrap"><input id="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度"><div><span id="currentTime">0:00</span><span id="duration">0:00</span></div></div>
+            <div class="control-deck glass">
+              <div class="transport"><button id="playModeBtn" aria-label="切换播放模式"><span id="playModeIcon">↻</span><small id="playModeText">列表循环</small></button><button id="prevBtn" aria-label="上一首">‹</button><button id="playBtn" class="play-main" aria-label="播放">▶</button><button id="nextBtn" aria-label="下一首">›</button><button id="favoriteBtn" class="heart" aria-label="收藏歌曲">♡</button></div>
+              <div class="player-tools"><button data-sheet="eq"><span>⌁</span><small>音效 · <b id="eqName">自然</b></small></button><button data-sheet="sleep"><span>◷</span><small>睡眠 · <b id="sleepName">关闭</b></small></button><button id="queueShortcut"><span>☷</span><small>接下来播放</small></button><button id="immersiveToggle"><span>⛶</span><small>横屏沉浸</small></button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings" class="page">
+        <div class="page-title"><small>MOBILE EXPERIENCE</small><h1>声音与体验</h1><p>为触屏、续航和移动聆听重新设计。</p></div>
+        <div class="settings-group glass"><h3>视觉与性能</h3><label class="setting-row"><span><b>动画帧率</b><small>高刷新更流畅，30 帧更省电</small></span><select id="fpsSelect"><option value="60">60 FPS</option><option value="30">30 FPS</option></select></label><label class="setting-row"><span><b>减少动态效果</b><small>保留氛围，降低 GPU 压力</small></span><input id="reduceMotion" type="checkbox" class="switch"></label><div class="theme-row"><button data-theme="midnight" class="active">深夜蓝</button><button data-theme="aurora">极光</button><button data-theme="velvet">暗绒紫</button><button data-theme="ocean">深海</button></div></div>
+        <div class="settings-group glass"><h3>声音与音效</h3><button class="setting-row arrow" data-sheet="eq"><span><b>专业均衡器</b><small>11 种预设与自定义频段</small></span><i>›</i></button><button class="setting-row arrow" data-sheet="noise"><span><b>白噪音空间</b><small id="noiseStatus">雨声、海浪、风声、咖啡馆与混合音景</small></span><i>›</i></button></div>
+        <div class="settings-group glass"><h3>歌词体验</h3><label class="setting-row"><span><b>歌词大小</b><small id="lyricScaleText">100%</small></span><input id="lyricScale" type="range" min="80" max="160" value="100"></label><label class="setting-row"><span><b>歌词字体</b><small>根据歌曲氛围选择阅读风格</small></span><select id="lyricFont"><option value="modern">现代清晰</option><option value="serif">人文衬线</option><option value="rounded">温柔圆体</option><option value="mono">赛博等宽</option></select></label></div>
+        <div class="settings-group glass"><h3>手机专属体验</h3><button class="setting-row arrow" id="landscapeImmersive"><span><b>横屏沉浸模式</b><small>封面、动态光场与自适应歌词舞台</small></span><i>›</i></button><label class="setting-row"><span><b>驾车模式</b><small>超大控制、常亮屏幕和防误触布局</small></span><input id="driveMode" type="checkbox" class="switch"></label><label class="setting-row"><span><b>单手模式</b><small>主要操作下沉至拇指热区</small></span><input id="oneHandMode" type="checkbox" class="switch"></label><label class="setting-row"><span><b>自动匹配歌词</b><small>匹配成功后离线永久使用</small></span><input id="autoLyricMatch" type="checkbox" class="switch" checked></label></div>
+        <div class="settings-group glass"><h3>音乐与离线</h3><button class="setting-row arrow" id="importLyrics"><span><b>导入本地歌词</b><small>支持批量选择 LRC，离线永久可用</small></span><i>›</i></button><button class="setting-row arrow" id="scanSettings"><span><b>重新扫描音乐</b><small>从 Android 媒体库刷新歌曲</small></span><i>›</i></button><button class="setting-row arrow" id="cacheManager"><span><b>缓存与空间</b><small id="cacheSize">正在统计歌词、封面与偏好缓存</small></span><i>›</i></button></div>
+        <div class="settings-group glass"><h3>已为手机调整</h3><div class="adapt-list"><span>锁屏与通知栏控制</span><span>耳机拔出自动暂停</span><span>音频焦点智能让路</span><span>离线曲库和歌词缓存</span><span>触感反馈与滑动切歌</span><span>轻量动态场景</span></div></div>
+        <div class="settings-group danger"><h3>系统差异说明</h3><p>动态场景、粒子、音效、歌词、歌单与智能推荐均已移动化。仅 Wallpaper Engine 接管桌面、悬浮桌面歌词和多窗口属于 Windows 系统能力，Android 使用锁屏歌词与通知栏控制替代。</p></div>
+        <p class="version">Ripple Mobile <span id="version">1.5.0</span></p>
+      </section>
+    </main>
+
+    <aside id="miniPlayer" class="mini-player hidden"><div id="miniCover" class="mini-cover">R</div><button class="mini-meta" data-go="player"><strong id="miniTitle">未播放</strong><span id="miniArtist">选择音乐开始</span></button><button id="miniPlay">▶</button><button id="miniNext">›</button></aside>
+    <nav class="bottom-nav"><button class="active" data-go="home"><i>◉</i><span>推荐</span></button><button data-go="library"><i>≡</i><span>曲库</span></button><button data-go="scenes"><i>✦</i><span>场景</span></button><button data-go="player"><i>♫</i><span>播放</span></button><button data-go="settings"><i>⚙</i><span>设置</span></button></nav>
+  </div>
+  <div id="sheetBackdrop" class="backdrop hidden"></div>
+  <section id="optionSheet" class="sheet"><div class="sheet-grab"></div><h2 id="sheetTitle">设置</h2><div id="sheetBody"></div></section>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

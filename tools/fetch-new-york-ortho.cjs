@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
+const dir=path.resolve('artifacts/narrative-reference/nyc-ortho');fs.mkdirSync(dir,{recursive:true});
+const service='https://tiles.arcgis.com/tiles/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Orthos_2024/MapServer';
+const bounds={west:-74.005,east:-73.969,south:40.735,north:40.763},zoom=17,n=2**zoom;
+const tile=(lon,lat)=>[(lon+180)/360*n,(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n];
+const nw=tile(bounds.west,bounds.north),se=tile(bounds.east,bounds.south),x0=Math.floor(nw[0]),y0=Math.floor(nw[1]),x1=Math.floor(se[0]),y1=Math.floor(se[1]);
+const tiles=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)tiles.push({x,y,file:`${zoom}-${x}-${y}.jpg`});
+let cursor=0,done=0;const failed=[];
+Promise.all(Array.from({length:6},async()=>{while(cursor<tiles.length){const t=tiles[cursor++],file=path.join(dir,t.file);if(!fs.existsSync(file))await new Promise(resolve=>execFile('curl.exe',['--retry','2','--retry-all-errors','--connect-timeout','8','--max-time','25','-sSfL',`${service}/tile/${zoom}/${t.y}/${t.x}`,'-o',file+'.part'],{windowsHide:true},e=>{if(e)failed.push(t);else fs.renameSync(file+'.part',file);resolve();}));if(++done%40===0)console.log('Ortho',done+'/'+tiles.length);}})).then(()=>{if(failed.length)throw Error('Missing '+failed.length+' official ortho tiles');fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({service,credit:'NYC OTI',captureYear:2024,downloadDate:'2026-11-02',zoom,x0,y0,x1,y1,tiles},null,2));console.log('DONE',tiles.length,'NYC OTI 2024 orthophoto tiles');}).catch(e=>{console.error(e);process.exitCode=1;});

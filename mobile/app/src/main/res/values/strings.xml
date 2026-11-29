@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Ripple</string>
+    <string name="notification_channel">Ripple 音乐播放</string>
+</resources>

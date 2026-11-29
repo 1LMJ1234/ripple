@@ -1,0 +1,7 @@
+(function(root){
+  'use strict';
+  const defaults=Object.freeze({entryStyle:'portal',entryPace:1400,entryDensity:'rich',captionLayout:'balanced',captionAlign:'layout',captionSize:100,captionSpacing:100,captionMargin:40,coverSize:'normal',showCover:true,showTranslation:true,showNext:true,readability:'shadow',haloStrength:22,captionInk:'auto',controlDensity:'comfortable'});
+  const choices={entryStyle:['portal','assembly','fade','off'],entryPace:[900,1400,1900],entryDensity:['light','rich','full'],captionLayout:['balanced','centered','compact'],captionAlign:['layout','left','center'],coverSize:['compact','normal','large'],readability:['shadow','halo','none'],captionInk:['auto','bright','warm','cool','dark'],controlDensity:['comfortable','compact']};
+  function normalize(input){const p={...defaults};if(!input||typeof input!=='object'||Array.isArray(input))return p;for(const[k,values]of Object.entries(choices))if(values.includes(input[k]))p[k]=input[k];for(const k of ['showCover','showTranslation','showNext'])if(typeof input[k]==='boolean')p[k]=input[k];for(const[k,min,max]of [['captionSize',85,135],['captionSpacing',90,125],['captionMargin',24,80],['haloStrength',10,36]])if(typeof input[k]==='number'&&Number.isFinite(input[k]))p[k]=Math.max(min,Math.min(max,input[k]));return p;}
+  const api={defaults,normalize};if(typeof module==='object'&&module.exports)module.exports=api;else root.ListeningPrefsCore=api;
+})(typeof window==='object'?window:globalThis);

@@ -1,0 +1,52 @@
+.effect-panel .scenes { position: relative; }
+.effect-panel .scene-curation { grid-template-columns: 1fr auto; margin-bottom: 8px; }
+.effect-panel .scene-curation small { display: none; }
+.effect-panel .scene-search { margin: 8px 0; }
+.scene-browser-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; margin: 8px 0; }
+.effect-panel .scene-browser-tools .scene-curation { display: flex; gap: 6px; margin: 0; }
+.effect-panel .scene-browser-tools .scene-search { margin: 0; }
+.scene-browser-tools .scene-curation button { white-space: nowrap; padding-inline: 9px; }
+.scene-categories { display: flex; gap: 5px; flex-wrap: wrap; margin: 0 0 10px; }
+.scene-categories button { min-height: 32px; padding: 5px 9px; border: 1px solid var(--ui-field-line); border-radius: var(--ui-radius-compact); background: var(--ui-field-fill); color: var(--ui-readable-muted); font-size: 11px; }
+.scene-categories button[aria-pressed="true"] { color: var(--text); background: rgba(var(--accent-rgb),.13); border-color: rgba(var(--accent-rgb),.3); }
+.effect-panel .scene-grid { max-height: min(440px,42vh); min-height: 124px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 3px 6px; align-content: start; }
+.registry-preview { position: relative; overflow: hidden; background: #18202a; }
+.registry-preview img { width: 100%; height: 100%; object-fit: cover; display: block; animation: none !important; }
+.registry-preview .scene-hover-preview { position: absolute; inset: 0; object-fit: cover; transform: scale(1.12); transition: transform .25s ease; }
+.scene-preview.registry-preview::after { display: none; }
+.bookmark-section { margin-top: 20px; border-top: 1px solid var(--ui-field-line); padding-top: 16px; }
+.bookmark-section header,.bookmark-editor header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bookmark-section h3,.bookmark-editor h3 { font-size: 14px; margin: 0; }
+.bookmark-section small,.bookmark-section p,.bookmark-editor p { color: var(--ui-readable-muted); font-size: 11px; line-height: 1.6; }
+.bookmark-actions { display: flex; gap: 8px; margin: 12px 0; }
+.bookmark-section button,.bookmark-editor button { min-height: 36px; padding: 7px 10px; border: 1px solid var(--ui-field-line); border-radius: var(--ui-radius-control); color: var(--text); background: var(--ui-field-fill); font-size: 11px; }
+.bookmark-section button:hover,.bookmark-editor button:hover { background: rgba(var(--accent-rgb),.12); }
+#bookmarkList { max-height: 248px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.bookmark-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+.bookmark-row .bookmark-jump { flex: 1; min-width: 0; text-align: left; }
+.bookmark-jump strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.bookmark-jump small { display: block; margin-top: 3px; }
+.bookmark-editor { position: sticky; bottom: 0; padding: 16px; margin-top: 16px; border: 1px solid var(--ui-menu-line); border-radius: var(--ui-radius-card); background: var(--ui-menu-fill); backdrop-filter: var(--ui-menu-blur,none); z-index: 2; }
+.bookmark-editor[hidden] { display: none; }
+body:has(#trackDetailOverlay.show) .toast { bottom:28px; }
+.bookmark-editor label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; margin-top: 12px; color: var(--text); }
+.bookmark-editor input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; color: var(--text); border: 1px solid var(--ui-field-line); border-radius: var(--ui-radius-control); background: var(--ui-field-fill); }
+.bookmark-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bookmark-markers { position: absolute; inset: 0; pointer-events: none; }
+.bookmark-timeline { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.bookmark-timeline #seek { width: 100%; }
+.bookmark-markers button { position: absolute; top: -9px; transform: translateX(-50%); width: 14px; height: 16px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 18px; line-height: 16px; pointer-events: auto; }
+.lyric-line .lyric-actions { display: inline-flex; gap: 6px; margin: 8px 0 0 12px; vertical-align: middle; opacity: 0; transition: opacity .15s; }
+.lyric-line:is(:hover,:focus-within,.active) .lyric-actions { opacity: 1; }
+.lyric-actions button { min-height: 32px; padding: 5px 9px; border: 1px solid var(--ui-field-line); border-radius: var(--ui-radius-control); background: rgba(24,28,34,.72); color: #eef0f3; -webkit-text-fill-color: currentColor; background-clip: border-box; font-size: 11px; text-shadow: none; }
+body[data-scene="ink_wash"][data-ink-paper="light"]:not(.lite) #playerView #miniLyric,
+body[data-scene="ink_wash"][data-ink-paper="light"] #focusLyricMain { color: #262e30; -webkit-text-fill-color: currentColor; background: none; text-shadow: 0 1px 3px rgba(245,239,224,.7); }
+body[data-scene="ink_wash"][data-ink-paper="light"] #focusLyric #focusLyricTrans,
+body[data-scene="ink_wash"][data-ink-paper="light"]:not(.lite) #playerView #miniLyric .ml-trans { color: #465054; -webkit-text-fill-color: currentColor; }
+body.lite[data-scene="ink_wash"][data-ink-paper="light"] #playerView #miniLyric { color: #eef0f3; -webkit-text-fill-color: currentColor; text-shadow: none; }
+body.lite[data-scene="ink_wash"][data-ink-paper="light"] #playerView #miniLyric .ml-trans { color: #b3bec1; -webkit-text-fill-color: currentColor; opacity: 1; }
+body[data-scene="ink_wash"] #lyricStage .lyric-line { color: #a2acb0; text-shadow: none; }
+body[data-scene="ink_wash"] #lyricStage .lyric-line.active { color: #f2f0e8; }
+body[data-scene="ink_wash"] #lyricStage .lyric-trans { color: #b3bec1; }
+body[data-scene="ink_wash"][data-ink-paper="light"] .header-actions > .icon-button { color: #273139; background: rgba(235,231,218,.76); border-color: rgba(35,43,49,.18); }
+@media(prefers-reduced-motion:reduce){ .registry-preview .scene-hover-preview { transition: none; transform: none; } .lyric-actions { transition: none; } }

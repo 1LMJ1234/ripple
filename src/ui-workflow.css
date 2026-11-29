@@ -1,0 +1,78 @@
+/* Ripple 8.2 menu hierarchy and lightweight movement. */
+:root { --ui-motion-fast: 120ms; --ui-motion-standard: 180ms; --ui-motion-surface: 240ms; }
+.panel-navigation .panel-title { min-height: 44px; }
+.panel-navigation .eyebrow { color: var(--ui-readable-muted); letter-spacing: 1.5px; }
+.settings-search-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.panel-title-actions { gap: 6px; }
+.panel-navigation .panel-tabs { backdrop-filter: none; box-shadow: inset 0 1px 0 rgba(var(--ink-rgb),.025); }
+.settings-jump-nav { gap: 4px; }
+.settings-jump-nav button { padding-inline: 10px; }
+.workflow-popover { position: fixed; margin: 0; padding: 10px; border: 1px solid rgba(224,235,255,.14); border-radius: var(--ui-radius-surface); color: var(--text); background: linear-gradient(150deg,#1b2430,#101720 70%); box-shadow: 0 20px 64px rgba(0,0,0,.5),inset 0 1px 0 rgba(var(--ink-rgb),.045); }
+.workflow-popover::backdrop { background: transparent; }
+.settings-finder:popover-open { display: flex; flex-direction: column; gap: 8px; }
+.finder-search { display: flex; align-items: center; flex: 0 0 40px; min-height: 40px; gap: 10px; padding: 0 12px; border: 1px solid rgba(var(--accent-rgb),.26); border-radius: var(--ui-radius-control); background: rgba(4,8,14,.55); }
+.finder-search > span { color: var(--accent); font-size: 23px; }
+.finder-search input { min-width: 0; width: 100%; height: 38px; border: 0; background: transparent; color: var(--text); font-size: 12px; outline-offset: -2px; }
+.finder-search:focus-within { outline: 2px solid rgba(var(--accent-rgb),.72); outline-offset: 2px; }
+.finder-search input:focus-visible { outline: none; box-shadow: none; }
+.finder-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 4px 2px; }
+.workflow-group,.command-group { margin: 10px 8px 6px; color: var(--ui-readable-muted); font-size: 10px; font-weight: 600; letter-spacing: .5px; }
+.finder-row { display: grid; grid-template-columns: minmax(0,1fr) 36px; gap: 6px; align-items: center; margin-block: 3px; }
+.finder-go { min-width: 0; min-height: 46px; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--ui-radius-control); text-align: left; color: var(--text); background: transparent; }
+.finder-go strong { overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.finder-go small { color: var(--ui-readable-muted); font-size: 10px; }
+.finder-go:hover,.finder-go:focus-visible,.song-menu-action:is(:hover,:focus-visible) { background: rgba(var(--accent-rgb),.11); border-color: rgba(var(--accent-rgb),.2); }
+.finder-pin { width: 36px; min-height: 36px; padding: 0; border: 1px solid transparent; border-radius: var(--ui-radius-compact); color: var(--ui-readable-muted); background: transparent; font-size: 19px; }
+.finder-pin[aria-pressed="true"] { color: var(--accent); background: rgba(var(--accent-rgb),.08); }
+.finder-hint { flex: 0 0 auto; margin: 0; padding: 8px 8px 0; border-top: 1px solid rgba(var(--ink-rgb),.08); color: var(--ui-readable-muted); font-size: 10px; }
+.workflow-empty { padding: 18px 12px; color: var(--ui-readable-muted); font-size: 12px; line-height: 1.7; }
+.song-action-menu { width: 276px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--ui-overlay-gap)); overflow-y: auto; }
+.song-action-menu > header { display: grid; gap: 5px; padding: 10px 10px 14px; margin-bottom: 5px; border-bottom: 1px solid rgba(var(--ink-rgb),.08); }
+.song-action-menu header strong,.song-action-menu header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-action-menu header strong { font-size: 12px; font-weight: 600; }
+.song-action-menu header small { font-size: 10px; color: var(--ui-readable-muted); }
+.song-menu-action { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; margin-block: 3px; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--ui-radius-control); color: var(--text); background: transparent; text-align: left; font-size: 12px; }
+.song-menu-action > span:first-child { width: 22px; color: var(--accent); font-size: 16px; text-align: center; }
+.song-menu-action:disabled { opacity: .4; }
+#trackList .track-row,#libraryView .list-head { grid-template-columns: minmax(0,1fr) 15% 50px 132px; }
+#libraryView .list-head { padding: 0 12px; }
+#libraryView .list-head > span:first-child { padding-left: 76px; }
+.track-row-actions { justify-self: end; display: flex; align-items: center; gap: 6px; }
+#trackList .track-row .row-queue-next { width: 86px; opacity: .75; }
+/* 桌面端把"下一首"收进悬停：120 行的曲库不再每行挂一颗按钮，键盘与当前行仍常显。 */
+@media (hover:hover) {
+  #trackList .track-row .row-queue-next { opacity: 0; }
+  #trackList .track-row:is(:hover,:focus-within,.active) .row-queue-next { opacity: .95; }
+}
+.track-row .row-more { width: 36px; min-width: 36px; height: 36px; padding: 0; border: 1px solid rgba(var(--ink-rgb),.1); border-radius: var(--ui-radius-compact); color: var(--ui-readable-muted); background: rgba(var(--ink-rgb),.025); font-size: 20px; }
+.row-more:is(:hover,:focus-visible) { color: var(--text); background: rgba(var(--accent-rgb),.1); }
+.command-dialog { display: flex; flex-direction: column; }
+.command-dialog > header { flex: 0 0 auto; grid-template-columns: 28px minmax(0,1fr) 36px; padding: 18px 20px; }
+.command-dialog > header label { padding: 8px 12px; border: 1px solid rgba(var(--ink-rgb),.1); border-radius: var(--ui-radius-control); background: rgba(4,8,14,.3); }
+.command-dialog > header label:focus-within { outline: 2px solid rgba(var(--accent-rgb),.72); outline-offset: 2px; }
+#commandSearch:focus-visible { outline: none; box-shadow: none; }
+#commandClose { width: 36px; height: 36px; min-height: 36px; flex-basis: 36px; font-size: 23px; }
+.command-list { min-height: 0; flex: 1 1 auto; gap: 3px; padding: 8px 12px 12px; scrollbar-width: thin; }
+.command-list button { min-height: 50px; }
+.command-list button strong { font-size: 12px; }
+.command-list button small { font-size: 10px; }
+.command-group { padding-top: 8px; }
+.command-group[hidden],.command-list button[hidden] { display: none !important; }
+/* 曲库结果与静态命令共用同一套行样式，只补一个网格容器。 */
+#commandTracks { display: grid; gap: 4px; }
+#commandTracks[hidden] { display: none; }
+.command-list button[data-command^="track:"] > i { color: var(--accent); }
+.command-dialog > footer { flex: 0 0 auto; font-size: 10px; justify-content: space-between; padding: 12px 20px; }
+#commandEmpty { margin: 0; padding: 28px 20px; color: var(--ui-readable-muted); text-align: center; font-size: 12px; }
+#commandEmpty[hidden] { display: none; }
+/* Avoid full-screen optical filtering and repeated child entry animations. */
+.panel-backdrop,.queue-backdrop,.command-center,.shortcut-overlay { backdrop-filter: none; background: rgba(2,5,10,.4); }
+.effect-panel.open :is(.panel-title,.panel-tabs),.effect-panel.open > :is(.setting,.performance-card,.network-card) { animation: none; }
+:is(.track-row,.finder-go,.finder-pin,.song-menu-action,.row-more) { transition: background-color 120ms ease,border-color 120ms ease,color 120ms ease; }
+.track-row:is(:hover,:active) { transform: none; }
+@keyframes uiContentIn { from { opacity: .6; } to { opacity: 1; } }
+@keyframes uiModeHandOff { from { opacity: .65; } to { opacity: 1; } }
+@media (max-width: 1100px) { #trackList .track-row,#libraryView .list-head { grid-template-columns: minmax(0,1fr) 50px 132px; } #trackList .track-album,#libraryView .list-head > span:nth-child(2) { display: none; } }
+@media (max-width: 960px) { .finder-go small { font-size: 9px; } .command-dialog > footer { gap: 10px; } }
+@media (prefers-reduced-motion: reduce) { :is(.finder-go,.finder-pin,.song-menu-action,.row-more) { transition: none; } }
+@media (forced-colors: active) { .workflow-popover { background: Canvas; color: CanvasText; border-color: CanvasText; } .finder-go,.finder-pin,.song-menu-action,.row-more { color: ButtonText; } }

@@ -1,0 +1,62 @@
+/* Wide surfaces get depth from their tint, edge and lighting. Only one small
+   control cluster samples the live scene, while the renderer has headroom. */
+html[data-theme] body.mat-liquid :is(
+  .glass,.titlebar,.titlebar-tools,.room-views,.room-submenu > summary,.room-submenu-body,
+  .deck-console,#collageJourney,#collageSearchBar,#lyricStage,#immersiveChoose,.narrative-toolbar,
+  #queueTabs,.effect-panel,.queue-drawer,#studioMenu,.settings-jump-nav,.workflow-popover,
+  .transport-popover,.library-sort-menu,.browse-menu-popover,.optical-menu,.stream-loading,.stream-loading-card
+) {
+  backdrop-filter:none!important;
+}
+html[data-theme] body.mat-liquid[data-glass-budget="local"][data-view="player"]:not(
+  .window-resizing,.focus-hide,.panel-open,.queue-open,.command-open,.shortcut-open,.creative-editing,.comfort-motion,.reduced-motion,.drop-active
+):not(:has(dialog:modal,.stream-loading.show,[popover]:popover-open:not(#moteLayer))) .titlebar-tools {
+  backdrop-filter:var(--optical-local-blur)!important;
+}
+html[data-theme] body.mat-liquid :is(.sidebar,.transport,.mini-player,#effectPanel,#queueDrawer,.stream-loading-card) {
+  border-color:var(--optical-edge);
+}
+html[data-theme] body #streamLoading,
+html[data-theme] body .drop-overlay,
+#qqNativeDialog::backdrop {
+  backdrop-filter:none;
+}
+html[data-theme] body[data-glass-budget="tint"] #collageCenterBlur {
+  --collage-effective-blur:min(8px,var(--collage-blur-strength,16px));
+}
+html[data-theme] body .drop-overlay { visibility:hidden; }
+html[data-theme] body.drop-active .drop-overlay { visibility:visible; }
+
+/* Document surfaces in paint order. Native popovers and dialogs use the top layer. */
+:root {
+  --layer-reading:40;
+  --layer-shared-art:45;
+  --layer-feedback:820;
+  --layer-sheet-veil:860;
+  --layer-sheet:870;
+  --layer-shortcuts:920;
+  --layer-details:930;
+  --layer-notice:935;
+  --layer-command:940;
+  --layer-editor:960;
+  --layer-stream:1100;
+}
+html[data-theme] body #lyricStage { z-index:var(--layer-reading); }
+html[data-theme] body :is(#panelBackdrop,#queueBackdrop) { z-index:var(--layer-sheet-veil); }
+html[data-theme] body :is(#effectPanel,#queueDrawer) { z-index:var(--layer-sheet); }
+html[data-theme] body.panel-open :is(#queueDrawer,#queueBackdrop),
+html[data-theme] body.queue-open :is(#effectPanel,#panelBackdrop) { visibility:hidden; transition:none; }
+html[data-theme] body #shortcutOverlay { z-index:var(--layer-shortcuts); }
+html[data-theme] body #trackDetailOverlay { z-index:var(--layer-details); }
+html[data-theme] body #toast { z-index:var(--layer-notice); }
+html[data-theme] body #commandCenter { z-index:var(--layer-command); }
+html[data-theme] body #lyricEditorOverlay { z-index:var(--layer-editor); }
+html[data-theme] body #streamLoading { z-index:var(--layer-stream); }
+html[data-theme] body #streamLoading.show { visibility:visible; transition:opacity var(--motion-menu) ease; }
+html[data-theme] body #streamLoading:not(.show) { pointer-events:none; }
+html[data-theme] body #moteLayer { z-index:var(--mote-plane,var(--layer-feedback))!important; }
+html[data-theme] body #moteLayer:popover-open { z-index:auto!important; }
+
+@media (forced-colors:active), (prefers-reduced-motion:reduce) {
+  html[data-theme] body.mat-liquid .titlebar-tools { --optical-local-blur:none; }
+}

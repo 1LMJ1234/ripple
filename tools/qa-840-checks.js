@@ -1,0 +1,72 @@
+'use strict';
+const path=require('node:path');
+exports.run=async({evaluate,click,call,capture,assert,wait,report,root})=>{
+ await wait(1100);
+ const until=async(expression,label)=>{for(let i=0;i<100;i++){if(await evaluate(expression)){assert(true,label);return;}await wait(150);}assert(false,label);};
+ const key=async(key,code=key,extra={})=>{await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,...extra});await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,...extra});await wait(100);};
+ assert(await evaluate('CreativeStudio.inspect().deferred===true&&typeof CreativeCore==="undefined"&&!document.getElementById("creativeStudio")'),'Startup does not construct unused creative editor');
+ assert(!report.initialScripts.some(name=>['creative-core.js','creative-studio.js'].includes(name)),'Creative modules are absent from initial script loads');
+ await evaluate(`(async()=>{state.tracks=await ripple.importAudioPaths(${JSON.stringify([path.join(root,'tools/fixtures/audio/tone.wav')])});for(const t of state.tracks)t.userConfirmed=true;selectTrack(0,true,{deferEnrichment:true});state.volume=0;applyMasterGain();state.playMode='loop';audio.loop=true;await playAudio();})()`);
+ await until('!audio.paused','Real music plays during UI polish checks');
+ await evaluate('switchView("online");state.onlineSeq++;state.onlineLoading=false;');await wait(300);
+ report.listCost=await evaluate('(()=>{const start=performance.now();renderOnlineResults({netease:Array.from({length:423},(_,i)=>({platform:"netease",id:"qa-"+i,title:"音乐细节 "+i,artist:"测试歌手 "+i,album:"原生长列表",duration:208,qualities:["high"]}))},"长列表性能检查");return{initialMs:performance.now()-start,rows:document.querySelectorAll("#onlineList .online-row").length};})()');
+ assert(report.listCost.rows===120,'Large online result builds only first 120 rows');
+ await evaluate('document.getElementById("onlineMore").focus({preventScroll:true});');await click('#onlineMore');
+ assert(await evaluate('document.querySelectorAll("#onlineList .online-row").length===180'),'Native load-more appends 60 rows');
+ await evaluate('document.querySelectorAll("#onlineList .online-row")[179].focus({preventScroll:true});');await key('ArrowDown');
+ assert(await evaluate('document.activeElement.dataset.online==="180"&&state.onlineRenderLimit===240'),'ArrowDown loads next batch and follows correct global result index');
+ await evaluate('document.activeElement.blur();const list=document.getElementById("onlineList");list.scrollTop=list.scrollHeight;list.dispatchEvent(new Event("scroll"));');await wait(250);
+ assert(await evaluate('state.onlineRenderLimit===300'),'Near-bottom scroll appends exactly one bounded batch');
+ await evaluate('while(document.getElementById("onlineMore"))appendOnlineResults();');
+ assert(await evaluate('document.querySelectorAll("#onlineList .online-row").length===423&&document.querySelectorAll("#onlineList .online-row")[422].querySelector("strong").textContent==="音乐细节 422"&&!document.getElementById("onlineMore")'),'All results remain reachable without duplicate or missing indices');
+ await evaluate('renderOnlineResults({netease:[{id:"fresh",platform:"netease",title:"新的结果",artist:"新歌手"}]},"新搜索");');
+ assert(await evaluate('state.onlineRows.length===1&&document.querySelectorAll("#onlineList .online-row").length===1&&!document.getElementById("onlineMore")'),'New query releases old batches');
+ for(const theme of ['light','dark']){
+   await evaluate(`Appearance.set(${JSON.stringify(theme)});switchView("online");`);await wait(300);await capture('online-'+theme);
+   assert(await evaluate('parseFloat(getComputedStyle(document.querySelector("#onlineList .platform-badge")).fontSize)>=10'),'Online metadata remains readable in '+theme);
+   await evaluate('switchView("library");state.mine.loaded=true;');await wait(240);await capture('library-'+theme);
+   await evaluate('switchView("mine");');await wait(240);await capture('mine-'+theme);await evaluate('switchView("library");executeCommand("listening-stats");');await capture('stats-'+theme);
+   assert(await evaluate('document.querySelector("#statsBars").children.length===14'),'Listening stats renders daily bars in '+theme);
+   await click('#statsBack');assert(await evaluate('document.querySelector("#statsBars").children.length===0&&document.querySelector("#statsTopTracks").children.length===0'),'Closing stats releases charts in '+theme);
+   await evaluate('executeCommand("listening-stats");executeCommand("smart-playlists");');
+   assert(await evaluate('document.querySelector("#statsBars").children.length===0'),'Opening another studio clears hidden stats');
+   await evaluate('FeatureStudios.close(document.getElementById("smartStudio"));executeCommand("library-checkup");');await capture('checkup-'+theme);await evaluate('FeatureStudios.close(document.getElementById("checkupStudio"));');
+   await evaluate('UiLayout.openDestination("tools:.remote-control-setting");');await capture('remote-card-'+theme);await evaluate('closePanel();switchView("player");MusicSpace.setMode("standard");');
+   await evaluate('document.getElementById("lyricEditorOpen").click();');
+   assert(await evaluate('document.activeElement.id==="lyricEditorText"'),'Lyric editor initially focuses editable text in '+theme);
+   await evaluate('document.getElementById("lyricEditorText").value=Array.from({length:500},(_,i)=>"歌词 "+i).join("\\n");');await click('#lyricEditorPlain');
+   await evaluate('window.qaUntouchedLine=document.getElementById("lyricEditorLines").children[40];');
+   await click('#lyricEditorStamp');
+   assert(await evaluate('document.getElementById("lyricEditorLines").children[40]===window.qaUntouchedLine&&document.querySelectorAll(".lyric-editor-line.cursor").length===1'),'Stamp updates affected lines without rebuilding 500 rows');
+   await click('#lyricEditorUndoStamp');
+   assert(await evaluate('document.querySelector(".lyric-editor-line.cursor").textContent.includes("歌词 0")&&document.querySelector(".lyric-editor-line .time").textContent==="--:--.-"'),'Undo restores the actual previously stamped line');
+   await evaluate('document.getElementById("lyricEditorClock").setAttribute("tabindex","0");document.getElementById("lyricEditorClock").focus();');await key(' ','Space');
+   assert(await evaluate('!audio.paused&&document.querySelector(".lyric-editor-line.cursor").textContent.includes("歌词 1")'),'Space stamps without pausing underlying music');
+   await capture('lyric-editor-'+theme);
+   await evaluate('window.qaClockChanges=0;window.qaClockObserver=new MutationObserver(()=>window.qaClockChanges++);Object.defineProperty(document,"hidden",{configurable:true,get:()=>true});document.dispatchEvent(new Event("visibilitychange"));window.qaClockObserver.observe(document.getElementById("lyricEditorClock"),{childList:true,characterData:true,subtree:true});');await wait(450);
+   assert(await evaluate('window.qaClockChanges===0'),'Hidden document stops editor clock DOM updates');
+   await evaluate('window.qaClockObserver.disconnect();delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));');
+   await evaluate('document.getElementById("lyricEditorSave").focus();');await key('Tab');
+   assert(await evaluate('!!document.activeElement.closest("#lyricEditorOverlay")'),'Editor keeps keyboard focus inside its modal');
+   await key('Escape');assert(await evaluate('document.getElementById("lyricEditorOverlay").hidden&&!document.getElementById("lyricEditorLines").children.length&&!document.getElementById("lyricEditorText").value'),'Escape closes editor and releases text rows');
+   await evaluate('SoundLab.open();');await wait(250);await click('[data-sound-tab="personal"]');
+   // Controlled enumerateDevices data exercises the real UI listener, without switching hardware output.
+   await evaluate('window.qaSink=state.audioContext.sinkId;window.qaOriginalEnumerate=navigator.mediaDevices.enumerateDevices;navigator.mediaDevices.enumerateDevices=async()=>[{kind:"audiooutput",deviceId:"qa-speaker",label:"测试音箱"}];navigator.mediaDevices.dispatchEvent(new Event("devicechange"));');
+   await until('!!document.querySelector("#soundOutput option[value=qa-speaker]")','Device-change event refreshes open output picker');
+   await capture('sound-devices-'+theme);await evaluate('navigator.mediaDevices.enumerateDevices=window.qaOriginalEnumerate;SoundLab.close();');
+   assert(await evaluate('!audio.paused&&state.audioContext.sinkId===window.qaSink'),'Device refresh keeps music playing in '+theme);
+   for(const mode of ['vinyl','stage','immersive']){await evaluate('MusicSpace.setMode('+JSON.stringify(mode)+');');await wait(500);await capture(mode+'-'+theme);assert(await evaluate('(()=>{const e=document.querySelector("#playerView .transport"),r=e.getBoundingClientRect(),s=getComputedStyle(e);return s.display==="none"||s.visibility==="hidden"||Number(s.opacity)===0||r.width===0||r.left>=-2&&r.right<=innerWidth+2&&r.bottom<=innerHeight+2;})()'),'Transport stays inside viewport '+mode+' '+theme);}
+   await evaluate('MusicSpace.setMode("standard");');
+ }
+ await evaluate('const p=CreativeStudio.open();CreativeStudio.close();window.qaLazyPending=p;');await evaluate('window.qaLazyPending');
+ assert(await evaluate('!document.querySelector("#creativeStudio")?.open'),'Closing during deferred load cancels opening intent');
+ await click('#creativeOpen');await until('document.getElementById("creativeStudio")?.open&&!CreativeStudio.inspect().busy&&!CreativeStudio.inspect().capturing','First-use module load opens real creative editor');
+ assert(await evaluate('document.querySelectorAll("#creativeOpen").length===1&&document.querySelectorAll("[data-command=creative-studio]").length===1'),'Lazy initialization preserves one sidebar and command entry');
+ await capture('creative-first-use');await evaluate('CreativeStudio.close();');
+ assert(await evaluate('!CreativeStudio.inspect().opened&&CreativeStudio.inspect().previewRaf===0'),'Creative editor stops preview work after closing');
+ assert(await evaluate('!audio.paused&&state.volume===0&&state.tracks[state.current].title==="tone"'),'All performance and style changes preserve actual playback');
+};
+exports.restart=async({evaluate,assert})=>{
+ assert(await evaluate('CreativeStudio.inspect().deferred===true&&!document.getElementById("creativeStudio")'),'Restart keeps optional editor deferred');
+ assert(await evaluate('document.getElementById("lyricEditorOverlay").hidden&&!document.getElementById("lyricEditorLines").children.length'),'Restart has no retained editor DOM');
+};

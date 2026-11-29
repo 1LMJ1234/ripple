@@ -1,0 +1,117 @@
+'use strict';
+const assert=require('node:assert/strict'),P=require('../../../pv-stage');
+const lines=[{t:0,text:'让每一道光，穿过回声'},{t:2,text:'听见你心中的星海'},{t:4,text:'把夜晚写成会发光的诗'},{t:4.15,text:'快速短句'},{t:4.15,text:'重复时间'},{t:6,text:'Color the silence'}];
+const cache=new Map(),get=i=>{if(!cache.has(i))cache.set(i,P.compose(lines[i],lines[i+1],i));return cache.get(i);};
+assert(get(0).glyphs.some(g=>g.hero)&&get(0).glyphs.some(g=>!g.hero));assert.equal(get(1).vertical,true);assert.notEqual(get(0).glyphs[0].size,get(0).glyphs.find(g=>g.hero).size);
+for(const pace of [.35,.65,1.1])for(const strength of [.65,1.3])for(const t of [0,2,4,4.15,6]){
+  const a=P.camera(lines,t-1e-7,get,false,pace,strength),b=P.camera(lines,t+1e-7,get,false,pace,strength);
+  assert(Math.hypot(a.x-b.x,a.y-b.y)<.1,'Camera remains continuous at '+t);assert(Math.abs(a.scale-b.scale)<.01);assert.deepEqual(b,P.camera(lines,t+1e-7,get,false,pace,strength));
+}
+for(const c of cache.values())for(const g of c.glyphs){assert([g.x,g.y,g.size,g.start,g.angle].every(Number.isFinite));assert(g.size>=70&&g.size<=180);}
+const unicode=P.compose({t:0,text:'星👩‍🚀海é'},null,1);assert.deepEqual(unicode.glyphs.map(g=>g.text),['星','👩‍🚀','海','é']);
+const timed=P.compose({t:0,text:'light comes',words:[{text:'light ',startTime:1,endTime:2},{text:'comes',startTime:3,endTime:5}]},null);assert(timed.timed);assert.equal(timed.glyphs[0].start,1);assert.equal(timed.glyphs[6].start,3);assert.equal(P.state(timed.glyphs[0],.9,'words',false,true).sync,0);
+assert.equal(P.compose({t:0,text:'word',words:[{text:'wrong',startTime:0,endTime:2}]},null).timed,false);
+const long=P.compose({t:0,text:'长'.repeat(5000)},null);assert.equal(long.glyphs.length,160);assert(long.truncated);
+const g=get(0).glyphs[0];assert.equal(P.state(g,-2).alpha,0);assert.equal(P.state(g,10).alpha,1);assert.equal(P.state(g,10).glow,0);assert.equal(P.state(g,.1,'normal').alpha,1);assert.equal(P.state(g,.1,'highlight',true).glow,0);
+assert.deepEqual(P.camera(lines,2.5,get,true),P.camera(lines,3.5,get,true));
+console.log('[PASS] PV glyph hierarchy, horizontal/vertical composition, Unicode, real-word clocks, deterministic continuous camera, duplicate/rapid lyrics, quiet mode and long-text bounds');
+
+for(const variant of ['script','floating','scatter','flow']){
+ const get=i=>P.compose(lines[i],lines[i+1],i,variant);
+ assert.equal(get(1).variant,variant);
+ for(const t of [2,4,4.15,6]){
+  const a=P.camera(lines,t-1e-7,get),b=P.camera(lines,t+1e-7,get);
+  assert(Math.hypot(a.x-b.x,a.y-b.y)<.1,variant+' continuous boundary');
+ }
+ assert.deepEqual(P.camera(lines,2.4,get,true),P.camera(lines,3.3,get,true));
+ assert(get(0).glyphs.every(g=>[g.x,g.y,g.size,g.start].every(Number.isFinite)));
+}
+assert(P.compose(lines[1],lines[2],1,'floating').cy<P.compose(lines[1],lines[2],1,'script').cy);
+assert(P.compose(lines[0],lines[1],0,'scatter').glyphs.some(g=>Math.abs(g.y)>150));
+console.log('[PASS] Four reference-derived PV styles have distinct geometry, bounded glyphs and continuous media-time camera paths');
+
+const enter=get(0).glyphs[1];
+assert(P.state(enter,enter.start+.08,'characters').blur>0);
+assert(P.state(enter,enter.start+.08,'mist').blur>P.state(enter,enter.start+.08,'characters').blur);
+assert(P.state(enter,enter.start+.08,'rise').y>0);
+assert.equal(P.state(enter,enter.start+1,'mist').blur,0);
+assert.equal(P.state(enter,enter.start+1,'rise').y,0);
+assert.equal(P.state(enter,enter.start+.08,'normal').alpha,1);
+const fading=get(0).glyphs.map(g=>P.state(g,.15,'fade').alpha);
+assert(fading.every(a=>a===fading[0]),'Whole-line fade shares one clock');
+assert.equal(P.state(enter,enter.start+.08,'characters',true).blur,0);
+console.log('[PASS] PV supports clear character entry, mist, rise, whole-line fade and reduced-motion overrides');
+
+for(const variant of ['script','floating','scatter','flow']){
+ const c=P.compose(lines[0],lines[1],0,variant),h=1e-5;
+ for(const n of c.focus.slice(1,-1)){
+  const a=P.lineFocus(c,n.t-h),b=P.lineFocus(c,n.t),d=P.lineFocus(c,n.t+h);
+  const left=[(b.x-a.x)/h,(b.y-a.y)/h],right=[(d.x-b.x)/h,(d.y-b.y)/h];
+  assert(Math.hypot(left[0]-right[0],left[1]-right[1])<.8,variant+' continuous glyph velocity');
+  if(variant==='script')assert(Math.hypot(...left)>30,'Tracking no longer stops at every character');
+ }
+ for(const t of [2,4,4.15,6]){
+  const get=i=>P.compose(lines[i],lines[i+1],i,variant);
+  const a=P.camera(lines,t-h,get),b=P.camera(lines,t+h,get);
+  for(let i=0;i<lines.length;i++)for(const k of ['active','before','after'])assert(Math.abs(P.presence(i,a)[k]-P.presence(i,b)[k])<.002,'Neighbour opacity stays continuous');
+ }
+}
+const same=P.compose({t:0,text:'星光',words:[{text:'星光',startTime:1,endTime:1}]},null);
+assert.equal(same.focus.length,1);assert(Number.isFinite(P.lineFocus(same,1).x));
+console.log('[PASS] Monotone C1 glyph tracking, merged simultaneous word focus and continuous neighbour opacity across lyric boundaries');
+
+const stanzaLine={t:0,text:'晚风吹过旧街道，灯影落在归途 It’s time to go'};
+const stanza=P.compose(stanzaLine,{t:5},0,'stanzas','phrase');
+assert(stanza.guides.length>1&&stanza.guides.length<=3);
+assert(stanza.glyphs.some(g=>g.hero)&&stanza.glyphs.some(g=>!g.hero));
+assert(stanza.glyphs.every(g=>Math.abs(g.x)+g.advance/2<700));
+assert(stanza.glyphs.some(g=>g.text==='It’s'));
+assert.equal(stanza.glyphs.map(g=>g.text).join(''),stanzaLine.text);
+const renderMotes=(time,detail=1)=>{
+ const motes=[];P.phraseParticles(stanza.bursts,time,detail,.5,(...mote)=>motes.push(mote));return motes;
+};
+assert.equal(renderMotes(-.2).length,0);
+assert.equal(renderMotes(7).length,0);
+assert.equal(renderMotes(.25,0).length,0);
+assert(renderMotes(.25).length>0&&renderMotes(.25).length<135);
+assert.deepEqual(renderMotes(.25),renderMotes(.25));
+console.log('[PASS] Lyric group wrapping, size hierarchy and deterministic light particles on the media clock');
+
+const safe={width:840,height:540,measure:(text,size)=>({
+  x:size*(/^[\x00-\x7f]+$/.test(text)?text.length*.33:.49),y:size*.47,advance:size*.6
+})};
+const dense=[
+  {t:0,text:'雨水越过路口，我们循着路灯的方向向前走，直到云层透出黎明'},
+  {t:2,text:'灯影漫过归途，旧站台终于听见风声'},
+  {t:2.14,text:'I remember the words we wrote together beside a rain-streaked window'},
+  {t:2.28,text:'سنبقى هنا حتى يطلع الفجر'}
+];
+for(const variant of ['stanzas','script','floating','scatter','flow']){
+  const layouts=dense.map((line,i)=>P.compose(line,dense[i+1],i,variant,'phrase',safe));
+  for(const [index,c] of layouts.entries()){
+    assert.equal(c.glyphs.map(g=>g.text).join(''),dense[index].text);
+    assert(c.rowCount>=1);
+    const ink=c.glyphs.filter(g=>!g.space);
+    for(const [i,a] of ink.entries())for(const b of ink.slice(i+1)){
+      const xOverlap=Math.abs(a.x-b.x)<a.rx+b.rx-.01;
+      const yOverlap=Math.abs(a.y-b.y)<a.ry+b.ry+17;
+      assert(!(xOverlap&&yOverlap),variant+' glyph reach collision on line '+index);
+    }
+  }
+  const get=i=>layouts[i];
+  assert(layouts[0].rowCount>1);
+  const area={x:128,y:72,width:560,height:224};
+  for(const t of [1,1.99,2,2.02,2.139,2.141,2.27,2.29,4]){
+    const pose=P.camera(dense,t,get,false,.65,1.3),shots=P.safeShots(pose,get,area,1.4);
+    assert(shots.length>=1&&shots.length<=2);
+    for(const shot of shots){
+      assert(shot.x-shot.width/2>=area.x-.001&&shot.x+shot.width/2<=area.x+area.width+.001);
+      assert(shot.y-shot.height/2>=area.y-.001&&shot.y+shot.height/2<=area.y+area.height+.001);
+    }
+    if(shots.length===2)assert(shots[0].y+shots[0].height/2<shots[1].y-shots[1].height/2);
+  }
+}
+const rtl=P.compose(dense[3],null,3,'script','fade',safe);
+assert(rtl.glyphs.some(g=>g.text==='سنبقى'&&g.joined));
+assert(rtl.glyphs.filter(g=>!g.space)[0].x>rtl.glyphs.filter(g=>!g.space)[1].x);
+console.log('[PASS] All PV variants pack enlarged and rotated glyphs, fit compact viewports and keep rapid transitions in separate bands');

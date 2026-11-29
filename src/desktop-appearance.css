@@ -1,0 +1,45 @@
+:root[data-theme="light"] { --desktop-surface:rgba(252,250,245,.95); --desktop-text:#29312D; --desktop-secondary:#62685F; --desktop-edge:rgba(46,51,43,.23); --desktop-control-fill:linear-gradient(150deg,rgba(254,253,250,.98),rgba(240,237,230,.94)); }
+:root[data-theme="dark"] { --desktop-surface:rgba(32,37,33,.95); --desktop-text:#E9E7DE; --desktop-secondary:#ACB3A8; --desktop-edge:rgba(219,224,211,.23); --desktop-control-fill:linear-gradient(150deg,rgba(40,46,41,.97),rgba(23,27,24,.94)); }
+body { background:transparent; }
+.lyric-shell { background:var(--desktop-surface,rgba(32,37,33,.95)); color:var(--desktop-text,#E9E7DE); }
+#mainLine,#track { color:var(--desktop-text,#E9E7DE); text-shadow:none; }
+#transLine,#artist,#source { color:var(--desktop-secondary,#ACB3A8); }
+/* Transparent desktop lyrics are the default; the optional plate is one surface. */
+.lyric-shell { background:transparent; }
+.drag-surface { background:var(--desktop-surface); color:var(--desktop-text); backdrop-filter:none; }
+.drag-surface::before { display:none; animation:none; }
+.aura { display:none; }
+body[data-surface="clear"] .drag-surface { background:transparent; border-color:transparent; box-shadow:none; grid-template-columns:1fr; padding:12px 24px; }
+body[data-surface="panel"] .drag-surface {
+  background-image:linear-gradient(148deg,rgba(236,221,188,.15),transparent 56%,rgba(0,0,0,.07));
+}
+:root[data-theme="light"] body[data-surface="panel"] .drag-surface {
+  background-image:linear-gradient(148deg,rgba(255,255,255,.84),transparent 56%,rgba(102,85,58,.08));
+}
+:root:is([data-form="stage"],[data-form="ribbon"]) body .drag-surface,body .lyric-shell:not(.locked) .drag-surface { padding-top:46px; }
+body[data-surface="clear"] .track-line,body[data-surface="clear"] .progress,body[data-surface="clear"] .resize-hint { display:none; }
+body[data-surface="clear"] #mainLine { color:#fff; -webkit-text-fill-color:#fff; background:none; -webkit-text-stroke:.7px rgba(0,0,0,.7); paint-order:stroke fill; text-shadow:0 2px 5px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.55); }
+body[data-surface="clear"] #transLine { color:#fff; text-shadow:0 1px 4px #000,0 0 6px #000; }
+body[data-surface="clear"] :is(#nextLine,#nextTransLine,#outgoingLine) { color:#fff; text-shadow:0 2px 5px #000; }
+body[data-surface="panel"] :is(#nextLine,#nextTransLine,#outgoingLine) { color:var(--desktop-text); }
+#mainLine:lang(ja) { font-family:"Yu Mincho","Noto Serif JP","Meiryo",var(--lyric-font-family); }
+#mainLine:lang(ko) { font-family:"Malgun Gothic","Noto Sans KR",var(--lyric-font-family); }
+body[data-surface="panel"] #mainLine { background:none; -webkit-text-fill-color:var(--desktop-text); color:var(--desktop-text); }
+body[data-surface] #mainLine[data-entrance="words"] { text-shadow:none; -webkit-text-stroke:0; }
+body[data-surface="panel"] #mainLine[data-entrance="words"] { --desktop-word-ink:var(--desktop-text); }
+#mainLine[data-entrance="ripple"] .desktop-lyric-unit {
+  position:relative;
+  top:var(--lyric-ripple-lift,0px);
+  color:color-mix(in srgb,var(--accent) calc(var(--lyric-ripple-light,0) * 100%),var(--desktop-word-ink,var(--desktop-text,#f4f6fb)));
+  -webkit-text-fill-color:currentColor;
+}
+body[data-surface="panel"] #mainLine[data-entrance="ripple"] { --desktop-word-ink:var(--desktop-text); }
+
+body[data-surface="panel"] #lyricShell[data-lyric-handoff] .lyrics::before {
+  content:"";
+  position:absolute;
+  inset:-4px 0;
+  pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(var(--accent-rgb),.19),transparent 73%);
+  opacity:var(--cue-light,0);
+}

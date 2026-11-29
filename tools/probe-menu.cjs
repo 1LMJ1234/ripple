@@ -1,0 +1,6 @@
+const f=require('fs');const s=f.readFileSync('artifacts/visual-audit/optical-867-verify.js','utf8');f.writeFileSync('artifacts/visual-audit/probe-menu.js',s.slice(0,s.indexOf("  const dir=path.join(__dirname,'optical-867')"))+String.raw`
+await app.ev('UiLayout.openDestination("visual:.material-layout-setting")');await wait(300);await app.ev('document.querySelector("#settingsDestinations > summary").click()');await wait(300);
+console.log(await app.ev('(()=>{const n=document.querySelector(".settings-jump-nav");return{layout:UiLayout.inspect(),style:n.style.cssText,scroll:n.scrollHeight,height:n.getBoundingClientRect().height,rows:getComputedStyle(n).gridTemplateRows,items:[...n.children].map(b=>({t:b.textContent,d:getComputedStyle(b).display,h:b.getBoundingClientRect().height}))}})()'));
+console.log(await app.ev('({url:location.href,fn:SurfaceGeometry.place.toString(),anchor:document.querySelector("#settingsDestinations > summary").getBoundingClientRect().toJSON(),viewport:[innerWidth,innerHeight]})'));
+console.log(await app.ev('SurfaceGeometry.place(document.querySelector(".settings-jump-nav"),document.querySelector("#settingsDestinations > summary").getBoundingClientRect(),{width:554})'));
+app.close();child.kill();})();`);

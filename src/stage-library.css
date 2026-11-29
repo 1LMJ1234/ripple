@@ -1,0 +1,27 @@
+/* The stage library stays within the existing settings rail in both themes. */
+#studioMenu .stage-library-filters { display:flex; gap:5px; flex-wrap:wrap; padding:12px 2px 6px; flex:none; }
+html[data-theme] #studioMenu .stage-library-filters button { min-height:36px; flex:1 1 auto; padding:7px 9px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-raised); color:var(--text-secondary); font:500 11px/1.4 'Segoe UI','Microsoft YaHei',sans-serif; cursor:pointer; transition:background-color var(--motion-hover) var(--motion-ease),color var(--motion-hover) var(--motion-ease),border-color var(--motion-hover) var(--motion-ease); }
+html[data-theme] #studioMenu .stage-library-filters button:hover { background:var(--state-hover); color:var(--text-primary); }
+html[data-theme] #studioMenu .stage-library-filters button[aria-pressed="true"] { background:color-mix(in srgb,var(--accent) 13%,var(--bg-raised)); border-color:var(--accent); color:var(--text-primary); }
+#studioMenu .stage-library-filters:focus-within { position:relative; z-index:1; }
+#studioMenu[data-path="舞台镜头/舞台构图"] .studio-menu-list { scrollbar-gutter:stable; }
+#studioMenu[data-path="舞台镜头/舞台构图"] .studio-option { scroll-margin-block:8px; }
+#studioMenu[data-path="舞台镜头/舞台构图"] .direction-preview { flex:none; }
+#studioMenu [data-direction-preview^="folio_"] .direction-preview i { font-style:normal; }
+[data-direction-preview="folio_still"] .direction-preview,
+[data-direction-preview="folio_glow"] .direction-preview,
+[data-direction-preview="folio_rail"] .direction-preview { flex-direction:column; gap:0; }
+[data-direction-preview="folio_glow"] .direction-preview i:nth-child(2) { text-shadow:0 0 10px var(--accent); }
+[data-direction-preview="folio_steps"] .direction-preview i:first-child { translate:0 -9px; }
+[data-direction-preview="folio_steps"] .direction-preview i:last-child { translate:0 9px; }
+[data-direction-preview="folio_press"] .direction-preview { display:grid; grid-template-columns:repeat(2,auto); gap:1px 8px; }
+[data-direction-preview="folio_press"] .direction-preview i:first-child { grid-column:1 / -1; border-bottom:1px solid var(--border-subtle); }
+[data-direction-preview="folio_voice"] .direction-preview i:nth-child(2) { font-size:19px; }
+[data-direction-preview="folio_scatter"] .direction-preview i:first-child,
+[data-direction-preview="folio_loop"] .direction-preview i:nth-child(2) { translate:0 -8px; }
+[data-direction-preview="folio_scatter"] .direction-preview i:last-child { translate:0 10px; }
+[data-direction-preview="folio_ensemble"] .direction-preview i { padding:2px 4px; border:1px solid var(--border-subtle); border-radius:7px; }
+[data-direction-preview="folio_clock"] .direction-preview { border-inline-start:1px solid var(--accent); border-radius:25% 8px 8px 25%; }
+[data-direction-preview="folio_paint"] .direction-preview i:nth-child(2) { rotate:-8deg; border-block:1px solid var(--accent); }
+#chatMessages { touch-action:pan-y; overscroll-behavior:contain; }
+#chatMessages:focus-visible { outline-offset:-3px; border-radius:12px; }

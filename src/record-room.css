@@ -1,0 +1,125 @@
+/* A record collection, paper jackets, and an original machined deck. */
+body:is([data-playback-view="collage"],[data-single-mode="vinyl"][data-playback-view="single"]) #playerView { background:var(--bg-canvas); }
+body:is([data-playback-view="collage"],[data-single-mode="vinyl"][data-playback-view="single"]) .focus-lyric { display:none; }
+body:is([data-playback-view="collage"],[data-single-mode="vinyl"][data-playback-view="single"]) #playerView .player-stage { display:block; position:absolute; inset:0; min-height:0; pointer-events:none; transform:none; }
+html[data-theme] body:is([data-playback-view="collage"],[data-single-mode="vinyl"][data-playback-view="single"]) #playerView .transport { pointer-events:auto; z-index:12; opacity:1; visibility:visible; transform:none; filter:none; border-radius:16px; box-shadow:0 8px 26px rgba(0,0,0,.08); }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .controls-row { display:flex; gap:8px; justify-content:space-between; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .transport-cluster { display:flex; flex:0 0 auto; gap:4px; padding-left:0; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .control { width:36px; min-width:36px; height:36px; padding:0; border-radius:8px; font-size:10px; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .play-button { width:46px; min-width:46px; height:46px; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .recommend-quick { display:none; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .volume-control { min-width:98px; width:98px; gap:4px; padding:0; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .volume-control input { width:40px; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport .volume-control output { min-width:18px; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport :is(.noise-quick,.sleep-quick) span { display:none; }
+.room-toolbar { gap:16px; }
+.room-toolbar > button { border:0; background:transparent; padding-inline:0; font-size:12px; }
+.room-views { border:0; border-radius:7px; padding:3px; background:var(--state-hover); }
+.room-views button { font-size:12px; border-radius:5px; min-height:34px; padding:6px 18px; background:transparent; }
+.room-toolbar select { min-height:36px; font-size:12px; border-radius:6px; padding:6px 14px; background:var(--bg-surface); }
+#collageViewport { border-radius:0; background:var(--bg-canvas); z-index:2; top:162px; bottom:168px; }
+#collageHeading { position:absolute; top:92px; left:calc(var(--ui-sidebar-width) + 38px); z-index:2; }
+#collageHeading[hidden] { display:none; }
+#collageHeading small { font-size:9px; letter-spacing:2.6px; color:var(--text-secondary); }
+#collageHeading h2 { font:25px Georgia,'Songti SC','SimSun',serif; letter-spacing:1px; margin:8px 0 0; }
+.queue-poster { border-radius:3px; border:1px solid rgba(var(--ink-rgb),.10); box-shadow:0 3px 10px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.08); background:var(--bg-raised); }
+.queue-poster:hover { box-shadow:0 7px 20px rgba(0,0,0,.12); }
+.poster-art { position:absolute; inset:0; width:100%; height:100%; background:none; }
+.poster-art img { width:100%; height:100%; object-fit:cover; display:block; }
+.queue-poster:not(.current) .poster-art::after { inset:0; background:rgba(23,26,24,.12); }
+.poster-copy { position:absolute; inset:auto 8px 8px; padding:7px 10px; background:var(--bg-surface); box-shadow:0 2px 8px rgba(0,0,0,.04); }
+.poster-copy small { font-size:9px; letter-spacing:1px; }
+.poster-copy h3 { margin:3px 0 2px; font:17px Georgia,'Songti SC','SimSun',serif; line-height:1.3; }
+.poster-copy > p { font-size:11px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.queue-poster.current { border:1px solid var(--accent); }
+.queue-poster.current .poster-copy { border-left:3px solid var(--accent); }
+.queue-poster.current small { color:var(--accent); }
+.queue-poster.expanded { border-radius:4px; grid-template-columns:48% 52%; }
+.queue-poster.expanded .poster-art { position:relative; inset:auto; }
+.queue-poster.expanded .poster-copy { position:relative; inset:auto; box-shadow:none; border-left:0; background:var(--bg-surface); padding:24px; }
+.queue-poster.expanded h3 { font-size:25px; line-height:1.4; }
+.poster-details button { font-size:12px; border-radius:5px; }
+html[data-theme] .poster-details [data-poster-play] { color:var(--on-accent); background:var(--accent); border-color:var(--accent); }
+#collageTools { z-index:3; bottom:124px; left:calc(var(--ui-sidebar-width) + 38px); right:24px; font-size:11px; }
+#collageTools button { font-size:11px; min-height:36px; border-radius:5px; padding:7px 12px; }
+#collageTools label { font-size:11px; }
+#vinylRoom { top:92px; bottom:138px; left:calc(var(--ui-sidebar-width) + 38px); right:38px; padding:0; border:0; border-radius:0; background:var(--bg-canvas); z-index:2; grid-template-columns:minmax(220px,280px) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); column-gap:48px; row-gap:22px; overflow:visible; }
+.record-room-heading { grid-column:1/-1; display:flex; align-items:flex-end; justify-content:space-between; padding-bottom:20px; border-bottom:1px solid var(--border-subtle); }
+.record-room-heading small,.now-record > small,.picked-copy > small { font-size:9px; letter-spacing:2.6px; color:var(--text-secondary); }
+.record-room-heading h1 { font:28px Georgia,'Songti SC','SimSun',serif; margin:8px 0 0; font-weight:400; letter-spacing:2px; }
+.record-room-heading > span { font-size:11px; color:var(--text-secondary); letter-spacing:2px; padding-bottom:3px; }
+.record-shelf { min-height:0; padding:0; overflow:visible; display:flex; flex-direction:column; }
+.rack-heading { display:flex; align-items:center; gap:8px; margin:0 0 12px; }
+.rack-heading h2 { font-size:13px; font-family:inherit; font-weight:500; margin:0; flex:1; white-space:nowrap; }
+.rack-heading select { min-height:32px; max-width:124px; font-size:11px; padding:5px 7px; border:1px solid var(--border-subtle); border-radius:4px; }
+html[data-theme] #rackSearch { width:100%; min-height:34px; font-size:11px; padding:7px 10px; border:1px solid var(--border-subtle); border-radius:4px; background:var(--bg-surface); margin:0 0 12px; }
+.rack-scroll { overflow-y:auto; overflow-x:hidden; min-height:0; flex:1; padding:6px 4px 0; scrollbar-width:thin; scrollbar-color:var(--border-subtle) transparent; }
+#recordShelf { grid-template-columns:1fr 1fr; column-gap:18px; row-gap:22px; }
+html[data-theme] .sleeve { border:0; border-radius:0; padding:0 0 14px; background:transparent; position:relative; min-width:0; text-align:left; touch-action:pan-y; }
+html[data-theme] .sleeve:hover { background:transparent; }
+.sleeve::after { content:''; height:5px; position:absolute; bottom:0; left:-5px; right:-5px; background:linear-gradient(#b8a789,#918369); border-bottom:2px solid #807764; box-shadow:0 4px 5px rgba(0,0,0,.10); }
+.sleeve-cover { display:block; width:100%; aspect-ratio:1; position:relative; overflow:hidden; background:var(--state-hover); transform:rotate(-2deg); transform-origin:50% 100%; transition:transform 240ms ease; box-shadow:1px 1px 0 #c7c5b5,3px 3px 0 rgba(41,49,45,.16),0 5px 10px rgba(0,0,0,.10); border:1px solid rgba(var(--ink-rgb),.08); }
+.sleeve:nth-child(2n) .sleeve-cover { transform:rotate(2deg); }
+.sleeve:hover .sleeve-cover,.sleeve[aria-pressed="true"] .sleeve-cover { transform:translateY(-7px) rotate(0); }
+.sleeve-cover img { width:100%; height:100%; display:block; object-fit:cover; }
+.sleeve-cover::after { content:''; position:absolute; inset:0; border-left:4px solid rgba(255,255,255,.18); box-shadow:inset 1px 0 4px rgba(0,0,0,.10); pointer-events:none; }
+.sleeve-number { position:absolute; right:5px; bottom:5px; color:#fcfaf5; background:#29312d; padding:2px 4px; font-size:10px; letter-spacing:1px; }
+.sleeve strong { margin:10px 0 4px; font-size:11px; font-weight:500; }
+.sleeve small { display:block; font-size:9px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:2px; }
+.sleeve.on-deck .sleeve-number::before { content:'● '; color:#d6bc82; }
+.rack-pagination { display:flex; align-items:center; gap:6px; padding-top:12px; }
+.rack-pagination small { flex:1; font-size:9px; letter-spacing:.4px; }
+.rack-pagination button { min-width:32px; min-height:32px; border:1px solid var(--border-subtle); border-radius:4px; background:var(--bg-surface); }
+#rackEmpty { font-size:12px; line-height:1.8; padding:12px 0; }
+.turntable-stage { justify-content:center; gap:0; min-width:0; }
+.now-record { text-align:center; max-width:100%; margin-bottom:6px; }
+.now-record h2 { font:24px Georgia,'Songti SC','SimSun',serif; line-height:1.5; margin:7px 0 4px; }
+.now-record p { font-size:11px; color:var(--text-secondary); margin:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#turntable { flex:1; width:100%; min-height:160px; max-width:650px; max-height:480px; overflow:visible; filter:drop-shadow(0 14px 13px rgba(29,42,32,.13)); }
+html[data-theme="dark"] #turntable { filter:brightness(.80) drop-shadow(0 14px 13px rgba(0,0,0,.24)); }
+#tonearmAssembly { transition:transform 260ms ease; }
+.needle-preview #tonearmAssembly { transition:none; }
+#recordCarrier { transform-origin:270px 240px; transition:transform 310ms cubic-bezier(.22,.7,.2,1),opacity 250ms ease; }
+#outgoingRecord { transform-origin:270px 240px; transition:transform 290ms ease,opacity 250ms ease; }
+#vinylRoom.record-exchanging[data-phase="lifting"] #recordCarrier,#vinylRoom.record-exchanging[data-phase="removing"] #recordCarrier { opacity:0; }
+#vinylRoom[data-phase="removing"] #outgoingRecord { transform:translate(-20px,-100px) rotate(-12deg); opacity:0; }
+#vinylRoom[data-phase="inserting"] #recordCarrier { animation:recordArrives 320ms cubic-bezier(.2,.65,.2,1) both; }
+#vinylRoom[data-phase="inserting"] #outgoingRecord,#vinylRoom[data-phase="settling"] #outgoingRecord { opacity:0; }
+#vinylRoom:not(.has-record) #recordCarrier { opacity:0; }
+@keyframes recordArrives { from { transform:translate(50px,-85px) rotate(12deg) scale(.93); opacity:0; } to { transform:translate(0,0) rotate(0) scale(1); opacity:1; } }
+#stylus:hover,#stylus:focus-visible { stroke:#c7ad79; stroke-width:1.5; fill:rgba(201,174,118,.10); outline:none; }
+#stylus[aria-disabled="true"] { cursor:not-allowed; }
+.deck-caption { display:flex; align-items:center; gap:18px; margin:4px 0 0; }
+#needleTime { font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.8px; }
+#vinylPlay { min-height:32px; padding:5px 15px; font-size:11px; border:1px solid var(--border-subtle); background:var(--bg-surface); border-radius:4px; }
+.turntable-stage .needle-help { margin:8px 0 0; font-size:10px; color:var(--text-secondary); letter-spacing:.3px; }
+#rackStatus { font-size:10px; color:var(--text-secondary); margin:8px 0 0; min-height:15px; text-align:center; }
+.record-dragging #turntable { outline:1px dashed var(--accent); outline-offset:8px; border-radius:16px; }
+.drop-ready #turntable { outline:2px solid var(--accent); }
+#recordGhost { position:fixed; z-index:999; width:140px; pointer-events:none; transform:translate(-50%,-55%) rotate(-7deg); box-shadow:0 18px 40px rgba(0,0,0,.22); }
+#recordGhost img { display:block; width:100%; aspect-ratio:1; object-fit:cover; }
+#recordGhost span { display:block; text-align:center; font-size:11px; padding:6px; background:var(--bg-raised); color:var(--text-primary); }
+.record-flight { position:fixed; z-index:900; object-fit:cover; pointer-events:none; box-shadow:0 10px 24px rgba(0,0,0,.18); }
+#pickedRecord { position:absolute; top:132px; left:12px; width:min(590px,calc(100% - 24px)); max-height:calc(100% - 142px); z-index:9; padding:24px; display:grid; grid-template-columns:180px minmax(0,1fr); gap:24px; border:1px solid var(--border-subtle); background:var(--bg-raised); box-shadow:0 20px 70px rgba(0,0,0,.18); border-radius:6px; animation:jacketOut 260ms ease both; }
+#pickedRecord[hidden] { display:none; }
+@keyframes jacketOut { from { transform:translateY(15px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+#pickedClose { position:absolute; top:6px; right:8px; width:36px; height:36px; font-size:22px; border:0; background:transparent; }
+.picked-jacket { position:relative; align-self:start; margin-top:14px; }
+.picked-jacket::before { content:''; position:absolute; top:12px; bottom:12px; left:35px; right:-20px; border-radius:50%; background:repeating-radial-gradient(circle,#1b211c 0 3px,#303a31 3.5px 4px); }
+.picked-jacket img { display:block; width:100%; aspect-ratio:1; object-fit:cover; position:relative; transform:rotate(-3deg); box-shadow:2px 3px 7px rgba(0,0,0,.18); }
+.picked-copy { overflow:auto; min-height:0; }
+.picked-copy h2 { font:23px Georgia,'Songti SC','SimSun',serif; line-height:1.4; margin:10px 0 6px; }
+.picked-copy > p { font-size:11px; color:var(--text-secondary); margin:0 0 14px; }
+#recordLoad { min-height:40px; font-size:12px; border:1px solid var(--accent); border-radius:4px; background:var(--accent); color:var(--on-accent); padding:8px 16px; }
+#recordTracks { margin:16px 0 0; display:grid; gap:0; }
+#recordTracks button { display:grid; grid-template-columns:22px minmax(0,1fr); padding:10px 4px; min-height:46px; border:0; border-bottom:1px solid var(--border-subtle); border-radius:0; background:transparent; text-align:left; column-gap:6px; }
+#recordTracks button > span { font-size:9px; color:var(--text-secondary); grid-row:1/3; align-self:center; }
+#recordTracks button strong { font-size:11px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#recordTracks button small { font-size:9px; margin-top:3px; }
+#recordTracks button[aria-current="true"] strong::before { content:'● '; color:var(--accent); }
+@media(max-width:1100px) { #vinylRoom { grid-template-columns:200px minmax(0,1fr); gap:20px 28px; right:24px; } .record-room-heading h1 { font-size:24px; } }
+@media(max-width:900px) { #vinylRoom { top:90px; grid-template-columns:170px minmax(0,1fr); gap:14px 24px; bottom:146px; } .record-room-heading { padding-bottom:14px; } .record-room-heading h1 { font-size:22px; } .record-room-heading > span { display:none; } .rack-heading { align-items:flex-start; flex-direction:column; gap:8px; } .rack-heading select { max-width:none; width:100%; } #recordShelf { gap:20px 12px; } .sleeve small { display:none; } .rack-pagination { gap:4px; } .rack-pagination small { max-width:86px; } .now-record > small { font-size:10px; } .now-record h2 { font-size:20px; } .turntable-stage .needle-help { font-size:9px; } #pickedRecord { top:124px; padding:20px; grid-template-columns:140px minmax(0,1fr); gap:22px; } }
+@media(max-height:760px) { #vinylRoom { row-gap:14px; } .record-room-heading h1 { font-size:22px; } .record-room-heading { padding-bottom:12px; } .now-record h2 { font-size:20px; } #rackStatus { margin-top:6px; } }
+body.comfort-motion :is(#tonearmAssembly,#recordCarrier,#outgoingRecord,.sleeve-cover),body.reduced-motion :is(#tonearmAssembly,#recordCarrier,#outgoingRecord,.sleeve-cover) { transition:none; }
+body.comfort-motion #pickedRecord,body.reduced-motion #pickedRecord { animation:none; }
+@media(prefers-reduced-motion:reduce) { #pickedRecord,#recordCarrier { animation:none; } #tonearmAssembly,#recordCarrier,#outgoingRecord,.sleeve-cover { transition:none; } }

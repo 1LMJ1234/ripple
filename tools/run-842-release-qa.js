@@ -1,0 +1,5 @@
+'use strict';
+const {spawn}=require('node:child_process'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),exe=path.join(root,'dist/release-8.42.0/Ripple-8.42.0-Windows-x64.exe');
+const runs=[['run-stage-library-qa.js','release-common','common'],['run-stage-library-qa.js','release-1180','1180'],['run-stage-library-qa.js','release-960','960'],['run-navigation-qa.js','navigation-common','common'],['run-polish-qa.js','polish-960','960'],['run-integration-qa.js','integration-common','common']];
+(async()=>{for(const [script,out,size]of runs){console.log('START '+out);const result=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,[path.join(__dirname,script),exe,path.join(root,'artifacts/qa-8.42',out),size],{cwd:root,stdio:'inherit',windowsHide:true});child.once('error',reject);child.once('exit',code=>resolve(code));});if(result!==0)throw Error('Release QA failed: '+out);console.log('PASS '+out);}console.log('All packaged regression runs passed');})().catch(error=>{console.error(error);process.exitCode=1;});

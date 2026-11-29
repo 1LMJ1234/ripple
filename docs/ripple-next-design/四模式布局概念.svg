@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1390" viewBox="0 0 1800 1390">
+  <defs>
+    <linearGradient id="cover" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#283d56"/><stop offset=".53" stop-color="#719c9a"/><stop offset="1" stop-color="#eed7ac"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#223448"/><stop offset="1" stop-color="#111a29"/></linearGradient>
+    <linearGradient id="stage" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#272438"/><stop offset="1" stop-color="#182b32"/></linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8b6d50"/><stop offset="1" stop-color="#423931"/></linearGradient>
+    <radialGradient id="vinyl"><stop stop-color="#343637"/><stop offset=".38" stop-color="#0e1012"/><stop offset=".62" stop-color="#292b2e"/><stop offset=".8" stop-color="#111315"/><stop offset="1" stop-color="#25272b"/></radialGradient>
+    <g id="shell">
+      <rect width="824" height="440" rx="20" fill="#14171e" stroke="#343947"/>
+      <path d="M20 0H94V440H20Q0 440 0 420V20Q0 0 20 0" fill="#10131a"/>
+      <text x="20" y="36" font-size="18" fill="#e5e8f1" font-weight="700">Ripple</text>
+      <rect x="10" y="66" width="74" height="32" rx="9" fill="#373147"/>
+      <text x="21" y="87" font-size="12" fill="#e3d4ff">正在播放</text>
+      <g font-size="12" fill="#a1a9b9"><text x="21" y="130">音乐库</text><text x="21" y="173">唱片架</text><text x="21" y="216">发现</text><text x="21" y="409">设置</text></g>
+      <path d="M94 54H824M94 364H824" stroke="#2c303b"/>
+      <text x="115" y="33" fill="#d2d7e1" font-size="13">正在播放</text>
+      <rect x="190" y="15" width="95" height="26" rx="8" fill="#292d39"/>
+      <g font-size="12" fill="#acb4c2"><text x="694" y="33">外观</text><text x="750" y="33">详情</text></g>
+      <rect x="114" y="385" width="36" height="36" rx="5" fill="url(#cover)"/>
+      <text x="160" y="398" fill="#e5e8ee" font-size="12">迟暮回声</text><text x="160" y="416" fill="#8e98aa" font-size="10">Ripple Sessions</text>
+      <path d="M406 388l-10 7 10 7zM393 388v14M465 388l10 7-10 7zM478 388v14" fill="#ccd3df" stroke="#ccd3df" stroke-width="1.5"/>
+      <circle cx="435" cy="395" r="17" fill="#c7b7ed"/><path d="M431 389h3v12h-3zM437 389h3v12h-3z" fill="#262034"/>
+      <path d="M335 424H537" stroke="#3a414e" stroke-width="3" stroke-linecap="round"/><path d="M335 424H412" stroke="#c7b7ed" stroke-width="3" stroke-linecap="round"/>
+      <g fill="#8e98aa" font-size="9"><text x="302" y="427">01:23</text><text x="546" y="427">04:12</text></g>
+      <g fill="#b4bdcb" font-size="12"><text x="657" y="405">音量</text><text x="714" y="405">队列</text><text x="778" y="405">⋯</text></g>
+    </g>
+    <g id="record">
+      <circle r="106" fill="url(#vinyl)" stroke="#47494d"/>
+      <g fill="none" stroke="#505257" stroke-opacity=".35"><circle r="99"/><circle r="93"/><circle r="84"/><circle r="78"/><circle r="67"/><circle r="60"/><circle r="52"/></g>
+      <circle r="36" fill="url(#cover)"/><text x="0" y="-8" text-anchor="middle" font-size="9" fill="#132731" font-weight="700">RIPPLE</text><text x="0" y="17" text-anchor="middle" font-size="8" fill="#132731">SIDE A</text><circle r="4" fill="#dadce0"/>
+    </g>
+  </defs>
+  <rect width="1800" height="1390" fill="#ecebe6"/>
+  <g font-family="Microsoft YaHei, Segoe UI, sans-serif">
+    <text x="48" y="62" font-size="15" letter-spacing="3" fill="#625e70">RIPPLE / PRODUCT DIRECTION / 2026.10</text>
+    <text x="48" y="117" font-size="40" font-weight="700" fill="#242431">同一首歌，四种观看方式</text>
+    <text x="48" y="151" font-size="17" fill="#6a6971">原创布局概念 · 非软件截图 · 共用播放核心、固定导航与底栏，模式只改变呈现和交互</text>
+
+    <g transform="translate(48 218)">
+      <text y="-20" font-size="21" font-weight="700" fill="#343341">01 / 标准</text><text x="150" y="-20" font-size="15" fill="#73717b">信息与操作平衡 · 日常听歌</text>
+      <use href="#shell"/><text x="212" y="33" font-size="12" fill="#e1d5f5">标准　⌄</text>
+      <rect x="137" y="82" width="235" height="235" rx="14" fill="url(#cover)"/>
+      <path d="M137 260L209 179 256 218 296 157 372 242V317H137" fill="#2c535c" opacity=".55"/>
+      <circle cx="321" cy="133" r="28" fill="#f8e8bd" opacity=".76"/>
+      <text x="255" y="344" font-size="14" fill="#e2e4eb" text-anchor="middle">迟暮回声 · Ripple Sessions</text>
+      <text x="453" y="122" font-size="12" fill="#858fa2">当前歌词</text>
+      <text x="453" y="179" font-size="18" fill="#727d90">声音经过安静的房间</text>
+      <text x="453" y="219" font-size="26" font-weight="700" fill="#e5d8ff">让这一刻，慢一点</text>
+      <text x="454" y="249" font-size="14" fill="#9fa9bc">此处为排版示意文字</text>
+      <text x="453" y="295" font-size="18" fill="#727d90">留下一圈温柔的回声</text>
+    </g>
+
+    <g transform="translate(928 218)">
+      <text y="-20" font-size="21" font-weight="700" fill="#343341">02 / 沉浸</text><text x="150" y="-20" font-size="15" fill="#73717b">动态场景为主 · 操作仍然可达</text>
+      <use href="#shell"/><text x="212" y="33" font-size="12" fill="#e1d5f5">沉浸　⌄</text>
+      <rect x="95" y="55" width="728" height="308" fill="url(#sky)"/>
+      <circle cx="655" cy="129" r="27" fill="#e1e1d3"/>
+      <path d="M95 263L218 132 324 220 414 113 570 255 669 201 823 292V363H95" fill="#2b495b"/>
+      <path d="M166 188L218 132 260 167 240 166 219 181 209 173zM365 166L414 113 478 172 429 157 416 174 401 152z" fill="#b4c7cc"/>
+      <path d="M95 310L269 228 431 291 579 215 823 294V363H95" fill="#172e40"/>
+      <path d="M95 336Q289 279 430 331T823 316V363H95" fill="#142634"/>
+      <text x="459" y="278" text-anchor="middle" font-size="27" fill="#f0eee9">让这一刻，慢一点</text>
+      <text x="459" y="310" text-anchor="middle" font-size="12" fill="#b8c6ce">雪山暮色　·　低强度音乐响应</text>
+    </g>
+
+    <g transform="translate(48 757)">
+      <text y="-20" font-size="21" font-weight="700" fill="#343341">03 / 歌词舞台</text><text x="205" y="-20" font-size="15" fill="#73717b">阅读 / 领唱 / 诗页 · 字幕始终清晰</text>
+      <use href="#shell"/><text x="205" y="33" font-size="12" fill="#e1d5f5">歌词舞台 ⌄</text>
+      <rect x="95" y="55" width="728" height="308" fill="url(#stage)"/>
+      <g font-size="11"><rect x="120" y="73" width="48" height="25" rx="8" fill="#4b435d"/><text x="132" y="90" fill="#eadfff">阅读</text><text x="187" y="90" fill="#8a95a6">领唱</text><text x="243" y="90" fill="#8a95a6">诗页</text></g>
+      <text x="459" y="158" text-anchor="middle" font-size="22" fill="#727b8c">声音经过安静的房间</text>
+      <text x="459" y="211" text-anchor="middle" font-size="39" font-weight="700" fill="#ede5fc">让这一刻，慢一点</text>
+      <text x="459" y="243" text-anchor="middle" font-size="16" fill="#aeb8c7">翻译与音译占据独立的稳定位置</text>
+      <text x="459" y="300" text-anchor="middle" font-size="22" fill="#727b8c">留下一圈温柔的回声</text>
+    </g>
+
+    <g transform="translate(928 757)">
+      <text y="-20" font-size="21" font-weight="700" fill="#343341">04 / 唱片室</text><text x="180" y="-20" font-size="15" fill="#73717b">唱片架选片 → 放片 → 拖针定位</text>
+      <use href="#shell"/><text x="207" y="33" font-size="12" fill="#e1d5f5">唱片室 ⌄</text>
+      <rect x="113" y="75" width="160" height="160" rx="8" fill="url(#cover)"/>
+      <path d="M113 194L151 149 187 175 225 122 273 180V235H113" fill="#2b525c" opacity=".6"/>
+      <text x="123" y="104" font-size="15" fill="#f0f0d8" font-weight="700">迟暮回声</text>
+      <text x="114" y="257" font-size="13" fill="#dedbcf">第 1 卷 · A 面</text><text x="114" y="278" font-size="11" fill="#969aab">03 / 当前曲目　01:23</text>
+      <rect x="322" y="77" width="439" height="236" rx="20" fill="url(#wood)"/>
+      <rect x="331" y="85" width="421" height="219" rx="16" fill="#171a1c" fill-opacity=".55"/>
+      <use href="#record" transform="translate(460 195)"/>
+      <circle cx="684" cy="115" r="20" fill="#34383b" stroke="#858a8f" stroke-width="3"/>
+      <path d="M684 115L629 221L558 233" fill="none" stroke="#17191b" stroke-width="14" stroke-linecap="round"/>
+      <path d="M684 115L629 221L558 233" fill="none" stroke="#b1b6bd" stroke-width="8" stroke-linecap="round"/>
+      <rect x="539" y="226" width="28" height="15" rx="3" fill="#2c3036" transform="rotate(-14 553 233)"/>
+      <circle cx="545" cy="240" r="18" fill="none" stroke="#d6c5ed" stroke-width="2" stroke-dasharray="3 3"/>
+      <rect x="602" y="259" width="133" height="30" rx="8" fill="#d4c3ec"/><text x="612" y="279" font-size="11" fill="#2c2538">拖动预览 · 松手定位</text>
+      <g transform="translate(114 305)"><rect width="40" height="40" rx="5" fill="url(#cover)"/><rect x="50" width="40" height="40" rx="5" fill="#8d7764"/><rect x="100" width="40" height="40" rx="5" fill="#576f81"/><text x="157" y="25" font-size="11" fill="#b7bcc9">最近选片　 /　打开唱片架 →</text></g>
+    </g>
+
+    <path d="M48 1241H1752" stroke="#cecdc6"/>
+    <g font-size="17" fill="#363440"><text x="48" y="1280" font-weight="700">固定层级</text><text x="210" y="1280">一级 · 左侧主导航</text><text x="561" y="1280">二级 · 当前页面内</text><text x="911" y="1280">三级 · 单一右侧详情面板</text><text x="1397" y="1280">底栏 · 共用播放控制</text></g>
+    <text x="48" y="1321" font-size="15" fill="#74717a">动态场景、歌词样式、曲库视图分别选择；小窗口改为单列和覆盖式详情，避免把所有区域等比例缩小。</text>
+    <text x="48" y="1357" font-size="13" fill="#8c8990">本图只表达布局和视觉方向。实际交互、尺寸、适配、时间轴、动画和验收规则以配套 Markdown 规格为准。</text>
+  </g>
+</svg>

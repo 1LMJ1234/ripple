@@ -1,0 +1,163 @@
+/* Shared semantic appearance; geometry and media colors stay independent. */
+:root, :root[data-theme="light"] {
+  --bg-canvas:#F4F1E9; --bg-surface:#FCFAF5; --bg-raised:#FFFEFA;
+  --text-primary:#29312D; --text-secondary:#62685F; --accent:#816533;
+  --on-accent:#FFFEFA; --border-subtle:#DCDDD2; --focus-ring:rgba(129,101,51,.82);
+  --danger:#A33B35; --success:#426B42; --warning:#765820;
+  --state-hover:#EAE8DD; --state-pressed:#DCDACD; --state-selected:#E6DDC8;
+  --state-disabled:#5F635A; --input-border:#858A7E; --scrim:rgba(41,49,45,.36);
+  --surface-shadow:0 12px 36px rgba(41,49,45,.10);
+  /* 统一的三级高度：浮层 / 面板 / 悬浮控制。之前同一类表面有 3—5 套阴影写法。 */
+  --elev-1:0 10px 28px rgba(41,49,45,.10),0 2px 6px rgba(41,49,45,.05);
+  --elev-2:0 24px 64px rgba(41,49,45,.16),0 4px 12px rgba(41,49,45,.06);
+  --elev-3:0 16px 44px rgba(41,49,45,.13),0 3px 10px rgba(41,49,45,.05);
+  --ink-rgb:41,49,45; --paper-rgb:244,241,233; --accent-rgb:129,101,51;
+}
+:root[data-theme="dark"] {
+  --bg-canvas:#171A18; --bg-surface:#202521; --bg-raised:#2A302B;
+  --text-primary:#E9E7DE; --text-secondary:#ACB3A8; --accent:#C9AE76;
+  --on-accent:#171A18; --border-subtle:#394039; --focus-ring:rgba(201,174,118,.88);
+  --danger:#F09C90; --success:#A1C79C; --warning:#E0BE79;
+  --state-hover:#333B33; --state-pressed:#414B40; --state-selected:#464131;
+  --state-disabled:#9B9E93; --input-border:#838D80; --scrim:rgba(0,0,0,.55);
+  --surface-shadow:0 12px 36px rgba(0,0,0,.28);
+  --elev-1:0 10px 28px rgba(0,0,0,.36),0 2px 6px rgba(0,0,0,.24);
+  --elev-2:0 24px 64px rgba(0,0,0,.5),0 4px 12px rgba(0,0,0,.3);
+  --elev-3:0 16px 44px rgba(0,0,0,.42),0 3px 10px rgba(0,0,0,.26);
+  --ink-rgb:233,231,222; --paper-rgb:23,26,24; --accent-rgb:201,174,118;
+}
+:root[data-theme] {
+  --space-black:var(--bg-canvas); --warm-black:var(--bg-surface); --gray-1:var(--bg-raised);
+  --text:var(--text-primary); --secondary:var(--text-secondary); --tertiary:var(--text-secondary);
+  --accent-2:var(--accent); --highlight:var(--text-primary);
+  --ui-field-line:var(--input-border); --ui-field-fill:var(--bg-surface); --ui-readable-muted:var(--text-secondary);
+  --ui-surface:var(--bg-surface); --ui-surface-solid:var(--bg-raised); --ui-surface-fill:var(--bg-raised);
+  --ui-surface-line:var(--border-subtle); --ui-surface-shadow:var(--surface-shadow);
+}
+html[data-theme], html[data-theme] body { background:var(--bg-canvas); color:var(--text-primary); transition:background-color 200ms ease; }
+html[data-theme] body .startup-loader { background:var(--bg-canvas); color:var(--text-primary); }
+html[data-theme] :is(.sidebar,.content,.settings-panel,.panel,.transport,.mini-player,.queue-drawer,.command-dialog,.matching-dialog,.shortcut-card,.track-detail-card,.popover,.sleep-menu,.noise-menu) {
+  background:var(--bg-surface); color:var(--text-primary); border-color:var(--border-subtle); box-shadow:var(--surface-shadow);
+}
+html[data-theme] :is(.glass,.network-card,.account-card,.setting,.mine-login-card,.playlist-sync-state,.empty-state,.scene-card,.scene-category,.library-toolbar,.library-order-panel) {
+  background-color:var(--bg-surface); color:var(--text-primary); border-color:var(--border-subtle);
+}
+html[data-theme] :is(input:not([type="range"]):not([type="checkbox"]),select,textarea) { background:var(--bg-raised); color:var(--text-primary); border-color:var(--input-border); }
+html[data-theme] input::placeholder { color:var(--text-secondary); }
+html[data-theme] :is(button,.nav-item) { color:var(--text-primary); }
+html[data-theme] :is(button,.nav-item):hover { background-color:var(--state-hover); }
+html[data-theme] :is(button,.nav-item):active { background-color:var(--state-pressed); }
+html[data-theme] :is(button.active,.nav-item.active,[aria-pressed="true"]) { background-color:var(--state-selected); color:var(--accent); }
+html[data-theme] :is(.primary-button,#play) { background:var(--accent); color:var(--on-accent); }
+html[data-theme] :is(button,input,select,[tabindex]):focus-visible { outline:1.5px solid var(--focus-ring); outline-offset:2px; }
+html[data-theme] :is(.toast,.track-detail-overlay .track-detail-card,.settings-panel,.queue-drawer,.transport) { background:var(--bg-raised); color:var(--text-primary); }
+html[data-theme] :is(.view-heading h1,.track-copy h1,.focus-lyric-main,.lyric-line.active,.lyric-stage-meta h1,.online-header h1) { color:var(--text-primary); }
+html[data-theme] :is(small,.hint,.muted,.track-artist,.track-album,.source-label,.online-meta,.account-status,.setting-description,.privacy-note,.autosave) { color:var(--text-secondary); }
+html[data-theme] :is(.error,.auth-error,.online-error) { color:var(--danger); }
+html[data-theme] :is(.player-stage::before,.content::before) { background:none; }
+html[data-theme] .titlebar { color:var(--text-primary); background:var(--bg-canvas); }
+html[data-theme] body[data-view="player"] .focus-lyric.has-text { background:var(--bg-surface); border-radius:16px; padding:16px 24px; text-shadow:none; }
+html[data-theme] .cover-art { color:var(--text-primary); }
+html[data-theme] #focusLyricMain { background:none; -webkit-text-fill-color:var(--text-primary); color:var(--text-primary); filter:none; }
+html[data-theme] #focusLyricTrans { color:var(--text-secondary); }
+html[data-theme] :is(.effect-panel,.song-action-menu,.panel-navigation,.panel-nav,.context-menu) { background:var(--bg-raised); color:var(--text-primary); border-color:var(--border-subtle); }
+html[data-theme] .appearance-setting { padding:16px; border:1px solid var(--border-subtle); border-radius:14px; background:var(--bg-surface); }
+.appearance-setting p { margin:0 0 12px; color:var(--text-secondary); font-size:12px; }
+.appearance-switch { display:flex; gap:8px; }
+.appearance-switch button { flex:1; min-height:40px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-raised); }
+.appearance-switch [aria-pressed="true"]::before { content:'✓ '; }
+html[data-theme] .noise { opacity:.025; }
+html[data-theme="light"] :is(#visualizer,#cyberVisualizer,#monolithVisualizer) { opacity:.30; }
+html[data-theme="light"] .ambient { opacity:.10; }
+@media(prefers-reduced-motion:reduce) { html[data-theme], html[data-theme] body { transition:none; } }
+html[data-theme] body.reduced-motion { transition:none; }
+html[data-theme] body :is(.sidebar,.effect-panel,.queue-drawer,.transport,.panel-navigation,.song-action-menu) { background:var(--bg-raised); color:var(--text-primary); border-color:var(--border-subtle); }
+html[data-theme] body:not(.lite)[data-view="player"] .sidebar { background:var(--bg-surface); color:var(--text-primary); }
+html[data-theme] body #playerView .control { color:var(--text-primary); }
+html[data-theme] body #play { background:var(--accent); color:var(--on-accent); }
+html[data-theme] body #play svg { color:var(--on-accent); fill:currentColor; }
+html[data-theme] body #playerView .transport { background:var(--bg-raised); }
+html[data-theme] body #playerView .transport svg { stroke:currentColor; }
+html[data-theme="light"] body :is(.platform-badge,.source-tag,.connectivity-status) { color:var(--text-secondary); }
+html[data-theme] body .account-status.logged { color:var(--success); }
+html[data-theme] body .account-status.vip { color:var(--accent); }
+
+/* The same header, playback controls and queue are shared by both views. */
+.room-toolbar { position:absolute; top:20px; left:calc(var(--ui-sidebar-width) + 38px); right:180px; z-index:8; display:flex; align-items:center; gap:12px; }
+.room-toolbar button,.room-toolbar select,#collageTools button,#recordTracks button { min-height:40px; padding:8px 16px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-raised); color:var(--text-primary); }
+.room-views { display:flex; gap:4px; padding:3px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-surface); }
+.room-views button { border:0; }
+body.lite .room-toolbar { left:24px; }
+html[data-theme] body:not(.lite)[data-view="player"] #playerView .transport { width:min(640px,calc(100vw - var(--ui-sidebar-width) - 62px)); left:max(calc(var(--ui-sidebar-width) + 38px),calc(50% - 320px)); right:auto; bottom:24px; }
+html[data-theme] body.lite[data-view="player"] #playerView .transport { left:24px; right:24px; width:auto; bottom:24px; }
+body[data-playback-view] #playerView .mode-header { display:block; min-height:66px; }
+body[data-playback-view] #playerView .header-actions { position:absolute; top:20px; right:20px; }
+body[data-playback-view] #playerView .render-status { display:none; }
+body[data-playback-view] #playerView .suggest-chip { display:none; }
+body[data-playback-view="single"].focus-hide .room-toolbar { opacity:0; visibility:hidden; }
+#collageViewport { position:absolute; top:84px; left:calc(var(--ui-sidebar-width) + 38px); right:20px; bottom:150px; overflow:hidden; touch-action:none; border-radius:18px; background:var(--bg-canvas); }
+#collageViewport[hidden],#collageTools[hidden],#vinylRoom[hidden] { display:none; }
+#collageWorld { position:absolute; left:0; top:0; width:100%; height:100%; will-change:transform; }
+/* Geometry is driven per frame by the collage camera; animating left/top/width/
+   height would relayout every poster on every pan frame, so only the shadow and
+   the copy are transitioned here and the flip animation does the movement. */
+.queue-poster { position:absolute; overflow:hidden; background:var(--bg-surface); color:var(--text-primary); border:1px solid var(--border-subtle); border-radius:12px; box-shadow:var(--surface-shadow); cursor:pointer; transition:box-shadow 220ms var(--motion-ease); }
+.poster-art { height:calc(100% - 70px); width:100%; display:grid; place-items:center; background-color:var(--state-hover); background-size:cover; background-position:center; }
+.poster-art > span { font-size:48px; color:var(--accent); }
+.poster-copy { padding:10px 14px; }
+.poster-copy h3 { margin:3px 0; font-size:15px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.poster-copy p { margin:3px 0; font-size:12px; color:var(--text-secondary); }
+.poster-copy small { font-size:10px; color:var(--text-secondary); }
+.queue-poster.current { border:2px solid var(--accent); }
+.queue-poster:not(.current) .poster-art::after { content:''; position:absolute; inset:0 0 70px; background:rgba(23,26,24,.12); pointer-events:none; }
+.queue-poster.expanded { display:grid; grid-template-columns:48% 52%; }
+.queue-poster.expanded .poster-art { height:100%; }
+.queue-poster.expanded .poster-art::after { display:none; }
+.queue-poster.expanded .poster-copy { padding:20px; display:flex; flex-direction:column; justify-content:center; }
+.queue-poster.expanded h3 { white-space:normal; font-size:22px; }
+.poster-details button { min-height:40px; margin:12px 6px 0 0; padding:8px 12px; border-radius:8px; border:1px solid var(--border-subtle); background:var(--bg-raised); }
+.poster-lyric { line-height:1.6; min-height:34px; }
+#collageEmpty { padding:50px 24px; text-align:center; color:var(--text-secondary); }
+#collageTools { position:absolute; bottom:118px; left:24px; right:24px; z-index:4; display:flex; align-items:center; gap:12px; }
+#collageTools small { margin-right:auto; }
+#collageTools label { display:flex; align-items:center; gap:6px; font-size:12px; }
+body[data-playback-view="collage"] #playerView :is(.cover-wrap,.track-copy,.focus-lyric,.interaction-hint),body[data-single-mode="vinyl"][data-playback-view="single"] #playerView :is(.cover-wrap,.track-copy,.focus-lyric,.interaction-hint) { display:none; }
+body[data-playback-view="collage"].focus-hide :is(.room-toolbar,#collageTools,.transport,.titlebar) { opacity:1; visibility:visible; filter:none; transform:none; }
+#vinylRoom { position:absolute; top:90px; left:calc(var(--ui-sidebar-width) + 38px); right:24px; bottom:130px; display:grid; grid-template-columns:210px minmax(0,1fr); gap:28px; overflow:hidden; }
+#vinylRoom { padding:20px; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:18px; }
+html[data-theme] #lyricStage { background:var(--bg-canvas); color:var(--text-primary); }
+html[data-theme] #lyricStage :is(.lyric-stage-header,.lyric-stage-meta,.lyric-empty,.lyric-stage-hint) { color:var(--text-secondary); }
+html[data-theme] #lyricStage .lyric-line.active { background:none; -webkit-text-fill-color:var(--text-primary); color:var(--text-primary); animation:none; }
+html[data-theme] #lyricStage .lyric-line { filter:none; }
+html[data-theme] #lyricStage .lyric-line:not(.active) { opacity:.5; }
+.record-shelf { overflow:auto; padding-right:10px; }
+.record-shelf h2 { font-size:18px; font-family:Georgia,'Songti SC',serif; }
+.record-shelf h2 small { display:block; margin-top:6px; font:11px 'Microsoft YaHei UI',sans-serif; }
+#recordShelf { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.sleeve { border:1px solid var(--border-subtle); border-radius:6px; background:var(--bg-surface); padding:6px; text-align:left; }
+.sleeve > span { display:grid; place-items:center; width:100%; aspect-ratio:1; background:var(--state-hover); background-size:cover; background-position:center; font-size:28px; }
+.sleeve strong { display:block; font-size:11px; margin:6px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sleeve small { font-size:10px; }
+#recordTracks { display:grid; gap:8px; margin:16px 0; }
+#recordTracks button { text-align:left; font-size:12px; }
+.turntable-stage { display:flex; flex-direction:column; align-items:center; min-height:0; }
+.turntable-stage h2 { margin:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:24px Georgia,'Songti SC',serif; }
+.turntable-stage > p { margin:8px 0; font-size:12px; color:var(--text-secondary); }
+#turntable { flex:1; min-height:0; max-width:640px; width:100%; filter:drop-shadow(0 10px 14px rgba(0,0,0,.18)); }
+#stylus { cursor:grab; touch-action:none; }
+#stylus:active { cursor:grabbing; }
+#spinningRecord { transform-origin:270px 240px; animation:recordSpin 1.8s linear infinite; }
+#turntable.swapping #spinningRecord { opacity:.5; }
+@keyframes recordSpin { to { transform:rotate(360deg); } }
+#needleTime { font-size:12px; color:var(--text-secondary); }
+body[data-lyric-style="reading"] .lyric-line { font-family:'Segoe UI','Microsoft YaHei UI',sans-serif; }
+body[data-lyric-style="poetry"] .lyric-line { font-family:Georgia,'Songti SC','SimSun',serif; text-align:left; max-width:700px; margin-inline:auto; line-height:1.85; letter-spacing:.05em; }
+body[data-lyric-style="poetry"] .lyric-line.active { transform:translateX(4px); }
+body[data-lyric-style="performance"] .lyric-line.active { font-weight:750; transform:scale(1.04); text-shadow:0 0 16px rgba(var(--accent-rgb),.12); }
+body[data-lyric-style="performance"] .lyric-line:not(.active) { opacity:.55; }
+body[data-lyric-style] .lyric-line { color:var(--text-secondary); }
+body[data-lyric-style] .lyric-line.active { color:var(--text-primary); }
+@media(max-width:900px) { .room-toolbar { gap:8px; right:100px; } .room-toolbar button { padding-inline:10px; } #vinylRoom { grid-template-columns:130px minmax(0,1fr); gap:14px; } #collageTools { gap:8px; } #collageTools small { display:none; } }
+body.reduced-motion #spinningRecord { animation:none; }
+body.reduced-motion .queue-poster { transition:none; }
+@media(prefers-reduced-motion:reduce) { #spinningRecord { animation:none; } .queue-poster { transition:none; } }

@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict'),C=require('../../../sound-memory-core');
+assert.deepEqual(C.normalize(null),{version:1,profiles:[],tracks:[]});
+const profiles=Array.from({length:20},(_,i)=>({id:String(i),name:'方案 '+i,prefs:{bass:500,left:[99]}}));
+const p=C.normalize({profiles,tracks:Array.from({length:250},(_,i)=>({id:String(i),effects:{width:999,device:'laptop',left:[6]}}))});
+assert.equal(p.profiles.length,12);assert.equal(p.tracks.length,200);assert.equal(p.profiles[0].prefs.bass,100);assert.equal(p.profiles[0].prefs.left[0],6);
+assert(!('device' in p.tracks[0].effects));assert(!('enabled' in p.tracks[0].effects));assert(!('left' in p.tracks[0].effects));assert.equal(p.tracks[0].effects.width,100);
+assert.equal(C.normalize({profiles:[profiles[0],profiles[0],{...profiles[1],name:profiles[0].name}]}).profiles.length,1);
+assert.equal(C.normalize({tracks:[{id:'a'},{id:'a'},{id:''},{id:{}},{id:'x'.repeat(301)}]}).tracks.length,1);
+const original={bass:30,left:[2]};const snap=C.effectSnapshot(original);snap.bass=80;assert.equal(original.bass,30);
+console.log('[PASS] Bounded named profiles, duplicate/corrupt memory recovery, normalized gains and song snapshots exclude device, ears and bypass');

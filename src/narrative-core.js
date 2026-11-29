@@ -1,0 +1,31 @@
+/* Pure presentation: media time determines every lyric reveal, including seeks. */
+(function(root){
+ 'use strict';
+ const ledScenes=['rain_platform','neon_alley'];
+ const ids=['fogged_car','city_lights',...ledScenes];
+ const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(n)?n:a));
+ const smooth=n=>{n=clamp(n);return n*n*n*(n*(n*6-15)+10);};
+ const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+ function glassBead(time,drop,result={}){
+   const age=(time+drop.phase*drop.cycle)%drop.cycle;
+   const release=drop.cycle*.54;
+   const travel=drop.cycle*.24;
+   const slide=clamp((age-release)/travel);
+   const distance=drop.distance*slide*slide;
+   result.distance=distance;
+   result.stretch=slide<1?smooth(slide*2):0;
+   result.bead=smooth(age/.65)*(1-smooth((slide-.84)/.16));
+   result.trail=smooth(distance/12)*(1-smooth((age-release-travel)/(drop.cycle-release-travel)));
+   return result;
+ }
+ const profiles={rain_platform:{name:'站台灯牌',entrance:.7,tail:.8},fogged_car:{name:'擦雾回潮',entrance:1.7,tail:2.2},city_lights:{name:'街区通电',entrance:1.1,tail:1.3}};
+ function snapshot(lines,time,track='',revision=0,index=(root.ListeningEngine||require('./listening-engine')).indexAt(lines,time)){
+   const line=lines[index],next=lines[index+1];
+   return {index,line,previous:lines[index-1],next,time,track,revision,
+     key:track+'|'+revision+'|'+index+'|'+(line?.text||'')+'|'+(line?.trans||''),
+     duration:Math.max(.001,(next?.t??((line?.t||0)+6))-(line?.t||0))};
+ }
+ function rhythm(id,s,reduced=false,pace=1){const p=profiles[id]||profiles.fogged_car,elapsed=s.time-(s.line?.t||0),window=Math.min(p.entrance*clamp(pace,.4,2),s.duration*.36),tokens=Array.from(s.line?.text||'');const timed=s.line?.words?.length&&s.line.words.every(w=>Number.isFinite(w.startTime)&&Number.isFinite(w.endTime))&&s.line.words.map(w=>w.text).join('')===(s.line?.text||'');return{profile:p.name,alpha:reduced?1:smooth(elapsed/Math.max(.05,window)),progress:clamp(elapsed/s.duration),elapsed,window,tokens,timed:!!timed,units:tokens.map((_,i)=>reduced?1:smooth((elapsed-i/Math.max(1,tokens.length)*window*.55)/Math.max(.035,window*.45))),wordProgress:timed?s.line.words.map(w=>clamp((s.time-w.startTime)/Math.max(.001,w.endTime-w.startTime))):[]};}
+ function wrap(ctx,text,width,size,maxLines=3){const parts=String(text).match(/\S+\s*|\s+/gu)||[];const chunks=[];for(const p of parts){if(ctx.measureText(p).width>width)chunks.push(...Array.from(p));else chunks.push(p);}const rows=[''];for(const part of chunks){let last=rows.length-1;if(rows[last]&&ctx.measureText(rows[last]+part).width>width){rows.push(part.trimStart());}else rows[last]+=part;}if(rows.length>maxLines&&size>15)return {rows,size:size*.88};return{rows,size};}
+ const api={ids,ledScenes,profiles,clamp,smooth,hash,glassBead,snapshot,rhythm,wrap};if(typeof module==='object'&&module.exports)module.exports=api;else root.NarrativeCore=api;
+})(typeof window==='object'?window:globalThis);

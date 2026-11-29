@@ -1,0 +1,81 @@
+{
+  "scope": "Visual design prototype only; no real audio engine",
+  "metrics": {
+    "width": 1600,
+    "height": 1000,
+    "viewHeight": 1000,
+    "contentHeight": 1000,
+    "horizontalOverflow": false,
+    "main": {
+      "x": 115,
+      "y": 120,
+      "width": 1370,
+      "height": 700,
+      "top": 120,
+      "right": 1485,
+      "bottom": 820,
+      "left": 115
+    }
+  },
+  "small": {
+    "width": 820,
+    "height": 720,
+    "overflow": false,
+    "transportVisible": true
+  },
+  "checks": [
+    {
+      "name": "mode-standard",
+      "pass": true
+    },
+    {
+      "name": "mode-immersive",
+      "pass": true
+    },
+    {
+      "name": "mode-lyrics",
+      "pass": true
+    },
+    {
+      "name": "mode-vinyl",
+      "pass": true
+    },
+    {
+      "name": "rack-items",
+      "pass": true
+    },
+    {
+      "name": "rack-search",
+      "pass": true
+    },
+    {
+      "name": "select-record",
+      "pass": true
+    },
+    {
+      "name": "queue-open",
+      "pass": true
+    },
+    {
+      "name": "single-inspector",
+      "pass": true
+    },
+    {
+      "name": "seek-preview",
+      "pass": true
+    },
+    {
+      "name": "play-visual",
+      "pass": true
+    },
+    {
+      "name": "small-window",
+      "pass": true
+    },
+    {
+      "name": "no-console-errors",
+      "pass": true
+    }
+  ],
+  "errors": []
+}

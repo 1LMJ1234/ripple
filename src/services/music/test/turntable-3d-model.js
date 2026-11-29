@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict');
+const THREE=require('three');
+const Model=require('../../../turntable-3d-model');
+assert.throws(()=>Model.build(),/requires Three/);
+const model=Model.build(THREE),info=model.inspect();
+assert(info.meshes>60&&info.meshes<180,'Detailed scene remains bounded');
+assert(info.triangles<70000,'Geometry budget remains suitable for the shared music renderer');
+assert.equal(info.ownedTextures,2,'All artwork is procedurally generated');
+assert(model.recordFace.material===model.materials.recordArt);
+for(const action of ['power','play','previous','next','tonearm','volume'])assert(info.controls.includes(action),'Raycast action '+action);
+assert(!info.controls.includes('speed'),'The decorative speed selector does not intercept camera gestures');
+assert(model.group.getObjectByName('Diamond stylus / groove contact'));
+assert(model.group.getObjectByName('Walnut chassis / removable lower plinth'));
+const bounds=new THREE.Box3().setFromObject(model.group),size=bounds.getSize(new THREE.Vector3());
+assert(size.x>.43&&size.x<.47&&size.z>.33&&size.z<.38);
+assert(bounds.min.y>=-.001,'Feet make physical contact with the floor');
+const needle=model.group.getObjectByName('Diamond stylus / groove contact');
+function radius(progress){model.setProgress(progress);model.group.updateMatrixWorld(true);const p=needle.getWorldPosition(new THREE.Vector3());return Math.hypot(p.x-Model.SIZE.recordX,p.z-Model.SIZE.recordZ);}
+assert(radius(0)>radius(1),'Needle moves from the outer groove to the inner groove');
+assert(radius(0)<Model.SIZE.recordRadius&&radius(1)>.020);
+const envelope=model.controls.find(item=>item.userData.action==='tonearm');
+for(const value of [0,.5,1]){
+  model.setProgress(value);model.group.updateMatrixWorld(true);
+  for(const point of [[-.026,-.001,.050],[-.050,-.003,.090],[-.071,-.005,.128]]){
+    const world=model.arm.localToWorld(new THREE.Vector3(...point));
+    const ray=new THREE.Raycaster(world.clone().add(new THREE.Vector3(0,.2,0)),new THREE.Vector3(0,-1,0));
+    assert(ray.intersectObject(envelope,false).length,'A ray over the visible tonearm hits its drag envelope at progress '+value);
+  }
+}
+for(const value of [0,.25,.5,.75,1]){
+  const angle=model.armPivot.rotation.y,p=model.needlePosition(value);
+  assert(Math.abs(model.progressForPoint(p.x,p.z)-value)<1e-10,'Groove position has an exact inverse');
+  assert.equal(model.armPivot.rotation.y,angle,'Seeking calculations do not mutate the displayed arm');
+  model.setProgress(value);model.group.updateMatrixWorld(true);assert(needle.localToWorld(new THREE.Vector3(0,.002,0)).distanceTo(p)<1e-10);
+}
+assert.equal(model.progressForPoint(NaN,0),0);assert.equal(model.recordSurfaceY,.0845);
+model.setProgress(0);model.group.updateMatrixWorld(true);const down=needle.getWorldPosition(new THREE.Vector3()).y;
+model.setArmLift(1);model.group.updateMatrixWorld(true);assert(needle.getWorldPosition(new THREE.Vector3()).y>down+.015);
+assert.equal(model.setProgress(Infinity),0);assert.equal(model.setProgress(9),1);assert.equal(model.setArmLift(-3),0);
+const light=model.materials.body.color.getHex();model.setTheme('dark');assert.notEqual(model.materials.body.color.getHex(),light);model.setTheme('light');assert.equal(model.materials.body.color.getHex(),light);
+for(const value of [0,.25,.7,1]){model.setProgress(value);const p=needle.getWorldPosition(new THREE.Vector3());assert([p.x,p.y,p.z].every(Number.isFinite));}
+const geometrySet=new Set(),materialSet=new Set(),textureSet=new Set();model.group.traverse(object=>{if(object.geometry)geometrySet.add(object.geometry);if(object.material)materialSet.add(object.material);});
+for(const material of Object.values(model.materials)){materialSet.add(material);if(material.map)textureSet.add(material.map);}
+let geometryDisposed=0,materialDisposed=0,textureDisposed=0;
+for(const item of geometrySet)item.addEventListener('dispose',()=>geometryDisposed++);
+for(const item of materialSet)item.addEventListener('dispose',()=>materialDisposed++);
+for(const item of textureSet)item.addEventListener('dispose',()=>textureDisposed++);
+model.dispose();model.dispose();assert.equal(geometryDisposed,geometrySet.size);assert.equal(materialDisposed,materialSet.size);assert.equal(textureDisposed,textureSet.size);assert.equal(model.group.children.length,0);assert.equal(model.inspect().disposed,true);
+console.log('[PASS] Real 3D turntable: bounded meshes, editable names, interactive controls, physical needle arc and lift, themes and idempotent GPU disposal');

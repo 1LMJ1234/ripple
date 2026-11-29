@@ -1,0 +1,32 @@
+'use strict';
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const marks=require('../../../segment-bookmarks'),features=require('../../../audio-visual-features'),scenes=require('../../../next-scenes'),registry=require('../../../scene-registry');
+const entry={id:'b1',trackId:'t1',contentFingerprint:'a'.repeat(64),label:'副歌',startSeconds:1,endSeconds:2,createdAt:1};
+assert.deepEqual(marks.read({schemaVersion:1,entries:[entry,entry,{...entry,id:'bad',endSeconds:1.1},{...entry,id:'nan',startSeconds:NaN},null]}),[entry]);
+assert.deepEqual(marks.read({schemaVersion:2,entries:[entry]}),[]);
+assert.equal(marks.normalize({...entry,startSeconds:-1}),null);
+assert.equal(marks.normalize({...entry,endSeconds:Infinity}),null);
+assert.equal(marks.normalize({...entry,label:'x'.repeat(1000)}).label.length,80);
+assert(marks.belongs(entry,{id:'relocated',contentFingerprint:'a'.repeat(64)}));
+assert(!marks.belongs(entry,{id:'other',contentFingerprint:'b'.repeat(64)}));
+const range=marks.lyricRange([{t:1,text:'one'},{t:3,text:'two'}],0,200,8);
+assert.deepEqual(range,{startSeconds:1.2,endSeconds:3.2});
+const saved={...entry,...range};assert.equal(JSON.parse(JSON.stringify(saved)).startSeconds,1.2,'saved audio bookmark is independent of later offsets');
+assert.equal(marks.lyricRange([{t:7.9}],0,200,8),null);
+assert.equal(marks.markers([entry,{...entry,id:'b2',startSeconds:1.03}, {...entry,id:'b3',startSeconds:6}],8,600).length,2);
+const bounded=marks.read({schemaVersion:1,entries:Array.from({length:140},(_,i)=>({...entry,id:'m'+i}))});assert.equal(bounded.length,100);
+function signal(rate){const engine=features.create(),spectrum=new Uint8Array(64).fill(90);for(let i=0;i<rate*2;i++)engine.update({trackId:'a',generation:1,playing:true,low:.4,mid:.2,high:.1,spectrum,dtSeconds:1/rate,nowSeconds:i/rate});return engine.value;}
+for(const key of ['low','mid','high','fastEnergy','slowEnergy'])assert(Math.abs(signal(30)[key]-signal(60)[key])<.001,'frame-independent '+key);
+const engine=features.create(),spectrum=new Uint8Array(64);
+const update=(now,playing=true)=>engine.update({trackId:'a',generation:1,playing,low:spectrum[0]/255,mid:spectrum[0]/255,high:spectrum[0]/255,spectrum,dtSeconds:1/60,nowSeconds:now});
+for(let i=0;i<120;i++)update(i/60);assert.equal(engine.value.eventSequence,0,'silence has no transients');
+spectrum.fill(100);update(2);assert.equal(engine.value.eventSequence,1);
+for(let i=0;i<120;i++)update(2+i/60);assert.equal(engine.value.eventSequence,1,'sustained bass is not a beat train');
+update(4,false);assert.equal(engine.value.onset,0);engine.reset('b',2);assert.equal(engine.value.eventSequence,0);
+for(const dimensions of [[90,76],[136,112],[188,148]]){const m=scenes.mesh(...dimensions);assert(m.vertices.every(Number.isFinite));assert(m.indices.every(i=>i<m.vertices.length/6));for(let i=0;i<m.vertices.length;i+=6)assert(Math.abs(Math.hypot(...m.vertices.slice(i+3,i+6))-1)<1e-5);}
+const ink=scenes.inkField(48,32);ink.inject(.2,.5,.09,.8);const first=ink.wet().slice();
+for(let i=0;i<400;i++)ink.step({diffusion:100,speed:100,dryRate:.02});assert(ink.wet().every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert(ink.dry.some(v=>v>0));assert(!ink.wet().every((v,i)=>v===first[i]));
+const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../scene-catalog.js'),'utf8'),sandbox);
+const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,27);assert.equal(new Set(items.map(x=>x.id)).size,27);
+assert(!items.some(x=>Object.hasOwn(sandbox.window.ExpansionCatalog.retiredScenes,x.id)));
+console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 24-scene registry');

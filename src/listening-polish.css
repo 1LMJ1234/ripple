@@ -1,0 +1,71 @@
+/* Shared control rhythm; preserve the existing IDs and playback ownership. */
+#pvStageBridge { position:fixed; inset:var(--ui-header-height,52px) 0 0; width:100%; height:calc(100% - var(--ui-header-height,52px)); z-index:1; pointer-events:none; }
+#pvStageBridge[hidden] { display:none; }
+html[data-theme] #performanceStage .performance-footer { gap:4px; padding:5px; border-radius:17px; background:var(--ui-menu-fill); box-shadow:inset 0 1px rgba(255,255,255,.12),0 8px 28px rgba(0,0,0,.08); }
+html[data-theme] #performanceStage .performance-footer button { min-height:42px; padding:9px 13px; gap:8px; border-radius:12px; font-weight:500; letter-spacing:.015em; transition:background-color 140ms,box-shadow 140ms,color 140ms; }
+#performanceStage .performance-footer button svg { width:18px; height:18px; display:block; }
+html[data-theme] #performanceStage .performance-footer button:active { box-shadow:inset 0 1px 4px rgba(0,0,0,.12); }
+html[data-theme] #performanceStage .performance-footer button:focus-visible { outline-offset:1px; }
+html[data-theme] #performanceStage #performanceExit { margin-left:4px; border-left:1px solid var(--border-subtle); border-radius:0 12px 12px 0; }
+html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport { border-radius:24px; padding:13px 20px; box-shadow:inset 0 1px rgba(255,255,255,.12),0 14px 40px rgba(0,0,0,.14); }
+html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport .controls-row { gap:clamp(10px,1.6vw,24px); align-items:center; }
+html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport .transport-cluster { gap:5px; }
+html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport .control { border-radius:var(--control-radius); }
+html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport #play { border-radius:50%; }
+html[data-theme] #studioMenu .studio-option { border-radius:13px; min-height:48px; padding:12px 14px; }
+html[data-theme] #studioMenu .studio-option strong { font-weight:550; line-height:1.5; }
+html[data-theme] #studioMenu .studio-option small { line-height:1.7; }
+#studioMenu .direction-preview { border-radius:10px; background:rgba(var(--ink-rgb),.04); }
+html[data-theme] #studioMenu .studio-direction-options .studio-option { min-height:154px; padding:14px; gap:10px; }
+@media(max-width:1000px) { html[data-theme] #performanceStage .performance-footer button { width:42px; padding:10px; } }
+@media(max-width:900px) {
+ html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport { padding:11px 14px; border-radius:21px; }
+ html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport .controls-row { gap:6px; row-gap:9px; }
+ html[data-theme] body:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport .transport-cluster { gap:3px; }
+ html[data-theme] #studioMenu .studio-direction-options .studio-option { padding:11px; min-height:145px; }
+}
+@media(prefers-reduced-motion:reduce) { #performanceStage .performance-footer button,#playerView .transport .control { transition:none!important; } }
+body.reduced-motion #performanceStage .performance-footer button,body.reduced-motion #playerView .transport .control { transition:none!important; }
+
+html[data-theme] body.lite:not(.listening-vinyl)[data-playback-view][data-view="player"] #playerView .transport { --room-transport-width:min(820px,calc(100vw - var(--ui-sidebar-width) - 48px)); }
+html[data-theme] #effectPanel #panelTabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; padding:5px; border-radius:16px; }
+html[data-theme] #effectPanel #panelTabs button { min-width:0; min-height:38px; padding:8px 5px; border-radius:11px; font-size:11px; white-space:nowrap; }
+
+html[data-theme] #performanceStage .performance-footer button { font-size:12px; min-height:44px; }
+html[data-theme] #studioMenu .studio-option strong { font-size:13px; }
+html[data-theme] #studioMenu .studio-option small { font-size:11px; }
+#studioMenu header strong { font-size:16px; }
+@media(max-width:1000px) { html[data-theme] #performanceStage .performance-footer button { width:44px; } #performanceStage .stage-record { max-width:calc(100% - 174px); } }
+
+/* ---------- 沉浸聆听：把"正在唱的这句"做成视觉主角 ----------
+   之前封面缩在左下角、歌词贴在底部，1440×900 时画面中上部是空的。这里把
+   封面放大成左下角的实体锚点，当前句升到与它同一条视平线上并给下一句留出
+   淡影，场景仍占据上方的大面积留白。时间轴、Transport 和滚动逻辑都不变。 */
+#focusLyricNext { display:none; }
+html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text {
+  top:58%; bottom:auto; left:calc(var(--ui-sidebar-width) + clamp(150px,15vw,220px) + 76px); right:clamp(32px,6vw,120px);
+  translate:0 -50%; max-height:none; padding:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:left;
+}
+html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricMain {
+  font-size:calc(clamp(24px,2.55vw,40px)*var(--lyric-scale,1)); line-height:1.42; font-weight:500; max-width:min(820px,100%); text-wrap:balance;
+}
+html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricTrans { font-size:clamp(12px,1vw,14px); margin-top:8px; color:var(--text-secondary); }
+html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricNext {
+  display:block; margin-top:clamp(14px,1.6vh,26px); font-size:calc(clamp(15px,1.3vw,19px)*var(--lyric-scale,1)); line-height:1.5; max-width:min(760px,100%);
+  color:var(--text-secondary); opacity:.5; transition:opacity var(--motion-lyric) var(--motion-ease);
+}
+html[data-theme] body[data-single-mode="immersive"][data-view="player"] #coverWrap {
+  top:auto; bottom:clamp(120px,15vh,168px); left:calc(var(--ui-sidebar-width) + clamp(28px,3vw,56px));
+  width:clamp(150px,15vw,220px); height:clamp(150px,15vw,220px); border-radius:16px;
+  box-shadow:0 26px 60px rgba(0,0,0,.22),0 6px 18px rgba(0,0,0,.12); transform:none;
+}
+html[data-theme] body[data-single-mode="immersive"][data-view="player"].focus-hide #coverWrap { bottom:36px; opacity:.72; }
+html[data-theme] body[data-single-mode="immersive"][data-view="player"].focus-hide #focusLyric.has-text { top:auto; bottom:44px; translate:none; }
+@media(max-width:1080px) {
+  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text { left:calc(var(--ui-sidebar-width) + 132px + 44px); }
+  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #coverWrap { width:132px; height:132px; }
+}
+@media(max-height:720px) {
+  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text { top:54%; }
+  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricNext { display:none; }
+}

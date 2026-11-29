@@ -1,0 +1,56 @@
+/* One surface system and one motion rhythm for every menu level. */
+:root { --ui-radius-compact: 12px; --ui-menu-fill:var(--bg-raised); --ui-menu-line:var(--border-subtle); --ui-menu-shadow:var(--surface-shadow); --ui-ease-flow: cubic-bezier(.22,.72,.22,1); --ui-motion-surface: 280ms; --ui-motion-standard: 180ms; }
+body :is(.track-detail,.matching-dialog,.command-dialog,.shortcut-dialog)::before,
+body :is(.track-detail,.matching-dialog,.command-dialog,.shortcut-dialog)::after { display:none; }
+body :is(.panel-backdrop,.queue-backdrop,.track-detail-overlay,.command-center,.shortcut-overlay) { background: rgba(3,7,13,.4); backdrop-filter: none; }
+body :is(.command-center,.shortcut-overlay,.track-detail-overlay):not(.show),
+body :is(.panel-backdrop,.queue-backdrop,.effect-panel,.queue-drawer):not(.open) { pointer-events: none !important; }
+.settings-jump-nav { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 2px 0 6px; scrollbar-width: thin; scrollbar-color: rgba(221,232,250,.18) transparent; }
+.settings-jump-nav button { min-height: 36px; padding-inline: 12px; background: rgba(var(--ink-rgb),.025); border: 1px solid rgba(var(--ink-rgb),.045); border-radius: var(--ui-radius-control); }
+.settings-jump-nav button.active { background: rgba(var(--accent-rgb),.09); border-color: rgba(var(--accent-rgb),.2); }
+.effect-panel .scene-grid { gap: 12px; }
+.effect-panel .scene { min-height: 108px; padding: 10px; }
+.effect-panel .scene > span { display: block; line-height: 1.5; margin-top: 6px; }
+.effect-panel .scene small { display: block; margin-top: 3px; line-height: 1.5; }
+.has-segment-track { position: relative !important; isolation: isolate; }
+.segment-active-track { position: absolute; left: 0; top: 0; pointer-events: none; z-index: -1; border-radius: 8px; background: var(--control-selected); box-shadow: inset 0 0 0 1px var(--control-selected-edge); }
+.effect-panel > :is(.setting,.performance-card,.network-card) { border-radius: var(--ui-radius-card); background: rgba(var(--ink-rgb),.025); border: 1px solid rgba(var(--ink-rgb),.065); padding: 16px; margin-bottom: 12px; box-shadow: none; }
+.effect-panel .settings-detail { border-radius: var(--ui-radius-card); border: 1px solid rgba(var(--ink-rgb),.065); overflow: hidden; }
+.effect-panel :is(button,summary) { line-height: 1.45; }
+body :is(.panel-title-actions button,.track-detail-close,#queueClose,#matchingClose,#shortcutGuideClose,.popover-close) { border-radius: var(--ui-radius-control); background: rgba(var(--ink-rgb),.035); border: 1px solid var(--ui-menu-line); }
+.matching-dialog > footer,.track-detail-header { background: var(--control-hover); border-color: var(--ui-menu-line); }
+body.mode-changing #playerView.active *,body .effect-panel.open :is(.panel-title,.panel-tabs),body .effect-panel.open > :is(.setting,.performance-card,.network-card) { animation: none !important; }
+body .view.motion-outgoing { visibility: visible !important; pointer-events: none !important; z-index: 3; }
+.motion-artwork { position: fixed; z-index:var(--layer-shared-art); pointer-events: none; display: grid; place-items: center; color: white; font-size: 24px; background-size: cover; background-position: center; transform-origin: 0 0; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+body .motion-artwork-muted { opacity: 0 !important; }
+.sidebar nav.has-motion-indicator { position: relative; }
+.sidebar .nav-active-track { position: absolute; top: 0; pointer-events: none; }
+body .sidebar nav.has-motion-indicator .nav-item { position: relative; z-index: 1; }
+body .sidebar nav.has-motion-indicator .nav-item.active { background: transparent; box-shadow: none; }
+.navigation-history { display: flex; gap: 6px; margin: 0 0 12px; }
+.navigation-history button { width: 36px; min-width: 36px; height: 36px; border-radius: var(--ui-radius-control); border: 1px solid var(--ui-menu-line); color: var(--secondary); background: rgba(var(--ink-rgb),.035); font-size: 18px; }
+.navigation-history button:disabled { opacity: .3; }
+.navigation-history button:not(:disabled):hover { color: var(--text); background: rgba(var(--accent-rgb),.11); }
+@media (max-width:960px) { .navigation-history { display: grid; grid-template-columns: 36px; justify-content: center; gap: 4px; margin-bottom: 8px; } }
+@media (forced-colors:active) { body :is(.effect-panel,.queue-drawer,.track-detail,.matching-dialog,.command-dialog,.shortcut-dialog,.workflow-popover,.transport-popover,.library-sort-menu) { background: Canvas !important; border-color: CanvasText; box-shadow: none !important; } :is(.nav-active-track,.segment-active-track) { border: 1px solid Highlight; } }
+/* A playback status stays readable without occupying the lyrical focal area. */
+body:not(.lite)[data-view="player"] .focus-lyric.is-status.has-text { font-size: calc(16px * var(--lyric-scale,1)); font-weight: 450; letter-spacing: .02em; color: rgba(224,231,241,.68); }
+body:not(.lite)[data-view="player"] .focus-lyric.is-status #focusLyricMain { font-size: inherit; font-weight: inherit; letter-spacing: inherit; line-height: 1.6; }
+body:not(.lite)[data-view="player"] .focus-lyric.is-status #focusLyricTrans { font-size: 11px; line-height: 1.6; margin-top: 6px; color: rgba(204,214,229,.46); }
+body:not(.lite)[data-view="player"].focus-hide .focus-lyric.is-status.has-text { opacity: 0; visibility: hidden; }
+body:not(.lite)[data-view="player"].focus-hide:is([data-scene="reeds"],[data-scene="eclipse"],[data-scene="orrery"],[data-scene="singularity"],[data-scene="lightsea"]) .interaction-hint { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+body.wallpaper-layer-only .scene-transition-snapshot { display: none; }
+
+/* A stable geometry layer: material never changes positioning or dimensions. */
+body .effect-panel .panel-navigation { position: sticky; top: 0; z-index: 8; }
+body:is(.mat-liquid,.mat-frosted) .effect-panel .panel-navigation { background:var(--bg-canvas); }
+.motion-artwork { transform: none; transition: none; animation: none; }
+.motion-artwork .cover-art { transition: none; }
+.track-artwork-outgoing { z-index:44; pointer-events:none; transform-origin:0 0; box-shadow:none; }
+.motion-artwork,.track-artwork-outgoing { will-change:transform,opacity; }
+.motion-mode-outgoing { z-index: 24; pointer-events: none !important; }
+@media (forced-colors:active) { body.mat-liquid :is(.effect-panel,.queue-drawer,.track-detail,.matching-dialog,.command-dialog,.shortcut-dialog,.workflow-popover,.transport-popover,.library-sort-menu)::before,body.mat-liquid :is(.effect-panel,.queue-drawer,.track-detail,.matching-dialog,.command-dialog,.shortcut-dialog,.workflow-popover,.transport-popover,.library-sort-menu)::after { display: none !important; } }
+
+
+/* Scroll sheets keep their optical rim on the frame, outside scrolled content. */
+body.mat-liquid :is(.effect-panel,.queue-drawer)::after { display: none !important; }

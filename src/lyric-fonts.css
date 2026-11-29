@@ -1,0 +1,195 @@
+@font-face {
+  font-family:"Ripple Pine Ink";
+  src:url("assets/lyric-fonts/MaShanZheng-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-style:normal;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Letterpress";
+  src:url("assets/lyric-fonts/ZCOOLQingKeHuangYou-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-style:normal;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Cinema Condensed";
+  src:url("assets/lyric-fonts/BarlowCondensed-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-style:normal;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Nocturne Serif";
+  src:url("assets/lyric-fonts/CormorantGaramond-Variable.ttf") format("truetype");
+  font-weight:300 700;
+  font-style:normal;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Paper Serif";
+  src:url("assets/lyric-fonts/ZCOOLXiaoWei-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-style:normal;
+  font-display:swap;
+  unicode-range:U+2E80-9FFF,U+F900-FAFF,U+FF00-FFEF,U+20000-323AF;
+}
+
+@font-face {
+  font-family:"Ripple Running Ink";
+  src:url("assets/lyric-fonts/LongCang-Regular.woff2") format("woff2");
+  font-weight:400;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple WenKai";
+  src:url("assets/lyric-fonts/LXGWWenKaiTC-Regular.woff2") format("woff2");
+  font-weight:400;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Painted Round";
+  src:url("assets/lyric-fonts/ZCOOLKuaiLe-Regular.woff2") format("woff2");
+  font-weight:400;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Screen Serif";
+  src:url("assets/lyric-fonts/NotoSerifDisplay-Variable.woff2") format("woff2");
+  font-weight:100 900;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Night Mono";
+  src:url("assets/lyric-fonts/SpaceMono-Regular.woff2") format("woff2");
+  font-weight:400;
+  font-display:swap;
+}
+
+html[data-theme] body[data-lyric-font] #lyricStage .lyric-line,
+html[data-theme] body[data-lyric-font] #performanceStage :is(#performanceLine,.camera-text,#chatMessages .chat-message p,[data-cloned-stage="chatMessages"] .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption),
+body[data-lyric-font] :is(#miniLyric,#focusLyricMain,#focusLyricNext,#deckLyric,.poster-lyric,.browse-lyric,.narrative-subtitles) {
+  font-family:var(--lyric-font-family);
+}
+body[data-lyric-font] :is(#focusLyricTrans,#performanceTranslation,#pvStageCaption small,.camera-translation,.lyric-trans,.ml-trans,.chat-message > div > span) {
+  font-family:var(--subtitle-font-family,var(--lyric-font-family));
+}
+
+html[data-theme] body[data-mode-lyric-font][data-lyric-font] :is(#miniLyric .studio-line,#focusLyricMain,#focusLyricNext,#deckLyric,.poster-lyric) {
+  font-family:var(--mode-lyric-family);
+}
+html[data-theme] body[data-lyric-font] #lyricStage[data-mode-lyric-font] :is(.lyric-line,.lyric-line .studio-line) {
+  font-family:var(--mode-lyric-family);
+}
+html[data-theme] body[data-lyric-font][data-mode-lyric-font] #performanceStage :is(.folio-line,#performanceLine,.camera-text,#chatMessages .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption p,.book-verse) {
+  font-family:var(--mode-lyric-family);
+}
+html[data-theme] body[data-mode-lyric-weight] :is(#miniLyric .studio-line,#focusLyricMain,#deckLyric,.poster-lyric),
+html[data-theme] body #lyricStage[data-mode-lyric-weight] .lyric-line .studio-line,
+html[data-theme] body[data-mode-lyric-weight] #performanceStage :is(.folio-line,#performanceLine,.camera-text,#chatMessages .chat-message p,#pvStageCaption p,.book-verse) {
+  font-weight:var(--mode-lyric-weight);
+}
+
+body[data-lyric-font] :is(.studio-line,.camera-text,.folio-line,#focusLyricMain,#deckLyric,.book-verse):lang(ja) {
+  font-family:var(--mode-lyric-family,"Yu Mincho","Noto Serif JP","Meiryo",var(--lyric-font-family));
+}
+body[data-lyric-font] :is(.studio-line,.camera-text,.folio-line,#focusLyricMain,#deckLyric,.book-verse):lang(ko) {
+  font-family:var(--mode-lyric-family,"Malgun Gothic","Noto Sans KR",var(--lyric-font-family));
+}
+html[data-theme] body[data-lyric-font] #lyricStage:not([data-mode-lyric-font]) .lyric-line:lang(ja) {
+  font-family:"Yu Mincho","Noto Serif JP","Meiryo",var(--lyric-font-family);
+}
+html[data-theme] body[data-lyric-font] #lyricStage:not([data-mode-lyric-font]) .lyric-line:lang(ko) {
+  font-family:"Malgun Gothic","Noto Sans KR",var(--lyric-font-family);
+}
+#modeLyricTypeface { margin-block-end:12px; }
+#modeLyricTypeface[hidden] { display:none; }
+
+.lyric-unit[data-ink-glyph],.desktop-lyric-unit[data-ink-glyph] { display:inline-block; }
+
+#lyricFontSwitch button .lyric-font-sample {
+  font-size:15px;
+  font-weight:400;
+  line-height:1.35;
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+
+/* Span direction is local so mixed RTL and Latin words sweep the right way. */
+:is([data-reveal="words"] > .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word) {
+  --sweep-direction:90deg;
+  background:linear-gradient(var(--sweep-direction),var(--sweep-light,var(--accent)) var(--sung,0%),var(--sweep-ink,currentColor) var(--sung,0%));
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+:is([data-reveal="words"] > .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word)[data-sweep-dir="rtl"] {
+  --sweep-direction:270deg;
+}
+[data-reveal="words"] > .lyric-unit { --sweep-ink:var(--lyric-foreground,var(--text-primary)); }
+#mainLine[data-entrance="words"] > span {
+  --sweep-ink:var(--desktop-word-ink,#f4f6fb);
+  --sweep-light:color-mix(in srgb,var(--accent) 75%,var(--sweep-ink));
+}
+.book-word { --sweep-ink:currentColor; --sweep-light:#873826; }
+/* Color washes are baked at cover changes. During playback only the layers move. */
+#lyricStageBg {
+  inset:0;
+  background:none;
+  filter:none;
+  transform:none;
+  transition:none;
+  opacity:1;
+  overflow:hidden;
+}
+
+.lyric-ambience {
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  z-index:0;
+  opacity:.31;
+  mask-image:radial-gradient(ellipse 75% 70% at 48% 42%, #000 12%, #0008 52%, transparent 95%);
+}
+
+.lyric-ambience[data-mode="lyrics"] {
+  opacity:.89;
+  mask-image:linear-gradient(102deg, #000 14%, #000d 38%, #0007 70%, #0009 100%);
+}
+
+.lyric-ambience[data-mode="immersive"] {opacity:.38}
+.lyric-ambience[data-mode="vinyl"] {opacity:.27}
+.lyric-ambience[data-mode="collage"] {opacity:.42}
+.lyric-ambience:is([data-mode="stage"],[data-mode="ink"]) {opacity:.46}
+.lyric-ambience[data-mode="ink"]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:radial-gradient(circle,rgba(var(--ink-rgb),.38) .5px,transparent 1.2px) 0 0 / 5px 5px;
+  mask-image:radial-gradient(ellipse at 83% 72%,#0009,transparent 62%);
+}
+:root[data-theme="light"] .lyric-ambience[data-mode="lyrics"] {opacity:.45}
+
+.lyric-ambience canvas, .lyric-ambience-light {
+  position:absolute;
+  inset:-9%;
+  inline-size:118%;
+  block-size:118%;
+  transform:translate3d(var(--wash-x,0),var(--wash-y,0),0);
+}
+
+.lyric-ambience canvas:nth-child(2) {opacity:0}
+.lyric-ambience-light {
+  background:
+    radial-gradient(ellipse 52% 54% at 31% 35%, rgba(var(--accent-rgb),.35), transparent 84%),
+    radial-gradient(ellipse 60% 40% at 75% 64%, rgba(var(--accent-rgb),.23), transparent 87%);
+  transform:translate3d(calc(var(--wash-x,0) * -.6),calc(var(--wash-y,0) * -.6),0);
+}

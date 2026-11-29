@@ -1,0 +1,93 @@
+/* ============================================================
+   Ripple · 功能面板（听歌足迹 / 智能歌单 / 曲库体检 / 歌词工坊 / 手机遥控）
+   依赖 record-house.css 的语义变量。
+   ============================================================ */
+
+.feature-studio { flex: 1; height: auto; min-height: 0; display: flex; flex-direction: column; gap: 13px; padding: 0 24px 20px; overflow-y: auto; scrollbar-width: thin; }
+.feature-studio[hidden] { display: none; }
+.feature-studio-head { display: flex; align-items: center; gap: 16px; }
+.feature-studio-head > div { flex: 1; }
+.feature-studio-head h2 { margin: 2px 0 0; font-size: 20px; font-family: Georgia, 'Songti SC', serif; }
+.studio-note { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.feature-studio .library-card { padding: 18px 20px; }
+.feature-studio .library-card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+
+/* 听歌足迹 */
+.stats-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stats-summary-card { padding: 14px 16px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--bg-surface); }
+.stats-summary-card strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stats-summary-card small { color: var(--text-secondary); font-size: 11px; }
+.stats-bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; }
+.stats-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
+.stats-bar i { width: 100%; max-width: 30px; min-height: 3px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 45%, transparent)); }
+.stats-bar span { font-size: 9px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.stats-bar:hover i { filter: brightness(1.15); }
+.stats-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.stats-row { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; }
+.stats-row:hover { background: var(--state-hover); }
+.stats-rank { color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.stats-name { min-width: 0; }
+.stats-name strong, .stats-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-name strong { font-size: 13px; font-weight: 560; }
+.stats-name small { font-size: 10px; color: var(--text-secondary); }
+.stats-count { color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* 在线列表封面 */
+.online-cover { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--state-hover); }
+.online-cover-empty { display: grid; place-items: center; color: var(--text-secondary); font-style: normal; font-size: 15px; }
+
+/* 智能歌单 */
+.smart-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; align-items: end; }
+.smart-form label { display: grid; gap: 5px; font-size: 11px; color: var(--text-secondary); }
+.smart-form input:not([type="checkbox"]) { height: 38px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 11px; background: var(--bg-raised); color: var(--text-primary); }
+.smart-form .smart-liked { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; }
+.smart-sources { display: flex; gap: 6px; flex-wrap: wrap; }
+.smart-sources button { padding: 7px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); color: var(--text-secondary); font-size: 11px; }
+.smart-sources button.active { border-color: rgba(var(--accent-rgb),.45); background: var(--state-selected); color: var(--accent); }
+.smart-form-actions { display: flex; gap: 8px; }
+.smart-form-actions .primary-button { height: 42px; }
+.smart-rule { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); }
+.smart-rule:last-child { border-bottom: 0; }
+.smart-rule > span { flex: 1; min-width: 0; }
+.smart-rule strong { display: block; font-size: 13px; }
+.smart-rule small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smart-rule button { flex: none; min-height: 34px; padding: 0 14px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-raised); color: var(--text-primary); font-size: 12px; }
+.smart-rule button:hover { border-color: color-mix(in srgb, var(--accent-rgb) 45%, transparent); }
+
+/* 曲库体检 */
+.checkup-group { margin: 0 0 16px; }
+.checkup-group h4 { margin: 0 0 8px; font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.checkup-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; font-size: 12px; }
+.checkup-row:hover { background: var(--state-hover); }
+.checkup-row small { margin-left: auto; color: var(--text-secondary); flex: none; }
+.checkup-ok { color: var(--success); }
+
+/* 歌词工坊 */
+.lyric-editor-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: var(--scrim); }
+.lyric-editor-overlay[hidden] { display: none; }
+.lyric-editor { width: min(640px, 100%); max-height: 86vh; display: flex; flex-direction: column; border-radius: 22px; background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--surface-shadow); }
+.lyric-editor > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 12px; }
+.lyric-editor h2 { margin: 0; font-size: 17px; font-family: Georgia, 'Songti SC', serif; }
+.lyric-editor-body { padding: 0 20px 20px; overflow-y: auto; }
+.lyric-editor-body label { display: block; margin-bottom: 8px; font-size: 12px; color: var(--text-secondary); }
+.lyric-editor-body textarea { width: 100%; padding: 12px; border: 1px solid var(--input-border); border-radius: 12px; background: var(--bg-raised); color: var(--text-primary); font: 13px/1.6 Consolas, monospace; resize: vertical; }
+.lyric-editor-sync-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.lyric-editor-sync-head output { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.lyric-editor-lines { max-height: 320px; overflow-y: auto; margin-bottom: 12px; border-radius: 12px; }
+.lyric-editor-line { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 9px; font-size: 13px; color: var(--text-secondary); }
+.lyric-editor-line .time { flex: none; min-width: 62px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--text-secondary); }
+.lyric-editor-line.cursor { background: var(--state-selected); color: var(--text-primary); }
+.lyric-editor-line small { margin-left: auto; font-size: 10px; color: var(--text-secondary); }
+
+/* 手机遥控 */
+.remote-control-setting .remote-qr { width: 168px; padding: 10px; margin: 10px 0; border-radius: 14px; background: #f4f1e9; color: #171a18; }
+.remote-control-setting .remote-qr svg { display: block; width: 100%; height: auto; }
+.remote-control-setting code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 9px; background: var(--bg-raised); border: 1px solid var(--border-subtle); font-size: 11px; user-select: text; word-break: break-all; }
+
+@media (max-width: 900px) {
+  .smart-form { grid-template-columns: 1fr 1fr; }
+  .stats-lists { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats-bar i { transition: none; }
+}

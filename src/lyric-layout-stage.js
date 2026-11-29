@@ -1,0 +1,371 @@
+/* Measured lyric layouts that don't require a background renderer. */
+(function (root) {
+  'use strict';
+
+  const modes = {
+    folio_still: { before: 0, after: 2, motion: 'normal', label: '静读' },
+    folio_glow: { before: 0, after: 2, motion: 'words', label: '流光唱词' },
+    folio_steps: { before: 1, after: 2, motion: 'phrase', label: '分栏云阶' },
+    folio_press: { page: 8, motion: 'normal', label: '夜报' },
+    folio_rail: { before: 2, after: 2, motion: 'veil', label: '墨轨' },
+    folio_voice: { before: 0, after: 0, motion: 'phrase', label: '分节独白' },
+    folio_scatter: { before: 0, after: 0, motion: 'phrase', label: '词岛' },
+    folio_ensemble: { before: 3, after: 0, motion: 'veil', label: '合唱信笺' },
+    folio_loop: { before: 0, after: 1, motion: 'highlight', label: '回音字环' },
+    folio_clock: { before: 2, after: 2, motion: 'fade', label: '摆轮诗行' },
+    folio_paint: { before: 1, after: 0, motion: 'normal', label: '凝彩字印' }
+  };
+  const has = id => Object.hasOwn(modes, id);
+
+  function plan(id, index, count) {
+    if (!has(id) || count < 1 || index < 0) return [];
+    const { page, before, after } = modes[id];
+    const start = page ? Math.floor(index / page) * page : Math.max(0, index - before);
+    const end = Math.min(count, page ? start + page : index + after + 1);
+    return Array.from({ length: Math.max(0, end - start) }, (_, offset) => ({
+      index: start + offset,
+      role: start + offset === index ? 'current' : start + offset < index ? 'before' : 'after',
+      headline: Boolean(page && offset === 0)
+    }));
+  }
+
+  const paintDirections = Object.freeze(['left', 'right', 'up', 'down', 'swing', 'stamp']);
+  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+  function scatterPlacement(sizes, width, height) {
+    if (!sizes.length || sizes.length > 9) return [];
+    const inset = 8, gap = 12;
+    const spots = [];
+    for (let row = 1; row <= 5; row++) {
+      for (let column = 1; column <= 7; column++) spots.push({ x: width * column / 8, y: height * row / 6 });
+    }
+    const priority = sizes.map((size, index) => ({ ...size, index })).sort((a, b) => b.width - a.width);
+    const placed = [];
+    for (const item of priority) {
+      const { index, width: w, height: h } = item;
+      if (w + 2 * inset > width || h + 2 * inset > height) return [];
+      const lead = placed.length === 0;
+      const targetX = lead ? width * .5 : width * (index % 2 ? .78 : .22);
+      const targetY = lead ? height * .48 : height * (index % 3 === 0 ? .23 : .76);
+      const candidates = spots.map(({ x, y }) => ({
+        x: clamp(x - w / 2, inset, width - w - inset),
+        y: clamp(y - h / 2, inset, height - h - inset)
+      }));
+      let best, min = Infinity;
+      for (const point of candidates) {
+        if (placed.some(p => point.x < p.x + p.width + gap && point.x + w + gap > p.x
+          && point.y < p.y + p.height + gap && point.y + h + gap > p.y)) continue;
+        const cost = Math.hypot((point.x + w / 2 - targetX) / width, (point.y + h / 2 - targetY) / height);
+        if (cost < min) { min = cost; best = point; }
+      }
+      if (!best) return [];
+      placed.push({ ...best, width: w, height: h, index, lead });
+    }
+    return placed.sort((a, b) => a.index - b.index);
+  }
+
+  function arcPlacement(widths, width, fontSize) {
+    const spacing = fontSize * .055;
+    const total = widths.reduce((sum, value) => sum + value + spacing, -spacing);
+    if (!widths.length || total <= 0 || total > width * .96) return [];
+    const radius = Math.max(width * .44, total / 1.45);
+    let cursor = -total / 2;
+    return widths.map(value => {
+      const angle = (cursor + value / 2) / radius;
+      cursor += value + spacing;
+      return { x: radius * Math.sin(angle), y: radius * (1 - Math.cos(angle)), angle: angle * 180 / Math.PI };
+    });
+  }
+
+  function clockPlacement(heights, activeIndex, width, height) {
+    if (activeIndex < 0 || !heights.length) return [];
+    const radius = Math.min(width * .67, height * 1.4);
+    const centers = Array(heights.length).fill(0);
+    const gap = clamp(height * .035, 8, 16);
+    for (const direction of [-1, 1]) {
+      for (let i = activeIndex + direction; i >= 0 && i < heights.length; i += direction) {
+        centers[i] = centers[i - direction] + direction * ((heights[i - direction] + heights[i]) / 2 + gap);
+      }
+    }
+    if (centers.some((y, i) => Math.abs(y) + heights[i] / 2 > height / 2 || Math.abs(y) >= radius)) return [];
+    return centers.map(y => ({ x: radius - Math.sqrt(radius * radius - y * y), y, angle: clamp(Math.asin(y / radius) * 180 / Math.PI, -14, 14) }));
+  }
+
+  function paintFrame(index, elapsed, duration, quiet, chosen) {
+    if (quiet || duration < .1) return { x: 0, y: 0, angle: 0, scale: 1, alpha: 1 };
+    const progress = clamp(elapsed / Math.min(.46, duration * .63), 0, 1);
+    const remain = (1 - progress) ** 3;
+    const style = paintDirections.includes(chosen) ? chosen : paintDirections[index % paintDirections.length];
+    const x = style === 'left' ? -1.15 : style === 'right' ? 1.15 : 0;
+    const y = style === 'up' ? -.62 : style === 'down' || style === 'swing' ? .62 : 0;
+    return { x: x * remain, y: y * remain, angle: style === 'swing' ? -10 * remain : 0,
+      scale: 1 + remain * (style === 'stamp' ? .23 : -.04), alpha: 1 - remain * .55 };
+  }
+
+  function create() {
+    let host, key, previousLines, active, activeBody, upcoming, geometryBody, geometryText, geometryDirty = true;
+    let previousFrame, transition;
+    function hide() {
+      if (host) host.hidden = true;
+      transition?.outgoing?.remove();
+      key = '';
+      previousFrame = null;
+      transition = null;
+    }
+
+    function setGeometry(node, frame) {
+      node.style.setProperty('--folio-x', `${frame.x}px`);
+      node.style.setProperty('--folio-y', `${frame.y}px`);
+      node.style.setProperty('--folio-angle', `${frame.angle || 0}deg`);
+    }
+
+    function composeGeometry(id, body, lyric) {
+      const clock = id === 'folio_clock';
+      if (!clock && id !== 'folio_loop' && id !== 'folio_scatter') return;
+      const first = lyric.firstElementChild;
+      if (!geometryDirty && geometryBody === body && geometryText === first) return;
+      geometryDirty = false;
+      geometryBody = body;
+      geometryText = first;
+      if (clock) {
+        delete body.dataset.geometry;
+        const rows = [...body.querySelectorAll('.folio-row')];
+        const frames = clockPlacement(rows.map(node => node.offsetHeight), rows.indexOf(lyric.parentElement), body.clientWidth, body.clientHeight);
+        if (frames.length) {
+          rows.forEach((node, i) => setGeometry(node, frames[i]));
+          body.dataset.geometry = 'clock';
+        }
+        return;
+      }
+      delete lyric.dataset.geometry;
+      if (lyric.dir === 'rtl') return;
+      const nodes = [...lyric.children];
+      if (!nodes.length) return;
+      const fontSize = parseFloat(getComputedStyle(lyric).fontSize);
+      if (id === 'folio_loop') {
+        const frames = arcPlacement(nodes.map(node => node.offsetWidth), lyric.clientWidth, fontSize);
+        if (!frames.length) return;
+        nodes.forEach((node, i) => setGeometry(node, frames[i]));
+        const depth = Math.max(...frames.map(frame => frame.y));
+        lyric.style.setProperty('--folio-field-height', `${Math.ceil(depth + fontSize * 1.62)}px`);
+        lyric.dataset.geometry = 'arc';
+      } else {
+        const pieces = nodes.filter(node => node.textContent.trim());
+        const style = getComputedStyle(body);
+        const caption = lyric.nextElementSibling;
+        const captionSpace = caption ? caption.offsetHeight + parseFloat(getComputedStyle(caption).marginBlockStart) : 0;
+        const height = Math.min(235, body.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - captionSpace - 8);
+        if (height < 72) return;
+        const frames = scatterPlacement(pieces.map(node => ({ width: node.offsetWidth, height: node.offsetHeight })), lyric.clientWidth, height);
+        if (!frames.length) return;
+        pieces.forEach((node, i) => {
+          node.toggleAttribute('data-lead', frames[i].lead);
+          setGeometry(node, frames[i]);
+        });
+        lyric.style.setProperty('--folio-field-height', `${height}px`);
+        lyric.dataset.geometry = 'scatter';
+      }
+    }
+
+    function render(stage, config, decorate) {
+      const { id, index, lines, revision, track, time, size, translation, emptyText, entrance, quiet, seeking, seek, paint, artwork, family, weight } = config;
+      if (!host) {
+        host = stage.ownerDocument.createElement('section');
+        host.className = 'folio-stage';
+        stage.append(host);
+        new ResizeObserver(() => { geometryDirty = true; }).observe(host);
+        host.ownerDocument.fonts.addEventListener('loadingdone', () => { geometryDirty = true; });
+        new MutationObserver(() => { geometryDirty = true; }).observe(host.ownerDocument.body, { attributes: true, attributeFilter: ['data-lyric-font'] });
+      }
+      host.hidden = false;
+      const mode = modes[id];
+      const stamp = [id, index, revision, track?.id, translation, size, emptyText, artwork, family, weight].join('|');
+      const delta = time - previousFrame?.time;
+      const canTransition = !quiet && !seeking && previousLines === lines && previousFrame?.id === id
+        && previousFrame.track === track?.id && previousFrame.seek === seek && previousFrame.revision === revision
+        && previousFrame.index + 1 === index && delta >= 0 && delta < .22;
+      if (key !== stamp || previousLines !== lines) {
+        const previousRows = new Map();
+        let outgoing;
+        if (canTransition) {
+          const hostRect=host.getBoundingClientRect();
+          for (const row of activeBody.querySelectorAll('.folio-row')) {
+            const rect=row.getBoundingClientRect();
+            previousRows.set(row.dataset.index,rect);
+            if (row.contains(active)&&rect.width>0&&rect.height>0) {
+              const {fontFamily,fontSize,lineHeight,textAlign,direction}=getComputedStyle(row);
+              outgoing={row,rect,hostRect,typography:{fontFamily,fontSize,lineHeight,textAlign,direction}};
+            }
+          }
+        }
+        transition = null;
+        key = stamp;
+        previousLines = lines;
+        active = null;
+        upcoming = null;
+        host.dataset.layout = id;
+        host.setAttribute('aria-label', mode.label);
+        host.style.setProperty('--folio-size', size / 100);
+        const document = host.ownerDocument;
+        const heading = document.createElement('header');
+        const label = document.createElement('span');
+        const title = document.createElement('strong');
+        label.textContent = mode.label;
+        if (mode.page && index >= 0) {
+          title.textContent = `第 ${String(Math.floor(index / mode.page) + 1).padStart(2, '0')} / ${String(Math.ceil(lines.length / mode.page)).padStart(2, '0')} 版`;
+        }
+        heading.append(label, title);
+        const body = document.createElement('div');
+        activeBody = body;
+        body.className = 'folio-lines';
+        body.dir = 'auto';
+        const rails = id === 'folio_rail' ? ['before', 'current', 'after'].map(role => {
+          const group = document.createElement('div');
+          group.className = `folio-rail folio-rail-${role}`;
+          body.append(group);
+          return group;
+        }) : null;
+        for (const row of plan(id, index, lines.length)) {
+          const block = document.createElement('article');
+          block.className = 'folio-row';
+          block.dataset.role = row.role;
+          block.dataset.index = String(row.index);
+          block.toggleAttribute('data-headline', row.headline);
+          const line = lines[row.index];
+          const lyric = document.createElement('p');
+          lyric.className = 'folio-line';
+          lyric.dir = 'auto';
+          lyric.textContent = line.text;
+          LyricPresentation.tagLanguage(lyric,line.text);
+          block.append(lyric);
+          if (id === 'folio_ensemble') {
+            const side = row.index % 2;
+            block.dataset.side = side ? 'end' : 'start';
+            const avatar = document.createElement(side || !artwork ? 'span' : 'img');
+            avatar.className = 'folio-avatar';
+            avatar.setAttribute('aria-hidden', 'true');
+            if (avatar.tagName === 'IMG') { avatar.src = artwork; avatar.alt = ''; }
+            else avatar.textContent = side ? 'B' : 'A';
+            block.prepend(avatar);
+          }
+          if (row.role === 'current') {
+            active = lyric;
+            lyric.dir = root.ListeningEngine.textDirection(line.text);
+            block.setAttribute('aria-current', 'true');
+            if (translation && line.trans) {
+              const caption = document.createElement('small');
+              caption.className = 'folio-translation';
+              caption.dir = 'auto';
+              caption.textContent = line.trans;
+              block.append(caption);
+            }
+          }
+          if (row.role === 'after' && !upcoming) upcoming = block;
+          const target = rails ? rails[['before', 'current', 'after'].indexOf(row.role)] : body;
+          target.append(block);
+        }
+        if (index < 0) {
+          const prelude = document.createElement('p');
+          prelude.className = 'folio-prelude';
+          prelude.textContent = lines.length ? '前奏' : emptyText;
+          body.replaceChildren(prelude);
+        }
+        host.replaceChildren(heading, body);
+        if (active) {
+          const row = active.parentElement.getBoundingClientRect();
+          const viewport = body.getBoundingClientRect();
+          if (row.bottom > viewport.bottom) body.scrollTop += Math.min(row.top - viewport.top, row.bottom - viewport.bottom);
+          if (canTransition) {
+            const pacing = root.ListeningEngine.cuePacing(lines[index], lines[index + 1]);
+            if (!pacing.instant) {
+              const duration=pacing.compact?Math.min(.10,pacing.duration*.48):Math.min(.32,pacing.duration*.38);
+              transition={previousRows,duration,rows:null};
+              if(outgoing&&!body.querySelector('[data-index="'+outgoing.row.dataset.index+'"]')){
+                const layer=document.createElement('div');
+                layer.className='folio-cue-outgoing';
+                layer.setAttribute('aria-hidden','true');
+                layer.inert=true;
+                const {row,rect,hostRect,typography}=outgoing;
+                Object.assign(row.style,typography,{left:rect.left-hostRect.left+'px',top:rect.top-hostRect.top+'px',width:rect.width+'px',translate:'none'});
+                layer.append(row);
+                host.append(layer);
+                transition.outgoing=layer;
+              }
+            }
+          }
+        }
+      }
+      if(previousFrame?.seek!==seek && transition){
+        transition.outgoing?.remove();
+        transition=null;
+        for(const row of activeBody.querySelectorAll('.folio-row')){
+          row.style.translate='';
+          row.style.removeProperty('--folio-transition-opacity');
+        }
+      }
+      previousFrame = { id, index, time, seek, revision, track:track?.id };
+      if (active && id !== 'folio_still') {
+        const engine = root.ListeningEngine;
+        const line = lines[index];
+        const composed = id === 'folio_loop' || id === 'folio_scatter';
+        const kind = entrance || mode.motion;
+        const safeKind = composed && active.dir === 'rtl' && kind !== 'words' && !engine.isInk(kind) ? 'phrase' : kind;
+        decorate(active, line, time, lines[index + 1], safeKind);
+        composeGeometry(id, activeBody, active);
+        if (id === 'folio_loop' && upcoming) {
+          const lead = Math.min(.42, (lines[index + 1].t - lines[index].t) * .42);
+          const remaining = lines[index + 1].t - time;
+          const visibility = quiet || lead < .04 ? 1 : .38 + .62 * clamp(1 - remaining / lead, 0, 1);
+          upcoming.style.opacity = visibility.toFixed(3);
+        }
+        if (id === 'folio_paint') {
+          const duration = lines[index + 1] ? lines[index + 1].t - line.t : 6;
+          const frame = paintFrame(index, time - line.t, duration, quiet, paint);
+          active.style.transform = `translate(${frame.x.toFixed(3)}em, ${frame.y.toFixed(3)}em) rotate(${frame.angle.toFixed(2)}deg) scale(${frame.scale.toFixed(3)})`;
+          active.parentElement.style.opacity = frame.alpha.toFixed(3);
+        }
+      }
+      if (transition && active) {
+        const progress = quiet || seeking || delta < 0 || delta >= .22 ? 1
+          : clamp((time - lines[index].t) / transition.duration, 0, 1);
+        const remaining = 1-progress*progress*(3-2*progress);
+        if(transition.outgoing){
+          const exitProgress=Math.min(1,progress*1.45);
+          transition.outgoing.style.opacity=String((1-exitProgress)**2);
+          transition.outgoing.style.translate='0 '+(-7*exitProgress)+'px';
+          if(exitProgress===1){transition.outgoing.remove();transition.outgoing=null;}
+        }
+        transition.rows ??= [...activeBody.querySelectorAll('.folio-row')].map(row => {
+          const before = transition.previousRows.get(row.dataset.index);
+          const after = row.getBoundingClientRect();
+          const x = before ? clamp(before.left - after.left, -96, 96)
+            : id === 'folio_ensemble' ? (row.dataset.side === 'end' ? 16 : -16) : 0;
+          const y = before ? clamp(before.top - after.top, -90, 90) : id === 'folio_still' ? 0 : 13;
+          return { row, x, y, entering: !before || row.contains(active) };
+        });
+        for (const { row, x, y, entering } of transition.rows) {
+          const arc=id==='folio_clock'&&y!==0?44*progress*(1-progress):0;
+          row.style.translate = progress < 1 ? `${x * remaining+arc}px ${y * remaining}px` : '';
+          row.style.setProperty('--folio-transition-opacity', entering ? String(1 - remaining * .68) : '');
+        }
+        if(active.dataset.geometry==='scatter'||active.dataset.geometry==='arc'){
+          const scatter=active.dataset.geometry==='scatter';
+          const centerX=scatter?active.clientWidth*.5:0, centerY=scatter?active.clientHeight*.5:0;
+          for(const piece of active.children){
+            const angle=(parseFloat(piece.style.getPropertyValue('--folio-angle'))||0)*Math.PI/180;
+            const x=scatter?(parseFloat(piece.style.getPropertyValue('--folio-x'))||0)-centerX:Math.cos(angle)*-40;
+            const y=scatter?(parseFloat(piece.style.getPropertyValue('--folio-y'))||0)-centerY:Math.sin(angle)*-40;
+            piece.style.translate=progress<1?`${x*remaining*.13}px ${y*remaining*.13}px`:'';
+          }
+        }
+        if (progress === 1) transition = null;
+      }
+    }
+
+    return { render, hide };
+  }
+
+  const api = { ...create(), create, has, plan, scatterPlacement, arcPlacement, clockPlacement, paintFrame, defaultMotion: id => modes[id]?.motion };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.LyricLayoutStage = api;
+})(typeof window === 'undefined' ? globalThis : window);

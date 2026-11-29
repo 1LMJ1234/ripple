@@ -1,0 +1,1528 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: http: https:; media-src 'self' data: blob: file: stream: http: https:; connect-src 'self' blob: stream: http: https:; frame-src 'self' data: blob: file: ripple-wallpaper: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Ripple</title>
+    <script src="appearance.js"></script>
+    <script src="source-migration.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="ui-workflow.css" />
+    <link rel="stylesheet" href="ui-refinement.css" />
+    <link rel="stylesheet" href="library-order.css" />
+    <link rel="stylesheet" href="ui-menus.css" />
+    <link rel="stylesheet" href="next-stage.css" />
+    <link rel="stylesheet" href="ui-layout.css" />
+    <link rel="stylesheet" href="record-house.css" />
+    <link rel="stylesheet" href="record-room.css" />
+    <link rel="stylesheet" href="room-experience.css" />
+    <link rel="stylesheet" href="listening-design.css" />
+    <link rel="stylesheet" href="listening-studio.css" />
+    <link rel="stylesheet" href="book-stage.css" />
+    <link rel="stylesheet" href="lyric-layout-stage.css" />
+    <link rel="stylesheet" href="stage-camera.css" />
+    <link rel="stylesheet" href="aurora-stage.css" />
+    <link rel="stylesheet" href="stage-direction.css" />
+    <link rel="stylesheet" href="pv-stage.css" />
+    <link rel="stylesheet" href="creative-studio.css" />
+    <link rel="stylesheet" href="sound-lab.css" />
+    <link rel="stylesheet" href="listening-polish.css" />
+    <link rel="stylesheet" href="ui-polish.css" />
+    <link rel="stylesheet" href="feature-studio.css" />
+    <link rel="stylesheet" href="motion-polish.css" />
+    <link rel="stylesheet" href="prism-stage.css" />
+    <link rel="stylesheet" href="stage-library.css" />
+    <link rel="stylesheet" href="turntable-3d.css" />
+    <link rel="stylesheet" href="layout-repair.css">
+    <link rel="stylesheet" href="harmony-shell.css">
+    <link rel="stylesheet" href="surface-system.css">
+    <link rel="stylesheet" href="playback-glyph.css">
+    <link rel="stylesheet" href="listening-personalization.css">
+    <link rel="stylesheet" href="narrative-scenes.css" />
+    <link rel="stylesheet" href="lyric-fonts.css" />
+    <link rel="stylesheet" href="glass-compositing.css" />
+    <link rel="stylesheet" href="playback-timeline.css" />
+</head>
+  <body class="app-booting">
+    <div class="startup-loader" id="startupLoader" aria-live="polite">
+      <div class="startup-loader-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <strong>RIPPLE</strong>
+      <small id="startupLoaderText">正在构建你的声音空间</small>
+      <span class="startup-loader-line"><i></i></span>
+    </div>
+    <script src="listening-prefs-core.js"></script>
+    <script src="entry-portal.js"></script>
+    <div id="wallpaper" aria-hidden="true">
+      <video id="wallpaperVideo" muted loop autoplay playsinline></video>
+      <iframe id="wallpaperWeb" title="Wallpaper Engine 网页壁纸" sandbox="allow-scripts allow-forms allow-same-origin allow-pointer-lock" allow="autoplay; fullscreen; gamepad" referrerpolicy="no-referrer"></iframe>
+    </div>
+    <button id="wallpaperInteractionExit" class="wallpaper-interaction-exit" type="button" hidden>
+      <span>退出壁纸互动</span><kbd>Esc</kbd>
+    </button>
+    <canvas id="monolithVisualizer" aria-hidden="true"></canvas>
+    <canvas id="cyberVisualizer" aria-hidden="true"></canvas>
+    <canvas id="visualizer" aria-hidden="true"></canvas>
+    <canvas id="rainVisualizer" aria-hidden="true"></canvas>
+    <div class="ambient ambient-a" aria-hidden="true"></div>
+    <div class="ambient ambient-b" aria-hidden="true"></div>
+    <div class="noise" aria-hidden="true"></div>
+    <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+      <div class="drop-overlay-card glass">
+        <span aria-hidden="true">＋</span>
+        <strong>释放即可导入音乐</strong>
+        <small>支持音频文件和音乐文件夹，单次最多读取 5000 首</small>
+      </div>
+    </div>
+
+    <header class="titlebar">
+      <div class="brand" aria-label="Ripple">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span>RIPPLE</span>
+      </div>
+      <div class="drag-region"></div>
+      <div class="titlebar-tools">
+        <button id="cancelLibraryImport" type="button" hidden title="取消当前导入；现有曲库不受影响">取消导入</button>
+        <span id="privateIndicator" class="private-indicator" hidden>私密听歌</span>
+        <button id="privateQuick" type="button" aria-pressed="false" title="私密听歌：暂停历史、进度与推荐学习"><span aria-hidden="true">◈</span><b>私密</b></button>
+        <div class="connectivity-status" id="connectivityStatus" role="status" aria-live="polite" title="网络连接状态">
+          <i aria-hidden="true"></i><span>检测网络</span>
+        </div>
+        <button id="commandCenterButton" type="button" aria-haspopup="dialog" aria-controls="commandCenter" title="打开全局操作中心 (Ctrl+Shift+P)">
+          <span aria-hidden="true">⌘</span><b>操作中心</b><kbd>Ctrl ⇧ P</kbd>
+        </button>
+        <button id="shortcutGuideButton" type="button" aria-haspopup="dialog" aria-controls="shortcutOverlay" title="查看快捷键 (?)">
+          <span aria-hidden="true">⌨</span><b>快捷键</b>
+        </button>
+      </div>
+      <div class="window-controls">
+        <button data-window="minimize" aria-label="最小化">—</button>
+        <button data-window="maximize" aria-label="最大化">□</button>
+        <button data-window="close" aria-label="关闭">×</button>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <aside class="sidebar glass">
+        <div>
+          <p class="eyebrow">MY SPACE</p>
+          <nav>
+            <button class="nav-item active" data-view="player">
+              <span class="nav-icon" aria-hidden="true"><svg class="ui-glyph" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10a6.5 6.5 0 0 1 4-4m8 8a6.5 6.5 0 0 1-4 4"/></svg></span><span>正在播放</span>
+            </button>
+            <button class="nav-item" data-view="library">
+              <span class="nav-icon" aria-hidden="true"><svg class="ui-glyph" viewBox="0 0 24 24"><rect x="3.5" y="5" width="4" height="14" rx="1"/><rect x="10" y="5" width="4" height="14" rx="1"/><path d="m17 5 3.5 13.5M5.5 8v1m6.5-1v1"/></svg></span><span>本地曲库</span>
+              <span class="nav-count" id="libraryCount">0</span>
+            </button>
+            <button class="nav-item" data-view="online">
+              <span class="nav-icon" aria-hidden="true"><svg class="ui-glyph" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M4 9h16M4 15h16"/></svg></span><span>在线音乐</span>
+            </button>
+            <button class="nav-item" data-view="mine">
+              <span class="nav-icon" aria-hidden="true"><svg class="ui-glyph" viewBox="0 0 24 24"><path d="M4 6h11M4 11h9M4 16h6m8-7v9m0-9 4 1"/><ellipse cx="15" cy="18" rx="3" ry="2.3"/></svg></span><span>我的歌单</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-actions">
+          <button class="secondary-button" id="addFiles"><span>＋</span> 导入音乐</button>
+          <button class="secondary-button subtle" id="addFolder"><span>⌁</span> 扫描文件夹</button>
+        </div>
+
+        <button class="secondary-button" id="sidebarSettings" type="button" aria-label="打开设置"><span aria-hidden="true">⚙</span><span class="sidebar-settings-label">设置</span></button>
+        <div class="privacy-note">
+          <span class="privacy-dot"></span>
+          <div><strong>本地分析</strong><small>声音数据不会离开设备</small></div>
+        </div>
+      </aside>
+
+      <section class="content">
+        <section id="playerView" class="view active" aria-hidden="false">
+          <div class="mode-header">
+            <div class="header-actions">
+              <button class="suggest-chip glass" id="sceneSuggest" hidden>⚡ <span id="sceneSuggestText"></span></button>
+              <div class="render-status glass" title="自适应渲染状态">
+                <span class="status-wave"><i></i><i></i><i></i></span>
+                <span id="renderStatus">AUTO · 60</span>
+              </div>
+              <button class="icon-button" id="lyricToggle" aria-label="歌词舞台" title="歌词舞台 (F)">词</button>
+              <button class="icon-button" id="openPanel" aria-label="打开设置" title="设置：场景、声音、界面与账号"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg></button>
+            </div>
+          </div>
+
+          <div class="player-stage">
+            <div class="cover-wrap" id="coverWrap" tabindex="0" role="button" aria-label="专辑封面，点击查看歌曲介绍，左右滑动切歌">
+              <div class="cover-aura"></div>
+              <div class="cover" id="cover">
+                <div class="cover-art">
+                  <span class="cover-ripple r1"></span>
+                  <span class="cover-ripple r2"></span>
+                  <span class="cover-ripple r3"></span>
+                  <div class="cover-center">
+                    <span class="cover-symbol">R</span>
+                    <small>RIPPLE</small>
+                  </div>
+                </div>
+                <div class="like-burst" id="likeBurst">♥</div>
+              </div>
+            </div>
+
+            <div class="track-copy">
+              <p class="source-label" id="sourceLabel">READY TO LISTEN</p>
+              <h1><button id="trackTitle" type="button" title="点击在线搜索同名歌曲">让声音开始呼吸</button></h1>
+              <p class="track-identity">
+                <button id="trackArtist" type="button" title="点击在线搜索歌手">导入音乐后可搜索歌手</button>
+                <span aria-hidden="true">—</span>
+                <span id="trackAlbum">光会跟随节奏流动</span>
+              </p>
+              <div class="mini-lyric" id="miniLyric"></div>
+            </div>
+            <button class="interaction-hint glass" id="interactionHint" type="button" hidden>
+              <i>✦</i><span id="interactionHintText">可互动</span>
+            </button>
+
+            <div class="transport glass">
+              <div class="timeline-row">
+                <button id="currentTime" type="button" title="打开歌曲时间轴" disabled>00:00</button>
+                <div class="bookmark-timeline"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度" /><div id="bookmarkMarkers" class="bookmark-markers" aria-label="片段位置"></div></div>
+                <span id="duration">00:00</span>
+              </div>
+              <div class="playback-timeline glass" id="playbackTimelineMenu" hidden>
+                <div class="playback-timeline-heading">
+                  <div><h2>歌曲时间轴</h2><p id="playbackTimelineTrack"></p></div>
+                  <button type="button" class="popover-close" data-popover-close="playbackTimelineMenu" data-return-focus="currentTime" aria-label="关闭歌曲时间轴">×</button>
+                </div>
+                <div class="playback-timeline-position">
+                  <time id="playbackTimelineTime"></time>
+                  <p id="playbackTimelineLine"></p>
+                </div>
+                <div class="playback-timeline-actions" aria-label="时间轴操作">
+                  <button type="button" id="playbackTimelineLocate">定位当前</button>
+                  <button type="button" id="playbackTimelineReturn" disabled>返回跳转前</button>
+                  <button type="button" id="playbackTimelineLoop" disabled>循环这句</button>
+                  <button type="button" id="playbackTimelineSave" disabled>保存书签</button>
+                </div>
+                <input id="playbackTimelineSearch" type="search" aria-label="搜索歌词或书签" placeholder="搜索歌词或书签" autocomplete="off" />
+                <div id="playbackTimelineRows" class="playback-timeline-rows" role="group" aria-label="歌词与书签"></div>
+              </div>
+              <div class="controls-row">
+                <div class="transport-cluster transport-primary" role="group" aria-label="主要播放控制">
+                  <button class="control small" id="likeButton" aria-label="喜欢" aria-pressed="false"><svg class="ui-glyph favorite-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8.5-5.1-8.5-11a4.6 4.6 0 0 1 8.5-2.4A4.6 4.6 0 0 1 20.5 9c0 5.9-8.5 11-8.5 11Z"/></svg></button>
+                  <button class="control" id="previous" aria-label="上一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14L8 12l10 7Z"/></svg></button>
+                  <button class="play-button" id="play" aria-label="播放" style="--play-progress:0deg">
+                    <span id="playIcon" class="playback-glyph" aria-hidden="true">▶</span>
+                  </button>
+                  <button class="control" id="next" aria-label="下一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+                  <button class="control small" id="queueButton" aria-label="打开播放队列"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h10m4-6 4 3-4 3Z"/></svg></button>
+                </div>
+                <div class="transport-cluster transport-intelligence" role="group" aria-label="智能播放控制">
+                  <button class="control recommend-quick" id="recommendPlay" aria-label="推荐播放" title="根据喜欢和最近播放生成队列">✦ <span>推荐</span></button>
+                  <button class="control small" id="playMode" aria-label="播放模式：顺序播放" title="播放模式：顺序播放（点击切换）">→</button>
+                  <button class="control small" id="listeningToolsButton" type="button" aria-label="A/B 片段循环" title="A/B 片段循环">A/B</button>
+                </div>
+                <div class="transport-cluster transport-utilities" role="group" aria-label="声音与定时工具">
+                  <div class="volume-control" title="主音量">
+                    <button class="control small" id="volumeMute" aria-label="静音" aria-pressed="false"><svg class="ui-glyph speaker-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="speaker-wave" d="M15 9a4.5 4.5 0 0 1 0 6"/><path class="speaker-wave outer" d="M18 6a8.5 8.5 0 0 1 0 12"/><path class="speaker-cross" d="m16 10 4 4m0-4-4 4"/></svg></button>
+                    <input id="volume" type="range" min="0" max="100" value="82" aria-label="音量" />
+                    <output id="volumeValue">82</output>
+                  </div>
+                  <button class="control noise-quick" id="noiseQuick" aria-label="白噪音空间" title="白噪音空间">
+                    ≈ <span id="noiseQuickLabel">白噪</span>
+                  </button>
+                  <button class="control fx-quick" id="transportFx" aria-label="打开音效设置" title="音效与 EQ">EQ</button>
+                  <button class="control rate-quick" id="playbackRate" aria-label="播放倍速" title="播放倍速：点击切换 1 / 1.25 / 1.5 / 2 / 0.75（无缝 PCM 连续播放模式下暂不生效）">1×</button>
+                  <button class="control sleep-quick" id="sleepTimer" aria-label="定时关闭" title="定时关闭">
+                    ◷ <span id="sleepTimerLabel">定时</span>
+                  </button>
+                </div>
+              </div>
+              <div class="sleep-menu glass" id="sleepMenu" hidden>
+                <div><strong>定时关闭</strong><small id="sleepTimerStatus">未设置</small><button type="button" class="popover-close" data-popover-close="sleepMenu" data-return-focus="sleepTimer" aria-label="关闭定时面板">×</button></div>
+                <button data-sleep="15">15 分钟</button>
+                <button data-sleep="30">30 分钟</button>
+                <button data-sleep="60">60 分钟</button>
+                <button data-sleep="end">播完本曲</button>
+                <button data-sleep="0" class="subtle-btn">关闭定时</button>
+              </div>
+              <div class="noise-menu glass" id="noiseMenu" hidden>
+                <div class="noise-menu-head">
+                  <span><strong>白噪音空间</strong><small id="noiseStatus">未开启</small></span>
+                  <button class="noise-toggle" id="noiseToggle">开始放松</button>
+                  <button type="button" class="popover-close" data-popover-close="noiseMenu" data-return-focus="noiseQuick" aria-label="关闭白噪音面板">×</button>
+                </div>
+                <div class="noise-mode-switch">
+                  <button data-noise-mode="mix" class="active">叠加音乐</button>
+                  <button data-noise-mode="solo">独立放松</button>
+                </div>
+                <div class="noise-preset-grid">
+                  <button data-noise-preset="white">白噪音</button>
+                  <button data-noise-preset="pink" class="active">粉红噪音</button>
+                  <button data-noise-preset="brown">棕噪音</button>
+                  <button data-noise-preset="rain">细雨</button>
+                  <button data-noise-preset="ocean">海浪</button>
+                  <button data-noise-preset="fire">篝火</button>
+                  <button data-noise-preset="thunder">远雷雨夜</button>
+                  <button data-noise-preset="forest">森林晨雾</button>
+                  <button data-noise-preset="night">夏夜虫鸣</button>
+                  <button data-noise-preset="fan">柔和风扇</button>
+                  <button data-noise-preset="train">夜行列车</button>
+                  <button data-noise-preset="cafe">雨天咖啡馆</button>
+                </div>
+                <label class="noise-volume">
+                  <span>环境音量</span>
+                  <input id="noiseVolume" type="range" min="0" max="100" value="28" />
+                  <output id="noiseVolumeValue">28%</output>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="libraryView" class="view" aria-hidden="true" inert>
+          <div class="library-header">
+            <div>
+              <p class="eyebrow">LOCAL LIBRARY</p>
+              <h2>音乐资料库</h2>
+              <p>收藏的声音，随时接着听。</p>
+            </div>
+            <div class="library-tools">
+              <label class="library-search glass">
+                <span>⌕</span>
+                <input id="librarySearch" type="search" placeholder="搜索歌曲、歌手、专辑或类型" aria-label="搜索曲库" title="用空格组合歌名、歌手、专辑或版本关键词" autocomplete="off" />
+                <button id="librarySearchClear" type="button" aria-label="清空曲库搜索" title="清空搜索（Esc）" hidden>×</button>
+                <kbd>Ctrl K</kbd>
+              </label>
+              <button class="primary-button library-play-all" id="libraryPlayAll" type="button">▶ 播放当前分类</button>
+              <button class="secondary-button" id="libraryCheckup" type="button">✓ 曲库体检</button>
+              <button class="secondary-button" id="libraryAdd">＋ 导入音乐</button>
+            </div>
+          </div>
+          <div class="personal-dock glass" aria-label="个人音乐快捷入口">
+            <div class="personal-dock-title">
+              <span class="dock-orbit"><i></i><i></i></span>
+              <span><strong>个人音乐坞</strong><small id="personalDockStatus">本地收藏与账号歌单</small></span>
+            </div>
+            <div class="quick-cards">
+            <button class="quick-card glass" id="quickMine">
+              <i>♫</i>
+                <span><strong>我的歌单</strong><small id="quickMineMeta">登录后同步账号歌单</small></span>
+              </button>
+              <button class="quick-card glass" id="quickDaily">
+                <i>☀</i>
+                <span><strong>每日 30 首</strong><small>每天更新的专属推荐</small></span>
+              </button>
+              <button class="quick-card glass" id="quickLiked">
+                <i>♥</i>
+                <span><strong>我喜欢</strong><small id="quickLikedMeta">云端歌单 · 本地红心</small></span>
+              </button>
+              <button class="quick-card glass ai-radio-entry" id="quickAiRadio">
+                <i>✦</i>
+                <span><strong>音乐电台</strong><small id="quickAiRadioMeta">根据收藏与收听反馈推荐</small></span>
+              </button>
+              <button class="quick-card glass" id="quickStats">
+                <i>◔</i>
+                <span><strong>听歌足迹</strong><small id="quickStatsMeta">最近 14 天的收听曲线</small></span>
+              </button>
+              <button class="quick-card glass" id="quickSmart">
+                <i>◈</i>
+                <span><strong>智能歌单</strong><small>按条件自动挑选歌曲</small></span>
+              </button>
+            </div>
+          </div>
+          <div id="libraryList">
+            <div class="library-explorer glass">
+              <div class="library-facet" id="libraryFacet" aria-label="曲库分类">
+                <button data-library-facet="tracks" class="active">全部歌曲</button>
+                <button data-library-facet="liked">我喜欢</button>
+                <button data-library-facet="artists">歌手</button>
+                <button data-library-facet="genres">歌曲类型</button>
+                <button data-library-facet="recent">最近播放</button>
+                <button data-library-facet="resume">继续播放</button>
+                <button data-library-facet="added">最近添加</button>
+              </div>
+              <div class="library-source" id="librarySource" aria-label="来源筛选">
+                <button data-library-source="all" class="active">全部来源</button>
+                <button data-library-source="local">本地收藏</button>
+                <button data-library-source="netease">网易云</button>
+                <button data-library-source="qq">QQ音乐</button>
+                <button data-library-source="kugou">酷狗</button>
+              </div>
+            </div>
+            <div class="library-result-toolbar">
+              <span id="libraryFilterSummary" role="status">全部歌曲</span>
+              <div class="library-sort-controls" aria-label="歌曲列表排序">
+                <button id="librarySort" type="button" aria-haspopup="menu" aria-controls="librarySortMenu" aria-expanded="false"><span>排序 · 分类默认</span><i aria-hidden="true">⌄</i></button>
+                <button id="librarySortReverse" type="button" aria-label="切换排序方向" disabled>↑</button>
+              </div>
+            </div>
+            <div class="library-card glass">
+              <div class="list-head">
+                <span>曲目</span><span>专辑</span><span>时长</span>
+              </div>
+              <div id="trackList" class="track-list"></div>
+              <div id="emptyState" class="empty-state">
+                <div class="empty-orbit"><span></span></div>
+                <h3>曲库还是一片静水</h3>
+                <p>导入 MP3、FLAC、WAV、M4A、AAC、OGG 或 OPUS 文件。</p>
+                <button class="primary-button" id="emptyAdd">选择音乐文件</button>
+              </div>
+            </div>
+          </div>
+          <section class="ai-radio-studio" id="aiRadioStudio" hidden>
+            <header class="ai-radio-head">
+              <button class="text-button" id="aiRadioBack">⌄ <span>返回曲库</span></button>
+              <div><p class="eyebrow">RIPPLE RADIO</p><h2>音乐电台</h2><small id="aiRadioProfile">正在读取你的音乐偏好…</small></div>
+              <button class="primary-button" id="aiRadioPlay">▶ 推荐播放</button>
+            </header>
+            <div class="ai-radio-styles" id="aiRadioStyles" aria-label="电台风格">
+              <button data-radio-style="personal" class="active"><i>✦</i><strong>为你精选</strong><small>喜欢与最近播放</small></button>
+              <button data-radio-style="night"><i>☾</i><strong>夜行蓝调</strong><small>克制、深沉、氛围</small></button>
+              <button data-radio-style="focus"><i>◌</i><strong>专注流域</strong><small>平稳、低干扰</small></button>
+              <button data-radio-style="energy"><i>⚡</i><strong>能量脉冲</strong><small>高能、节奏、低频</small></button>
+              <button data-radio-style="melancholy"><i>≈</i><strong>雨夜情绪</strong><small>忧郁、细腻、沉浸</small></button>
+              <button data-radio-style="discovery"><i>◎</i><strong>未知引力</strong><small>探索相似新歌</small></button>
+            </div>
+            <div class="ai-radio-summary glass">
+              <span class="ai-pulse"><i></i><i></i><i></i></span>
+              <div><strong id="aiRadioTitle">为你精选</strong><small id="aiRadioReason">根据喜欢、歌手和最近播放生成</small></div>
+              <output id="aiRadioCount">0 首</output>
+            </div>
+            <div class="ai-radio-list glass" id="aiRadioList"></div>
+            <details class="radio-preferences"><summary>推荐偏好与多样性</summary><label for="radioDiversity"><span>多样性</span><output id="radioDiversityValue">55%</output></label><input id="radioDiversity" type="range" min="0" max="100" value="55" /><small>调高后减少同歌手和同类型连续出现；根据收藏、实际听完和跳过反馈推荐。离线时使用本地曲库。</small><button class="secondary-button subtle" id="resetRadioLearning" type="button">重置推荐反馈</button></details>
+            <details class="radio-preferences external-recommendations"><summary>可选外部推荐服务</summary><small>默认使用本地电台。只有点击“请求建议”时，才将你输入的这段文字发送到指定服务；不发送歌曲、收听历史或账号信息。</small><label for="recommendEndpoint">服务地址</label><input id="recommendEndpoint" type="url" maxlength="2048" placeholder="https://你的服务地址/recommend" /><label for="recommendQuery">这次想听什么</label><input id="recommendQuery" type="text" maxlength="160" placeholder="例如：安静的民谣" /><div class="listening-tool-buttons"><button id="recommendRequest" class="secondary-button" type="button">请求建议</button><button id="recommendCancel" class="secondary-button subtle" type="button">取消</button></div><p id="recommendStatus" role="status">未配置服务；本地推荐始终可用</p><div id="recommendResults"></div></details>
+          </section>
+          <section class="feature-studio" id="statsStudio" hidden>
+            <header class="feature-studio-head">
+              <button class="text-button" id="statsBack">⌄ <span>返回曲库</span></button>
+              <div><p class="eyebrow" style="margin:0">LISTENING FOOTPRINT</p><h2>听歌足迹</h2></div>
+              <button class="secondary-button subtle" id="statsClear" type="button">清空统计</button>
+            </header>
+            <p class="studio-note">统计只保存在本机；私密听歌不会记录，最多保留最近 2000 次播放。</p>
+            <div class="stats-summary" id="statsSummary"></div>
+            <div class="library-card glass">
+              <h3>最近 14 天</h3>
+              <div class="stats-bars" id="statsBars"></div>
+            </div>
+            <div class="library-card glass">
+              <h3>近 12 周热力</h3>
+              <div class="stats-heatmap" id="statsHeatmap"></div>
+              <small class="studio-note">颜色越深表示当天收听越多；点击格子查看那天听了什么。</small>
+            </div>
+            <div class="stats-lists">
+              <div class="library-card glass"><h3>最常听的歌曲</h3><div id="statsTopTracks"></div></div>
+              <div class="library-card glass"><h3>最常听的歌手</h3><div id="statsTopArtists"></div></div>
+            </div>
+          </section>
+          <section class="feature-studio" id="smartStudio" hidden>
+            <header class="feature-studio-head">
+              <button class="text-button" id="smartBack">⌄ <span>返回曲库</span></button>
+              <div><p class="eyebrow" style="margin:0">SMART PLAYLISTS</p><h2>智能歌单</h2></div>
+            </header>
+            <p class="studio-note">用条件在曲库里自动挑歌，留空表示不限。规则保存在本机，随时播放。</p>
+            <form class="library-card glass smart-form" id="smartForm">
+              <label>名称<input id="smartName" maxlength="40" placeholder="例如：安静的夜晚" autocomplete="off"></label>
+              <label>包含文字<input id="smartText" maxlength="80" placeholder="歌名或专辑"></label>
+              <label>歌手<input id="smartArtist" maxlength="80" placeholder="歌手名"></label>
+              <label>类型<input id="smartGenre" maxlength="80" placeholder="流派 / 类型"></label>
+              <label>数量上限<input id="smartLimit" type="number" min="1" max="500" value="100"></label>
+              <label>来源<div class="smart-sources" id="smartSources">
+                <button type="button" data-source="local" class="active">本地</button>
+                <button type="button" data-source="netease">网易云</button>
+                <button type="button" data-source="qq">QQ</button>
+                <button type="button" data-source="kugou">酷狗</button>
+              </div></label>
+              <label class="smart-liked"><input type="checkbox" id="smartLiked"><span>只看红心</span></label>
+              <div class="smart-form-actions">
+                <button type="button" class="secondary-button" id="smartPreview">试听结果</button>
+                <button type="submit" class="primary-button" id="smartSave">保存规则</button>
+              </div>
+            </form>
+            <div class="library-card glass">
+              <div id="smartRules"></div>
+              <p id="smartEmpty" class="studio-note">还没有规则。填好条件后保存，或直接点“试听结果”。</p>
+            </div>
+          </section>
+          <section class="feature-studio" id="checkupStudio" hidden>
+            <header class="feature-studio-head">
+              <button class="text-button" id="checkupBack">⌄ <span>返回曲库</span></button>
+              <div><p class="eyebrow" style="margin:0">LIBRARY CHECKUP</p><h2>曲库体检</h2></div>
+              <button class="secondary-button" id="checkupRun" type="button">重新体检</button>
+            </header>
+            <p class="studio-note">完全在本机分析：重复歌曲、缺失封面、不可用来源与重复文件路径。点击条目可跳到歌曲。</p>
+            <div class="library-card glass"><div id="checkupResult"><p class="studio-note">正在生成报告…</p></div></div>
+          </section>
+          <div class="playlist-detail" id="librarySheet" hidden>
+            <div class="playlist-detail-head">
+              <button class="text-button" id="sheetBack">⌄ <span>返回曲库</span></button>
+              <div class="playlist-detail-title">
+                <strong id="sheetTitle">歌单</strong>
+                <small id="sheetMeta"></small>
+              </div>
+            </div>
+            <div class="library-card glass online-card">
+              <div class="liked-source-tabs" id="likedSourceTabs" hidden></div>
+              <div id="sheetStatus" class="online-status" role="status" aria-live="polite">正在拉取曲目…</div>
+              <div id="sheetList" class="track-list online-list"></div>
+            </div>
+          </div>
+        </section>
+        <section id="onlineView" class="view" aria-hidden="true" inert>
+          <div class="library-header">
+            <div>
+              <p class="eyebrow">ONLINE STREAM</p>
+              <h2>在线音乐</h2>
+              <p>搜索歌曲，发现下一首喜欢。</p>
+            </div>
+            <div class="library-tools">
+              <label class="library-search glass">
+                <span>⌕</span>
+                <input id="onlineSearch" type="search" placeholder="搜索歌名、歌手或专辑" aria-label="搜索在线音乐" aria-keyshortcuts="Ctrl+F" autocomplete="off" />
+                <kbd>Ctrl F</kbd>
+              </label>
+            </div>
+          </div>
+          <div class="platform-connect-grid" id="platformConnectGrid">
+            <button class="platform-connect-card netease" data-platform-open="netease">
+              <span class="platform-logo">云</span><strong>网易云音乐</strong><small data-platform-state="netease">连接账号与个人音乐</small><i>连接</i>
+            </button>
+            <button class="platform-connect-card qq" data-platform-open="qq">
+              <span class="platform-logo">Q</span><strong>QQ 音乐</strong><small data-platform-state="qq">连接账号与个人音乐</small><i>连接</i>
+            </button>
+            <button class="platform-connect-card kugou" data-platform-open="kugou">
+              <span class="platform-logo">K</span><strong>酷狗音乐</strong><small data-platform-state="kugou">连接账号与个人音乐</small><i>连接</i>
+            </button>
+          </div>
+          <div class="auth-flow-bar glass" id="authFlowBar" hidden>
+            <span class="auth-flow-dot"></span>
+            <div>
+              <strong id="authFlowTitle">正在连接官方账号</strong>
+              <small id="authFlowText">请在弹出的官方页面完成登录</small>
+            </div>
+            <button id="authCheckBtn">检测登录</button>
+            <button id="authRepairBtn">修复窗口</button>
+            <button class="subtle-btn" id="authCloseBtn">关闭</button>
+          </div>
+          <div class="online-control-bar glass">
+            <div class="online-control-group">
+              <span>搜索音源</span>
+              <div class="source-switch" id="onlineSourceSwitch">
+                <button data-online-source="all" class="active">全部</button>
+                <button data-online-source="netease">网易云</button>
+                <button data-online-source="qq">QQ</button>
+                <button data-online-source="kugou">酷狗</button>
+              </div>
+            </div>
+            <div class="online-control-group">
+              <span>播放音质</span>
+              <div class="source-switch quality-source-switch" id="audioQualitySwitch">
+                <button data-audio-quality="auto" class="active">自动</button>
+                <button data-audio-quality="standard">标准</button>
+                <button data-audio-quality="high">高品质</button>
+                <button data-audio-quality="lossless">无损</button>
+              </div>
+            </div>
+            <small id="audioQualityHint">会根据音源与账号权限自动降级，不伪造音质</small>
+            <label class="online-preflight">
+              <input id="onlinePreflight" type="checkbox" checked aria-describedby="onlinePreflightHint" />
+              <span>提前准备下一首</span>
+            </label>
+            <small id="onlinePreflightHint">临近播完时验证下一首在线音源，减少切歌等待。</small>
+          </div>
+          <div class="search-memory" id="onlineSearchMemory" hidden>
+            <span>最近搜索</span><div id="onlineSearchHistory"></div><button id="clearOnlineHistory">清除</button>
+          </div>
+          <div class="chart-chips" id="chartChips">
+            <span>热门发现</span>
+            <button data-chart="19723756" class="active">飙升榜</button>
+            <button data-chart="3778678">热歌榜</button>
+            <button data-chart="3779629">新歌榜</button>
+          </div>
+          <div class="library-card glass online-card">
+            <div id="onlineStatus" class="online-status" role="status" aria-live="polite">输入关键词，选择音源后开始搜索</div>
+            <div id="onlineList" class="track-list online-list"></div>
+          </div>
+        </section>
+        <section id="mineView" class="view" aria-hidden="true" inert>
+          <div class="library-header">
+            <div>
+              <p class="eyebrow">MY PLAYLISTS</p>
+              <h2>我的歌单</h2>
+              <p>本地收藏与已连接账号，收在同一个地方。</p>
+            </div>
+            <div class="library-tools">
+              <button class="secondary-button" id="mineRefresh"><span>⟳</span> 刷新</button>
+            </div>
+          </div>
+          <div class="mine-scroll" id="mineHome">
+            <div class="mine-platform">
+              <div class="mine-platform-head">
+                <span class="platform-badge netease">网易云</span>
+                <small id="mineNeteaseHint"></small>
+              </div>
+              <div class="playlist-grid" id="mineNeteaseGrid"></div>
+              <div class="mine-login-card glass" id="mineNeteaseLogin" hidden>
+                <strong>登录网易云后同步你的歌单</strong>
+                <small>含「我喜欢」、自建歌单与每日推荐，登录态仅保存于本机</small>
+                <button class="primary-button" id="mineNeteaseLoginBtn">去登录</button>
+              </div>
+            </div>
+            <div class="mine-platform">
+              <div class="mine-platform-head">
+                <span class="platform-badge qq">QQ音乐</span>
+                <small id="mineQqHint"></small>
+              </div>
+              <div class="playlist-grid" id="mineQqGrid"></div>
+              <div class="mine-login-card glass" id="mineQqLogin" hidden>
+                <strong>登录 QQ 音乐后同步你的歌单</strong>
+                <small>含「我喜欢」与自建 / 收藏歌单，登录态仅保存于本机</small>
+                <button class="primary-button" id="mineQqLoginBtn">去登录</button>
+              </div>
+            </div>
+            <div class="mine-platform">
+              <div class="mine-platform-head">
+                <span class="platform-badge kugou">酷狗音乐</span>
+                <small id="mineKugouHint"></small>
+              </div>
+              <div class="playlist-grid" id="mineKugouGrid"></div>
+              <div class="mine-login-card glass" id="mineKugouLogin" hidden>
+                <strong>登录酷狗后同步你的歌单</strong>
+                <small>账户数据与播放仍遵循酷狗授权及版权规则</small>
+                <button class="primary-button" id="mineKugouLoginBtn">连接账号</button>
+              </div>
+            </div>
+          </div>
+          <div class="playlist-detail" id="mineDetail" hidden>
+            <div class="playlist-detail-head">
+              <button class="text-button" id="mineBack">⌄ <span>返回歌单</span></button>
+              <div class="playlist-detail-title">
+                <strong id="mineDetailName">歌单</strong>
+                <small id="mineDetailMeta"></small>
+              </div>
+              <button class="primary-button playlist-play-all" id="minePlayAll" type="button" hidden>▶ 全部播放</button>
+            </div>
+            <div class="library-card glass online-card">
+              <div id="mineDetailStatus" class="online-status" role="status" aria-live="polite">正在拉取曲目…</div>
+              <div id="mineDetailList" class="track-list online-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="mini-player glass" id="miniPlayer" aria-label="跨页面播放控制" hidden>
+          <button class="mini-player-track" id="miniPlayerOpen" type="button" aria-label="返回正在播放页面">
+            <span class="mini-player-cover" id="miniPlayerCover"><i>R</i></span>
+            <span class="mini-player-copy">
+              <strong id="miniPlayerTitle">尚未选择歌曲</strong>
+              <small id="miniPlayerArtist">从曲库选择音乐后可在这里控制</small>
+            </span>
+          </button>
+          <div class="mini-player-timeline">
+            <input id="miniSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+            <span><time id="miniCurrentTime">00:00</time><i>／</i><time id="miniDuration">00:00</time></span>
+          </div>
+          <div class="mini-player-actions" role="group" aria-label="播放控制">
+            <button id="miniPrevious" type="button" aria-label="上一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14L8 12l10 7Z"/></svg></button>
+            <button class="mini-play" id="miniPlay" type="button" aria-label="播放"><span id="miniPlayIcon" class="playback-glyph" aria-hidden="true">▶</span></button>
+            <button id="miniNext" type="button" aria-label="下一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+            <button id="miniQueue" type="button" aria-label="打开播放队列"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h10m4-6 4 3-4 3Z"/></svg></button>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div class="lyric-stage" id="lyricStage" role="dialog" aria-modal="true" aria-labelledby="lyricStageTitle" aria-hidden="true" inert>
+      <div class="lyric-stage-bg" id="lyricStageBg"></div>
+      <div class="lyric-stage-vignette"></div>
+      <header class="lyric-stage-top">
+        <div class="lyric-stage-meta">
+          <small id="lyricStageSource">LYRIC STAGE</small>
+          <strong id="lyricStageTitle">—</strong>
+          <span id="lyricStageArtist">—</span>
+        </div>
+        <div class="lyric-stage-actions"><button class="secondary-button subtle" id="lyricEditorOpen" type="button">手打歌词</button><button class="secondary-button subtle" id="lyricStageTools" type="button">校准歌词</button><button class="icon-button glass" id="closeLyricStage" aria-label="关闭歌词舞台">×</button></div>
+      </header>
+      <div class="lyric-stage-body" id="lyricStageBody">
+        <div class="lyric-lines" id="lyricLines"></div>
+        <div class="lyric-stage-empty" id="lyricStageEmpty">
+          <span>♪</span>
+          <strong id="lyricStageEmptyTitle">正在准备歌词</strong>
+          <small id="lyricStageEmptyText">本地歌曲会自动匹配并保存，离线也能使用</small>
+        </div>
+      </div>
+      <p class="lyric-stage-hint">按 F 或点击右上角退出歌词舞台</p>
+    </div>
+
+    <div class="lyric-editor-overlay" id="lyricEditorOverlay" hidden>
+      <section class="lyric-editor" role="dialog" aria-modal="true" aria-labelledby="lyricEditorTitle">
+        <header><h2 id="lyricEditorTitle">歌词工坊</h2><button class="icon-button" id="lyricEditorClose" type="button" aria-label="关闭歌词工坊">×</button></header>
+        <div class="lyric-editor-body">
+          <div id="lyricEditorInput">
+            <label for="lyricEditorText">粘贴 LRC 歌词，或逐行粘贴纯文本后用播放进度打点</label>
+            <textarea id="lyricEditorText" rows="9" spellcheck="false" placeholder="[00:12.50]第一句歌词&#10;[00:18.20]第二句歌词"></textarea>
+            <div class="listening-tool-buttons">
+              <button class="secondary-button" id="lyricEditorParse" type="button">解析时间轴</button>
+              <button class="secondary-button subtle" id="lyricEditorPlain" type="button">作为纯文本打点</button>
+            </div>
+            <small class="studio-note">只在本地歌曲上生效；保存后立即替换当前歌词，原始在线歌词不受影响。</small>
+          </div>
+          <div id="lyricEditorSync" hidden>
+            <div class="lyric-editor-sync-head">
+              <output id="lyricEditorClock">00:00.0</output>
+              <button class="primary-button" id="lyricEditorStamp" type="button">打点（空格）</button>
+              <button class="secondary-button subtle" id="lyricEditorUndoStamp" type="button">撤销打点</button>
+            </div>
+            <div id="lyricEditorLines" class="lyric-editor-lines"></div>
+            <div class="listening-tool-buttons">
+              <button class="secondary-button" id="lyricEditorSave" type="button">保存到本机</button>
+              <button class="secondary-button subtle" id="lyricEditorBackInput" type="button">返回编辑</button>
+            </div>
+            <small class="studio-note" id="lyricEditorStatus" role="status"></small>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="play-error glass" id="playError">
+      <span id="playErrorText" role="status"></span>
+      <button id="playErrorRetry" type="button" hidden>重试</button>
+      <button id="playErrorOpen">打开官方网页</button>
+      <button id="playErrorClose" aria-label="关闭">×</button>
+    </div>
+
+    <div class="track-detail-overlay" id="trackDetailOverlay" aria-hidden="true" inert>
+      <section class="track-detail glass" role="dialog" aria-modal="true" aria-labelledby="trackDetailTitle">
+        <header class="track-detail-header"><span>歌曲详情</span><button class="track-detail-close" id="trackDetailClose" type="button" aria-label="关闭歌曲介绍">×</button></header>
+        <div class="track-detail-body">
+        <div class="track-detail-hero">
+          <div class="track-detail-cover" id="trackDetailCover"><span>R</span></div>
+          <div>
+            <p class="eyebrow" id="trackDetailSource">SONG PROFILE</p>
+            <h2 id="trackDetailTitle">歌曲介绍</h2>
+            <button id="trackDetailArtist" class="track-detail-artist" type="button">—</button>
+            <p id="trackDetailSummary">歌曲信息会在这里呈现。</p>
+          </div>
+        </div>
+        <section class="bookmark-section" id="bookmarkListSection" aria-labelledby="bookmarkSectionTitle">
+          <header><h3 id="bookmarkSectionTitle">片段书签</h3><small id="bookmarkCount">0 / 100</small></header>
+          <div class="bookmark-actions"><button id="bookmarkAddPoint" type="button">保存当前位置</button><button id="bookmarkSaveAB" type="button">保存 A/B 范围</button></div>
+          <p id="bookmarkEmpty">保存前奏、副歌或演奏片段；无歌词也可使用。</p>
+          <div id="bookmarkList" aria-label="当前歌曲的片段书签"></div>
+        </section>
+        <form id="bookmarkEditor" class="bookmark-editor" hidden aria-labelledby="bookmarkEditorTitle">
+          <header><button id="bookmarkEditorBack" type="button">← 返回书签</button><h3 id="bookmarkEditorTitle">编辑片段</h3></header>
+          <label>片段名称<input id="bookmarkLabel" maxlength="80" required autocomplete="off"></label>
+          <div class="bookmark-times"><label>开始（秒）<input id="bookmarkStart" type="number" min="0" max="604800" step="0.01" required></label><label>结束（秒，可留空）<input id="bookmarkEnd" type="number" min="0" max="604800" step="0.01"></label></div>
+          <p>留空结束时间保存为单点；范围至少 0.5 秒。</p>
+          <button type="submit">保存书签</button>
+        </form>
+        <dl class="track-detail-meta" id="trackDetailMeta"></dl>
+        </div>
+        <div class="track-detail-actions">
+          <button id="trackDetailSearchTitle" type="button">搜索同名歌曲</button>
+          <button id="trackDetailSearchArtist" type="button">搜索歌手作品</button>
+          <button id="trackDetailLike" type="button">♡ 收藏</button>
+          <button id="trackDetailOfficial" type="button" hidden>打开官方歌曲页</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="panel-backdrop" id="panelBackdrop"></div>
+    <aside class="effect-panel glass" id="effectPanel" role="dialog" aria-modal="true" aria-labelledby="panelSectionTitle" aria-hidden="true" inert>
+      <div class="panel-title">
+        <div class="settings-heading"><h2 id="panelSectionTitle">画面</h2><output id="appVersionBadge" aria-label="Ripple 版本"></output></div>
+        <button class="icon-button" id="closePanel" type="button" aria-label="关闭设置">×</button>
+      </div>
+      <nav class="panel-tabs" id="panelTabs" role="tablist" aria-label="设置分类">
+        <button data-panel-tab="audio" role="tab" aria-selected="false" tabindex="-1">声音</button>
+        <button data-panel-tab="visual" role="tab" aria-selected="false" tabindex="-1">画面</button>
+        <button data-panel-tab="listening" role="tab" aria-selected="false" tabindex="-1">歌词与舞台</button>
+        <button data-panel-tab="tools" role="tab" aria-selected="false" tabindex="-1">工具与集成</button>
+        <button data-panel-tab="account" role="tab" aria-selected="false" tabindex="-1">账号</button>
+      </nav>
+      <div class="setting tune-setting"><label><span>效果微调</span><output id="tuneHint">当前效果的专属参数</output></label><div class="tune-panel" id="tunePanel"></div></div>
+      <div class="setting">
+        <label for="intensity"><span>光效强度</span><output id="intensityValue">78%</output></label>
+        <input id="intensity" type="range" min="0" max="100" value="78" />
+        <div class="range-labels"><span>静止</span><span>澎湃</span></div>
+      </div>
+      <div class="setting">
+        <label for="response"><span>响应速度</span><output id="responseValue">68%</output></label>
+        <input id="response" type="range" min="10" max="100" value="68" />
+        <div class="range-labels"><span>舒缓</span><span>灵敏</span></div>
+      </div>
+      <div class="setting">
+        <label for="glow"><span>辉光强度</span><output id="glowValue">60%</output></label>
+        <input id="glow" type="range" min="0" max="100" value="60" />
+        <div class="range-labels"><span>收敛</span><span>炽烈</span></div>
+      </div>
+      <div class="setting">
+        <label for="density"><span>粒子密度</span><output id="densityValue">100%</output></label>
+        <input id="density" type="range" min="30" max="160" value="100" />
+        <div class="range-labels"><span>稀疏</span><span>繁盛</span></div>
+      </div>
+      <div class="setting">
+        <label for="hue"><span>色相偏移</span><output id="hueValue">0°</output></label>
+        <input id="hue" type="range" min="0" max="360" value="0" />
+        <div class="range-labels"><span>原色</span><span>360°</span></div>
+      </div>
+      <div class="setting">
+        <label><span>界面材质</span></label>
+        <div class="quality-switch" id="materialSwitch">
+          <button data-material="default" class="active">清透</button>
+          <button data-material="frosted">毛玻璃</button>
+          <button data-material="liquid">液态玻璃</button>
+        </div>
+      </div>
+      <div class="setting compact-setting">
+        <label><span>材质档位</span><output id="materialLevelValue">平衡</output></label>
+        <div class="material-level-switch" id="materialLevelSwitch">
+          <button data-material-level="soft">轻盈</button>
+          <button data-material-level="balanced" class="active">平衡</button>
+          <button data-material-level="deep">浓郁</button>
+        </div>
+      </div>
+      <div class="setting motion-style-setting">
+        <label><span>动效性格</span><output id="motionStyleValue">流畅</output></label>
+        <div class="motion-style-switch" id="motionStyleSwitch">
+          <button data-motion-style="calm"><strong>克制</strong><small>更少位移与脉冲</small></button>
+          <button data-motion-style="fluid" class="active"><strong>流畅</strong><small>平衡空间与反馈</small></button>
+          <button data-motion-style="vivid"><strong>灵动</strong><small>更强层次与响应</small></button>
+        </div>
+      </div>
+      <div class="setting">
+        <label for="matStrength"><span>材质精调</span><output id="matStrengthValue">100%</output></label>
+        <input id="matStrength" type="range" min="30" max="150" value="100" />
+        <div class="range-labels"><span>轻盈</span><span>浓厚</span></div>
+      </div>
+      <div class="setting">
+        <label for="spatialDepth"><span>景深与透视</span><output id="spatialDepthValue" for="spatialDepth">65%</output></label>
+        <input id="spatialDepth" type="range" min="0" max="100" value="65" />
+        <div class="range-labels"><span>原镜头</span><span>更强调远近</span></div>
+      </div>
+      <div class="setting">
+        <label><span>音效</span></label>
+        <div class="fx-switch" id="audioFxSwitch">
+          <button data-fx="off" class="active">关闭</button>
+          <button data-fx="bass">超重低音</button>
+          <button data-fx="vocal">人声</button>
+          <button data-fx="radio">留声机</button>
+          <button data-fx="bath">浴室混响</button>
+          <button data-fx="wide">宽广</button>
+          <button data-fx="soft">夜间柔声</button>
+          <button data-fx="live">现场空间</button>
+          <button data-fx="cinema">影院沉浸</button>
+          <button data-fx="crystal">水晶高频</button>
+          <button data-fx="club">俱乐部</button>
+          <button data-fx="podcast">播客清晰</button>
+          <button data-fx="spatial">环绕空间</button>
+          <button data-fx="dream">梦境回声</button>
+          <button data-fx="lofi">Lo-Fi 磁带</button>
+          <button data-fx="studio">录音室监听</button>
+          <button data-fx="concert">音乐厅</button>
+          <button data-fx="subtle">细节增强</button>
+        </div>
+      </div>
+      <div class="setting eq-setting">
+        <label><span>十段专业均衡器 EQ</span><output id="eqPresetValue">平直</output></label>
+        <div class="eq-presets" id="eqPresets">
+          <button data-eq="flat" class="active">平直</button>
+          <button data-eq="bass">低频</button>
+          <button data-eq="vocal">人声</button>
+          <button data-eq="bright">明亮</button>
+          <button data-eq="warm">温暖</button>
+          <button data-eq="pop">流行</button>
+          <button data-eq="rock">摇滚</button>
+          <button data-eq="electronic">电子</button>
+          <button data-eq="classical">古典</button>
+          <button data-eq="jazz">爵士</button>
+          <button data-eq="sleep">深夜</button>
+          <button data-eq="custom">自定</button>
+        </div>
+        <div class="eq-bands" id="eqBands">
+          <label><output data-eq-out="0">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="0"><span>31</span></label>
+          <label><output data-eq-out="1">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="1"><span>62</span></label>
+          <label><output data-eq-out="2">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="2"><span>125</span></label>
+          <label><output data-eq-out="3">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="3"><span>250</span></label>
+          <label><output data-eq-out="4">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="4"><span>500</span></label>
+          <label><output data-eq-out="5">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="5"><span>1K</span></label>
+          <label><output data-eq-out="6">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="6"><span>2K</span></label>
+          <label><output data-eq-out="7">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="7"><span>4K</span></label>
+          <label><output data-eq-out="8">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="8"><span>8K</span></label>
+          <label><output data-eq-out="9">0</output><input type="range" min="-12" max="12" step=".5" value="0" data-eq-band="9"><span>16K</span></label>
+        </div>
+        <div class="eq-custom">
+          <input id="eqCustomName" maxlength="16" placeholder="自定义预设名称…" aria-label="自定义预设名称" autocomplete="off">
+          <button type="button" class="secondary-button subtle" id="eqCustomSave">保存当前为预设</button>
+        </div>
+        <div class="eq-custom-chips" id="eqCustomChips"></div>      </div>
+      <div class="setting noise-setting">
+        <label><span>白噪音空间</span><output>本机实时合成</output></label>
+        <div class="noise-setting-card">
+          <div><strong>独立放松或叠加音乐</strong><small>六种自然声，可独立控制环境音量</small></div>
+          <button class="secondary-button" id="openNoiseFromPanel">打开白噪音</button>
+        </div>
+      </div>
+      <div class="setting">
+        <label><span>自定义壁纸</span></label>
+        <div class="wallpaper-row">
+          <button class="secondary-button" id="chooseWallpaper">选择图片 / 视频…</button>
+          <button class="secondary-button subtle" id="clearWallpaper">清除</button>
+        </div>
+        <div class="wallpaper-options">
+          <div class="quality-switch" id="wallpaperFit">
+            <button data-wallpaper-fit="cover" class="active">铺满</button>
+            <button data-wallpaper-fit="contain">完整</button>
+          </div>
+          <label><span>暗化</span><input id="wallpaperDim" type="range" min="0" max="80" value="46"></label>
+          <label><span>景深</span><input id="wallpaperBlur" type="range" min="0" max="36" value="16"></label>
+        </div>
+      </div>
+      <div class="setting wallpaper-engine-setting">
+        <label><span>Wallpaper Engine</span><output id="wallpaperEngineStatus">检测中</output></label>
+        <div class="wallpaper-layer-choice" id="wallpaperLayerChoice">
+          <button data-wallpaper-layer="wallpaper"><i>▣</i><span><strong>仅使用壁纸</strong><small>关闭 Ripple 场景与环境粒子</small></span></button>
+          <button data-wallpaper-layer="hybrid" class="active"><i>✦</i><span><strong>壁纸＋Ripple 动效</strong><small>壁纸作为底层，保留音乐可视化</small></span></button>
+        </div>
+        <div class="we-controls">
+          <button id="weConnect">刷新壁纸库</button>
+          <button id="weInteraction">开启壁纸互动</button>
+          <button id="weReadProject">添加其他项目…</button>
+          <button id="weDisableWallpaper" class="wallpaper-disable" disabled>关闭 Wallpaper 壁纸</button>
+        </div>
+        <div class="we-library-head"><strong>Ripple 内嵌 Wallpaper 壁纸</strong><small id="weLibraryStatus">正在自动读取创意工坊…</small></div>
+        <div class="we-library-filter">
+          <input type="search" id="weSearch" aria-label="搜索壁纸名称" placeholder="搜索壁纸名称…" />
+          <select id="weKind" aria-label="按壁纸类型筛选"><option value="all">全部类型</option><option value="web">互动网页</option><option value="video">视频</option><option value="image">图片</option><option value="fallback">项目预览</option></select>
+        </div>
+        <div class="we-library" id="weLibrary"></div>
+        <small class="setting-note">项目在 Ripple 内显示。网页项目可开启互动，专有 Scene 项目显示静态预览。关闭壁纸会保留工程文件。</small>
+      </div>
+      <div class="setting personal-atmospheres-setting">
+        <label><span>我的氛围</span><output id="personalAtmosphereCount">0 / 12</output></label>
+        <p class="setting-note">保存场景、场景灯色、环境粒子和微调参数，随时找回自己的声音空间。</p>
+        <div class="personal-atmosphere-save">
+          <input id="personalAtmosphereName" type="text" maxlength="24" placeholder="为当前氛围命名…" aria-label="氛围方案名称" autocomplete="off">
+          <button id="savePersonalAtmosphere" class="secondary-button" type="button">保存当前</button>
+        </div>
+        <div id="personalAtmosphereEditTools" class="personal-atmosphere-edit-tools" hidden>
+          <small id="personalAtmosphereEditHint" class="setting-note" role="status"></small>
+          <div><button id="updatePersonalAtmosphere" class="secondary-button" type="button">用当前画面更新参数</button><button id="cancelPersonalAtmosphereEdit" class="secondary-button" type="button">取消编辑</button></div>
+        </div>
+        <div id="personalAtmospheres" class="personal-atmosphere-list" aria-label="已保存的氛围方案"></div>
+        <small id="personalAtmosphereEmpty" class="setting-note">还没有方案。调好喜欢的效果后，输入名称即可保存。</small>
+        <button id="restorePreviousAtmosphere" class="secondary-button atmosphere-compare" type="button" disabled>↔ 回到切换前</button>
+        <small class="setting-note">应用方案会暂停智能场景导演；“回到切换前”可来回对比效果。</small>
+      </div>
+      <div class="setting themes">
+        <label><span>推荐氛围方案</span><output>主题 × 光效 × 粒子</output></label>
+        <div class="ambient-preset-grid" id="ambientPresets">
+          <button data-ambient-preset="recommended"><i>✦</i><span>智能推荐</span><small>跟随当前歌曲能量</small></button>
+          <button data-ambient-preset="melancholy"><i>☾</i><span>蓝调雨幕</span><small>月隐潮境 × 层云</small></button>
+          <button data-ambient-preset="dreamscape"><i>◌</i><span>月汐幻境</span><small>镜海潮汐 × 银砂</small></button>
+          <button data-ambient-preset="overdrive"><i>⚡</i><span>量子夜域</span><small>频域矩阵 × 晶尘</small></button>
+          <button data-ambient-preset="velvet"><i>◆</i><span>天鹅绒夜</span><small>光环 × 萤火</small></button>
+          <button data-ambient-preset="solitude"><i>◇</i><span>孤寂星原</span><small>银河 × 流星</small></button>
+          <button data-ambient-preset="sanctuary"><i>⌂</i><span>穹顶圣光</span><small>石质拱廊 × 层云</small></button>
+          <button data-ambient-preset="afterdark"><i>◐</i><span>绒夜月蚀</span><small>暮色天体 × 月尘</small></button>
+          <button data-ambient-preset="instrument"><i>◎</i><span>铂环天仪</span><small>冷铂环体 × 空间微尘</small></button>
+          <button data-ambient-preset="gravity"><i>◉</i><span>引力光井</span><small>暮金光盘 × 稀疏星点</small></button>
+          <button data-ambient-preset="silverflow"><i>≈</i><span>流银织幕</span><small>铂金曲面 × 月辉银砂</small></button>
+          <button data-ambient-preset="polarfield"><i>⌁</i><span>极夜磁穹</span><small>磁场光丝 × 离子流萤</small></button>
+          <button data-ambient-preset="biolight"><i>✧</i><span>幽蓝秘境</span><small>月隐潮境 × 幽蓝孢光</small></button>
+        </div>
+        <div class="appearance-setting">
+          <label><span>唱片馆外观</span></label>
+          <p>明暗外观独立于场景与封面配色，切换时保持播放。</p>
+          <div class="appearance-switch" role="group" aria-label="外观主题">
+            <button type="button" data-appearance="light">暖白</button>
+            <button type="button" data-appearance="dark">暗夜</button>
+            <button type="button" data-appearance="system">跟随系统</button>
+          </div>
+        </div>
+        <label><span>场景灯色</span></label>
+        <p class="setting-note">调整动态背景与场景中的发光细节。极光漫游使用实体场景的原始灯色。</p>
+        <div class="theme-grid">
+          <button data-theme="aurora" class="theme active"><i></i><span>极光漫游</span><small>动态主导色</small></button>
+          <button data-theme="vinyl" class="theme"><i></i><span>黑胶氛围</span><small>暖色余韵</small></button>
+          <button data-theme="ocean" class="theme"><i></i><span>深海呼吸</span><small>幽蓝潮汐</small></button>
+          <button data-theme="neon" class="theme"><i></i><span>霓虹赛博</span><small>青蓝紫光</small></button>
+          <button data-theme="cyberpunk" class="theme"><i></i><span>赛博朋克</span><small>电光青 × 警示洋红</small></button>
+          <button data-theme="ember" class="theme"><i></i><span>熔金日落</span><small>炽橙熔岩</small></button>
+          <button data-theme="sakura" class="theme"><i></i><span>樱雾月夜</span><small>玫粉柔光</small></button>
+          <button data-theme="platinum" class="theme"><i></i><span>月白铂光</span><small>冷白银蓝</small></button>
+          <button data-theme="obsidian" class="theme"><i></i><span>黑曜静夜</span><small>克制石墨光</small></button>
+          <button data-theme="jade" class="theme"><i></i><span>青玉微光</span><small>深绿冷萃</small></button>
+          <button data-theme="dawn" class="theme"><i></i><span>晨曦雾紫</span><small>暖金暮紫</small></button>
+          <button data-theme="midnight" class="theme"><i></i><span>午夜蓝调</span><small>忧郁钴蓝</small></button>
+          <button data-theme="dream" class="theme"><i></i><span>梦核微光</span><small>薄荷粉紫</small></button>
+          <button data-theme="ultraviolet" class="theme"><i></i><span>紫外超频</span><small>高能紫电</small></button>
+          <button data-theme="velvet" class="theme"><i></i><span>天鹅绒夜</span><small>酒红暗金</small></button>
+          <button data-theme="cosmos" class="theme"><i></i><span>孤寂星原</span><small>深空群青</small></button>
+          <button data-theme="acid" class="theme"><i></i><span>酸性未来</span><small>荧光青柠</small></button>
+          <button data-theme="atelier" class="theme"><i></i><span>铂影建筑</span><small>冷银石墨</small></button>
+          <button data-theme="eclipse" class="theme"><i></i><span>暮蚀绒光</span><small>灰紫暗玫</small></button>
+          <button data-theme="ivory" class="theme"><i></i><span>圣所岩白</span><small>暖石象牙</small></button>
+          <button data-theme="abyss" class="theme"><i></i><span>沉渊青礁</span><small>幽海青绿</small></button>
+          <button data-theme="opal" class="theme"><i></i><span>欧泊展光</span><small>冷银暖金</small></button>
+          <button data-theme="titanium" class="theme"><i></i><span>冷钛鎏光</span><small>冷钛暖金</small></button>
+        </div>
+      </div>
+      <div class="setting scenes">
+        <label><span>动态场景</span><output id="sceneHint">镜面 · 音域回响</output></label>
+        <div class="scene-curation">
+          <button id="sceneFavoriteToggle" type="button" aria-pressed="false"><span aria-hidden="true">☆</span> 收藏当前</button>
+          <button id="sceneFavoritesFilter" type="button" aria-pressed="false">只看收藏</button>
+          <small id="sceneCurationHint">收藏的场景会优先显示</small>
+        </div>
+        <div class="scene-search">
+          <input id="sceneSearch" type="search" placeholder="搜索场景，例如：月、磁、像素…" aria-label="搜索动态场景" autocomplete="off">
+          <button id="sceneSearchClear" type="button" aria-label="清除场景搜索" hidden>×</button>
+        </div>
+        <small id="sceneSearchEmpty" class="setting-note" role="status" hidden>没有匹配的场景，试试其他关键词或关闭“只看收藏”。</small>
+        <div class="scene-grid">
+          <button data-scene="halo" class="scene">
+            <i class="scene-preview halo-preview"><b></b><b></b></i>
+            <span>曜环共振</span><small>双环声光装置</small>
+          </button>
+          <button data-scene="cyber" class="scene">
+            <i class="scene-preview cyber-preview"><b></b><b></b><b></b></i>
+            <span>频域拓扑</span><small>三频像素地貌</small>
+          </button>
+          <button data-scene="nebula" class="scene">
+            <i class="scene-preview nebula-preview"><b></b><b></b></i>
+            <span>星云脉息</span><small>体积尘埃云场</small>
+          </button>
+          <button data-scene="tunnel" class="scene">
+            <i class="scene-preview tunnel-preview"><b></b><b></b></i>
+            <span>光谱跃迁</span><small>纵深空间航道</small>
+          </button>
+          <button data-scene="galaxy" class="scene">
+            <i class="scene-preview galaxy-preview"><b></b><b></b><b></b></i>
+            <span>深空旋臂</span><small>低频引力星盘</small>
+          </button>
+          <button data-scene="spectrum" class="scene">
+            <i class="scene-preview spectrum-preview"><b></b></i>
+            <span>频环序列</span><small>环形声场阵列</small>
+          </button>
+          <button data-scene="shockwave" class="scene">
+            <i class="scene-preview shockwave-preview"><b></b><b></b></i>
+            <span>引力脉冲</span><small>节拍空间震荡</small>
+          </button>
+          <button data-scene="prism" class="scene">
+            <i class="scene-preview prism-preview"><b></b></i>
+            <span>光谱棱界</span><small>频段折射装置</small>
+          </button>
+          <button data-scene="ripple" class="scene">
+            <i class="scene-preview ripple-preview"><b></b><b></b><b></b></i>
+            <span>液镜回声</span><small>低频流体波纹</small>
+          </button>
+          <button data-scene="aurora" class="scene">
+            <i class="scene-preview aurora-preview"><b></b><b></b><b></b></i>
+            <span>极境光幕</span><small>柔性流光帷幕</small>
+          </button>
+          <button data-scene="silk" class="scene">
+            <i class="scene-preview silk-preview"><b></b><b></b></i>
+            <span>声纹绸幕</span><small>丝质频谱流场</small>
+          </button>
+          <button data-scene="lightsea" class="scene">
+            <i class="scene-preview lightsea-preview"><b></b><b></b></i>
+            <span>镜海潮汐</span><small>层叠液态光场</small>
+          </button>
+          <button data-scene="lunar" class="scene">
+            <i class="scene-preview lunar-preview"><b></b><b></b><b></b></i>
+            <span>月隐潮境</span><small>冷月远海与层云</small>
+          </button>
+          <button data-scene="gallery" class="scene">
+            <i class="scene-preview gallery-preview"><b></b><b></b><b></b></i>
+            <span>黑曜序厅</span><small>建筑级光影空间</small>
+          </button>
+          <button data-scene="sanctum" class="scene">
+            <i class="scene-preview sanctum-preview"><b></b><b></b><b></b></i>
+            <span>天穹圣殿</span><small>拱肋石柱圣光场</small>
+          </button>
+          <button data-scene="eclipse" class="scene">
+            <i class="scene-preview eclipse-preview"><b></b><b></b><b></b></i>
+            <span>绒夜月蚀</span><small>暮色日冕天体场</small>
+          </button>
+          <button data-scene="orrery" class="scene">
+            <i class="scene-preview orrery-preview"><b></b><b></b><b></b></i>
+            <span>铂环天仪</span><small>精密交错金属环体</small>
+          </button>
+          <button data-scene="singularity" class="scene">
+            <i class="scene-preview singularity-preview"><b></b></i>
+            <span>引力光井</span><small>暗核与暮金吸积盘</small>
+          </button>
+          <button data-scene="argent" class="scene">
+            <i class="scene-preview argent-preview"><b></b><b></b><b></b></i>
+            <span>流银织幕</span><small>流动的银色反射曲面</small>
+          </button>
+          <button data-scene="magnetar" class="scene">
+            <i class="scene-preview magnetar-preview"><b></b><b></b><b></b></i>
+            <span>极夜磁穹</span><small>极地磁力线与光流</small>
+          </button>
+        </div>
+      </div>
+      <div class="setting toggles-setting">
+        <label><span>体验开关</span></label>
+        <div class="toggle-grid">
+          <button class="toggle" id="toggleTrans"><i></i><span>歌词翻译</span><small>原文 + 译文双行</small></button>
+          <button class="toggle" id="toggleAutoHide"><i></i><span>沉浸自动隐藏</span><small>静止 3 秒隐藏控件</small></button>
+          <button class="toggle" id="toggleAlwaysLyric"><i></i><span>专注歌词译文</span><small>隐藏控件时显示翻译行</small></button>
+          <button class="toggle" id="toggleRotate"><i></i><span>智能场景导演</span><small>根据歌曲能量联动主题、场景和粒子</small></button>
+          <button class="toggle" id="toggleComfort"><i></i><span>舒适动效</span><small>限制强闪、突发缩放和高密度粒子</small></button>
+        </div>
+      </div>
+      <div class="setting atmosphere-setting">
+        <label><span>环境粒子</span><output id="atmosphereHint">跟随高频闪烁</output></label>
+        <p class="setting-note">音乐光场跟随真实歌曲频段缓慢响应。暂停后回落为静谧漂移；舒适动效下保持静态。选好后可进入“效果微调”调节流速、密度、尺寸和响应。</p>
+        <div class="atmosphere-switch">
+          <button data-atmosphere="constellation" class="music-field-option"><i aria-hidden="true">✧</i><span>星座连线</span><small>微光相连 · 中频织网</small></button>
+          <button data-atmosphere="sonic" class="music-field-option"><i aria-hidden="true">◎</i><span>音波涟漪</span><small>低频光弧 · 高频细芒</small></button>
+          <button data-atmosphere="chromatic" class="music-field-option"><i aria-hidden="true">◇</i><span>棱彩漂流</span><small>六色折光 · 自然旋游</small></button>
+          <button data-atmosphere="stars" class="active"><i>✦</i><span>星尘</span></button>
+          <button data-atmosphere="snow"><i>●</i><span>浮雪</span></button>
+          <button data-atmosphere="storm"><i>☔</i><span>暴雨</span></button>
+          <button data-atmosphere="wind"><i>≋</i><span>风吹</span></button>
+          <button data-atmosphere="glass"><i>▒</i><span>雨打玻璃</span></button>
+          <button data-atmosphere="firefly"><i>✧</i><span>萤火</span></button>
+          <button data-atmosphere="sakura"><i>❀</i><span>落樱</span></button>
+          <button data-atmosphere="embers"><i>⌁</i><span>余烬</span></button>
+          <button data-atmosphere="bubbles"><i>○</i><span>气泡</span></button>
+          <button data-atmosphere="comets"><i>╱</i><span>流星</span></button>
+          <button data-atmosphere="mist"><i>≌</i><span>薄雾</span></button>
+          <button data-atmosphere="prisms"><i>◇</i><span>棱光</span></button>
+          <button data-atmosphere="moondust"><i>·</i><span>月尘</span></button>
+          <button data-atmosphere="haze"><i>≈</i><span>层云</span></button>
+          <button data-atmosphere="dust"><i>∙</i><span>微尘</span></button>
+          <button data-atmosphere="bio"><i>✧</i><span>幽蓝孢光</span></button>
+          <button data-atmosphere="ions"><i>⌁</i><span>离子流萤</span></button>
+          <button data-atmosphere="lens"><i>◌</i><span>镜光散景</span></button>
+          <button data-atmosphere="titanium"><i>▰</i><span>钛光微屑</span></button>
+          <button data-atmosphere="none"><i>○</i><span>纯净</span></button>
+        </div>
+        <button class="secondary-button" id="atmosphereTune" type="button">调整当前粒子</button>
+      </div>
+      <div class="setting listening-tools-setting" id="listeningTools">
+        <label><span>听歌工具</span><output id="listeningTrackName">选择歌曲后可用</output></label>
+        <div class="listening-tool">
+          <div class="listening-tool-label"><strong>单曲歌词校准</strong><output id="lyricOffsetValue" aria-live="polite">原始时间</output></div>
+          <div class="listening-tool-buttons"><button class="secondary-button subtle" id="lyricEarlier" type="button">提前 100 ms</button><button class="secondary-button subtle" id="lyricLater" type="button">延后 100 ms</button><button class="secondary-button subtle" id="lyricOffsetReset" type="button">重置</button><button class="secondary-button subtle" id="retryCurrentLyrics" type="button">重试歌词</button></div>
+          <small>只校准当前歌曲，重启后保留；原始歌词不会改写。</small>
+        </div>
+        <div class="listening-tool" id="abMenu" hidden>
+          <div class="listening-tool-label"><strong>A/B 片段循环</strong><output id="loopStatus" aria-live="polite">尚未设置片段</output></div>
+          <div class="listening-tool-buttons"><button class="secondary-button subtle" id="loopSetA" type="button">设为 A 点</button><button class="secondary-button subtle" id="loopSetB" type="button">设为 B 点</button><button class="secondary-button" id="loopToggle" type="button" aria-pressed="false">开始循环</button><button class="secondary-button subtle" id="loopClear" type="button">清除</button></div>
+          <small>在播放位置设 A、B，再开始循环。片段至少 0.5 秒；跳到片段外暂停循环，换歌清除。</small>
+        </div>
+      </div>
+      <section class="setting privacy-shortcut-setting" data-panel-section="account"><label>私密听歌</label><button id="accountPrivateQuick" class="secondary-button" type="button" aria-pressed="false">开启私密听歌</button><small class="setting-note">暂停历史、播放进度与推荐学习；与播放器私密开关同步。</small></section>
+      <details class="setting experience-settings" data-panel-section="interface">
+        <summary>单曲氛围与私密听歌</summary>
+        <div class="listening-tool">
+          <div class="listening-tool-label"><strong>这首歌的氛围</strong><output id="trackAtmosphereValue">未绑定</output></div>
+          <div class="listening-tool-buttons"><select id="trackAtmosphereSelect" aria-label="选择这首歌的个人氛围"><option value="">跟随当前搭配 / 智能导演</option></select><button id="trackAtmosphereBind" class="secondary-button subtle" type="button">保存绑定</button></div>
+          <small>先在“我的氛围”保存方案。优先级为本曲手动调整、单曲绑定、智能导演、当前搭配；删除方案自动解除绑定。</small>
+        </div>
+        <label class="private-option"><input id="privateListening" type="checkbox" /><span><strong>私密听歌</strong><small>立即暂停历史、播放进度和推荐学习，保留已有记录；收藏等主动操作仍会保存。</small></span></label>
+      </details>
+      <details class="setting remote-control-setting" data-panel-section="interface">
+        <summary>手机遥控</summary>
+        <div class="listening-tool">
+          <div class="listening-tool-label"><strong>局域网遥控</strong><output id="remoteStatus">未开启</output></div>
+          <p class="setting-note">手机与电脑连到同一网络，扫码或在手机浏览器打开链接后即可控制播放。链接包含本机令牌，请勿外传；不用时可关闭。</p>
+          <div class="listening-tool-buttons">
+            <button class="secondary-button" id="remoteToggle" type="button">开启遥控</button>
+            <button class="secondary-button subtle" id="remoteCopy" type="button" hidden>复制链接</button>
+          </div>
+          <div id="remoteShare" hidden>
+            <div id="remoteQr" class="remote-qr" aria-hidden="true"></div>
+            <code id="remoteUrl"></code>
+          </div>
+        </div>
+      </details>
+      <details class="setting integration-setting" data-panel-section="interface">
+        <summary>系统集成</summary>
+        <div class="listening-tool">
+          <label class="private-option"><input id="closeToTrayToggle" type="checkbox" /><span><strong>关闭窗口时最小化到系统托盘</strong><small>托盘图标提供播放控制与显示主窗口；彻底退出请用托盘菜单的“退出 Ripple”。</small></span></label>
+          <div class="listening-tool-buttons"><button class="secondary-button" id="miniPlayerToggle" type="button" aria-pressed="false">打开迷你悬浮播放器</button></div>
+          <small>桌面角落的置顶小窗：曲目信息、进度与控制，可拖动位置；重启后按你的选择自动恢复。</small>
+          <label class="private-option"><input id="notifyTracksToggle" type="checkbox" /><span><strong>切歌系统通知</strong><small>开始播放新歌时发送 Windows 通知，点击通知回到主窗口；私密听歌时不发送。</small></span></label>
+        </div>
+      </details>
+      <div class="setting advanced-audio-setting" data-panel-section="audio">
+        <label><span>连续播放与响度</span><output id="transitionMode">普通播放</output></label>
+        <label class="private-option"><input id="gaplessEnabled" type="checkbox" /><span><strong>本地连续播放</strong><small>可成功解码且预算足够的本地双曲使用 PCM 精确调度，失败返回普通播放；音源自带静音仍会保留。</small></span></label>
+        <label for="crossfadeSeconds"><span>可选淡入淡出</span><output id="crossfadeValue">0.0 秒</output></label><input id="crossfadeSeconds" type="range" min="0" max="12" step="0.5" value="0" /><small class="setting-note">使用等功率交叠；下一曲预载成功才启用。PCM 连续播放期间不交叠，A/B 和本曲结束关闭优先。</small>
+        <label class="private-option"><input id="normalizationEnabled" type="checkbox" /><span><strong>响度均衡</strong><small>优先 ReplayGain，缺失时在本机后台测量；与 EQ 峰值余量一起约束增益。</small></span></label><output id="normalizationStatus">已关闭</output>
+      </div>
+      <details class="setting advanced-track-setting" data-panel-section="interface"><summary>匹配纠错与离线保存</summary><label><span>当前歌曲</span><output id="advancedTrackName">选择歌曲后可用</output></label><div class="listening-tool-buttons"><button id="matchCorrect" class="secondary-button" type="button">纠正歌词 / 封面</button><button id="offlineAudioSave" class="secondary-button subtle" type="button">保存在线音频</button><button id="offlineAudioCancel" class="secondary-button subtle" type="button">取消保存</button></div><small class="setting-note" id="offlineDownloadStatus">人工确认优先于自动匹配；在线音频仅保存已取得播放权限的音源。</small></details>
+      <div class="setting lyric-font-setting">
+        <div id="modeLyricTypeface">
+          <label for="modeLyricFont"><span>当前模式字形</span><select id="modeLyricFont"><option value="shared">跟随版式</option></select></label>
+          <label for="modeLyricWeight"><span>当前模式字重</span><select id="modeLyricWeight">
+            <option value="">跟随版式</option><option value="400">常规</option>
+            <option value="500">中等</option><option value="600">半粗</option><option value="700">醒目</option>
+          </select></label>
+        </div>
+        <label><span>共用歌词字体</span><output id="lyricFontValue">现代清晰</output></label>
+        <div class="lyric-font-grid" id="lyricFontSwitch"></div>
+        <label for="subtitleFont"><span>译文与辅助字幕字体</span><select id="subtitleFont"><option value="shared">跟随歌词字体</option></select></label>
+      </div>
+      <div class="setting">
+        <label for="lyricScaleImmersive"><span>通用基础字号</span><output id="lyricScaleImmersiveValue">100%</output></label>
+        <input id="lyricScaleImmersive" type="range" min="90" max="180" value="118" />
+        <div class="range-labels"><span>小巧</span><span>醒目</span></div>
+      </div>
+      <div class="setting">
+        <label for="lyricScaleLite"><span>轻量歌词大小</span><output id="lyricScaleLiteValue">100%</output></label>
+        <input id="lyricScaleLite" type="range" min="90" max="180" value="125" />
+        <div class="range-labels"><span>小巧</span><span>醒目</span></div>
+      </div>
+      <div class="setting desktop-lyrics-setting">
+        <label><span>桌面歌词</span><output id="desktopLyricsStatus">未开启</output></label>
+        <div class="desktop-lyrics-card">
+          <div>
+            <strong>透明置顶 · 双语歌词</strong>
+            <small>解锁后可拖动、缩放，并从浮窗工具栏切换歌词版式。</small>
+          </div>
+          <button class="secondary-button" id="desktopLyricsToggle">开启桌面歌词</button>
+          <button class="secondary-button subtle" id="desktopLyricsLock">锁定穿透</button>
+        </div>
+        <label class="desktop-lyric-scale-label" for="desktopLyricScale"><span>桌面歌词字号</span><output id="desktopLyricScaleValue">100%</output></label>
+        <input id="desktopLyricScale" type="range" min="70" max="180" value="100" />
+        <div class="range-labels"><span>紧凑</span><span>醒目</span></div>
+        <div class="desktop-lyric-options">
+        <label for="desktopLyricFont"><span>歌词字体</span><select id="desktopLyricFont">
+          <option value="shared">跟随播放器字体</option>
+        </select></label>
+        <label for="desktopSubtitleFont"><span>附行字体</span><select id="desktopSubtitleFont"><option value="shared">跟随播放器字幕字体</option></select></label>
+        <label for="desktopLyricLayout"><span>显示内容</span><select id="desktopLyricLayout">
+          <option value="auto">跟随浮窗版式</option>
+          <option value="current">仅当前句</option>
+          <option value="current-translation">当前句＋译文</option>
+          <option value="current-reading">当前句＋罗马音</option>
+          <option value="translation-current">译文＋当前句</option>
+          <option value="current-next">当前句＋下一句</option>
+          <option value="triple">当前句＋译文＋下一句</option>
+          <option value="pairs">双句对读 · 两句各带译文</option>
+        </select></label>
+        <label for="desktopSubtitlePreview"><span>空行用下一句补位</span><input id="desktopSubtitlePreview" type="checkbox" /></label>
+        <label for="desktopLyricEntrance"><span>歌词出场</span>
+          <select id="desktopLyricEntrance">
+            <option value="shared">跟随播放器共用样式</option>
+            <option value="step">阶梯接句 · 舞台与错落</option>
+            <option value="ripple">水波接字</option>
+            <option value="veil">随唱浮现</option>
+            <option value="phrase">词组浮现</option>
+            <option value="still">立即切换</option>
+            <option value="fade">柔和淡入</option>
+            <option value="rise">浮起落定</option>
+            <option value="mist">字素逐次浮现</option>
+            <option value="words">逐词扫亮</option>
+          </select>
+        </label>
+        </div>
+      </div>
+      <div class="setting cache-setting">
+        <label><span>存储与离线</span><output id="cacheTotal">正在统计…</output></label>
+        <div class="cache-grid">
+          <article>
+            <div><strong>在线音乐缓存</strong><small id="onlineCacheSize">搜索、封面和歌词 · 0 B</small></div>
+            <button class="secondary-button subtle" id="clearOnlineCache" type="button">清理在线缓存</button>
+          </article>
+          <article>
+            <div><strong>本地匹配缓存</strong><small id="offlineCacheSize">本地歌词和封面 · 0 B</small></div>
+            <button class="secondary-button subtle" id="clearOfflineCache" type="button">清理匹配缓存</button>
+          </article>
+        </div>
+        <small class="setting-note">搜索、封面和歌词自动缓存；已取得播放权限的音频可主动保存供离线使用。清理保护当前歌曲，60 秒内可撤销。</small>
+      </div>
+      <div class="setting backup-setting">
+        <label><span>设置备份与恢复</span><output id="settingsBackupStatus">仅保存偏好</output></label>
+        <div class="settings-backup-card">
+          <div>
+            <strong>随身带走你的 Ripple</strong>
+            <small>备份主题、声音、歌词、场景、收藏与交互偏好；不包含账号、缓存、本地歌曲或壁纸文件路径。</small>
+          </div>
+          <div class="settings-backup-actions">
+            <button class="secondary-button subtle" id="settingsExport" type="button">导出设置</button>
+            <button class="secondary-button" id="settingsImport" type="button">恢复设置</button>
+            <button class="secondary-button subtle" id="settingsRecover" type="button">恢复本机保护快照</button>
+          </div>
+        </div>
+      </div>
+      <details class="setting managed-cache-setting" id="managedCacheTools" data-panel-section="interface"><summary>按占用与时间整理缓存</summary><div class="cache-category-grid"><span>已缓存音频<strong id="managed-audio">未统计</strong></span><span>封面<strong id="managed-covers">未统计</strong></span><span>歌词与索引<strong id="managed-lyrics">未统计</strong></span></div><div class="cache-filter-grid"><label>范围<select id="managedCacheScope"><option value="online">在线缓存</option><option value="offline">本地匹配缓存</option><option value="all">全部缓存</option></select></label><label>排序<select id="managedCacheOrder"><option value="size">优先较大文件</option><option value="time">优先较旧文件</option></select></label><label>至少多少天未使用<input id="managedCacheAge" type="number" min="0" max="3650" value="0" /></label><label>最多整理 MiB<input id="managedCacheMiB" type="number" min="1" max="1024" value="256" /></label></div><small id="cacheProtection">正在播放的音频、歌词和封面受到保护；原始媒体不进入范围</small><div class="listening-tool-buttons"><button id="managedCacheRefresh" class="secondary-button subtle" type="button">重新统计</button><button id="managedCacheClean" class="secondary-button" type="button">整理并保留 60 秒撤销</button></div><small class="setting-note">音频缓存上限 1 GiB，按最近使用淘汰。暂存中的条目在撤销期限后清理，不删除本地原始歌曲。</small></details>
+      <div class="performance-card">
+        <div class="performance-head">
+          <div><strong>渲染质量</strong><small id="performanceDetail">根据帧率自动调整</small></div>
+          <output id="fpsValue">60 FPS</output>
+        </div>
+        <div class="quality-switch">
+          <button data-quality="eco">节能</button>
+          <button data-quality="auto" class="active">自适应</button>
+          <button data-quality="ultra">高画质</button>
+        </div>
+        <details id="advancedPerformance" class="advanced-performance"><summary>高级性能视图</summary><div class="performance-metrics"><span>帧间隔 P50<strong id="frameP50">—</strong></span><span>帧间隔 P95<strong id="frameP95">—</strong></span><span>最长帧间隔<strong id="frameMax">—</strong></span><span>JS 提交 P95<strong id="jsP95">—</strong></span><span>长任务<strong id="longTaskCount">0</strong></span><span>JS 堆<strong id="heapSize">—</strong></span></div><p id="qualityReason">等待稳定采样</p><small>保留最近 600 个样本。绘制间隔和 JS 提交耗时不能代表 GPU 耗时。</small><details><summary>场景资源数量</summary><pre id="resourceStatus">等待采样</pre></details><div class="listening-tool-buttons"><button class="secondary-button subtle" id="resetPerformanceSamples" type="button">重新采样</button><button class="secondary-button subtle" id="copyPerformanceSamples" type="button">复制快照</button></div></details>
+        <div class="frame-limit-row">
+          <div><strong>帧率上限</strong><small>限制动画刷新率，最高 60 FPS</small></div>
+          <div class="frame-limit-switch" id="frameLimitSwitch">
+            <button data-frame-limit="25">25</button>
+            <button data-frame-limit="30">30</button>
+            <button data-frame-limit="45">45</button>
+            <button data-frame-limit="60" class="active">60</button>
+          </div>
+        </div>
+        <div class="spectrum-meter" aria-label="低中高频能量">
+          <span><i id="lowMeter"></i><small>LOW</small></span>
+          <span><i id="midMeter"></i><small>MID</small></span>
+          <span><i id="highMeter"></i><small>HIGH</small></span>
+        </div>
+      </div>
+      <div class="network-card account-card">
+        <div><strong>平台账号 · 官方音源</strong><small>登录你自己的官方账号后，应用以你的登录态获取有权限播放的音源。Cookie 仅保存于本机，不会上传，仅供你本人账号使用。</small></div>
+        <div class="account-row">
+          <span class="platform-badge netease">网易云</span>
+          <span class="account-status" id="neteaseStatus">未登录</span>
+          <button id="neteaseLogin">登录 / 打开</button>
+          <button class="subtle-btn" id="neteaseLogout">退出</button>
+        </div>
+        <div class="account-row">
+          <span class="platform-badge qq">QQ音乐</span>
+          <span class="account-status" id="qqStatus">未登录</span>
+          <button id="qqLogin">登录 / 打开</button>
+          <button class="subtle-btn" id="qqLogout">退出</button>
+        </div>
+        <div class="account-row">
+          <span class="platform-badge kugou">酷狗</span>
+          <span class="account-status" id="kugouStatus">未登录</span>
+          <button id="kugouLogin">连接账号</button>
+          <button class="subtle-btn" id="kugouLogout">退出</button>
+        </div>
+        <div>
+          <button data-external="https://y.qq.com/">QQ 音乐官网</button>
+          <button data-external="https://music.163.com/">网易云官网</button>
+          <button data-external="https://www.kugou.com/">酷狗音乐官网</button>
+        </div>
+      </div>
+      <p class="autosave">设置已自动保存在本机</p>
+    </aside>
+
+    <div class="queue-backdrop" id="queueBackdrop" aria-hidden="true"></div>
+    <aside class="queue-drawer glass" id="queueDrawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="queueDrawerTitle" inert>
+      <header>
+        <h2 id="queueDrawerTitle">接下来播放</h2>
+        <button id="queueClose" class="icon-button" type="button" aria-label="关闭播放队列">×</button>
+      </header>
+      <section class="queue-now" id="queueNow"><small></small><strong></strong><span></span></section>
+      <nav class="queue-tabs" id="queueTabs" role="tablist" aria-label="播放会话分类">
+        <button id="queueTabUpNext" type="button" role="tab" aria-selected="true" data-queue-tab="upnext" class="active">待播放 <span id="queueTabCount">0</span></button>
+        <button id="queueTabHistory" type="button" role="tab" aria-selected="false" data-queue-tab="history">最近播放 <span id="queueHistoryCount">0</span></button>
+      </nav>
+      <div id="queueEditActions" class="queue-edit-actions" role="group" aria-label="待播队列调整记录"><button id="queueUndo" type="button" disabled>撤销调整</button><button id="queueRedo" type="button" disabled>重做</button><button id="queueSavePlaylist" class="secondary-button" type="button" title="把当前队列保存为本地歌单">存为歌单</button></div>
+      <div class="queue-search" role="search" aria-label="查找播放队列">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="queueSearch" type="search" maxlength="120" autocomplete="off" placeholder="搜索歌名、歌手或专辑" aria-label="搜索队列中的歌名、歌手或专辑" aria-controls="queueList" />
+        <button id="queueSearchClear" type="button" aria-label="清除队列搜索" hidden>×</button>
+      </div>
+      <div class="queue-list" id="queueList" role="tabpanel" aria-labelledby="queueTabUpNext"></div>
+      <footer>
+        <small id="queueSummary" role="status" aria-live="polite">队列为空</small>
+        <button id="queueClear" type="button">清空队列</button>
+      </footer>
+    </aside>
+
+    <div class="stream-loading" id="streamLoading" role="status" aria-live="polite" aria-hidden="true">
+      <div class="stream-loading-card"><div class="stream-sleeve"><img id="streamLoadingArt" alt=""><i></i></div>
+        <div class="loading-orbit">
+          <span class="orbit-ring r1"></span>
+          <span class="orbit-ring r2"></span>
+          <span class="orbit-ring r3"></span>
+          <div class="loading-bars"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <strong id="streamLoadingTitle">准备播放</strong>
+        <p id="streamLoadingText">正在连接网页端音源…</p>
+        <div class="loading-dots"><i></i><i></i><i></i></div>
+        <button id="streamLoadingCancel" type="button">取消获取</button>
+      </div>
+    </div>
+
+    <div class="shortcut-overlay" id="shortcutOverlay" aria-hidden="true" inert>
+      <section class="shortcut-dialog glass" role="dialog" aria-modal="true" aria-labelledby="shortcutGuideTitle">
+        <header class="shortcut-dialog-head">
+          <div>
+            <p class="eyebrow">QUICK GUIDE</p>
+            <h2 id="shortcutGuideTitle">键盘快捷键</h2>
+          </div>
+          <button id="shortcutGuideClose" type="button" aria-label="关闭快捷键表">×</button>
+        </header>
+        <div class="shortcut-table-wrap">
+          <table class="shortcut-table">
+            <thead>
+              <tr><th scope="col">按键</th><th scope="col">功能</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><kbd>Ctrl</kbd> <span>+</span> <kbd>Shift</kbd> <span>+</span> <kbd>P</kbd></td><td>打开全局操作中心</td></tr>
+              <tr><td><kbd>Ctrl</kbd> <span>+</span> <kbd>K</kbd></td><td>聚焦本地曲库搜索</td></tr>
+              <tr><td><kbd>Ctrl</kbd> <span>+</span> <kbd>F</kbd></td><td>搜索当前曲库、在线音乐或播放队列</td></tr>
+              <tr><td><kbd>Tab</kbd> <kbd>Shift</kbd> + <kbd>Tab</kbd></td><td>在当前界面的控件之间移动</td></tr>
+              <tr><td><kbd>Space</kbd></td><td>播放或暂停</td></tr>
+              <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>上一首 / 下一首</td></tr>
+              <tr><td><kbd>Alt ←</kbd> <kbd>Alt →</kbd></td><td>返回上一页 / 前进一页</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>调节音量；歌词中滚动；封面墙中移动选歌</td></tr>
+              <tr><td><kbd>Alt 1…6</kbd></td><td>标准 / 沉浸 / 歌词 / 舞台 / 唱片 / 拼贴</td></tr><tr><td><kbd>Ctrl ,</kbd></td><td>聆听设置</td></tr><tr><td><kbd>F</kbd></td><td>打开或关闭歌词舞台</td></tr>
+              <tr><td><kbd>D</kbd></td><td>打开或关闭桌面歌词</td></tr>
+              <tr><td><kbd>L</kbd></td><td>收藏或取消收藏</td></tr>
+              <tr><td><kbd>M</kbd></td><td>静音或恢复音量</td></tr>
+              <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>调高或调低音量</td></tr>
+              <tr><td><kbd>?</kbd></td><td>显示或关闭此快捷键表</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>关闭当前浮层或清空搜索</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="shortcut-note">输入搜索内容时，播放类快捷键会自动停用，避免误操作。</p>
+      </section>
+    </div>
+
+    <div class="command-center" id="commandCenter" aria-hidden="true" inert>
+      <section class="command-dialog glass" role="dialog" aria-modal="true" aria-labelledby="commandCenterTitle">
+        <header>
+          <span class="command-symbol" aria-hidden="true">⌘</span>
+          <label>
+            <span id="commandCenterTitle">全局操作中心</span>
+            <input id="commandSearch" type="search" placeholder="搜索页面、设置或播放操作…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="commandList" aria-expanded="false" />
+          </label>
+          <button id="commandClose" class="icon-button" type="button" aria-label="关闭操作中心">×</button>
+        </header>
+        <div class="command-list" id="commandList" role="listbox">
+          <button data-command="player" data-keywords="播放 正在播放 player"><i>◉</i><span><strong>打开正在播放</strong><small>返回沉浸播放器舞台</small></span><kbd>P</kbd></button>
+          <button data-command="library" data-keywords="本地 曲库 搜索 library"><i>≋</i><span><strong>打开本地曲库</strong><small>浏览、筛选和管理本地音乐</small></span><kbd>L</kbd></button>
+          <button data-command="online" data-keywords="在线 搜索 网易云 qq 酷狗"><i>◎</i><span><strong>搜索在线音乐</strong><small>切换平台并聚合搜索歌曲</small></span><kbd>O</kbd></button>
+          <button data-command="mine" data-keywords="我的 歌单 收藏 playlist"><i>♫</i><span><strong>打开我的歌单</strong><small>查看本地和平台歌单</small></span><kbd>M</kbd></button>
+          <button data-command="toggle-play" data-keywords="播放 暂停 play pause"><i>▶</i><span><strong>播放或暂停</strong><small>控制当前歌曲</small></span><kbd>Space</kbd></button>
+          <button data-command="continue" data-keywords="继续播放 断点 恢复 resume"><i>↻</i><span><strong>继续上次聆听</strong><small>从最近保存的歌曲进度接着播放</small></span><kbd>C</kbd></button>
+          <button data-command="queue" data-keywords="队列 下一首 up next"><i>☷</i><span><strong>接下来播放</strong><small>管理 Up Next 独立队列</small></span><kbd>Q</kbd></button>
+          <button data-command="page-back" data-keywords="返回 上一页 导航 back"><i>←</i><span><strong>返回上一页</strong><small>返回之前浏览的页面，保留列表位置</small></span><kbd>Alt ←</kbd></button>
+          <button data-command="page-forward" data-keywords="前进 下一页 导航 forward"><i>→</i><span><strong>前进一页</strong><small>回到刚刚返回前的页面</small></span><kbd>Alt →</kbd></button>
+          <button data-command="lyrics" data-keywords="歌词 沉浸 lyric"><i>词</i><span><strong>打开歌词舞台</strong><small>进入大字沉浸歌词视图</small></span><kbd>F</kbd></button>
+          <button data-command="desktop-lyrics" data-keywords="桌面 歌词 悬浮 desktop"><i>▱</i><span><strong>切换桌面歌词</strong><small>透明置顶双语歌词窗口</small></span><kbd>D</kbd></button>
+          <button data-command="settings" data-keywords="设置 场景 音效 eq 主题"><i>✦</i><span><strong>声音与视觉设置</strong><small>场景、粒子、音效与界面材质</small></span><kbd>S</kbd></button>
+          <button data-command="personal-atmospheres" data-keywords="我的 氛围 方案 场景 保存 对比 atmosphere"><i>◈</i><span><strong>我的氛围方案</strong><small>保存自己的场景搭配，随时切换与对比</small></span></button>
+          <button data-command="backup-settings" data-keywords="设置 备份 导入 导出 恢复 backup"><i>⇄</i><span><strong>备份或恢复设置</strong><small>迁移主题、音效、歌词与交互偏好</small></span><kbd>B</kbd></button>
+          <button data-command="import" data-keywords="导入 音乐 文件 文件夹 import"><i>＋</i><span><strong>导入音乐文件</strong><small>选择一个或多个本地音频</small></span><kbd>I</kbd></button>
+          <button data-command="radio" data-keywords="电台 推荐 智能 radio"><i>✦</i><span><strong>音乐电台</strong><small>根据本地偏好生成推荐队列</small></span><kbd>R</kbd></button>
+        </div>
+        <p id="commandEmpty" hidden>没有匹配操作，试试“歌词”“EQ”或“场景”</p>
+        <footer><span id="commandResultCount" aria-live="polite"></span><span>↑↓ 选择 · Enter 执行 · Esc 关闭</span></footer>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <span id="toastMessage"></span>
+      <button id="toastAction" type="button" hidden>撤销</button>
+    </div>
+    <div class="sr-only" id="nowPlayingStatus" role="status" aria-live="polite" aria-atomic="true">尚未选择歌曲</div>
+    <div class="focus-lyric" id="focusLyric"><span id="focusLyricMain"></span><span id="focusLyricTrans"></span><span id="focusLyricNext" aria-hidden="true"></span></div>
+    <audio id="audio" preload="metadata"></audio>
+    <dialog id="matchingDialog" class="matching-dialog" role="dialog" aria-labelledby="matchingTitle"><header><div><h2 id="matchingTitle">本地匹配纠错</h2><p id="matchingTrack"></p></div><button id="matchingClose" type="button" aria-label="关闭匹配纠错">×</button></header><div class="matching-body"><div class="match-query"><input id="matchQuery" type="search" maxlength="160" placeholder="歌曲、歌手或版本" aria-label="搜索歌词封面候选" /><button id="matchSearch" class="secondary-button" type="button">查询候选</button></div><p id="matchCenterStatus" role="status"></p><div id="matchCandidates"></div></div><footer><button id="matchPure" class="secondary-button subtle" type="button">确认纯音乐</button><button id="matchReset" class="secondary-button subtle" type="button">解除确认并重新匹配</button></footer></dialog>
+    <script src="scene-materials.js"></script>
+    <script src="reed-meadow.js"></script>
+    <script src="scene-cinema.js"></script>
+    <script src="monolith-gl.js"></script>
+    <script src="cyber-gl.js"></script>
+    <script src="rain-gl.js"></script>
+    <script src="atelier-scenes.js"></script>
+    <script src="optical-scenes.js"></script>
+    <script src="optical-particles.js"></script>
+    <script src="resonance-field.js"></script>
+    <script src="scene-library.js"></script>
+    <script src="scene-transitions.js"></script>
+    <script src="particle-motion.js"></script>
+    <script src="listening-tools.js"></script>
+    <script src="titanium-scene.js"></script>
+    <script src="landscape-scenes.js"></script>
+    <script src="narrative-core.js"></script>
+<script src="narrative-pen.js"></script>
+<script src="narrative-handwriting.js"></script>
+    <script src="narrative-led-layout.js"></script>
+    <script src="narrative-building-lights.js"></script>
+    <script src="narrative-metropolis.js"></script>
+    <script src="narrative-fog-glass.js"></script>
+    <script src="narrative-city-direction.js"></script>
+    <script src="narrative-nightwalk.js"></script>
+    <script src="narrative-engine.js"></script>
+    <script src="scene-catalog.js"></script>
+    <script src="scene-registry.js"></script>
+    <script src="audio-visual-features.js"></script>
+    <script src="segment-bookmarks.js"></script>
+    <script src="playback-timeline.js"></script>
+    <script src="next-scenes.js"></script>
+    <script src="experience-tools.js"></script>
+    <script src="playback-engine.js"></script>
+    <script src="advanced-listening-ui.js"></script>
+    <script src="external-recommendations.js"></script>
+    <script src="nav-core.js"></script>
+    <script src="nav-terms.js"></script>
+    <script src="surface-geometry.js"></script>
+    <script src="ui-layout.js"></script>
+    <script src="transport-popovers.js"></script>
+    <script src="ui-workflow.js"></script>
+    <script src="library-order.js"></script>
+    <script src="library-search.js"></script>
+    <script src="queue-view.js"></script>
+    <script src="queue-history.js"></script>
+    <script src="particle-motes.js"></script>
+    <script src="ui-motion.js"></script>
+    <script src="ui-navigation.js"></script>
+    <script src="record-geometry.js"></script>
+    <script src="listening-engine.js"></script>
+    <script src="lyric-presentation.js"></script>
+    <script src="lyric-backdrop.js"></script>
+    <script src="book-stage.js"></script>
+    <script src="lyric-layout-stage.js"></script>
+    <script src="stage-direction.js"></script>
+    <script src="spatial-optics.js"></script>
+    <script src="stage-catalog.js"></script>
+    <script src="prism-stage.js"></script>
+    <script src="pv-stage.js"></script>
+    <script src="aurora-stage.js"></script>
+    <script src="record-room.js"></script>
+    <script src="turntable-3d-model.js"></script>
+    <script src="turntable-3d.js"></script>
+    <script src="music-space.js"></script>
+    <script src="room-experience.js"></script>
+    <script src="listening-design.js"></script>
+    <script src="listening-studio.js"></script>
+    <script src="deferred-modules.js"></script>
+    <script src="sound-lab-core.js"></script>
+    <script src="sound-memory-core.js"></script>
+  <script src="sound-lab.js"></script>
+  <script src="sound-memory-ui.js"></script>
+    <script src="playback-command-core.js"></script>
+    <script src="list-batch-core.js"></script>
+    <script src="entry-motion.js"></script>
+    <script src="renderer.js"></script>
+    <script src="listening-stats-core.js"></script>
+    <script src="smart-playlist-core.js"></script>
+    <script src="library-checkup-core.js"></script>
+    <script src="lyric-editor-core.js"></script>
+    <script src="feature-studios.js"></script>
+    <script src="listening-stats-ui.js"></script>
+    <script src="smart-playlists.js"></script>
+    <script src="library-checkup-ui.js"></script>
+    <script src="lyric-editor-ui.js"></script>
+    <script src="remote-control.js"></script>
+    <script src="integration-ui.js"></script>
+    <script src="nav-ui.js"></script>
+    <script src="local-playlists-core.js"></script>
+    <script src="local-playlists-ui.js"></script>
+    <script src="sleep-mode.js"></script>
+    <script src="playback-rate.js"></script>
+    <script src="checkup-actions-core.js"></script>
+    <script src="m3u-core.js"></script>
+    <script src="library-tools-ui.js"></script>
+  <script src="window-motion.js"></script>
+    <script src="interface-shell.js"></script>
+    <script src="surface-system.js"></script>
+    <script src="listening-personalization.js"></script>
+    <script src="listening-guide.js"></script>
+  </body>
+</html>
