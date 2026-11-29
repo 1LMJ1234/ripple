@@ -28,7 +28,7 @@
     const cols=Math.max(1,Math.floor(width/210)),size=(width-32-(cols-1)*18)/cols;
     return g.rows.map((e,i)=>({x:16+(i%cols)*(size+18),y:16+Math.floor(i/cols)*(size+82),width:size,height:size+64}));
   }
-  function select(g,key,instance=''){g.selected=key;g.selectedInstance=instance;paint(g);}
+  function select(g,key,instance='',commit=false){g.selected=key;g.selectedInstance=instance;if(commit||!key){g.activated=key||'';g.activatedInstance=instance||'';}paint(g);}
   async function play(g,e,button){
     if(g.busy)return;
     if(e.open){e.open();return;}
@@ -48,11 +48,11 @@
     card.innerHTML='<img alt="" draggable="false"><div class="browse-copy"><small></small><h3></h3><p></p><p class="browse-lyric" hidden></p><button type="button"></button></div>';
     card.querySelector('img').addEventListener('error',()=>{const item=g.rows.find(e=>e.key===card.dataset.key);if(item)card.querySelector('img').src=RecordArt.artwork({...item.track,coverUrl:''});});
     card.addEventListener('pointermove',event=>{if(g.mode!=='collage'||g.drag)return;const p={x:event.clientX,y:event.clientY};if(g.pointer&&Math.hypot(p.x-g.pointer.x,p.y-g.pointer.y)<2)return;g.pointer=p;const box=g.host.getBoundingClientRect(),x=p.x-box.x-g.camera.x,y=p.y-box.y-g.camera.y,r=[...g.nodes.values()].filter(n=>n.classList.contains('expanded')&&n.dataset.instance===g.selectedInstance).map(n=>n._wallRect).find(q=>x>q.x-q.width*.24-16&&x<q.x+q.width*1.24+16&&y>q.y-q.height*.24-16&&y<q.y+q.height*1.24+16);if(r&&x>r.x-r.width*.24-16&&x<r.x+r.width*1.24+16&&y>r.y-r.height*.24-16&&y<r.y+r.height*1.24+16){clearTimeout(g.hover);g.hoverKey='';return;}if(g.hoverKey===card.dataset.key)return;clearTimeout(g.hover);g.hoverKey=card.dataset.key;g.hover=setTimeout(()=>{if(!g.drag&&g.hoverKey===card.dataset.key)select(g,card.dataset.key,card.dataset.instance);},140);});
-    card.addEventListener('click',event=>{if(g.suppress){g.suppress=false;return;}const item=g.rows.find(e=>e.key===card.dataset.key);if(!item)return;if(event.target.closest('button')||g.mode==='grid')play(g,item,event.target);else select(g,card.dataset.key,card.dataset.instance);});
+    card.addEventListener('click',event=>{if(g.suppress){g.suppress=false;return;}const item=g.rows.find(e=>e.key===card.dataset.key);if(!item)return;if(event.target.closest('button')||g.mode==='grid')play(g,item,event.target);else select(g,card.dataset.key,card.dataset.instance,true);});
     card.addEventListener('keydown',event=>{
       if(event.target!==card)return;
       const at=g.rows.findIndex(e=>e.key===card.dataset.key);
-      if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(g.selectedInstance===card.dataset.instance||event.shiftKey)play(g,g.rows[at],card.querySelector('button'));else select(g,card.dataset.key,card.dataset.instance);}
+      if(event.key==='Enter'){event.preventDefault();event.stopPropagation();if(MusicSpace.sameInstance(card.dataset.key,card.dataset.instance,g.activated,g.activatedInstance)||event.shiftKey)play(g,g.rows[at],card.querySelector('button'));else select(g,card.dataset.key,card.dataset.instance,true);}
       else if(event.key==='Escape'){event.preventDefault();select(g,'');}
       else if(event.key.startsWith('Arrow')){event.preventDefault();event.stopPropagation();const r=g.rects[at],horizontal=['ArrowLeft','ArrowRight'].includes(event.key),sign=['ArrowRight','ArrowDown'].includes(event.key)?1:-1;
         const target=g.rects.map((q,i)=>({i,dx:q.x+q.width/2-r.x-r.width/2,dy:q.y+q.height/2-r.y-r.height/2})).filter(q=>(horizontal?q.dx:q.dy)*sign>10).sort((a,b)=>(Math.abs(horizontal?a.dx:a.dy)+2*Math.abs(horizontal?a.dy:a.dx))-(Math.abs(horizontal?b.dx:b.dy)+2*Math.abs(horizontal?b.dy:b.dx)))[0];
@@ -65,7 +65,7 @@
     const worldHeight=Math.max(g.field.height,height)+24+'px';if(g.world.style.height!==worldHeight)g.world.style.height=worldHeight;
     const visible=g.mode==='collage'?(g.rows.length===1?g.rects.map(r=>({...r,tile:'0:0'})):g.field.periodic({x:-g.camera.x-180,y:-g.camera.y-180,width:width+360,height:height+360})):g.field.query({x:0,y:top-160,width,height:height+320}).map(i=>({...g.rects[i],index:i,tile:'0:0'}));
     visible.sort((a,b)=>Math.hypot(a.x+g.camera.x-width/2,a.y+g.camera.y-height/2)-Math.hypot(b.x+g.camera.x-width/2,b.y+g.camera.y-height/2));
-    if(g.selected&&!visible.some(r=>g.rows[r.index].key+'@'+r.tile===g.selectedInstance)){const r=visible.find(r=>g.rows[r.index].key===g.selected);g.selectedInstance=r?g.selected+'@'+r.tile:'';}
+    if(g.mode!=='collage'&&g.selected&&!visible.some(r=>g.rows[r.index].key+'@'+r.tile===g.selectedInstance)){const r=visible.find(r=>g.rows[r.index].key===g.selected);g.selectedInstance=r?g.selected+'@'+r.tile:'';}
     visible.slice(0,100).forEach(r=>{const i=r.index,e=g.rows[i],instance=e.key+'@'+r.tile;keep.add(instance);const card=g.nodes.get(instance)||make(g,e,instance),old=card._previousRect;card._wallRect=r;
       const geometry=[r.x,r.y,r.width,r.height].join('|'),changed=card.dataset.geometry&&card.dataset.geometry!==geometry;card.dataset.geometry=geometry;card._previousRect={...r};Object.assign(card.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
       if(changed&&old&&motionAllowed()&&!g.drag){card.getAnimations().forEach(a=>a.cancel());card.animate([{transform:`translate(${old.x-r.x}px,${old.y-r.y}px) scale(${old.width/r.width},${old.height/r.height})`},{transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});}
@@ -83,7 +83,7 @@
     controls.innerHTML=[['list','列表'],['grid','网格'],['collage','拼贴']].map(([key,name])=>`<button type="button" data-browse-choice="${key}">${name}</button>`).join('');
     (scope==='sheet'?view.querySelector('.playlist-detail-head'):(view.querySelector('.library-tools')||view.querySelector('.library-header')||view)).append(controls);
     const host=document.createElement('section');host.className='browse-gallery';host.setAttribute('aria-label',scope==='mine'?'我的歌单拼贴':scope==='online'?'在线结果拼贴':'本地曲库拼贴');host.innerHTML='<div class="browse-world"></div><p class="browse-empty">'+(scope==='library'?'导入音乐，让你的封面在这里展开。':scope==='mine'?'连接账号，收藏的歌单会出现在这里。':'搜索一首歌，让封面在这里展开。')+'<button type="button">'+(scope==='library'?'导入音乐':scope==='mine'?'连接账号':'开始搜索')+'</button></p>';view.append(host);host.querySelector('.browse-empty button').onclick=()=>scope==='library'?$('#addFiles').click():scope==='mine'?openPanel('account'):$('#onlineSearch').focus();
-    const g={scope,view,controls,host,world:host.firstElementChild,empty:host.lastElementChild,mode:'list',rows:[],rects:[],nodes:new Map(),selected:'',hover:0,signature:'',drag:null,camera:{x:16,y:16},field:null,paintAt:{x:Infinity,y:Infinity},panRaf:0,velocity:{x:0,y:0},panTarget:null};galleries.set(scope,g);
+    const g={scope,view,controls,host,world:host.firstElementChild,empty:host.lastElementChild,mode:'list',rows:[],rects:[],nodes:new Map(),selected:'',activated:'',activatedInstance:'',hover:0,signature:'',drag:null,camera:{x:16,y:16},field:null,paintAt:{x:Infinity,y:Infinity},panRaf:0,velocity:{x:0,y:0},panTarget:null};galleries.set(scope,g);
     controls.addEventListener('click',e=>{const b=e.target.closest('button');if(b)transition(()=>browse(scope,b.dataset.browseChoice));});
     host.addEventListener('scroll',()=>{if(g.mode!=='collage'&&!g.paintRaf)g.paintRaf=requestAnimationFrame(()=>{g.paintRaf=0;paint(g);});},{passive:true});
     function pan(now){g.panRaf=0;if((g.scope==='sheet'?$('#librarySheet').hidden||!$('#libraryView').classList.contains('active'):!g.view.classList.contains('active'))||document.hidden){g.velocity={x:0,y:0};g.panTarget=null;return;}const dt=Math.min(32,now-(g.panAt||now-16));g.panAt=now;
