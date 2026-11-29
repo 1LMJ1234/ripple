@@ -27,6 +27,10 @@
   let loopTrackId = '';
   const trackId = () => state.tracks[state.current]?.id || '';
   const clock = () => performance.now();
+  function publishedNow() {
+    MusicSpace.sampleMediaClock();
+    return MusicSpace.clock();
+  }
   function offset() { return offsets.get(trackId()) || 0; }
   function sync() {
     if (!ready) return;
@@ -89,13 +93,13 @@
       else if (clock() >= seekDeadline) disable('跳转未完成，已暂停片段循环');
       return;
     }
-    if (audio.currentTime >= b - .035) jump();
+    if (publishedNow() >= b - .035) jump();
   }
   function startTimer() {
     stopTimer(); if (enabled && !audio.paused) timer = setInterval(tick, 35);
   }
   function mark(which) {
-    const time = audio.currentTime;
+    const time = publishedNow();
     if (!trackId() || !Number.isFinite(audio.duration) || audio.duration <= MIN_SEGMENT) return;
     if (which === 'a') {
       if (time > audio.duration - MIN_SEGMENT) return toast('A 点距离曲尾太近，请至少保留 0.5 秒');
@@ -112,7 +116,8 @@
     if (!validSegment(a, b, audio.duration)) return;
     if (!canSeek(audio, a) || !canSeek(audio, b)) return toast('此片段暂不支持跳转');
     enabled = true; loopTrackId = trackId();
-    if (audio.currentTime < a || audio.currentTime >= b) jump();
+    const time = publishedNow();
+    if (time < a || time >= b) jump();
     startTimer(); sync();
   }
   function selected() {
@@ -123,7 +128,8 @@
     void playAudio(); return true;
   }
   function manualSeek() {
-    if (enabled && (audio.currentTime < a - .05 || audio.currentTime > b + .05)) disable('已跳到片段外，A/B 循环暂停');
+    const time = publishedNow();
+    if (enabled && (time < a - .05 || time > b + .05)) disable('已跳到片段外，A/B 循环暂停');
   }
   function open() {
     root.UiLayout.openDestination('audio:#listeningTools');

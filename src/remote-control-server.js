@@ -107,6 +107,7 @@ function createRemoteControlServer({ configPath, pagePath, onCommand }) {
     if (rateLimited()) return send(res, 429, '{"error":"rate"}');
     if (!tokenOk(url.searchParams.get('tk'))) return send(res, 403, '{"error":"forbidden"}');
     if (url.pathname === '/api/state' && req.method === 'GET') {
+      // Position is already this server's projection. Clients advance it with a monotonic clock.
       const now = Date.now();
       const snap = snapshot ? { ...snapshot, position: positionAt(snapshot, now), updatedAt: now } : null;
       return send(res, 200, JSON.stringify(snap || { empty: true }));
@@ -136,6 +137,8 @@ function createRemoteControlServer({ configPath, pagePath, onCommand }) {
         title: String(snap.title ?? '').slice(0, 160),
         artist: String(snap.artist ?? '').slice(0, 120),
         album: String(snap.album ?? '').slice(0, 120),
+        lyric: String(snap.lyric ?? '').slice(0, 400),
+        precisionLabel: String(snap.precisionLabel ?? '').slice(0, 32),
         playing: snap.playing === true,
         clockRunning: snap.clockRunning === true || (snap.clockRunning === undefined && snap.playing === true),
         rate: Number.isFinite(snap.rate) && snap.rate > 0 ? snap.rate : 1,
