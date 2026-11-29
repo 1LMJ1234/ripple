@@ -19,10 +19,27 @@ assert.equal(first.entries.length, 3);
 assert.equal(first.entries[0].trackId, 'song-a');
 assert.equal(first.entries[1].trackId, 'song-a');
 assert.notEqual(first.entries[0].queueEntryId, first.entries[1].queueEntryId, 'repeated queue entries stay independently selectable');
+assert.notEqual(first.entries[0].queueEntryId, 'song-a');
 assert.equal(first.entries[0].ordinal, 0);
 assert.equal(first.entries[1].ordinal, 1);
-const again = identifyQueue(['song-a', 'song-a', 'song-b'], first.remembered);
-assert.deepEqual(again.entries.map((entry) => entry.queueEntryId), first.entries.map((entry) => entry.queueEntryId));
+const reminted = identifyQueue(['song-a', 'song-a', 'song-b']);
+assert.notEqual(reminted.entries[0].queueEntryId, first.entries[0].queueEntryId, 'a track id list does not reuse queue entry ids');
+assert.notEqual(reminted.entries[1].queueEntryId, first.entries[1].queueEntryId);
+const reordered = identifyQueue([
+  { trackId: 'song-a', queueEntryId: first.entries[1].queueEntryId },
+  { trackId: 'song-b', queueEntryId: first.entries[2].queueEntryId },
+  { trackId: 'song-a', queueEntryId: first.entries[0].queueEntryId }
+]);
+assert.deepEqual([...reordered.entries.map((entry) => entry.queueEntryId)], [
+  first.entries[1].queueEntryId,
+  first.entries[2].queueEntryId,
+  first.entries[0].queueEntryId
+], 'reordering keeps each slot id instead of renumbering by track');
+assert.deepEqual([...reordered.entries.map((entry) => entry.trackId)], ['song-a', 'song-b', 'song-a']);
+const identify = source.slice(source.indexOf('function identifyQueue'), source.indexOf('function instanceIdFor'));
+assert.doesNotMatch(identify, /trackId\s*\+\s*'#'/);
+assert.doesNotMatch(identify, /remembered\.get/);
+assert.equal(source.includes('upcoming.indexOf(now)'), false, 'the wall does not drop a queued copy of the current song');
 
 const copy = instanceIdFor(first.entries[0].queueEntryId, '1:0', 8);
 assert.notEqual(copy, first.entries[0].queueEntryId);
@@ -61,5 +78,7 @@ assert.equal(desktop.includes('LyricPresentation.cue'), true);
 const play = renderer.slice(renderer.indexOf('function openPlayDestination'), renderer.indexOf('function switchView'));
 assert.match(play, /ListeningDesign\.openPlay|setMode\('stage'\)/);
 assert.doesNotMatch(renderer, /vinylPlay[\s\S]{0,80}openPlayDestination/);
+assert.equal(renderer.includes('[...new Set(state.playQueue)]'), false, 'saving the queue does not collapse slots by track id');
+assert.equal(renderer.includes('playQueue.filter((id) => id !== track.id)'), false, 'play next does not delete earlier copies of the song');
 
 console.log('[PASS] Queue identity keeps repeated entries apart from visual instances');
