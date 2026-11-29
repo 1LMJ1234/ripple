@@ -10,8 +10,9 @@
 
   function read() { try { return Core.normalize(JSON.parse(localStorage.getItem(KEY))).playlists; } catch { return []; } }
   function write(lists) {
-    try { localStorage.setItem(KEY, JSON.stringify(Core.normalize({ playlists: lists }))); } catch { toast('歌单保存失败，请检查可用空间'); return; }
+    try { localStorage.setItem(KEY, JSON.stringify(Core.normalize({ playlists: lists }))); } catch { toast('歌单保存失败，请检查可用空间'); return false; }
     document.dispatchEvent(new CustomEvent('ripple:local-playlists'));
+    return true;
   }
   const find = (id) => Core.find(read(), id);
 
@@ -66,15 +67,19 @@
     if (!detail) return;
     const resolved = openId ? Core.resolve(read(), openId, state.tracks) : null;
     if (!resolved) { detail.hidden = true; detail.innerHTML = ''; return; }
-    const rows = [...resolved.live.map(({ item, track }) => `
+    const available = new Map(resolved.live.map(({ track }) => [track.id, track]));
+    const rows = resolved.playlist.items.map((item) => {
+      const track = available.get(item.id);
+      return track ? `
       <div class="local-playlist-row" data-item-id="${esc(item.id)}" data-live="1">
         <button type="button" class="local-row-play" data-play-index="${esc(String(track.id))}" title="播放">${esc(item.title)}</button>
         <small>${esc(item.artist || track.artist || '')}</small>
         <button type="button" data-remove-item="${esc(item.id)}" title="从歌单移除">×</button>
-      </div>`), ...resolved.missing.map((item) => `
+      </div>` : `
       <div class="local-playlist-row missing" data-item-id="${esc(item.id)}" data-live="">
         <span class="local-row-play">${esc(item.title)}</span><small>原曲已不在曲库</small><button type="button" data-remove-item="${esc(item.id)}" title="从歌单移除">×</button>
-      </div>`)];
+      </div>`;
+    });
     detail.innerHTML = `
       <header><strong>${esc(resolved.playlist.name)}</strong><small>${resolved.live.length} 首可播放${resolved.missing.length ? ` · ${resolved.missing.length} 首已失效` : ''}</small>
         <span class="local-detail-actions"><button type="button" class="secondary-button" id="localPlaylistPlayAll" ${resolved.live.length ? '' : 'disabled'}>▶ 播放全部</button><button type="button" class="secondary-button subtle" id="localPlaylistExport" ${resolved.live.length ? '' : 'disabled'}>导出 M3U</button></span>
@@ -153,7 +158,7 @@
   function playPlaylist(id) {
     const resolved = Core.resolve(read(), id, state.tracks);
     if (!resolved || !resolved.live.length) return toast('这个歌单没有可播放的歌曲');
-    replacePlayQueue(resolved.live.map(({ track }) => track.id));
+    replacePlayQueue(resolved.live.slice(1).map(({ track }) => track.id));
     openPlayDestination();
     selectTrack(state.tracks.indexOf(resolved.live[0].track), true);
     toast(`开始播放「${resolved.playlist.name}」 · 共 ${resolved.live.length} 首`);
@@ -246,18 +251,15 @@
 
   // ---- 队列“存为歌单” ----
   function saveQueue() {
-    const items = state.playQueue.map((slot) => state.tracks.find((track) => track.id === (typeof slot === 'string' ? slot : slot?.trackId))).filter(Boolean);
+    const tracks = QueueView.indexTracks(state.tracks);
+    const items = state.playQueue.map((slot) => tracks.get(QueueView.slotTrackId(slot))).filter(Boolean);
     const current = state.tracks[state.current];
     if (current) items.unshift(current);
-    const seen = new Set();
-    const unique = items.filter((track) => track && !seen.has(track.id) && seen.add(track.id));
-    if (!unique.length) return toast('队列为空，没有可保存的歌曲');
-    const { lists, playlist } = Core.create(read(), `队列 ${new Date().toLocaleDateString('zh-CN')}`);
+    if (!items.length) return toast('队列为空，没有可保存的歌曲');
+    const now = Date.now();
+    const { lists, playlist } = Core.create(read(), `队列 ${new Date(now).toLocaleDateString('zh-CN')}`, now, items);
     if (!playlist) return toast('歌单数量已达上限（50 个）');
-    let next = lists;
-    for (const track of unique) next = Core.addItem(next, playlist.id, { id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration }).lists;
-    write(next.playlists);
-    toast(`已把 ${unique.length} 首歌存为「${playlist.name}」，在我的歌单里查看`);
+    if (write(lists.playlists)) toast(`已把 ${playlist.items.length} 首歌存为「${playlist.name}」，在我的歌单里查看`);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

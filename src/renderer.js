@@ -2721,10 +2721,14 @@ function persistPlayQueue(resetHistory = false, consumedId = '') {
 }
 
 function enqueueTrackNext(track) {
-  if (!track?.id || track.id === state.tracks[state.current]?.id) return 'self';
+  if (!track?.id) return false;
+  if (state.playQueue.length >= MAX_PLAY_QUEUE_TRACKS) {
+    toast('待播队列已满');
+    return false;
+  }
   state.playQueue = [{ trackId: track.id }, ...state.playQueue];
   persistPlayQueue();
-  return 'added';
+  return true;
 }
 
 function replacePlayQueue(trackIds) {
@@ -3060,10 +3064,7 @@ function clearActiveQueueTab() {
 
 function queueLibraryNext(index) {
   const track = state.tracks[index];
-  if (!track) return;
-  if (index === state.current) return toast('这首歌正在播放');
-  enqueueTrackNext(track);
-  toast(`下一首播放：${track.title}`);
+  if (enqueueTrackNext(track)) toast(`下一首播放：${track.title}`);
 }
 
 function selectTrack(index, autoplay, options = {}) {
@@ -3103,7 +3104,7 @@ function selectTrack(index, autoplay, options = {}) {
   setPlaybackIntent(Boolean(autoplay), { clearRecovery: true, forceGeneration: true });
   syncTransportAvailability();
   state.pendingTrackEnrichment = '';
-  state.pendingResumeTrack = track.id;
+  state.pendingResumeTrack = options.startFromBeginning ? '' : track.id;
   state.streamRetryTrack = '';
   state.playbackRecoveryPending = '';
   if (String(track.url).startsWith('stream://')) audio.crossOrigin = 'anonymous';
@@ -3430,7 +3431,7 @@ function handleTrackEnded() {
   const session = createAutoAdvanceSession(state.tracks[state.current]?.id);
   const queuedIndex = dequeueNextTrackIndex();
   if (queuedIndex >= 0) {
-    goToTrack(queuedIndex, true, 1, { autoAdvanceSession: session });
+    goToTrack(queuedIndex, true, 1, { autoAdvanceSession: session, startFromBeginning: queuedIndex === state.current });
     return;
   }
   const radioIndex = nextRadioTrackIndex();
@@ -3459,7 +3460,7 @@ function changeTrack(delta, autoplay = true) {
   if (delta > 0) {
     const queuedIndex = dequeueNextTrackIndex();
     if (queuedIndex >= 0) {
-      goToTrack(queuedIndex, autoplay, 1);
+      goToTrack(queuedIndex, autoplay, 1, { startFromBeginning: queuedIndex === state.current });
       return;
     }
     const radioIndex = nextRadioTrackIndex();
@@ -13280,9 +13281,7 @@ function queueOnlineNext(item) {
     queued = state.tracks[queuedIndex];
     persistLibrary();
   }
-  const outcome = enqueueTrackNext(queued);
-  if (outcome === 'self') return toast(`「${item.title}」正在播放`);
-  toast(`下一首播放：${item.title}`);
+  if (enqueueTrackNext(queued)) toast(`下一首播放：${item.title}`);
 }
 
 function playAllMineTracks() {
