@@ -11066,8 +11066,8 @@ function bindMediaSession() {
     },
     previoustrack: () => changeTrack(-1),
     nexttrack: () => changeTrack(1),
-    seekbackward: (details) => { audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10)); },
-    seekforward: (details) => { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (details.seekOffset || 10)); },
+    seekbackward: (details) => { audio.currentTime = Math.max(0, publishedMedia().position - (details.seekOffset || 10)); },
+    seekforward: (details) => { const media = publishedMedia(); audio.currentTime = Math.min(media.duration || audio.duration || 0, media.position + (details.seekOffset || 10)); },
     seekto: (details) => { if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime; }
   };
   Object.entries(actions).forEach(([action, handler]) => {
