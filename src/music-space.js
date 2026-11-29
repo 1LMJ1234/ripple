@@ -4,7 +4,7 @@
   let entries=[],rects=[],selected='',selectedInstance='',activatedEntry='',activatedInstance='',camera={x:32,y:32},drag=null,preview=null,raf=0,signature='',lastAction=null,cancelNeedle=()=>{};
   let autoFollow=localStorage.getItem('ripple-collage-follow')!=='0', followSuspended=false, initialized=false;
   const nodes=new Map();
-  let playingEntryId='', nowPoster={trackId:'',queueEntryId:''};
+  let playingEntryId='', nowPoster={trackId:'',queueEntryId:''}, holdWall=false;
   // trackId is the song. queueEntryId belongs to one queue slot and is never
   // derived from trackId. instanceId is only a wall copy of that slot.
   function nowPosterId(trackId){
@@ -192,7 +192,7 @@
   }
   function visible() { return initialized && !document.hidden && $('#playerView').classList.contains('active'); }
   function refresh() {
-    if(!initialized)return;
+    if(holdWall||!initialized)return;
     if(view!=='collage'||!visible()){
       renderVinyl();window.RecordPlayer3D?.sync();syncAtmosphere();
       if(!raf&&mode==='vinyl'&&visible()&&!audio.paused)raf=requestAnimationFrame(tick);
@@ -246,17 +246,34 @@
     playingEntryId=entry.queueEntryId;
     const sameTrack=entry.track.id===current()?.id;
     const repeated=entries.filter(e=>e.trackId===entry.trackId).length>1;
+    let keptPoster='';
     if(!sameTrack){
-      const before=state.playQueue.length;
-      state.playQueue=state.playQueue.filter(slot=>slot?.queueEntryId!==entry.queueEntryId);
-      if(state.playQueue.length!==before)persistPlayQueue();
-      selectTrack(entry.index,true);
+      // The slot leaves the queue, but this poster stays the playing head.
+      // Refresh waits until the new song is current so the id is not replaced.
+      nowPoster={trackId:entry.track.id,queueEntryId:entry.queueEntryId};
+      keptPoster=entry.queueEntryId;
+      holdWall=true;
+      try{
+        const before=state.playQueue.length;
+        state.playQueue=state.playQueue.filter(slot=>slot?.queueEntryId!==entry.queueEntryId);
+        if(state.playQueue.length!==before)persistPlayQueue();
+        selectTrack(entry.index,true);
+      }finally{holdWall=false;}
     }
     else if(!repeated||previousPlaying===entry.queueEntryId){
       const playing=audio.paused;setPlaybackIntent(playing);if(playing)void playAudio();else audio.pause();
     }else if(audio.paused){setPlaybackIntent(true);void playAudio();}
     if(outcome!=='stay'){const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';if(window.ListeningDesign)ListeningDesign.go(target);else{setView('single');setMode(target);}}
     refresh();
+    if(keptPoster&&view==='collage')placeActivation(keptPoster);
+  }
+  function placeActivation(entryId){
+    const at=entries.findIndex(e=>e.queueEntryId===entryId),rect=rects[at];
+    if(!rect)return;
+    const instance=instanceIdFor(entryId,rect.tile||'0:0');
+    if(selected===entryId)selectedInstance=instance;
+    if(activatedEntry===entryId)activatedInstance=instance;
+    renderWall();
   }
   function sameInstance(entryId,instanceId,activeEntry,activeInstance){return Boolean(instanceId&&activeEntry===entryId&&activeInstance===instanceId);}
   function previewInstance(id,instance=''){selected=id||'';selectedInstance=instance||'';renderWall();}

@@ -60,6 +60,15 @@ assert.doesNotMatch(wall, /selectedInstance\s*=/, 'panning the wall does not rew
 const click = source.slice(source.indexOf("card.addEventListener('click'"), source.indexOf("card.addEventListener('keydown'"));
 assert.match(click, /sameInstance\(entry\.queueEntryId,card\.dataset\.instance,activatedEntry,activatedInstance\)/);
 assert.match(click, /commit\(entry\.queueEntryId,card\.dataset\.instance\)/);
+const playEntry = source.slice(source.indexOf('function playEntry'), source.indexOf('function placeActivation'));
+const adoptAt = playEntry.indexOf('nowPoster={trackId:entry.track.id,queueEntryId:entry.queueEntryId}');
+const removeAt = playEntry.indexOf('state.playQueue=state.playQueue.filter');
+assert.ok(adoptAt >= 0 && removeAt > adoptAt, 'the played slot becomes the head before it leaves the queue');
+assert.match(playEntry, /holdWall=true/);
+assert.match(playEntry, /placeActivation\(keptPoster\)/);
+const refresh = source.slice(source.indexOf('function refresh'), source.indexOf('function makePoster'));
+assert.match(refresh, /if\(holdWall\|\|!initialized\)return/);
+assert.match(source.slice(source.indexOf('function placeActivation'), source.indexOf('function sameInstance')), /activatedInstance=instance/);
 assert.match(source.slice(source.indexOf('function seek'), source.indexOf('function escape')), /audio\.currentTime=/);
 
 const room = fs.readFileSync(require('path').join(__dirname, '../../../room-experience.js'), 'utf8');
