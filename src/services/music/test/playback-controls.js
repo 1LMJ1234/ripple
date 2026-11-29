@@ -2,6 +2,36 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {normalize}=require('../../../playback-command-core'),{createRemoteControlServer}=require('../../../remote-control-server');
 const { positionAt, publish, project, current } = require('../../../playback-clock');
+const renderer = fs.readFileSync(path.join(__dirname, '../../../renderer.js'), 'utf8');
+const musicSpace = fs.readFileSync(path.join(__dirname, '../../../music-space.js'), 'utf8');
+const timeline = fs.readFileSync(path.join(__dirname, '../../../playback-timeline.js'), 'utf8');
+function fnBody(source, name, until) {
+  const start = source.indexOf(`function ${name}`);
+  const end = source.indexOf(`function ${until}`, start + 1);
+  assert.ok(start >= 0 && end > start, `${name} body`);
+  return source.slice(start, end);
+}
+const progress = fnBody(renderer, 'updateProgress', 'normalizeResumeRecord');
+const resume = fnBody(renderer, 'persistPlaybackPosition', 'restorePlaybackPosition');
+const published = fnBody(renderer, 'publishedMedia', 'updateProgress');
+assert.equal(progress.includes('audio.currentTime'), false, 'transport bar reads the published clock');
+assert.equal(resume.includes('audio.currentTime'), false, 'resume playback reads the published clock');
+assert.match(published, /MusicSpace\.clock\(\)/);
+assert.match(published, /PlaybackClock\.current\(\)/);
+assert.match(progress, /publishedMedia\(\)/);
+assert.match(resume, /publishedMedia\(\)/);
+const sceneAt = renderer.indexOf('const mediaClock = publishedMedia()');
+const sceneTime = renderer.slice(sceneAt, renderer.indexOf('pushWallpaperAudio(now)', sceneAt));
+assert.equal(sceneTime.includes('audio.currentTime'), false, 'scene pulse time comes from the published clock');
+assert.match(sceneTime, /timeSeconds: mediaClock\.position/);
+const sceneGate = renderer.slice(renderer.indexOf('Per-song energy sampling'), renderer.indexOf('state.galaxySpeed'));
+assert.match(sceneGate, /mediaClock\.position > 25/);
+assert.equal(sceneGate.includes('audio.currentTime'), false);
+assert.doesNotMatch(musicSpace, /buffered\?1/);
+assert.match(musicSpace, /const rate=Number\(audio\.playbackRate\)>0\?Number\(audio\.playbackRate\):1/);
+assert.match(fnBody(musicSpace, 'seek', 'escape'), /audio\.currentTime=/);
+assert.match(timeline, /const current = \(\) => MusicSpace\.clock\(\)/);
+assert.doesNotMatch(fnBody(renderer, 'restorePlaybackPosition', 'clearPlaybackPosition'), /MusicSpace\.clock\(\)/);
 assert.deepEqual(normalize('toggle'),{action:'toggle'});assert.deepEqual(normalize({action:'next'}),{action:'next'});
 for(const bad of [null,[],{},'bad',{action:'seek',value:Infinity},{action:'volume',value:'40'},{action:'mute',value:1}])assert.equal(normalize(bad),null);
 assert.deepEqual(normalize({action:'mute',value:false}),{action:'mute',value:false});assert.equal(normalize({action:'volume',value:500}).value,100);assert.equal(normalize({action:'seek',value:-5}).value,0);

@@ -3829,10 +3829,21 @@ function syncWindowTitle(track = state.tracks[state.current]) {
   document.title = `${state.playing ? '▶ ' : ''}${identity} · Ripple`;
 }
 
+function publishedMedia() {
+  const position = MusicSpace.clock();
+  const media = PlaybackClock.current();
+  return {
+    position,
+    duration: media && Number(media.duration) > 0 ? Number(media.duration) : (Number.isFinite(audio.duration) ? audio.duration : 0),
+    rate: media && Number(media.rate) > 0 ? Number(media.rate) : (Number(audio.playbackRate) > 0 ? Number(audio.playbackRate) : 1)
+  };
+}
+
 function updateProgress() {
-  const duration = audio.duration;
+  const media = publishedMedia();
+  const duration = media.duration;
   if (!Number.isFinite(duration) || duration <= 0) return;
-  const position = audio.currentTime;
+  const position = media.position;
   const step = String(Math.round(position / duration * 1000));
   const elapsed = formatTime(position);
   for (const id of ['#seek', '#miniSeek']) {
@@ -3890,8 +3901,9 @@ function persistPlaybackPosition(force = false) {
   const track = state.tracks[state.current];
   if (!track?.id) return;
   if (!state.resumePositions || typeof state.resumePositions !== 'object') state.resumePositions = {};
-  const position = Number(audio.currentTime) || 0;
-  const duration = Number.isFinite(audio.duration) ? audio.duration : Number(track.duration) || 0;
+  const media = publishedMedia();
+  const position = media.position;
+  const duration = media.duration > 0 ? media.duration : Number(track.duration) || 0;
   state.lastResumePersistAt = now;
   if (position < 8 || (duration > 0 && position >= duration - 12)) {
     delete state.resumePositions[track.id];
@@ -4108,8 +4120,9 @@ function syncMiniPlayer() {
   if (!track) return;
   $('#miniPlayerTitle').textContent = track.title || '未知歌曲';
   $('#miniPlayerArtist').textContent = [track.artist || '未知歌手', track.album || '未知专辑'].join(' · ');
-  $('#miniDuration').textContent = formatTime(Number.isFinite(audio.duration) ? audio.duration : track.duration || 0);
-  $('#miniCurrentTime').textContent = formatTime(audio.currentTime || 0);
+  const media = publishedMedia();
+  $('#miniDuration').textContent = formatTime(media.duration > 0 ? media.duration : track.duration || 0);
+  $('#miniCurrentTime').textContent = formatTime(media.position || 0);
   const cover = $('#miniPlayerCover');
   cover.classList.toggle('has-art', Boolean(track.coverUrl));
   if (track.coverUrl) cover.style.backgroundImage = `url(${JSON.stringify(track.coverUrl)})`;
@@ -6774,10 +6787,11 @@ function draw(now, force = false) {
     state.high = breath * .35;
   }
   updateFrequencyBands(nyquistForAnalysis());
+  const mediaClock = publishedMedia();
   state.visualFeatures = window.AudioVisualFeatures.update({
     trackId: state.tracks[state.current]?.id || '', generation: state.trackSelectionGeneration,
     playing: state.playing, spectrum: state.spectrum, low: state.low, mid: state.mid, high: state.high,
-    timeSeconds: audio.currentTime, nowSeconds: now / 1000, dtSeconds: dt
+    timeSeconds: mediaClock.position, nowSeconds: now / 1000, dtSeconds: dt
   });
   pushWallpaperAudio(now);
 
@@ -6895,7 +6909,7 @@ function draw(now, force = false) {
     state.energy.low += state.smoothedLow;
     state.energy.mid += state.smoothedMid;
     state.energy.high += state.smoothedHigh;
-    if (audio.currentTime > 25) suggestSceneFromEnergy();
+    if (mediaClock.position > 25) suggestSceneFromEnergy();
   }
   // Galaxy rotation is integrated with a smoothed speed so bass hits ease
   // the disc instead of kicking it.
@@ -11069,14 +11083,15 @@ function syncMediaPositionState(force = false) {
   if (!navigator.mediaSession?.setPositionState) return;
   const now = performance.now();
   if (!force && now - state.lastMediaPositionAt < 900) return;
-  const duration = Number(audio.duration);
-  const position = Number(audio.currentTime);
+  const media = publishedMedia();
+  const duration = media.duration;
+  const position = media.position;
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
   state.lastMediaPositionAt = now;
   try {
     navigator.mediaSession.setPositionState({
       duration,
-      playbackRate: Number(audio.playbackRate) || 1,
+      playbackRate: media.rate,
       position: Math.max(0, Math.min(duration, position))
     });
   } catch {

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   let view='single', mode=localStorage.getItem('ripple-single-mode') || 'standard', style=localStorage.getItem('ripple-lyric-style') || 'reading';
-  let entries=[],rects=[],selected='',selectedInstance='',camera={x:32,y:32},drag=null,preview=null,raf=0,signature='',lastAction=null,cancelNeedle=()=>{};
+  let entries=[],rects=[],selected='',selectedInstance='',activatedEntry='',activatedInstance='',camera={x:32,y:32},drag=null,preview=null,raf=0,signature='',lastAction=null,cancelNeedle=()=>{};
   let autoFollow=localStorage.getItem('ripple-collage-follow')!=='0', followSuspended=false, initialized=false;
   const nodes=new Map();
   let rememberedEntries=new Map(), playingEntryId='';
@@ -103,9 +103,9 @@
   function filter(value){
     const next=String(value||'').trim();if(next===query)return;
     blockHover();cancelAnimationFrame(wallRaf);wallRaf=0;cameraTarget=null;velocity={x:0,y:0};
-    if(!query&&next)queryHome={camera:{...camera},selected,selectedInstance};
-    query=next;selected='';selectedInstance='';signature=null;refresh();
-    if(!query&&queryHome){camera={...queryHome.camera};selected=queryHome.selected;selectedInstance=queryHome.selectedInstance;queryHome=null;renderWall();}
+    if(!query&&next)queryHome={camera:{...camera},selected,selectedInstance,activatedEntry,activatedInstance};
+    query=next;selected='';selectedInstance='';activatedEntry='';activatedInstance='';signature=null;refresh();
+    if(!query&&queryHome){camera={...queryHome.camera};selected=queryHome.selected;selectedInstance=queryHome.selectedInstance;activatedEntry=queryHome.activatedEntry;activatedInstance=queryHome.activatedInstance;queryHome=null;renderWall();}
     else if(entries.length)focusEntry(entries[0].queueEntryId,true);
     const input=$('#collageSearch');if(input&&input.value!==value)input.value=value;
   }
@@ -136,7 +136,7 @@
     const box=$('#collageViewport').getBoundingClientRect(),x=p.x-box.x-camera.x,y=p.y-box.y-camera.y,r=[...nodes.values()].filter(n=>n.classList.contains('expanded')&&n.dataset.instance===selectedInstance).map(n=>n._wallRect).find(q=>x>=q.x-q.width*.21-16&&x<=q.x+q.width*1.21+16&&y>=q.y-q.height*.21-16&&y<=q.y+q.height*1.21+16);
     if(r){clearTimeout(hoverTimer);hoverKey='';return;}
     const hit=[...nodes.values()].find(n=>{const q=n._wallRect;return q&&x>=q.x&&x<=q.x+q.width&&y>=q.y&&y<=q.y+q.height;})?.dataset.instance;
-    if(hit===hoverKey)return;clearTimeout(hoverTimer);hoverKey=hit||'';if(hit)hoverTimer=setTimeout(()=>{if(!drag&&hoverKey===hit&&view==='collage')select(nodes.get(hit)?.dataset.entry,hit);},140);
+    if(hit===hoverKey)return;clearTimeout(hoverTimer);hoverKey=hit||'';if(hit)hoverTimer=setTimeout(()=>{if(!drag&&hoverKey===hit&&view==='collage')previewInstance(nodes.get(hit)?.dataset.entry,hit);},140);
   }
   const current=()=>state.tracks[state.current];
   function mediaFlags(){
@@ -145,7 +145,7 @@
     const clockRunning=playing&&(buffered
       ? !buffered.paused&&engine.context?.state==='running'
       : !audio.seeking&&audio.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA);
-    const rate=buffered?1:(Number(audio.playbackRate)>0?Number(audio.playbackRate):1);
+    const rate=Number(audio.playbackRate)>0?Number(audio.playbackRate):1;
     return {engine,buffered,playing,clockRunning,rate};
   }
   function sampleMediaClock(now=Date.now()){
@@ -196,6 +196,7 @@
     syncPlayingEntry();
     const next=entries.map(e=>e.queueEntryId+':'+e.track.title+':'+e.track.coverUrl).join('|');
     if(!entries.some(e=>e.queueEntryId===selected)){selected='';selectedInstance='';}
+    if(activatedEntry&&!entries.some(e=>e.queueEntryId===activatedEntry)){activatedEntry='';activatedInstance='';}
     const width=$('#collageViewport').clientWidth,height=$('#collageViewport').clientHeight;
     if(next!==signature||width!==fieldWidth||height!==fieldHeight||!field){rects=wallLayout();field=ListeningEngine.spatialIndex(rects,320,0);fieldWidth=width;fieldHeight=height;worldBottom=field.height;}
     if(next!==signature){signature=next;for(const [key,n]of nodes)if(!entryByKey.has(n.dataset.entry)){n.remove();nodes.delete(key);}}
@@ -213,16 +214,17 @@
       if(event.target.closest('[data-poster-play]')) { playEntry(entry,card); return; }
       if(event.target.closest('[data-poster-lyrics]')) { if(entry.queueEntryId===playingEntryId){if(window.ListeningDesign)void ListeningDesign.go('lyrics');else{setView('single');setMode('lyrics');}}return; }
       // Expand this visual instance first. A second activation on the same instance plays that queue entry.
-      if(selected===entry.queueEntryId&&selectedInstance===card.dataset.instance)playEntry(entry,card);
-      else select(entry.queueEntryId,card.dataset.instance);
+      // Hover only previews, so it does not count as that first activation.
+      if(sameInstance(entry.queueEntryId,card.dataset.instance,activatedEntry,activatedInstance))playEntry(entry,card);
+      else commit(entry.queueEntryId,card.dataset.instance);
     });
     card.addEventListener('keydown',event=>{
       const at=entries.findIndex(e=>e.queueEntryId===card.dataset.entry);
       if(['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(event.key)){
         event.preventDefault();event.stopPropagation();const r=rects[at],horizontal=event.key==='ArrowRight'||event.key==='ArrowLeft',sign=['ArrowRight','ArrowDown'].includes(event.key)?1:-1;
         const candidates=rects.map((q,i)=>({i,dx:q.x+q.width/2-r.x-r.width/2,dy:q.y+q.height/2-r.y-r.height/2})).filter(q=>(horizontal?q.dx:q.dy)*sign>10).sort((a,b)=>(Math.abs(horizontal?a.dx:a.dy)+Math.abs(horizontal?a.dy:a.dx)*2)-(Math.abs(horizontal?b.dx:b.dy)+Math.abs(horizontal?b.dy:b.dx)*2));
-        const hit=candidates[0]; if(hit&&rects[hit.i]){const target=entries[hit.i%entries.length];selected=target.queueEntryId;selectedInstance=instanceFor({...rects[hit.i],index:hit.i,tile:rects[hit.i].tile||'0:0'});refresh();focusEntry(target.queueEntryId);nodes.get(selectedInstance)?.focus({preventScroll:true});}
-      } else if(event.key==='Enter'&&event.target===card){event.preventDefault();event.stopPropagation();releaseBlur();if(event.shiftKey||(selected===card.dataset.entry&&selectedInstance===card.dataset.instance))playEntry(entryByKey.get(card.dataset.entry),card);else select(card.dataset.entry,card.dataset.instance);}
+        const hit=candidates[0]; if(hit&&rects[hit.i]){const target=entries[hit.i%entries.length];selected=target.queueEntryId;selectedInstance=instanceFor({...rects[hit.i],index:hit.i,tile:rects[hit.i].tile||'0:0'});activatedEntry=selected;activatedInstance=selectedInstance;refresh();focusEntry(target.queueEntryId);nodes.get(selectedInstance)?.focus({preventScroll:true});}
+      } else if(event.key==='Enter'&&event.target===card){event.preventDefault();event.stopPropagation();releaseBlur();if(event.shiftKey||sameInstance(card.dataset.entry,card.dataset.instance,activatedEntry,activatedInstance))playEntry(entryByKey.get(card.dataset.entry),card);else commit(card.dataset.entry,card.dataset.instance);}
       else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(query){clearTimeout(queryTimer);filter('');}else clearSelection();}
     });
     $('#collageWorld').append(card);nodes.set(instance,card);return card;
@@ -243,7 +245,9 @@
     if(outcome!=='stay'){const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';if(window.ListeningDesign)ListeningDesign.go(target);else{setView('single');setMode(target);}}
     refresh();
   }
-  function select(id,instance=''){selected=id||'';selectedInstance=instance;renderWall();}
+  function sameInstance(entryId,instanceId,activeEntry,activeInstance){return Boolean(instanceId&&activeEntry===entryId&&activeInstance===instanceId);}
+  function previewInstance(id,instance=''){selected=id||'';selectedInstance=instance||'';renderWall();}
+  function commit(id,instance=''){activatedEntry=id||'';activatedInstance=instance||'';previewInstance(id,instance);}
   function renderWall() {
     if(view!=='collage'||!visible())return;
     const viewport=$('#collageViewport'),w=viewport.clientWidth,h=viewport.clientHeight,safe=wallSafe();
@@ -251,7 +255,6 @@
     if(!field)return;
     const wallVisible=entries.length===1?rects.map(r=>({...r,tile:'0:0'})):field.periodic({x:-camera.x-180,y:-camera.y-180,width:w+360,height:h+360});
     wallVisible.sort((a,b)=>Math.hypot(a.x+camera.x-w/2,a.y+camera.y-h/2)-Math.hypot(b.x+camera.x-w/2,b.y+camera.y-h/2));
-    if(selected&&!wallVisible.some(r=>instanceFor(r)===selectedInstance)){const r=wallVisible.find(r=>entryFor(r).queueEntryId===selected);selectedInstance=r?instanceFor(r):'';}
     wallVisible.slice(0,100).forEach(r=>{
       const e=entryFor(r),instance=instanceFor(r);keep.add(instance);const card=nodes.get(instance)||makePoster(e,instance);card._wallRect=r;
       const geometry=[r.x,r.y,r.width,r.height].join('|'),changed=card.dataset.geometry&&card.dataset.geometry!==geometry;const old=card._previousRect;
@@ -298,7 +301,7 @@
     const active=entries.find(e=>e.queueEntryId===selected)||entries.find(e=>e.queueEntryId===playingEntryId)||entries.find(e=>e.trackId===current()?.id)||entries[0];
     if(active)focusEntry(active.queueEntryId,immediate);
   }
-  function clearSelection(){selected='';selectedInstance='';releaseBlur();refresh();}
+  function clearSelection(){selected='';selectedInstance='';activatedEntry='';activatedInstance='';releaseBlur();refresh();}
   function updatePosterLyric(){
     const cue=window.LyricPresentation?.cue(state.lyrics,clock(),ListeningTools.offset());
     for(const n of nodes.values()){
@@ -399,7 +402,7 @@
     const search=document.createElement('div');search.id='collageSearchBar';search.hidden=true;search.innerHTML='<label for="collageSearch" aria-label="筛选队列">⌕</label><input id="collageSearch" type="search" autocomplete="off" placeholder="找一首歌、歌手或专辑…" aria-label="筛选当前队列"><span id="collageSearchStatus" role="status"></span><button type="button" id="collageClearSearch" aria-label="清除筛选">×</button>';$('#playerView').append(search);
     const input=search.querySelector('input');input.addEventListener('compositionstart',()=>{queryComposing=true;clearTimeout(queryTimer);});input.addEventListener('compositionend',()=>{queryComposing=false;clearTimeout(queryTimer);queryTimer=setTimeout(()=>filter(input.value),100);});input.addEventListener('input',()=>{clearTimeout(queryTimer);if(!queryComposing)queryTimer=setTimeout(()=>filter(input.value),100);});
     $('#collageClearSearch').onclick=()=>{clearTimeout(queryTimer);input.value='';filter('');input.focus();};
-    input.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();clearTimeout(queryTimer);input.value='';filter('');input.blur();}else if(e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();clearTimeout(queryTimer);filter(input.value);const first=entries[0];if(first){focusEntry(first.queueEntryId,true);const card=[...nodes.values()].find(n=>n.dataset.entry===first.queueEntryId);if(card){select(first.queueEntryId,card.dataset.instance);card.focus({preventScroll:true});}}}});
+    input.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();clearTimeout(queryTimer);input.value='';filter('');input.blur();}else if(e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();clearTimeout(queryTimer);filter(input.value);const first=entries[0];if(first){focusEntry(first.queueEntryId,true);const card=[...nodes.values()].find(n=>n.dataset.entry===first.queueEntryId);if(card){commit(first.queueEntryId,card.dataset.instance);card.focus({preventScroll:true});}}}});
     const heading=document.createElement('div');heading.id='collageHeading';heading.hidden=true;heading.innerHTML='<small>QUEUE COLLAGE</small><h2>接下来，听什么。</h2>';$('#playerView').append(heading);
     const tools=document.createElement('div');tools.id='collageTools';tools.hidden=true;tools.innerHTML='<small id="collageCount"></small><button type="button" id="collageFocus">回到正在播放</button><label><input type="checkbox" id="collageFollow">切歌自动聚焦</label><button type="button" id="collageManage">管理队列</button>';
     $('#playerView').append(tools);$('#collageFocus').addEventListener('click',()=>{followSuspended=false;focusCurrent();});$('#collageManage').addEventListener('click',()=>openPlayQueue());$('#collageFollow').checked=autoFollow;$('#collageFollow').addEventListener('change',e=>{autoFollow=e.target.checked;followSuspended=false;localStorage.setItem('ripple-collage-follow',autoFollow?'1':'0');});
@@ -465,7 +468,7 @@
     const originalView=switchView;switchView=function(...args){if(args[0]!=='player'){cancelNeedle();RecordRoom.leave();}const result=originalView(...args);refresh();return result;};
     setStyle(style);setMode(mode);setView('single');window.RoomExperience?.init();
   }
-  window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,sampleMediaClock,frame,positionNeedle,identifyQueue,instanceIdFor,
+  window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,sampleMediaClock,frame,positionNeedle,identifyQueue,instanceIdFor,sameInstance,
     get view(){return view;},get mode(){return mode;},get style(){return style;},
-    inspect:()=>({view,mode,style,entries:entries.length,identity:entries.map(e=>({trackId:e.trackId,queueEntryId:e.queueEntryId})),playingEntryId,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,preview,raf,wallRaf,hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
+    inspect:()=>({view,mode,style,entries:entries.length,identity:entries.map(e=>({trackId:e.trackId,queueEntryId:e.queueEntryId})),playingEntryId,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,activatedEntry,activatedInstance,preview,raf,wallRaf,hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
 })();

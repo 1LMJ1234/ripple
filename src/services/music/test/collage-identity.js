@@ -12,7 +12,7 @@ const context = {
 context.window = context;
 vm.createContext(context);
 vm.runInContext(source, context);
-const { identifyQueue, instanceIdFor } = context.MusicSpace;
+const { identifyQueue, instanceIdFor, sameInstance } = context.MusicSpace;
 
 const first = identifyQueue(['song-a', 'song-a', 'song-b']);
 assert.equal(first.entries.length, 3);
@@ -28,6 +28,31 @@ const copy = instanceIdFor(first.entries[0].queueEntryId, '1:0', 8);
 assert.notEqual(copy, first.entries[0].queueEntryId);
 assert.equal(copy.startsWith(first.entries[0].queueEntryId + '@'), true, 'a visual instance points at the queue entry');
 assert.equal(instanceIdFor(first.entries[0].queueEntryId, '0:0'), first.entries[0].queueEntryId + '@0:0');
+
+assert.equal(sameInstance('entry', 'entry@1:0', 'entry', 'entry@0:0'), false, 'another wall copy is not the same activation');
+assert.equal(sameInstance('entry', 'entry@0:0', '', ''), false, 'a hover preview has no committed activation');
+assert.equal(sameInstance('entry', 'entry@0:0', 'entry', 'entry@0:0'), true, 'a second activation matches the committed instance');
+assert.equal(sameInstance('entry', '', 'entry', ''), false, 'an empty instance cannot count as armed');
+
+const hover = source.slice(source.indexOf('function hoverAt'), source.indexOf('const current='));
+assert.match(hover, /previewInstance\(/);
+assert.doesNotMatch(hover, /commit\(/);
+assert.doesNotMatch(hover, /activatedEntry\s*=/);
+const wall = source.slice(source.indexOf('function renderWall'), source.indexOf('function focusEntry'));
+assert.doesNotMatch(wall, /selectedInstance\s*=/, 'panning the wall does not rewrite selectedInstance');
+const click = source.slice(source.indexOf("card.addEventListener('click'"), source.indexOf("card.addEventListener('keydown'"));
+assert.match(click, /sameInstance\(entry\.queueEntryId,card\.dataset\.instance,activatedEntry,activatedInstance\)/);
+assert.match(click, /commit\(entry\.queueEntryId,card\.dataset\.instance\)/);
+assert.match(source.slice(source.indexOf('function seek'), source.indexOf('function escape')), /audio\.currentTime=/);
+
+const room = fs.readFileSync(require('path').join(__dirname, '../../../room-experience.js'), 'utf8');
+const roomHover = room.slice(room.indexOf("card.addEventListener('pointermove'"), room.indexOf("card.addEventListener('click'"));
+assert.match(roomHover, /select\(g,card\.dataset\.key,card\.dataset\.instance\);\},140\)/);
+assert.doesNotMatch(roomHover, /select\([^)]*,true\)/);
+const roomPaint = room.slice(room.indexOf('function paint'), room.indexOf('function refreshGallery'));
+assert.match(roomPaint, /g\.mode!=='collage'&&g\.selected/);
+const roomKeys = room.slice(room.indexOf("card.addEventListener('keydown'"), room.indexOf('g.world.append'));
+assert.match(roomKeys, /MusicSpace\.sameInstance\(card\.dataset\.key,card\.dataset\.instance,g\.activated,g\.activatedInstance\)/);
 
 const renderer = fs.readFileSync(require('path').join(__dirname, '../../../renderer.js'), 'utf8');
 const desktop = renderer.slice(renderer.indexOf('function syncDesktopLyrics'), renderer.indexOf('function toggleLyricStage'));

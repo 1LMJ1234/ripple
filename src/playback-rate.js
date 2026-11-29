@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  // 倍速播放：transport 按钮循环切换；preservesPitch 保持音调。无缝 PCM 路径不受 rate 影响（按钮提示已注明）。
+  // 倍速播放：transport 按钮循环切换；preservesPitch 保持音调。PCM 连续播放把同一倍速折进媒体时钟。
   const RATES = [1, 1.25, 1.5, 2, 0.75];
   const KEY = 'ripple-playback-rate';
   let index = 0;

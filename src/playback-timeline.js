@@ -13,7 +13,7 @@
   const track = () => state.tracks[state.current];
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
   const hasDuration = () => !!track() && Number.isFinite(audio.duration) && audio.duration > 0;
-  const current = () => state.playbackEngine?.clock() ?? audio.currentTime;
+  const current = () => MusicSpace.clock();
 
   function jump(time, remember = true) {
     if (!hasDuration() || !Number.isFinite(time)) return false;
@@ -211,7 +211,7 @@
       if (event.key !== 'Escape' && !gesture) cancelled.delete(input);
     });
     input.addEventListener('blur', hidePreview);
-    const time = formatTime(audio.currentTime);
+    const time = formatTime(current());
     input.setAttribute('aria-valuetext', time);
   }
 
@@ -261,7 +261,7 @@
       if (returnPoint !== null && jump(returnPoint, false)) {
         returnPoint = null;
         $('#playbackTimelineLocate').focus({ preventScroll: true });
-        positionChanged(audio.currentTime);
+        positionChanged(current());
       }
     });
     $('#playbackTimelineLoop').addEventListener('click', () => {
