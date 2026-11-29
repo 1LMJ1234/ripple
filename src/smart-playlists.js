@@ -46,7 +46,7 @@
     if (!rows.length) return toast('没有匹配这个条件的歌曲');
     replacePlayQueue(rows.map((track) => track.id));
     if (switchToPlayer) {
-      switchView('player');
+      openPlayDestination();
       selectTrack(state.tracks.indexOf(rows[0]), true);
     }
     toast(`开始播放「${rule.name}」 · 共 ${rows.length} 首`);

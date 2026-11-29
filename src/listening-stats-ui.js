@@ -81,7 +81,7 @@
       if (!row) return;
       const index = state.tracks.findIndex((track) => track.id === row.dataset.trackId);
       if (index < 0) return toast('这首歌已不在曲库中');
-      switchView('player');
+      openPlayDestination();
       selectTrack(index, true);
     });
     updateBadge();

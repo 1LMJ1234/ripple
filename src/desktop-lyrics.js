@@ -18,7 +18,11 @@ let inkFrame=0, inkLine, inkNext;
 let fitFrame=0,fitStamp='';
 let previousCue=null,desktopHandoff=null,handoffFrame=0,quiet=false,snapEntryKey=null;
 const hasCueLayers=form=>form==='stage'||form==='ribbon';
-const motionClock=payload=>payload.clockRunning??payload.playing;
+const motionClock=payload=>payload.clock?.clockRunning??payload.clockRunning??payload.playing;
+function lyricClock(payload,now=Date.now()){
+  if(payload.clock&&window.PlaybackClock)return PlaybackClock.positionAt(payload.clock,now)-(Number(payload.offset)||0)/1000;
+  return Number(payload.time)||0;
+}
 
 function fitLine(node,height,minSize,wrap){
   const base=parseFloat(getComputedStyle(node).fontSize);
@@ -100,25 +104,25 @@ function handoffLine(payload,motion){
   }
   if(!desktopHandoff||desktopHandoff.style!==style){resetDesktopHandoff();return;}
   cancelAnimationFrame(handoffFrame);
-  const received=performance.now();
-  const tick=now=>{
+  const tick=()=>{
     handoffFrame=0;
-    const age=current.time+(motionClock(payload)?(now-received)/1000*(payload.rate||1):0)-desktopHandoff.start;
+    const age=lyricClock(payload)-desktopHandoff.start;
     const frame=LyricPresentation.handoffFrame(desktopHandoff.timing,age,desktopHandoff.direction);
     LyricPresentation.paintHandoff(shell,outgoingLine,frame);
     if(!frame)resetDesktopHandoff();
     else if(motionClock(payload)&&!document.hidden)handoffFrame=requestAnimationFrame(tick);
   };
-  tick(received);
+  tick();
 }
 
 function presentLyric(payload){
   cancelAnimationFrame(inkFrame);
   inkFrame=0;
-  const text=payload.line||(payload.title?'♪':'让声音开始呼吸');
-  const clockKey=JSON.stringify([text,payload.lineStart,payload.words]);
+  const source=payload.cue?.line;
+  const text=payload.line||source?.text||(payload.title?'♪':'让声音开始呼吸');
+  const clockKey=JSON.stringify([text,source?.t??payload.lineStart,source?.words??payload.words,payload.precisionLabel||'']);
   if(desktopLineStamp!==clockKey){
-    desktopLine={text,t:payload.lineStart,words:payload.words};
+    desktopLine=source?{text:source.text,t:source.t,words:source.words}:{text,t:payload.lineStart,words:payload.words};
     desktopLineStamp=clockKey;
   }
   const line=desktopLine;
@@ -151,13 +155,13 @@ function presentLyric(payload){
     }
   }
   if((sweep||usesInk||plainEntry)&&payload.line){
-    const origin=performance.now(),time=Number(payload.time)||0,rate=Number(payload.rate)||1;
     const running=motionClock(payload);
     const step=payload.entrance==='step';
+    const started=performance.now();
     const tick=now=>{
       inkFrame=0;
-      const elapsed=Math.max(0,(now-origin)/1000);
-      const at=time+(running?elapsed*rate:0);
+      const elapsed=Math.max(0,(now-started)/1000);
+      const at=lyricClock(payload);
       if(sweep){
         lyricUnits.forEach((span,index)=>ListeningEngine.paintSweep(span,ListeningEngine.sweepProgress(sweep.ranges[index],at)));
         if(running&&elapsed<.32&&!document.hidden&&at<sweep.ranges.at(-1)?.endTime)inkFrame=requestAnimationFrame(tick);
@@ -187,7 +191,7 @@ function presentLyric(payload){
       });
       if(running&&elapsed<.32&&!document.hidden&&frame.states.some(s=>s.alpha<1||s.glow>0))inkFrame=requestAnimationFrame(tick);
     };
-    tick(origin);
+    tick(started);
   }
 }
 
@@ -233,6 +237,7 @@ function applyPayload(payload = {}) {
   document.documentElement.style.setProperty('--desktop-main-size', `${Math.round(43 * lyricScale)}px`);
   document.documentElement.style.setProperty('--desktop-trans-size', `${Math.round(15 * lyricScale)}px`);
   document.body.dataset.lyricFont = payload.lyricFontStyle || 'modern';
+  document.documentElement.dataset.lyricPrecision = payload.precisionLabel || '';
   const layoutKey=JSON.stringify([lineStamp,layout,translation,upcoming,upcomingTranslation,lyricScale,payload.lyricFont,payload.lyricFontStyle,payload.subtitleFont,document.body.dataset.surface]);
   if(fitStamp!==layoutKey){fitStamp=layoutKey;scheduleLyricFit();}
   const progress = Math.max(0, Math.min(100, Number(payload.progress) || 0));

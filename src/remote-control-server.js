@@ -97,7 +97,7 @@ function createRemoteControlServer({ configPath, pagePath, onCommand }) {
   }
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    const assets={'/companion-ui.css':['companion-ui.css','text/css; charset=utf-8'],'/particle-motes.js':['particle-motes.js','text/javascript; charset=utf-8'],'/window-motion.js':['window-motion.js','text/javascript; charset=utf-8']};
+    const assets={'/companion-ui.css':['companion-ui.css','text/css; charset=utf-8'],'/particle-motes.js':['particle-motes.js','text/javascript; charset=utf-8'],'/window-motion.js':['window-motion.js','text/javascript; charset=utf-8'],'/playback-clock.js':['playback-clock.js','text/javascript; charset=utf-8']};
     if(Object.hasOwn(assets,url.pathname)){const [file,type]=assets[url.pathname];try{return send(res,200,fs.readFileSync(require('path').join(require('path').dirname(pagePath),file)),type);}catch{return send(res,404,'missing asset','text/plain');}}
     if (url.pathname === '/' || url.pathname === '/index.html') {
       try { send(res, 200, fs.readFileSync(pagePath), 'text/html; charset=utf-8'); }
@@ -107,7 +107,8 @@ function createRemoteControlServer({ configPath, pagePath, onCommand }) {
     if (rateLimited()) return send(res, 429, '{"error":"rate"}');
     if (!tokenOk(url.searchParams.get('tk'))) return send(res, 403, '{"error":"forbidden"}');
     if (url.pathname === '/api/state' && req.method === 'GET') {
-      const snap = snapshot ? { ...snapshot, position: positionAt(snapshot) } : null;
+      const now = Date.now();
+      const snap = snapshot ? { ...snapshot, position: positionAt(snapshot, now), updatedAt: now } : null;
       return send(res, 200, JSON.stringify(snap || { empty: true }));
     }
     if (url.pathname === '/api/cmd' && req.method === 'POST') {

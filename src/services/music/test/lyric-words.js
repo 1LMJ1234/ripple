@@ -73,3 +73,21 @@ assert.ok(emoji.some((t) => t === '🎵'), 'emoji kept whole');
 // reduced 与 normal 的词进度一致（进度来自媒体时间，不是动画积分）
 assert.deepEqual(reveal(LINE, 12.9, NEXT, 'words', true).wordProgress, est.wordProgress);
 console.log('Lyric words: real word clock, inferred estimate, grapheme safety and determinism passed');
+
+globalThis.ListeningEngine = Engine;
+const lines = [
+  { t: 0, text: '雨' },
+  { t: 1, text: '光', words: [{ text: '光', startTime: 1, endTime: 2 }] }
+];
+const wordCue = Typography.cue(lines, 1.2, 0);
+assert.equal(wordCue.index, Engine.indexAt(lines, 1.2));
+assert.equal(wordCue.line, lines[1]);
+assert.equal(wordCue.precision, 'word');
+assert.equal(wordCue.precisionLabel, '逐词同步');
+const estimated = Typography.cue(lines, 0.4, 200);
+assert.equal(estimated.time, 0.2);
+assert.equal(estimated.precision, 'line');
+assert.equal(estimated.precisionLabel, '逐词估算');
+assert.equal(Typography.precision({ t: 0, text: 'a', words: [{ text: 'a', startTime: 2, endTime: 1 }] }).label, '逐词估算');
+assert.equal(Typography.cue([], 3, 0).precision, 'none');
+console.log('Lyric object: one cue, platform word clock versus estimated LRC');
