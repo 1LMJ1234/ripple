@@ -2,11 +2,11 @@
 const assert = require('node:assert/strict');
 const Core = require('../../../local-playlists-core');
 
-// normalize：过滤坏结构、去重 id、双重上限、保留标题快照
+// normalize：过滤坏结构、去重歌单 ID、保留曲目顺序和标题快照
 const raw = {
   playlists: [
     null,
-    { id: 'a', name: '  夜跑  ', items: [{ id: 't1', title: '歌一', artist: '甲', duration: 180 }, { id: 't1', title: '重复不收' }, 'bad', null] },
+    { id: 'a', name: '  夜跑  ', items: [{ id: 't1', title: '歌一', artist: '甲', duration: 180 }, { id: 't1', title: '歌一的第二个条目' }, 'bad', null] },
     { id: 'a', name: '重复 id 跳过' },
     { name: '无 id 跳过' },
     { id: 'b' },
@@ -16,16 +16,16 @@ const normalized = Core.normalize(raw);
 assert.equal(normalized.version, 1);
 assert.equal(normalized.playlists.length, 2);
 assert.equal(normalized.playlists[0].name, '夜跑');
-assert.deepEqual(normalized.playlists[0].items.map((i) => i.id), ['t1']);
+assert.deepEqual(normalized.playlists[0].items.map((i) => i.id), ['t1', 't1']);
 assert.equal(normalized.playlists[0].items[0].title, '歌一');
 assert.equal(normalized.playlists[1].name, '未命名歌单');
 assert.deepEqual(normalized.playlists[1].items, []);
 
-// 上限：50 个歌单、每个 1000 首
+// 上限：50 个歌单，单个歌单容纳当前曲目和 5000 个待播槽
 const many = Core.normalize({ playlists: Array.from({ length: 60 }, (_, i) => ({ id: 'p' + i, name: 'x', items: [] })) });
 assert.equal(many.playlists.length, 50);
-const full = Core.normalize({ playlists: [{ id: 'p', name: 'x', items: Array.from({ length: 1200 }, (_, i) => ({ id: 't' + i, title: 'x' })) }] });
-assert.equal(full.playlists[0].items.length, 1000);
+const full = Core.create([], 'x', 0, Array.from({ length: 5010 }, () => ({ id: 'repeat', title: 'x' })));
+assert.equal(Core.find(full.lists, full.playlist.id).items.length, 5001);
 
 // create：命名兜底、满 50 拒绝
 const created = Core.create(normalized, '  深夜安静听  ');
@@ -34,6 +34,15 @@ assert.equal(created.playlist.name, '深夜安静听');
 assert.equal(created.lists.playlists.length, 3);
 assert.equal(Core.create(many, 'x').playlist, null);
 assert.equal(Core.create([], '').playlist.name, '未命名歌单');
+
+const queueSnapshot = Core.create([], '队列', 123, [
+  { id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'a', title: 'A' }, { id: 'a', title: 'A' }
+]);
+const restored = Core.normalize(JSON.parse(JSON.stringify(queueSnapshot.lists)));
+assert.deepEqual(restored.playlists[0].items.map(item => item.id), ['a', 'b', 'a', 'a']);
+assert.ok(restored.playlists[0].items.every(item => item.addedAt === 123));
+const oneCopyRemoved = Core.removeItem(restored, queueSnapshot.playlist.id, 2);
+assert.deepEqual(oneCopyRemoved.playlists[0].items.map(item => item.id), ['a', 'b', 'a']);
 
 // addItem：追加、去重、坏输入
 const withItem = Core.addItem(created.lists, created.playlist.id, { id: 't9', title: '晚风', artist: '林', duration: 200, album: '纸' });
@@ -79,4 +88,4 @@ assert.equal(Core.resolve(lists, 'nope', library), null);
 const original = [{ id: 'z', name: 'n', items: [] }];
 Core.create(original, 'new');
 assert.equal(original.length, 1);
-console.log('Local playlists: normalize, caps, dedupe, resolve and immutability passed');
+console.log('Local playlists: ordered queue snapshots, caps, manual dedupe, resolve and immutability passed');
