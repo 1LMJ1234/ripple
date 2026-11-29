@@ -246,7 +246,7 @@
 
   // ---- 队列“存为歌单” ----
   function saveQueue() {
-    const items = state.playQueue.map((id) => state.tracks.find((track) => track.id === id)).filter(Boolean);
+    const items = state.playQueue.map((slot) => state.tracks.find((track) => track.id === (typeof slot === 'string' ? slot : slot?.trackId))).filter(Boolean);
     const current = state.tracks[state.current];
     if (current) items.unshift(current);
     const seen = new Set();

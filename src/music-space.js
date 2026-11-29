@@ -4,21 +4,25 @@
   let entries=[],rects=[],selected='',selectedInstance='',activatedEntry='',activatedInstance='',camera={x:32,y:32},drag=null,preview=null,raf=0,signature='',lastAction=null,cancelNeedle=()=>{};
   let autoFollow=localStorage.getItem('ripple-collage-follow')!=='0', followSuspended=false, initialized=false;
   const nodes=new Map();
-  let rememberedEntries=new Map(), playingEntryId='';
-  // trackId is the song. queueEntryId is one queue slot, so the same song can be selected twice.
-  // instanceId is only a wall copy of that slot.
-  function identifyQueue(ids, remembered=rememberedEntries) {
-    const seen=new Map(), next=new Map(), rows=[];
-    for (const trackId of ids) {
-      if (typeof trackId!=='string'||!trackId) continue;
-      const ordinal=seen.get(trackId)||0;
-      seen.set(trackId,ordinal+1);
-      const slot=trackId+'#'+ordinal;
-      const queueEntryId=remembered.get(slot)||('entry-'+crypto.randomUUID());
-      next.set(slot,queueEntryId);
-      rows.push({trackId,queueEntryId,ordinal,position:rows.length});
+  let playingEntryId='', nowPoster={trackId:'',queueEntryId:''}, holdWall=false;
+  // trackId is the song. queueEntryId belongs to one queue slot and is never
+  // derived from trackId. instanceId is only a wall copy of that slot.
+  function nowPosterId(trackId){
+    if(nowPoster.trackId!==trackId||!nowPoster.queueEntryId)nowPoster={trackId,queueEntryId:'entry-'+crypto.randomUUID()};
+    return nowPoster.queueEntryId;
+  }
+  function identifyQueue(ids) {
+    const used=new Set(), rows=[];
+    for (const item of Array.isArray(ids)?ids:[]) {
+      const trackId=typeof item==='string'?item:(typeof item?.trackId==='string'?item.trackId:'');
+      if(!trackId)continue;
+      let queueEntryId=typeof item==='object'&&item&&typeof item.queueEntryId==='string'?item.queueEntryId:'';
+      if(!queueEntryId||used.has(queueEntryId))queueEntryId='entry-'+crypto.randomUUID();
+      if(!queueEntryId||used.has(queueEntryId))continue;
+      used.add(queueEntryId);
+      rows.push({trackId,queueEntryId,ordinal:rows.length,position:rows.length});
     }
-    return {entries:rows,remembered:next};
+    return {entries:rows};
   }
   function instanceIdFor(queueEntryId,tile,fillIndex=null){
     return queueEntryId+'@'+(tile||'0:0')+(fillIndex==null?'':':fill-'+fillIndex);
@@ -162,29 +166,33 @@
     return PlaybackClock.project(now);
   }
   const duration=()=>state.playbackEngine?.bufferState?.buffer?.duration || (Number.isFinite(audio.duration)?audio.duration:0);
-  function queueTrackIds(){
-    const now=current()?.id, upcoming=[...state.playQueue];
-    if(now){const at=upcoming.indexOf(now);if(at>=0)upcoming.splice(at,1);}
-    return [now,...upcoming].filter(Boolean);
-  }
   function syncPlayingEntry(){
     const trackId=current()?.id||'';
     if(!trackId){playingEntryId='';return;}
     const bound=entries.find(e=>e.queueEntryId===playingEntryId);
     if(bound?.trackId===trackId)return;
-    playingEntryId=entries.find(e=>e.trackId===trackId)?.queueEntryId||'';
+    playingEntryId=nowPoster.trackId===trackId?nowPoster.queueEntryId:'';
   }
   function seek(seconds) { if(!duration())return false; audio.currentTime=Math.max(0,Math.min(duration(),seconds)); updateProgress(); updateLyricsDisplay(); frame(); return true; }
   function escape(s){return escapeHtml(String(s||''));}
   function projection() {
     const byId=new Map(state.tracks.map((t,i)=>[t.id,{track:t,index:i}]));
-    const identified=identifyQueue(queueTrackIds());
-    rememberedEntries=identified.remembered;
-    return identified.entries.map(entry=>({...byId.get(entry.trackId),...entry})).filter(e=>e.track);
+    const now=current();
+    const slots=[];
+    for(const item of state.playQueue){
+      const trackId=typeof item==='string'?item:(typeof item?.trackId==='string'?item.trackId:'');
+      const queueEntryId=item&&typeof item==='object'&&typeof item.queueEntryId==='string'?item.queueEntryId:'';
+      if(trackId&&queueEntryId)slots.push({trackId,queueEntryId});
+    }
+    const headSlot=now&&slots.find(slot=>slot.queueEntryId===playingEntryId&&slot.trackId===now.id);
+    const listed=[];
+    if(now)listed.push(headSlot||{trackId:now.id,queueEntryId:nowPosterId(now.id)});
+    for(const slot of slots)if(!headSlot||slot.queueEntryId!==headSlot.queueEntryId)listed.push(slot);
+    return identifyQueue(listed).entries.map(entry=>({...byId.get(entry.trackId),...entry})).filter(e=>e.track);
   }
   function visible() { return initialized && !document.hidden && $('#playerView').classList.contains('active'); }
   function refresh() {
-    if(!initialized)return;
+    if(holdWall||!initialized)return;
     if(view!=='collage'||!visible()){
       renderVinyl();window.RecordPlayer3D?.sync();syncAtmosphere();
       if(!raf&&mode==='vinyl'&&visible()&&!audio.paused)raf=requestAnimationFrame(tick);
@@ -238,12 +246,34 @@
     playingEntryId=entry.queueEntryId;
     const sameTrack=entry.track.id===current()?.id;
     const repeated=entries.filter(e=>e.trackId===entry.trackId).length>1;
-    if(!sameTrack)selectTrack(entry.index,true);
+    let keptPoster='';
+    if(!sameTrack){
+      // The slot leaves the queue, but this poster stays the playing head.
+      // Refresh waits until the new song is current so the id is not replaced.
+      nowPoster={trackId:entry.track.id,queueEntryId:entry.queueEntryId};
+      keptPoster=entry.queueEntryId;
+      holdWall=true;
+      try{
+        const before=state.playQueue.length;
+        state.playQueue=state.playQueue.filter(slot=>slot?.queueEntryId!==entry.queueEntryId);
+        if(state.playQueue.length!==before)persistPlayQueue();
+        selectTrack(entry.index,true);
+      }finally{holdWall=false;}
+    }
     else if(!repeated||previousPlaying===entry.queueEntryId){
       const playing=audio.paused;setPlaybackIntent(playing);if(playing)void playAudio();else audio.pause();
     }else if(audio.paused){setPlaybackIntent(true);void playAudio();}
     if(outcome!=='stay'){const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';if(window.ListeningDesign)ListeningDesign.go(target);else{setView('single');setMode(target);}}
     refresh();
+    if(keptPoster&&view==='collage')placeActivation(keptPoster);
+  }
+  function placeActivation(entryId){
+    const at=entries.findIndex(e=>e.queueEntryId===entryId),rect=rects[at];
+    if(!rect)return;
+    const instance=instanceIdFor(entryId,rect.tile||'0:0');
+    if(selected===entryId)selectedInstance=instance;
+    if(activatedEntry===entryId)activatedInstance=instance;
+    renderWall();
   }
   function sameInstance(entryId,instanceId,activeEntry,activeInstance){return Boolean(instanceId&&activeEntry===entryId&&activeInstance===instanceId);}
   function previewInstance(id,instance=''){selected=id||'';selectedInstance=instance||'';renderWall();}
@@ -294,11 +324,11 @@
     const v=$('#collageViewport'),safe=wallSafe(),x=v.clientWidth/2-r.x-r.width/2,y=(entries.length===1?(safe.top+safe.bottom)/2:v.clientHeight/2)-r.y-r.height/2;
     blockHover();releaseBlur();panTo(entries.length===1?{x,y}:{x:x+Math.round((camera.x-x)/field.width)*field.width,y:y+Math.round((camera.y-y)/field.height)*field.height},immediate);
   }
-  function focusCurrent(immediate=false){if(query){clearTimeout(queryTimer);filter('');}refresh();focusEntry((entries.find(e=>e.queueEntryId===playingEntryId)||entries.find(e=>e.trackId===current()?.id))?.queueEntryId,immediate);}
+  function focusCurrent(immediate=false){if(query){clearTimeout(queryTimer);filter('');}refresh();const id=entries.some(e=>e.queueEntryId===playingEntryId)?playingEntryId:(nowPoster.trackId===current()?.id?nowPoster.queueEntryId:entries[0]?.queueEntryId);focusEntry(id,immediate);}
   // 进入拼贴时一定把画面带到"正在播放"：否则相机会停在上次的位置，单曲队列会缩在左上角。
   function centerCollage(immediate=true){
     if(!initialized||!entries.length)return;
-    const active=entries.find(e=>e.queueEntryId===selected)||entries.find(e=>e.queueEntryId===playingEntryId)||entries.find(e=>e.trackId===current()?.id)||entries[0];
+    const active=entries.find(e=>e.queueEntryId===selected)||entries.find(e=>e.queueEntryId===playingEntryId)||entries.find(e=>e.queueEntryId===nowPoster.queueEntryId)||entries[0];
     if(active)focusEntry(active.queueEntryId,immediate);
   }
   function clearSelection(){selected='';selectedInstance='';activatedEntry='';activatedInstance='';releaseBlur();refresh();}

@@ -189,9 +189,7 @@ const state = {
   sceneFavorites: new Set(Array.isArray(storedSceneFavorites) ? storedSceneFavorites : []),
   sceneFavoritesOnly: localStorage.getItem('ripple-scene-favorites-only') === '1',
   directorPreset: '',
-  playQueue: Array.isArray(storedPlayQueue)
-    ? storedPlayQueue.filter((id) => typeof id === 'string').slice(0, MAX_PLAY_QUEUE_TRACKS)
-    : [],
+  playQueue: QueueView.normalizeSlots(Array.isArray(storedPlayQueue) ? storedPlayQueue : [], MAX_PLAY_QUEUE_TRACKS),
   queueTab: localStorage.getItem('ripple-queue-tab') === 'history' ? 'history' : 'upnext',
   queueQuery: '',
   queueRenderLimit: QUEUE_DRAWER_RENDER_LIMIT,
@@ -2713,7 +2711,7 @@ function restoreQueueEdit(direction) {
   toast(direction === 'redo' ? '已重做队列调整' : '已撤销队列调整');
 }
 function persistPlayQueue(resetHistory = false, consumedId = '') {
-  state.playQueue = [...new Set(state.playQueue)].slice(0, MAX_PLAY_QUEUE_TRACKS);
+  state.playQueue = QueueView.normalizeSlots(state.playQueue, MAX_PLAY_QUEUE_TRACKS);
   if (resetHistory) queueEdits.reset(state.playQueue);
   else queueEdits.record(state.playQueue);
   localStorage.setItem('ripple-play-queue', JSON.stringify(state.playQueue));
@@ -2724,22 +2722,21 @@ function persistPlayQueue(resetHistory = false, consumedId = '') {
 
 function enqueueTrackNext(track) {
   if (!track?.id || track.id === state.tracks[state.current]?.id) return 'self';
-  const existingPosition = state.playQueue.indexOf(track.id);
-  state.playQueue = [track.id, ...state.playQueue.filter((id) => id !== track.id)];
+  state.playQueue = [{ trackId: track.id }, ...state.playQueue];
   persistPlayQueue();
-  return existingPosition >= 0 ? 'moved' : 'added';
+  return 'added';
 }
 
 function replacePlayQueue(trackIds) {
-  state.playQueue = [...new Set(trackIds.filter((id) => typeof id === 'string'))].slice(0, MAX_PLAY_QUEUE_TRACKS);
+  state.playQueue = QueueView.normalizeSlots(trackIds, MAX_PLAY_QUEUE_TRACKS);
   persistPlayQueue();
 }
 
 function dequeueNextTrackIndex() {
   while (state.playQueue.length) {
-    const id = state.playQueue.shift();
+    const id = QueueView.slotTrackId(state.playQueue.shift());
     const index = state.tracks.findIndex((track) => track.id === id);
-    if (index >= 0 && index !== state.current && !state.tracks[index].sourceUnavailable) {
+    if (index >= 0 && !state.tracks[index].sourceUnavailable) {
       persistPlayQueue(true, id);
       return index;
     }
@@ -2761,6 +2758,17 @@ function queueTrackLookup() {
     queueLibraryLookup = QueueView.indexTracks(tracks);
   }
   return queueLibraryLookup;
+}
+
+function queueSlotLookup() {
+  const tracks = queueTrackLookup();
+  const lookup = new Map();
+  for (const slot of state.playQueue) {
+    const entryId = slot?.queueEntryId;
+    const track = tracks.get(QueueView.slotTrackId(slot));
+    if (entryId && track && !lookup.has(entryId)) lookup.set(entryId, track);
+  }
+  return lookup;
 }
 
 function syncQueueBadge(count) {
@@ -2804,7 +2812,7 @@ function renderPlayQueue({opening = false} = {}) {
   const drawer = $('#queueDrawer');
   if (!drawer) return;
   if (!opening && !drawer.classList.contains('open')) {
-    syncQueueBadge(state.playQueue.length ? QueueView.count(state.playQueue,queueTrackLookup()) : 0);
+    syncQueueBadge(QueueView.count(state.playQueue.map((slot) => slot.queueEntryId), queueSlotLookup()));
     return;
   }
   syncQueueNow();
@@ -2813,11 +2821,11 @@ function renderPlayQueue({opening = false} = {}) {
   $('#queueEditActions').hidden = history;
   $('#queueUndo').disabled = !queueEdits.inspect().undo;
   $('#queueRedo').disabled = !queueEdits.inspect().redo;
-  const lookup = queueTrackLookup();
+  const lookup = history ? queueTrackLookup() : queueSlotLookup();
   const recent = state.recentTracks.slice(0,80);
-  const projection = QueueView.project(history ? recent : state.playQueue,lookup,state.queueQuery,history ? 80 : state.queueRenderLimit);
-  const queuedTotal = history ? QueueView.count(state.playQueue,lookup) : projection.total;
-  const recentTotal = history ? projection.total : QueueView.count(recent,lookup);
+  const projection = QueueView.project(history ? recent : state.playQueue.map((slot) => slot.queueEntryId),lookup,state.queueQuery,history ? 80 : state.queueRenderLimit);
+  const queuedTotal = history ? QueueView.count(state.playQueue.map((slot) => slot.queueEntryId), queueSlotLookup()) : projection.total;
+  const recentTotal = history ? projection.total : QueueView.count(recent, queueTrackLookup());
   const { rows, filtered } = projection;
   const reorder = !history && !filtered;
   $$('#queueTabs [data-queue-tab]').forEach((button) => {
@@ -2835,8 +2843,8 @@ function renderPlayQueue({opening = false} = {}) {
   $('#queueList').setAttribute('aria-labelledby', history ? 'queueTabHistory' : 'queueTabUpNext');
   $('#queueList').classList.toggle('history-mode', history);
   $('#queueList').innerHTML = rows.length
-    ? (filtered && !history ? '<p class="queue-filter-hint">序号为实际播放顺序，清除搜索后可拖拽排序</p>' : '') + rows.map(({ track, position }) => `
-      <article class="queue-row${history ? ' history-row' : ''}" data-queue-id="${escapeHtml(track.id)}" ${filtered ? 'data-filtered' : ''} ${reorder ? `draggable="true" tabindex="0" role="group" aria-label="调整 ${escapeHtml(track.title)} 的播放顺序" title="拖拽排序，或按 Alt + ↑ / ↓ 移动"` : ''}>
+    ? (filtered && !history ? '<p class="queue-filter-hint">序号为实际播放顺序，清除搜索后可拖拽排序</p>' : '') + rows.map(({ track, position, id }) => `
+      <article class="queue-row${history ? ' history-row' : ''}" data-queue-id="${escapeHtml(id)}" data-track-id="${escapeHtml(track.id)}" ${filtered ? 'data-filtered' : ''} ${reorder ? `draggable="true" tabindex="0" role="group" aria-label="调整 ${escapeHtml(track.title)} 的播放顺序" title="拖拽排序，或按 Alt + ↑ / ↓ 移动"` : ''}>
         ${reorder ? '<span class="queue-row-drag" aria-hidden="true">⋮⋮</span>' : ''}
         <button class="queue-row-play" type="button" title="立即播放">
           <span>${String(position).padStart(2, '0')}</span>
@@ -2869,35 +2877,36 @@ function renderPlayQueue({opening = false} = {}) {
     firstNew?.closest('.queue-row')?.scrollIntoView({ block: 'nearest' });
   });
   $$('#queueList .queue-row').forEach((row) => {
-    const id = row.dataset.queueId;
+    const entryId = row.dataset.queueId;
+    const trackId = row.dataset.trackId || entryId;
     row.querySelector('.queue-row-play').addEventListener('click', () => {
-      const index = state.tracks.findIndex((track) => track.id === id);
+      const index = state.tracks.findIndex((track) => track.id === trackId);
       if (index < 0) return;
       if (!history) {
-        state.playQueue = state.playQueue.filter((trackId) => trackId !== id);
+        state.playQueue = state.playQueue.filter((slot) => slot.queueEntryId !== entryId);
         persistPlayQueue();
       }
       goToTrack(index, true, 1);
       closePlayQueue();
     });
     row.querySelector('.queue-row-remove')?.addEventListener('click', () => {
-      const snapshot = [...state.playQueue];
-      const removed = state.tracks.find((track) => track.id === id);
+      const snapshot = state.playQueue.map((slot) => ({ queueEntryId: slot.queueEntryId, trackId: slot.trackId }));
+      const removed = state.tracks.find((track) => track.id === trackId);
       const visibleIndex = $$('#queueList .queue-row').indexOf(row);
-      state.playQueue = state.playQueue.filter((trackId) => trackId !== id);
+      state.playQueue = state.playQueue.filter((slot) => slot.queueEntryId !== entryId);
       persistPlayQueue();
       const remainingRows = $$('#queueList .queue-row-remove');
       (remainingRows[Math.min(visibleIndex, remainingRows.length - 1)] || $('#queueSearch')).focus({ preventScroll: true });
       toast(`已从队列移除「${removed?.title || '歌曲'}」`, {
         actionLabel: '撤销',
         action: () => {
-          const eligible = state.tracks.some(track => track.id === id) && state.tracks[state.current]?.id !== id;
-          state.playQueue = QueueView.restoreRemoved(state.playQueue, snapshot, eligible ? [id] : []);
+          const eligible = state.tracks.some(track => track.id === trackId);
+          state.playQueue = QueueView.restoreRemoved(state.playQueue, snapshot, eligible ? [entryId] : []);
           persistPlayQueue();
         }
       });
     });
-    if (reorder) bindQueueReorderRow(row, id);
+    if (reorder) bindQueueReorderRow(row, entryId);
   });
   UiMotion.queueRows(queueList,queueMotion);
 }
@@ -2915,21 +2924,21 @@ function setQueueTab(tab) {
   if ($('#queueDrawer').classList.contains('open')) UiMotion.content($('#queueList'));
 }
 
-function moveQueueItem(id, deltaOrTarget) {
-  const from = state.playQueue.indexOf(id);
+function moveQueueItem(entryId, deltaOrTarget) {
+  const from = state.playQueue.findIndex((slot) => slot.queueEntryId === entryId);
   if (from < 0) return;
   const next = [...state.playQueue];
-  next.splice(from, 1);
-  let target = typeof deltaOrTarget === 'number' ? from + deltaOrTarget : next.indexOf(deltaOrTarget);
-  if (typeof deltaOrTarget === 'string' && state.playQueue.indexOf(deltaOrTarget) > from) target += 1;
+  const [slot] = next.splice(from, 1);
+  let target = typeof deltaOrTarget === 'number' ? from + deltaOrTarget : next.findIndex((item) => item.queueEntryId === deltaOrTarget);
+  if (typeof deltaOrTarget === 'string' && state.playQueue.findIndex((item) => item.queueEntryId === deltaOrTarget) > from) target += 1;
   target = Math.max(0, Math.min(next.length, target));
-  next.splice(target, 0, id);
+  next.splice(target, 0, slot);
   state.playQueue = next;
   // A keyboard move across the last rendered row must keep its target visible.
   state.queueRenderLimit = Math.max(state.queueRenderLimit,
     Math.ceil((target + 1) / QUEUE_DRAWER_RENDER_LIMIT) * QUEUE_DRAWER_RENDER_LIMIT);
   persistPlayQueue();
-  requestAnimationFrame(() => $(`#queueList [data-queue-id="${CSS.escape(id)}"]`)?.focus());
+  requestAnimationFrame(() => $(`#queueList [data-queue-id="${CSS.escape(entryId)}"]`)?.focus());
 }
 
 function bindQueueReorderRow(row, id) {
@@ -3019,8 +3028,8 @@ function clearPlayQueue() {
   toast('播放队列已清空', {
     actionLabel: '撤销',
     action: () => {
-      const available = new Set(state.tracks.filter(track => track.id !== state.tracks[state.current]?.id).map(track => track.id));
-      state.playQueue = QueueView.restoreRemoved(state.playQueue, snapshot, snapshot.filter(id => available.has(id)));
+      const available = new Set(state.tracks.map(track => track.id));
+      state.playQueue = QueueView.restoreRemoved(state.playQueue, snapshot, snapshot.filter((slot) => available.has(QueueView.slotTrackId(slot))).map((slot) => slot.queueEntryId));
       persistPlayQueue();
     }
   });
@@ -3053,8 +3062,8 @@ function queueLibraryNext(index) {
   const track = state.tracks[index];
   if (!track) return;
   if (index === state.current) return toast('这首歌正在播放');
-  const outcome = enqueueTrackNext(track);
-  toast(outcome === 'moved' ? `已在待播队列，已提前为下一首：${track.title}` : `下一首播放：${track.title}`);
+  enqueueTrackNext(track);
+  toast(`下一首播放：${track.title}`);
 }
 
 function selectTrack(index, autoplay, options = {}) {
@@ -11346,7 +11355,7 @@ async function restoreLibrary() {
     renderTrackList();
   }
   const validTrackIds = new Set(state.tracks.map((track) => track.id));
-  state.playQueue = state.playQueue.filter((id) => validTrackIds.has(id));
+  state.playQueue = QueueView.normalizeSlots(state.playQueue.filter((slot) => validTrackIds.has(QueueView.slotTrackId(slot))), MAX_PLAY_QUEUE_TRACKS);
   persistPlayQueue(true);
   if (['backup', 'recovery', 'legacy'].includes(storageSource)) {
     void flushLibraryPersistence({ force: true, preserveBackup: storageSource === 'backup' });
@@ -12659,9 +12668,9 @@ function streamIsFresh(track, reserve = 0) {
 
 function upcomingStream() {
   // Only an explicit queue or a deterministic successor can be prepared.
-  for (const id of state.playQueue) {
-    const track = state.tracks.find((item) => item.id === id);
-    if (track && track.id !== state.tracks[state.current]?.id && !track.sourceUnavailable) return track;
+  for (const slot of state.playQueue) {
+    const track = state.tracks.find((item) => item.id === QueueView.slotTrackId(slot));
+    if (track && !track.sourceUnavailable) return track;
   }
   if (state.radioActive || !['sequence', 'loop'].includes(state.playMode)) return null;
   return state.tracks[state.current + 1] || (state.playMode === 'loop' ? state.tracks[0] : null);
@@ -13272,7 +13281,8 @@ function queueOnlineNext(item) {
     persistLibrary();
   }
   const outcome = enqueueTrackNext(queued);
-  toast(outcome === 'moved' ? `已在待播队列，已提前为下一首：${item.title}` : `下一首播放：${item.title}`);
+  if (outcome === 'self') return toast(`「${item.title}」正在播放`);
+  toast(`下一首播放：${item.title}`);
 }
 
 function playAllMineTracks() {
