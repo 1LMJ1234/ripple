@@ -16,7 +16,11 @@
  function saveSceneSettings(){
   clearTimeout(saveTimer);saveTimer=0;persist();
  }
- window.addEventListener('pagehide',()=>{if(saveTimer)saveSceneSettings();});
+ window.addEventListener('pagehide',event=>{
+  if(saveTimer)saveSceneSettings();
+  // Backgrounding pauses frames. A discarding pagehide is an exit, so release the existing context.
+  if(!event.persisted)deactivate();
+ });
  if(ids.some(id=>stored[id]&&(Object.hasOwn(stored[id],'presentation')||Object.hasOwn(stored[id],'presentationSize')))){
   try{persist();}catch{}
  }

@@ -1,5 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { readOffsets, clampOffset, validSegment, canSeek } = require('../../../listening-tools');
 assert.equal(clampOffset(235), 200);
 assert.equal(clampOffset(-100000), -10000);
@@ -16,4 +18,35 @@ assert.equal(validSegment(9.5, 10, 10), true);
 const media = { seekable: { length: 2, start: n => [2, 7][n], end: n => [5, 10][n] } };
 assert.equal(canSeek(media, 3), true); assert.equal(canSeek(media, 6), false);
 assert.equal(canSeek({ seekable: { length: 0 } }, 0), false);
-console.log('[PASS] calibration rejects malformed records, bounds storage, and keeps per-track IDs; segments validate length, endpoints and seekable gaps');
+function fnBody(source, name, until) {
+  const start = source.indexOf(`function ${name}`);
+  const end = source.indexOf(`function ${until}`, start + 1);
+  assert.ok(start >= 0 && end > start, `${name} body`);
+  return source.slice(start, end);
+}
+const tools = fs.readFileSync(path.join(__dirname, '../../../listening-tools.js'), 'utf8');
+const publishedNow = fnBody(tools, 'publishedNow', 'offset');
+assert.match(publishedNow, /MusicSpace\.sampleMediaClock\(\)/);
+assert.match(publishedNow, /return MusicSpace\.clock\(\)/);
+assert.equal(publishedNow.includes('audio.currentTime'), false);
+const tick = fnBody(tools, 'tick', 'startTimer');
+assert.match(tick, /Math\.abs\(audio\.currentTime - pendingSeek\) < \.25/);
+const boundary = tick.slice(tick.indexOf('return;', tick.indexOf('pendingSeek')));
+assert.equal(boundary.includes('audio.currentTime'), false, 'A/B return compares the published clock');
+assert.match(boundary, /publishedNow\(\) >= b - \.035/);
+for (const [name, until] of [['mark', 'toggle'], ['toggle', 'selected'], ['manualSeek', 'open']]) {
+  const body = fnBody(tools, name, until);
+  assert.equal(body.includes('audio.currentTime'), false, `${name} reads the published clock`);
+  assert.match(body, /publishedNow\(\)/);
+}
+assert.match(fnBody(tools, 'jump', 'tick'), /audio\.currentTime = a/);
+const landed = tools.slice(tools.indexOf("addEventListener('seeked'"), tools.indexOf("addEventListener('beforeunload'"));
+assert.match(landed, /Math\.abs\(audio\.currentTime - pendingSeek\) > \.25/);
+assert.match(landed, /manualSeek\(\)/);
+const bookmarks = fs.readFileSync(path.join(__dirname, '../../../segment-bookmarks.js'), 'utf8');
+const edit = fnBody(bookmarks, 'edit', 'saveEditor');
+assert.equal(edit.includes('audio.currentTime'), false, 'new bookmark start uses the transport clock');
+assert.match(edit, /MusicSpace\.sampleMediaClock\(\)/);
+assert.match(edit, /MusicSpace\.clock\(\)/);
+assert.match(fnBody(bookmarks, 'play', 'closeEditor'), /audio\.currentTime = entry\.startSeconds/);
+console.log('[PASS] calibration rejects malformed records, bounds storage, and keeps per-track IDs; segments validate length, endpoints and seekable gaps; A/B and bookmark start read the published clock');

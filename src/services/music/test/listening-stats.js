@@ -134,4 +134,27 @@ const fakeRoot = {};
 })(fakeRoot);
 assert.equal(typeof fakeRoot.ListeningStatsCore.aggregate, 'function');
 
-console.log('Listening stats: normalize/append/aggregate passed');
+const fs = require('node:fs');
+const path = require('node:path');
+const { positionAt } = require('../../../playback-clock');
+const tools = fs.readFileSync(path.join(__dirname, '../../../experience-tools.js'), 'utf8');
+const renderer = fs.readFileSync(path.join(__dirname, '../../../renderer.js'), 'utf8');
+function fnBody(source, name, until) {
+  const start = source.indexOf(`function ${name}`);
+  const end = source.indexOf(`function ${until}`, start + 1);
+  assert.ok(start >= 0 && end > start, `${name} body`);
+  return source.slice(start, end);
+}
+const sampled = fnBody(tools, 'sampledPosition', 'ended');
+const helper = fnBody(tools, 'publishedNow', 'selected');
+const progress = fnBody(renderer, 'publishedMedia', 'updateProgress');
+assert.match(sampled, /heard \+= delta/);
+assert.match(sampled, /sessionHeard \+= delta/);
+assert.match(sampled, /publishedNow\(\)/);
+assert.equal(sampled.includes('audio.currentTime'), false, 'listening-stats increments use the published clock');
+assert.match(helper, /return MusicSpace\.clock\(\)/);
+assert.match(progress, /const position = MusicSpace\.clock\(\)/);
+const fast = { position: 10, updatedAt: 0, playing: true, clockRunning: true, rate: 1.5, duration: 200 };
+assert.equal(positionAt(fast, 2000), 13, 'two wall seconds at 1.5x are three seconds on the progress bar');
+
+console.log('Listening stats: normalize/append/aggregate passed; heard increments share the progress-bar clock');

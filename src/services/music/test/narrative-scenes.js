@@ -13,4 +13,14 @@ assert(sliding.bead>0&&sliding.distance>0&&sliding.distance<drop.distance&&slidi
 assert.equal(film.bead,0);
 assert(film.trail>N.glassBead(9.6,drop).trail);
 assert.deepEqual(N.glassBead(17,drop),sliding,'glass motion stays deterministic across frame rates');
-console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek');
+const fs=require('node:fs'),path=require('node:path');
+const engine=fs.readFileSync(path.join(__dirname,'../../../narrative-engine.js'),'utf8');
+const pagehide=engine.slice(engine.indexOf("addEventListener('pagehide'"),engine.indexOf('if(ids.some'));
+assert.match(pagehide,/saveSceneSettings\(\)/);
+assert.match(pagehide,/!event\.persisted/);
+assert.match(pagehide,/deactivate\(\)/);
+assert.doesNotMatch(pagehide,/visibilitychange|new\s+\w*Renderer/);
+const deactivate=engine.slice(engine.indexOf('function deactivate'),engine.indexOf('function depthState'));
+assert.match(deactivate,/dispose\(\)/);
+assert.match(engine,/old\.renderer\.dispose\(\);old\.renderer\.forceContextLoss\(\)/);
+console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek; page exit releases the existing context');

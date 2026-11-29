@@ -5,6 +5,8 @@ const { positionAt, publish, project, current } = require('../../../playback-clo
 const renderer = fs.readFileSync(path.join(__dirname, '../../../renderer.js'), 'utf8');
 const musicSpace = fs.readFileSync(path.join(__dirname, '../../../music-space.js'), 'utf8');
 const timeline = fs.readFileSync(path.join(__dirname, '../../../playback-timeline.js'), 'utf8');
+const remoteControl = fs.readFileSync(path.join(__dirname, '../../../remote-control.js'), 'utf8');
+const remotePage = fs.readFileSync(path.join(__dirname, '../../../remote-page.html'), 'utf8');
 function fnBody(source, name, until) {
   const start = source.indexOf(`function ${name}`);
   const end = source.indexOf(`function ${until}`, start + 1);
@@ -44,6 +46,17 @@ assert.match(session, /publishedMedia\(\)\.position -/);
 assert.match(session, /media\.position \+/);
 assert.match(session, /audio\.currentTime =/);
 assert.match(session, /seekTime\)\) audio\.currentTime = details\.seekTime/);
+const dedupe = remoteControl.slice(remoteControl.indexOf('const key = JSON.stringify'), remoteControl.indexOf('if (!force'));
+assert.match(dedupe, /snap\.lyric/);
+assert.match(dedupe, /snap\.precisionLabel/);
+const showPosition = remotePage.slice(remotePage.indexOf('function showPosition'), remotePage.indexOf('function showLyric'));
+assert.equal(showPosition.includes('positionAt'), false, 'the phone does not project a server position again');
+assert.equal(showPosition.includes('Date.now'), false, 'the phone does not advance with its wall clock');
+assert.match(showPosition, /performance\.now\(\) - anchor\.mono/);
+assert.match(showPosition, /anchor\.position \+ elapsed \* rate/);
+assert.match(remotePage, /id="lyric"/);
+assert.match(remotePage, /precisionLabel/);
+assert.equal(remotePage.includes('positionAt'), false);
 assert.deepEqual(normalize('toggle'),{action:'toggle'});assert.deepEqual(normalize({action:'next'}),{action:'next'});
 for(const bad of [null,[],{},'bad',{action:'seek',value:Infinity},{action:'volume',value:'40'},{action:'mute',value:1}])assert.equal(normalize(bad),null);
 assert.deepEqual(normalize({action:'mute',value:false}),{action:'mute',value:false});assert.equal(normalize({action:'volume',value:500}).value,100);assert.equal(normalize({action:'seek',value:-5}).value,0);
@@ -79,6 +92,19 @@ function request(port,route,body){return new Promise((resolve,reject)=>{const re
   assert.equal(waiting.clockRunning, false);
   assert.equal(waiting.position, 2);
   assert.equal(waiting.rate, 2);
+  assert.equal(waiting.lyric, '');
+  assert.equal(waiting.precisionLabel, '');
+  server.setSnapshot({ title: '歌', lyric: '风经过山湖', precisionLabel: '逐词同步', position: 1, duration: 8, clockRunning: false, playing: true, rate: 1.5 });
+  const lyricState = (await request(status.port, '/api/state?tk=' + token)).body;
+  assert.equal(lyricState.lyric, '风经过山湖');
+  assert.equal(lyricState.precisionLabel, '逐词同步');
+  assert.equal(lyricState.position, 1, 'a stopped server projection is not advanced again');
+  server.setSnapshot({ lyric: '词'.repeat(500), precisionLabel: '标'.repeat(40), position: 4, duration: 30, clockRunning: false, playing: false, rate: 2 });
+  const clipped = (await request(status.port, '/api/state?tk=' + token)).body;
+  assert.equal(clipped.lyric.length, 400);
+  assert.equal(clipped.precisionLabel.length, 32);
+  assert.equal(clipped.lyric, '词'.repeat(400));
+  assert.equal(clipped.position, 4);
   await server.stop();assert(!server.status().enabled);assert.equal(await server.start(),true);assert(server.status().port>0);
  }finally{await server.stop();if(path.dirname(dir)!==path.resolve(os.tmpdir()))throw Error('Temporary test path escaped');fs.rmSync(dir,{recursive:true,force:true});}
  console.log('[PASS] Playback commands, HTTP dispatch, companion clock rates and buffering, and server restart');

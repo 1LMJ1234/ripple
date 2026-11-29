@@ -95,7 +95,8 @@
     $('#bookmarkEditor').hidden = false; $('#bookmarkListSection').inert = true;
     $('#trackDetailMeta').inert = true; $('.track-detail-hero').inert = true; $('.track-detail-actions').inert = true;
     $('#bookmarkLabel').value = entry?.label || state.lyrics[Math.max(0,state.lyricIndex)]?.text || '音乐片段';
-    $('#bookmarkStart').value = (entry?.startSeconds ?? audio.currentTime).toFixed(2);
+    MusicSpace.sampleMediaClock();
+    $('#bookmarkStart').value = (entry?.startSeconds ?? MusicSpace.clock()).toFixed(2);
     $('#bookmarkEnd').value = entry?.endSeconds != null ? entry.endSeconds.toFixed(2) : '';
     $('#bookmarkEditorTitle').textContent = entry ? '编辑片段' : '保存当前位置';
     $('#bookmarkEditor').scrollIntoView({block:'nearest'}); $('#bookmarkLabel').focus();

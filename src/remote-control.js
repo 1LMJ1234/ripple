@@ -32,7 +32,7 @@
     const key = JSON.stringify([
       snap.selection, snap.title, snap.artist, snap.album, snap.resolvedTheme, snap.reducedMotion,
       snap.muted, snap.playing, snap.clockRunning, snap.rate, snap.duration, Math.round(snap.volume),
-      Math.floor(snap.position / 5)
+      Math.floor(snap.position / 5), snap.lyric, snap.precisionLabel
     ]);
     if (!force && key === lastKey) return;
     lastKey = key;
