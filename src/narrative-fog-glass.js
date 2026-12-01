@@ -597,6 +597,14 @@
     const y=NarrativeCore.clamp((top+bottom-height*sy)*.5,area.top*H,area.bottom*H-height*sy);
     return {sx,sy,tx:x-left*sx,ty:y-top*sy,bounds:{left:x,top:y,right:x+width*sx,bottom:y+height*sy}};
   }
+  function newTracePose(layout,area,aspect,previous){
+    const pose=place(layout,area,aspect);
+    if(!previous)return pose;
+    const available={left:area.left*W,right:area.right*W,top:area.top*H,bottom:area.bottom*H};
+    const {x,y}=NarrativeCore.spaceBesideTrace(pose.bounds,previous.bounds,available);
+    const {left,top,right,bottom}=pose.bounds;
+    return {...pose,tx:pose.tx+x,ty:pose.ty+y,bounds:{left:left+x,top:top+y,right:right+x,bottom:bottom+y}};
+  }
   function paintTrace(ctx,frame,pose,layout){
     ctx.save();
     ctx.transform(pose.sx,0,0,pose.sy,pose.tx,pose.ty);
@@ -642,26 +650,39 @@
     const elapsed=s.time-(s.line?.t||0);
     if(p.fogFontFamily?!p.fontVersion:NarrativeHandwriting.status()==='loading'||!NarrativeHandwriting.fontReady(p.fogFont))return;
     const composition=[p.fogComposition,p.fogFont,p.fogFontFamily,p.fogSize].join('|');
+    const aspect=u.aspect.value,areaKey=[area.left,area.top,area.right,area.bottom,aspect].join('|');
+    const delta=s.time-G.fogMediaTime;
+    const jumped=s.seeking||s.track!==G.fogTrack||G.fogRevision!==s.revision||!Number.isFinite(delta)||delta<0||delta>.52;
+    if(jumped){
+      G.fogPlacement=null;
+      G.fogPreviousPlacement=null;
+    }else if(G.fogCue!==s.index){
+      G.fogPreviousPlacement=G.fogCue+1===s.index?G.fogPlacement:null;
+      G.fogPlacement=null;
+    }
+    G.fogCue=s.index;
+    G.fogTrack=s.track;
+    G.fogRevision=s.revision;
+    G.fogMediaTime=s.time;
+    const instant=s.reduced||s.duration<.10;
+    const refog=p.fogMemory,previous=G.fogPreviousPlacement;
+    const old=previous&&!instant&&s.duration>=.18&&s.line&&elapsed>=0&&elapsed<refog?plan(s.previous,s.track,s.index-1,p):null;
+    const oldPose=old?.bounds&&(previous.layout===old&&previous.areaKey===areaKey?previous.pose:place(old,area,aspect));
     const current=plan(s.line,s.track,s.index,p);
-    const currentPose=current&&place(current,area,u.aspect.value);
-    const areaKey=[area.left,area.top,area.right,area.bottom,u.aspect.value].join('|');
+    if(!current?.bounds)G.fogPlacement=null;
+    else if(G.fogPlacement?.layout!==current||G.fogPlacement?.areaKey!==areaKey){
+      const pose=newTracePose(current,area,aspect,p.fogComposition==='varied'?oldPose:null);
+      G.fogPlacement={layout:current,areaKey,pose};
+    }
+    const currentPose=G.fogPlacement?.pose;
     const preload=s.next&&s.track+'|'+s.index+'|'+NarrativeHandwriting.revision()+'|'+composition;
     if(preload&&G.fogPreload!==preload){
       G.fogPreload=preload;
       requestIdleCallback(()=>{if(!G.disposed&&G.fogPreload===preload)plan(s.next,s.track,s.index+1,p);},{timeout:1200});
     }
     const mode=p.fogWriting||'write';
-    const instant=s.reduced||s.duration<.10;
     const penTime=instant?(s.line?.t||0)+s.duration:s.time-(mode==='breathe'?Math.min(.38,s.duration*.22):0);
-    const frame=current?penFrame(current,s.line,penTime,s.duration,p.pace,instant?'appear':mode):null;
-    const delta=s.time-G.fogMediaTime;
-    const jumped=s.seeking||s.track!==G.fogTrack||G.fogRevision!==s.revision||!Number.isFinite(delta)||delta<0||delta>.52;
-    if(jumped)G.fogRetainPrevious=false;
-    else if(G.fogCue!==s.index)G.fogRetainPrevious=G.fogCue+1===s.index;
-    G.fogCue=s.index;
-    G.fogTrack=s.track;
-    G.fogRevision=s.revision;
-    G.fogMediaTime=s.time;
+    const frame=currentPose?penFrame(current,s.line,penTime,s.duration,p.pace,instant?'appear':mode):null;
     const tip=frame?.tip;
     if(tip){
       const x=(tip[0]*currentPose.sx+currentPose.tx)/W,y=(tip[1]*currentPose.sy+currentPose.ty)/H;
@@ -702,23 +723,20 @@
       G.wetUploads=(G.wetUploads||0)+1;
     }
     u.breath.value=mode==='breathe'&&!s.reduced?Math.exp(-Math.pow((elapsed-.25)*3,2.)):0;
-    if(current&&u.breath.value>.005){
+    if(currentPose&&u.breath.value>.005){
       const bounds=currentPose.bounds;
       u.breathCenter.value.set((bounds.left+bounds.right)/(2*W),1-(bounds.top+bounds.bottom)/(2*H));
     }
-    const refog=p.fogMemory;
-    const old=G.fogRetainPrevious&&!instant&&s.duration>=.18&&s.line&&elapsed>=0&&elapsed<refog?plan(s.previous,s.track,s.index-1,p):null;
-    const oldPose=old&&place(old,area,u.aspect.value);
     const a=oldPose?.bounds,b=currentPose?.bounds;
     const overlap=a&&b&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-    const oldOpacity=old?Math.round((overlap?116:192)*(1-NarrativeCore.smooth(elapsed/(overlap?Math.min(.32,refog,s.duration*.35):refog)))):0;
+    const oldOpacity=oldPose?Math.round((overlap?116:192)*(1-NarrativeCore.smooth(elapsed/(overlap?Math.min(.32,refog,s.duration*.35):refog)))):0;
     const moving=frame&&(frame.complete<frame.segments.length||frame.alpha<.999);
-    const stamp=s.key+'|'+NarrativeHandwriting.revision()+'|'+composition+'|'+areaKey+'|'+(moving?s.time:'settled')+'|'+oldOpacity+'|'+p.pace+'|'+mode+'|'+s.reduced+'|'+wipes.length+'|'+(wipes.length?Math.floor(t*30):0);
+    const stamp=[s.key,NarrativeHandwriting.revision(),composition,areaKey,currentPose?.tx,currentPose?.ty,moving?s.time:'settled',oldOpacity,p.pace,mode,s.reduced,wipes.length,wipes.length?Math.floor(t*30):0].join('|');
     if(G.fogStamp===stamp&&G.lastWipe===wipes.at(-1))return;
     G.fogStamp=stamp;G.lastWipe=wipes.at(-1);
     const ctx=G.fogMask.getContext('2d');ctx.clearRect(0,0,W,H);
     if(oldOpacity){
-      const style=mode+'|'+p.pace+'|'+s.line.t+'|'+s.reduced+'|'+areaKey;
+      const style=[mode,p.pace,s.line.t,s.reduced,areaKey,oldPose.tx,oldPose.ty].join('|');
       if(G.previousTracePlan!==old||G.previousTraceStyle!==style){
         G.previousTrace??=canvas(W,H);
         const previous=G.previousTrace.getContext('2d');
@@ -742,7 +760,7 @@
     ctx.globalAlpha=1;ctx.filter='none';
     G.fogMaskTexture.needsUpdate=true;
     G.fogMaskUploads=(G.fogMaskUploads||0)+1;
-    G.handwriting={progress:frame?.progress||0,segments:current?.strokes.length||0,ordered:current?.glyphs.filter(g=>g.source==='ordered').length||0,estimated:current?.glyphs.filter(g=>g.source==='estimated').length||0,data:NarrativeHandwriting.status(),uploads:G.fogMaskUploads,timed:frame?.timed||false,spot:u.spot.value,font:p.fogFont,fontFamily:p.fogFontFamily,layout:current?{slot:current.slot,rows:current.rows,size:current.size*currentPose.sy,vertical:current.vertical,mixed:current.mixed,emphasis:current.emphasis,bounds:currentPose.bounds}:null};
+    G.handwriting={progress:frame?.progress||0,segments:current?.strokes.length||0,ordered:current?.glyphs.filter(g=>g.source==='ordered').length||0,estimated:current?.glyphs.filter(g=>g.source==='estimated').length||0,data:NarrativeHandwriting.status(),uploads:G.fogMaskUploads,timed:frame?.timed||false,spot:u.spot.value,font:p.fogFont,fontFamily:p.fogFontFamily,layout:currentPose&&current?.bounds?{slot:current.slot,rows:current.rows,size:current.size*currentPose.sy,vertical:current.vertical,mixed:current.mixed,emphasis:current.emphasis,bounds:currentPose.bounds}:null,previous:oldOpacity?{opacity:oldOpacity/255,bounds:oldPose.bounds}:null};
   }
   window.NarrativeFogGlass={build,update,setBackground,hasBackground:()=>!!customBackground()};
 })();

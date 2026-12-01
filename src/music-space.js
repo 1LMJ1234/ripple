@@ -5,6 +5,7 @@
   let autoFollow=localStorage.getItem('ripple-collage-follow')!=='0', followSuspended=false, initialized=false;
   const nodes=new Map(), keyByTrack=new Map();
   let hoverTimer=0, outcome=(localStorage.getItem('ripple-collage-outcome')==='single'?'immersive':localStorage.getItem('ripple-collage-outcome'))||'stay',wallRaf=0,wallPaint={x:Infinity,y:Infinity},pointer=null,hoverKey='',hoverBlocked=null;
+  let pointerFrame=0,pointerSample=null,hoverFrame=0;
   let cameraTarget=null,velocity={x:0,y:0},lastPan=0,worldBottom=0,field=null,fieldWidth=0,fieldHeight=0,needleFrame=null,needleFrameAt=0;
   const entryByKey=new Map();
   let atmosphere={mode:'off',strength:16,spread:60};
@@ -24,7 +25,6 @@
   }
   function blurFrame(now){
     blurRaf=0;if(!visible()||view!=='collage'||atmosphere.mode!=='center'){stopBlur();return;}
-    if(blurPointer){placeBlur();return;}
     const dt=Math.min(40,now-(blurTime||now-16));blurTime=now;
     const a=motionAllowed()?1-Math.exp(-dt/110):1;
     for(const key of ['x','y','radius'])blurFocus[key]+=(blurTarget[key]-blurFocus[key])*a;
@@ -53,20 +53,37 @@
     paintBlur();
     if(!blurRaf&&visible()&&Math.max(...['x','y','radius'].map(key=>Math.abs(blurTarget[key]-blurFocus[key])))>=.12)blurRaf=requestAnimationFrame(blurFrame);
   }
-  function followBlur(e,viewport){
-    if(atmosphere.mode!=='center'||!visible())return;
-    const box=viewport.getBoundingClientRect();
-    blurPointer={x:e.clientX-box.left,y:e.clientY-box.top};
-    if(!blurRaf&&!wallRaf)blurRaf=requestAnimationFrame(blurFrame);
+  function flushWallPointer(){
+    pointerFrame=0;
+    const sample=pointerSample;pointerSample=null;
+    if(!sample||view!=='collage'||!visible())return;
+    const box=$('#collageViewport').getBoundingClientRect();
+    const x=sample.x-box.left,y=sample.y-box.top;
+    if(atmosphere.mode==='center'){
+      blurPointer={x,y};
+      placeBlur();
+    }
+    if(sample.hover&&!drag)hoverAt(sample,x,y);
+  }
+  function queueWallPointer(e,hover=false){
+    if(!hover&&atmosphere.mode!=='center')return;
+    pointerSample={x:e.clientX,y:e.clientY,time:e.timeStamp,hover};
+    if(!pointerFrame)pointerFrame=requestAnimationFrame(flushWallPointer);
+  }
+  function cancelWallPointer(){
+    cancelAnimationFrame(pointerFrame);pointerFrame=0;pointerSample=null;
   }
   function releaseBlur(){
+    cancelWallPointer();
     if(!blurPointer)return;
     blurPointer=null;stopBlur();placeBlur();
   }
   function syncAtmosphere(w,h){
     const layer=$('#collageCenterBlur'),viewport=$('#collageViewport');if(!layer||!viewport)return;
     w??=viewport.clientWidth;h??=viewport.clientHeight;
-    const enabled=visible()&&view==='collage'&&atmosphere.mode==='center'&&w>0&&h>0;
+    const active=visible()&&view==='collage';
+    if(!active)cancelWallPointer();
+    const enabled=active&&atmosphere.mode==='center'&&w>0&&h>0;
     const stamp=[enabled,atmosphere.mode,atmosphere.strength,atmosphere.spread,w,h].join('|');if(stamp===atmosphereStamp)return;atmosphereStamp=stamp;
     layer.hidden=!enabled;viewport.dataset.blur=atmosphere.mode;
     if(layer.hidden){stopBlur();blurPointer=null;blurFocus=null;blurTarget=null;blurFollows=false;blurPaint='';return;}
@@ -110,14 +127,43 @@
     if(cameraTarget||Math.hypot(velocity.x,velocity.y)>.15)wallRaf=requestAnimationFrame(panFrame);else{renderWall();lastPan=0;}
   }
   function panTo(point,immediate=false){cameraTarget=point;velocity={x:0,y:0};if(immediate||!motionAllowed()){camera={...point};cameraTarget=null;moveWall();renderWall();}else if(!wallRaf)wallRaf=requestAnimationFrame(panFrame);}
-  function blockHover(){clearTimeout(hoverTimer);hoverKey='';hoverBlocked=pointer?{...pointer}:null;}
-  function hoverAt(e){
-    const p={x:e.clientX,y:e.clientY};if(pointer&&Math.hypot(p.x-pointer.x,p.y-pointer.y)<2)return;pointer=p;
-    if(drag||hoverBlocked&&Math.hypot(p.x-hoverBlocked.x,p.y-hoverBlocked.y)<24)return;hoverBlocked=null;
-    const box=$('#collageViewport').getBoundingClientRect(),x=p.x-box.x-camera.x,y=p.y-box.y-camera.y,r=[...nodes.values()].filter(n=>n.classList.contains('expanded')&&n.dataset.instance===selectedInstance).map(n=>n._wallRect).find(q=>x>=q.x-q.width*.21-16&&x<=q.x+q.width*1.21+16&&y>=q.y-q.height*.21-16&&y<=q.y+q.height*1.21+16);
-    if(r){clearTimeout(hoverTimer);hoverKey='';return;}
-    const hit=[...nodes.values()].find(n=>{const q=n._wallRect;return q&&x>=q.x&&x<=q.x+q.width&&y>=q.y&&y<=q.y+q.height;})?.dataset.instance;
-    if(hit===hoverKey)return;clearTimeout(hoverTimer);hoverKey=hit||'';if(hit)hoverTimer=setTimeout(()=>{if(!drag&&hoverKey===hit&&view==='collage')select(nodes.get(hit)?.dataset.entry,hit);},140);
+  function cancelHover(){
+    clearTimeout(hoverTimer);cancelAnimationFrame(hoverFrame);
+    hoverTimer=0;hoverFrame=0;hoverKey='';
+  }
+  function blockHover(){
+    cancelHover();
+    const last=pointerSample||pointer;
+    hoverBlocked=last?{x:last.x,y:last.y}:null;
+    if(pointerSample)pointerSample.hover=false;
+  }
+  function hoverAt(p,localX,localY){
+    if(pointer&&Math.hypot(p.x-pointer.x,p.y-pointer.y)<2)return;
+    pointer=p;
+    if(hoverBlocked&&Math.hypot(p.x-hoverBlocked.x,p.y-hoverBlocked.y)<24)return;
+    hoverBlocked=null;
+    const x=localX-camera.x,y=localY-camera.y,card=nodes.get(selectedInstance);
+    const r=card?.classList.contains('expanded')?card._wallRect:null;
+    if(r&&x>=r.x-r.width*.21-16&&x<=r.x+r.width*1.21+16&&y>=r.y-r.height*.21-16&&y<=r.y+r.height*1.21+16){
+      cancelHover();return;
+    }
+    let hit='';
+    for(const [instance,node] of nodes){
+      const q=node._wallRect;
+      if(q&&x>=q.x&&x<=q.x+q.width&&y>=q.y&&y<=q.y+q.height){hit=instance;break;}
+    }
+    if(hit===hoverKey)return;
+    cancelHover();hoverKey=hit;
+    if(hit)hoverTimer=setTimeout(()=>{
+      hoverTimer=0;
+      const preview=()=>{
+        hoverFrame=0;
+        const hovered=nodes.get(hit);
+        if(hovered&&!drag&&hoverKey===hit&&view==='collage'&&visible())select(hovered.dataset.entry,hit);
+      };
+      // A new pointer sample can arrive just before the dwell timer expires.
+      if(pointerFrame)hoverFrame=requestAnimationFrame(preview);else preview();
+    },Math.max(0,140-(performance.now()-p.time)));
   }
   const current=()=>state.tracks[state.current];
   const clock=()=>state.playbackEngine?.clock() ?? (Number(audio.currentTime)||0);
@@ -228,7 +274,7 @@
     const active=entries.find(e=>e.queueEntryId===selected)||entries.find(e=>e.track.id===current()?.id)||entries[0];
     if(active)focusEntry(active.queueEntryId,immediate);
   }
-  function clearSelection(){selected='';selectedInstance='';releaseBlur();refresh();}
+  function clearSelection(){selected='';selectedInstance='';blockHover();releaseBlur();refresh();}
   function updatePosterLyric(){const line=state.lyrics[lyricIndexAt(clock()-ListeningTools.offset()/1000)];for(const n of nodes.values()){const e=n.dataset.entry;if(e!==selected||!n.classList.contains('expanded'))continue;const entry=entryByKey.get(e),text=entry?.track.id===current()?.id?(line?.text||'暂无同步歌词'):entry?.track.album||'浏览此歌曲，当前播放继续',p=n.querySelector('.poster-lyric');if(p.dataset.lyricText!==text){p.dataset.lyricText=text;p.textContent=text;delete p.dataset.effectStamp;}}}
   function setView(next) {
     setFocusHidden(false);
@@ -326,25 +372,29 @@
     behavior.innerHTML='<option value="stay">留在拼贴</option><option value="standard">进入标准播放</option><option value="immersive">进入沉浸</option><option value="stage">进入歌词舞台</option><option value="lyrics">进入歌词阅读</option><option value="vinyl">进入唱片室</option>';
     behavior.value=outcome;behavior.addEventListener('change',()=>{outcome=behavior.value;localStorage.setItem('ripple-collage-outcome',outcome);});tools.prepend(behavior);
     let suppressDragClick=false;
+    collage.addEventListener('pointerenter',e=>{
+      if(e.isPrimary&&e.pointerType!=='touch')queueWallPointer(e);
+    });
     collage.addEventListener('pointerdown',e=>{
       if(!e.isPrimary||e.button!==0)return;
       suppressDragClick=false;
-      if(e.pointerType!=='touch')followBlur(e,collage);
+      if(e.pointerType!=='touch')queueWallPointer(e);
       if(e.target.closest('button,input'))return;
       blockHover();cameraTarget=null;velocity={x:0,y:0};
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y,lastX:e.clientX,lastY:e.clientY,lastTime:performance.now(),moved:false};
     });
     collage.addEventListener('pointermove',e=>{
       if(!e.isPrimary||drag&&drag.id!==e.pointerId)return;
-      if(!drag){if(e.pointerType!=='touch'){followBlur(e,collage);hoverAt(e);}return;}
+      if(!drag){if(e.pointerType!=='touch')queueWallPointer(e,true);return;}
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(e.pointerType!=='touch')queueWallPointer(e);
       if(!drag.moved&&Math.hypot(dx,dy)<=6)return;
       drag.moved=true;followSuspended=true;collage.setPointerCapture(e.pointerId);
       const now=performance.now(),dt=Math.max(8,now-drag.lastTime);
       velocity={x:Math.max(-28,Math.min(28,(e.clientX-drag.lastX)*16/dt)),y:Math.max(-28,Math.min(28,(e.clientY-drag.lastY)*16/dt))};
       drag.lastX=e.clientX;drag.lastY=e.clientY;drag.lastTime=now;cameraTarget={x:drag.cx+dx,y:drag.cy+dy};
       if(!wallRaf)wallRaf=requestAnimationFrame(panFrame);
-      followBlur(e,collage);
+      if(e.pointerType==='touch')queueWallPointer(e);
     });
     collage.addEventListener('pointerup',e=>{
       if(drag?.id!==e.pointerId)return;
@@ -379,7 +429,7 @@
     const originalQueue=persistPlayQueue;persistPlayQueue=function(...args){const result=originalQueue(...args);refresh();return result;};
     audio.addEventListener('play',()=>{if(!raf)raf=requestAnimationFrame(tick);});for(const event of ['pause','seeked','loadedmetadata','timeupdate'])audio.addEventListener(event,frame);
     document.addEventListener('visibilitychange',()=>{if(document.hidden){syncAtmosphere();cancelNeedle();cancelAnimationFrame(raf);raf=0;cancelAnimationFrame(wallRaf);wallRaf=0;cameraTarget=null;velocity={x:0,y:0};drag=null;blockHover();}else refresh();});
-    collage.addEventListener('wheel',e=>{e.preventDefault();followSuspended=true;blockHover();const base=cameraTarget||camera,unit=e.deltaMode===1?16:e.deltaMode===2?collage.clientHeight:1;panTo({x:base.x-e.deltaX*unit,y:base.y-e.deltaY*unit});followBlur(e,collage);},{passive:false});
+    collage.addEventListener('wheel',e=>{e.preventDefault();followSuspended=true;blockHover();const base=cameraTarget||camera,unit=e.deltaMode===1?16:e.deltaMode===2?collage.clientHeight:1;panTo({x:base.x-e.deltaX*unit,y:base.y-e.deltaY*unit});queueWallPointer(e);},{passive:false});
     new ResizeObserver(()=>{fieldWidth=0;needleFrame=null;refresh();frame();}).observe($('#playerView'));
     const originalView=switchView;switchView=function(...args){if(args[0]!=='player'){cancelNeedle();RecordRoom.leave();}const result=originalView(...args);refresh();return result;};
     setStyle(style);setMode(mode);setView('single');window.RoomExperience?.init();

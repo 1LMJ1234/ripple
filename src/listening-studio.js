@@ -131,6 +131,10 @@
   function lyricsChanged(){chatFollow=true;chatScroll=null;lastLine=-2;echo=null;readingScroll=null;stageKey='';chatKey='';effectKey='';lyricRevision++;follow=true;document.querySelectorAll('[data-effect-stamp]').forEach(n=>delete n.dataset.effectStamp);}
   function resume(){follow=true;lastLine=-2;sync();readingFrame(true);}
   function pauseFollow(){follow=false;readingScroll=null;sync();}
+  function readingTarget(body, lines, cue, anchor = .5) {
+    const center = lines.offsetTop + cue.offsetTop + cue.offsetHeight / 2;
+    return Math.max(0, Math.min(body.scrollHeight - body.clientHeight, center - body.clientHeight * anchor));
+  }
   function readingFrame(force=false,sample){
     if(!state.lyricStage){readingScroll=null;lastLayout='';return;}
     const style=MusicSpace.style,time=sample?.time??MusicSpace.clock()-ListeningTools.offset()/1000;
@@ -149,7 +153,7 @@
         echo?.previous?.removeAttribute('data-echo-previous');
         const previous=lines.children[index-1];
         if(previous)previous.dataset.echoPrevious='';
-        const target=Math.max(0,active.offsetTop+active.offsetHeight/2-body.clientHeight*.48);
+        const target=readingTarget(body,lines,active,.48);
         echo={previous,target,from:continuous?body.scrollTop:target,snap:!continuous,settled:false};
         lastLine=index;lastLayout=layout;
       }
@@ -170,8 +174,7 @@
       readingScroll=null;
       lastLayout=layout;lastLine=index;
       if(!active)return;
-      const from=body.scrollTop,center=active.offsetTop+active.offsetHeight/2-body.clientHeight/2;
-      const target=Math.max(0,Math.min(body.scrollHeight-body.clientHeight,center));
+      const from=body.scrollTop,target=readingTarget(body,lines,active);
       const pacing=ListeningEngine.cuePacing(line,next);
       const span=Math.min(.32,UiMotion.timing('artwork')/1000)*audio.playbackRate;
       const duration=Math.min(span,pacing.duration*.48);
@@ -230,7 +233,6 @@
   function frame(sample){
     if(!ready)return;
     const time=sample?.time??MusicSpace.clock()-ListeningTools.offset()/1000,index=sample?.index??lyricIndexAt(time),line=state.lyrics[index],next=state.lyrics[index+1];
-    readingFrame(false,{time,index});fanFrame(index);
     if(line){
       const m=mode();
       if(m==='immersive'){
@@ -248,6 +250,8 @@
       if(m==='collage'){const n=$('.queue-poster.expanded.current .poster-lyric');if(n)decorate(n,line,time,next);}
       for(const n of document.querySelectorAll('.view.active .browse-poster.expanded.current .browse-lyric'))decorate(n,line,time,next);
     }else $('#deckLyric').hidden=true;
+    // Measure the cue after its lyric effect has updated the text and wrapping.
+    readingFrame(false,{time,index});fanFrame(index);
   }
   function fanFrame(index){
     if(!state.lyricStage||MusicSpace.style!=='fan'){fanKey='';return;}

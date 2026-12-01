@@ -13,4 +13,9 @@ assert(sliding.bead>0&&sliding.distance>0&&sliding.distance<drop.distance&&slidi
 assert.equal(film.bead,0);
 assert(film.trail>N.glassBead(9.6,drop).trail);
 assert.deepEqual(N.glassBead(17,drop),sliding,'glass motion stays deterministic across frame rates');
+const glass={left:0,top:0,right:300,bottom:200};
+const trace={left:90,top:75,right:185,bottom:130};
+assert.deepEqual(N.spaceBesideTrace({left:160,top:100,right:230,bottom:155},trace,glass),{x:37,y:0},'new writing moves to the closest free space');
+assert.deepEqual(N.spaceBesideTrace({left:20,top:100,right:65,bottom:155},trace,glass),{x:0,y:0},'separate writing keeps its original composition');
+assert.deepEqual(N.spaceBesideTrace({left:12,top:20,right:288,bottom:175},trace,glass),{x:0,y:0},'oversize writing falls back to the authored position');
 console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek');

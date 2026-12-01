@@ -321,10 +321,13 @@
     const ballast=street?null:standard('#4c4e51',.96);
     const trackWetness={value:0};
     const headlightSpill={value:new T.Vector2()};
+    const boardBounce=street?null:{center:{value:new T.Vector3()},light:{value:new T.Color(0)}};
     ground.customProgramCacheKey=()=>street?'nightwalk-street-wet-bed':'nightwalk-station-wet-bed';
     if(ballast)ballast.customProgramCacheKey=()=>'nightwalk-ballast';
     for(const material of [stone,ground,steel,...(ballast?[ballast]:[])]){
       const receivesHeadlight=!street&&(material===ground||material===ballast);
+      const receivesBoard=boardBounce&&(material===stone||material===steel);
+      if(receivesBoard)material.customProgramCacheKey=()=>'nightwalk-station-board-bounce';
       material.onBeforeCompile=shader=>{
         shader.uniforms.trackWetness=trackWetness;
         shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 surfacePoint;')
@@ -378,6 +381,24 @@
               float reach=smoothstep(.3,3.8,distanceAhead)*(1.-smoothstep(7.,19.,distanceAhead));
               float surfaceGlint=(.075+wet*(.18+.34*grain))*(.78+.22*wash);
               outgoingLight+=vec3(1.,.54,.25)*headlightSpill.y*across*reach*surfaceGlint;
+              #include <opaque_fragment>`);
+        }
+        if(receivesBoard){
+          shader.uniforms.boardCenter=boardBounce.center;
+          shader.uniforms.boardLight=boardBounce.light;
+          shader.fragmentShader=shader.fragmentShader
+            .replace('#include <common>','#include <common>\nuniform vec3 boardCenter,boardLight;')
+            .replace('#include <opaque_fragment>',`
+              vec3 fromBoard=surfacePoint-boardCenter;
+              float lengthwise=1.-smoothstep(3.1,5.8,abs(fromBoard.x));
+              float depth=(fromBoard.z+.22)*1.18;
+              float across=exp(-depth*depth);
+              float platformTop=1.-smoothstep(.03,.22,abs(surfacePoint.y-.585));
+              float platformBounce=lengthwise*across*platformTop*(.28+.72*wet)*(.82+.18*grain);
+              float supportEdge=1.-smoothstep(.18,.62,abs(abs(fromBoard.x)-4.4));
+              float supportHeight=smoothstep(-2.9,-.35,fromBoard.y)*(1.-smoothstep(1.1,1.53,fromBoard.y));
+              float supportBounce=.54*supportEdge*supportHeight*across;
+              outgoingLight+=boardLight*(platformBounce+supportBounce);
               #include <opaque_fragment>`);
         }
       };
@@ -722,6 +743,7 @@
     const sign=new T.Mesh(new T.PlaneGeometry(9.2,2.27),panel);
     const {x,y,z}=boardPosition||{x:2.25,y:3.86,z:-.63};
     sign.position.set(x,y,z);world.add(sign);
+    if(boardBounce)boardBounce.center.value.copy(sign.position);
     put(steel,x,y,z-.13,9.46,2.47,.19);
     put(rail,x,y+1.22,z-.01,9.38,.034,.04);
     if(!street)for(const px of [-2.15,6.65])put(steel,px,2.35,-.77,.13,3.52,.12);
@@ -885,7 +907,7 @@
     G.camera.updateProjectionMatrix();
     G.camera.layers.enable(1);
     G.nightwalk={kind,street,board,texture,outgoing,outgoingTexture,panel,sign,train,trainBeam,trainHeadlight,cabinWindows,rain,lampMist,
-      sky,skyBrush:skyCanvas.getContext('2d'),skyColor:new T.Color(),tones,trackWetness,headlightSpill,target,samples,glowTarget,glowMaterial,glowScene,post,screen,
+      sky,skyBrush:skyCanvas.getContext('2d'),skyColor:new T.Color(),tones,trackWetness,headlightSpill,boardBounce,target,samples,glowTarget,glowMaterial,glowScene,post,screen,
       screenCamera:new T.Camera(),key:'',boardRevision:0,reflectionUpdates:0,signView:new T.Vector3(),surfaces:surfaces.status};
     G.renderer.shadowMap.needsUpdate=true;
   }
@@ -1031,6 +1053,11 @@
     if(p.color)scene.panel.uniforms.inkTint.value.lerp(scene.tint.set(p.color),.32);
     scene.panel.uniforms.power.value=.93+.07*(s.features?.fastEnergy||0);
     scene.panel.uniforms.time.value=t;
+    if(scene.boardBounce){
+      const {inkTint,priorProgress,progress,handoff}=scene.panel.uniforms;
+      const cueLight=G.T.MathUtils.lerp(smooth(priorProgress.value),smooth(progress.value),handoff.value);
+      scene.boardBounce.light.value.copy(inkTint.value).multiplyScalar(.042+.070*cueLight);
+    }
     scene.post.uniforms.amount.value=p.platformFocus;
     scene.post.uniforms.aperture.value=p.spatialDepth||0;
     scene.post.uniforms.bloom.value=p.platformBloom*.64;

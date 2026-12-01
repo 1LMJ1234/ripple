@@ -766,6 +766,32 @@ html[data-theme] body :is(#previous,#next,#miniPrevious,#miniNext) {
 html[data-theme] body :is(#playerView .transport .controls-row .control,.mini-player-actions button:not(#miniPlay),.deck-console .control,#deckOptions > summary,#performanceStage .performance-footer button,.narrative-toolbar button):not(:disabled):is(:active,[data-surface-press="inside"]):not([data-surface-press="outside"]) {
   background-color:var(--control-pressed); box-shadow:var(--tool-depressed); transition-duration:var(--button-down-time);
 }
+/* The main playback keys share a raised edge, with progress etched into the play face. */
+html[data-theme] body #playerView .transport #play {
+  --key-relief:inset 0 1px 1px var(--key-rim),inset 0 -2px 2px var(--key-shade),0 2px 1px var(--surface-contact),0 5px 10px var(--surface-cast);
+}
+html[data-theme] body #playerView .transport :is(#previous,#next) {
+  --utility-shadow:inset 0 1px var(--surface-highlight),0 2px 3px var(--surface-contact);
+  --tool-depressed:inset 0 2px 4px var(--surface-cast),inset 0 -1px var(--surface-highlight);
+  transition-property:background-color,color,box-shadow,border-color;
+}
+html[data-theme] body #playerView .transport :is(#previous,#next):enabled:is(:hover,:focus-visible):not(:active,[data-surface-press="inside"]) {
+  --utility-edge:color-mix(in srgb,var(--accent) 28%,var(--control-edge));
+  --utility-shadow:inset 0 1px var(--surface-highlight),0 3px 7px var(--surface-cast);
+}
+html[data-theme] body #playerView .transport :is(#play,#previous,#next):focus-visible {
+  outline-color:var(--control-focus);
+}
+@media(forced-colors:none) {
+  html[data-theme] body #playerView .transport #play::before {
+    inset:2px;
+    padding:1.5px;
+    background:conic-gradient(
+      color-mix(in srgb,var(--on-accent) 80%,var(--accent)) var(--play-progress,0deg),
+      color-mix(in srgb,var(--on-accent) 21%,transparent) 0
+    );
+  }
+}
 .favorite-glyph { fill:currentColor; fill-opacity:0; }
 #likeButton[aria-pressed="true"] .favorite-glyph { fill-opacity:1; }
 .speaker-glyph .speaker-cross,

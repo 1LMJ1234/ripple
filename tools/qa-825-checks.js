@@ -53,6 +53,38 @@ module.exports=async({evaluate,call,click,capture,assert,wait,report})=>{
   }
   report.blur825.pointerFrames=pointerFrames;
   assert(pointerFrames.every(frame=>frame.error<1&&!frame.selected),'The next paint follows each native pointer move before a cover expands',pointerFrames);
+  const burst=await evaluate(`(async()=>{
+    const viewport=document.querySelector('#collageViewport'),box=viewport.getBoundingClientRect();
+    const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const dispatch=(type,x,y=100)=>viewport.dispatchEvent(new PointerEvent(type,{
+      isPrimary:true,pointerType:'mouse',clientX:box.left+x,clientY:box.top+y
+    }));
+    // Exercise a burst and cancellation without waiting for CDP between events.
+    const rect=viewport.getBoundingClientRect;
+    let reads=0;
+    viewport.getBoundingClientRect=()=>{reads++;return rect.call(viewport);};
+    try {
+      for(const x of [30,55,80,110,145])dispatch('pointermove',x);
+      const beforePaint=reads;
+      await nextFrame();
+      const focus=MusicSpace.inspect().blurFocus,afterPaint=reads;
+      dispatch('pointermove',190);
+      dispatch('pointerleave',190);
+      await nextFrame();
+      const afterLeave=MusicSpace.inspect().blurFocus.x,cover=${JSON.stringify(sweep[1])};
+      dispatch('pointermove',cover.x-box.left,cover.y-box.top);
+      viewport.dispatchEvent(new WheelEvent('wheel',{clientX:cover.x,clientY:cover.y,cancelable:true}));
+      await nextFrame();
+      dispatch('pointermove',cover.x-box.left+8,cover.y-box.top);
+      await nextFrame();
+      return {beforePaint,afterPaint,x:focus.x,y:focus.y,afterLeave,hoverAfterWheel:MusicSpace.inspect().hoverKey};
+    } finally {
+      delete viewport.getBoundingClientRect;
+    }
+  })()`);
+  assert(burst.beforePaint===0&&burst.afterPaint===1&&Math.abs(burst.x-145)<1&&Math.abs(burst.y-100)<1&&Math.abs(burst.afterLeave-190)>1,'A pointer burst uses one layout read and leaving discards the unpainted sample',burst);
+  assert(!burst.hoverAfterWheel,'Wheel suppresses hover using the latest pointer sample',burst);
+  await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:sweep[2].x+2,y:sweep[2].y});
   await wait(210);
   await evaluate('MusicSpace.setAtmosphere({mode:"center"});window.__825panSamples=[];window.__825panSampling=true;window.__825panLast=performance.now();requestAnimationFrame(function tick(now){window.__825panSamples.push(now-window.__825panLast);window.__825panLast=now;if(window.__825panSampling)requestAnimationFrame(tick);});');
   const p=await evaluate('(()=>{const r=document.querySelector("#collageViewport").getBoundingClientRect();return{x:r.x+r.width*.8,y:r.y+r.height*.3}})()');

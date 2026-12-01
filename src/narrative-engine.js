@@ -202,17 +202,18 @@
     const start=s.line.t;
     const timing=LyricPresentation.handoffTiming(start,start+s.duration,s.previous.t);
     if(s.time-start<timing.enter){
-     const ghost=document.createElement('div');
-     ghost.className='narrative-cue-outgoing';
+     const ghost=subtitleCue.element;
+     ghost.classList.add('narrative-cue-outgoing');
      ghost.setAttribute('aria-hidden','true');
-     ghost.append(...subtitles.children);
      subtitleHandoff={ghost,start,timing};
     }
    }
-   subtitleCue={id,layout,key,line:s.line,motion,track:s.track,revision:s.revision,index:s.index,time:s.time};
+   const element=document.createElement('div');
+   element.className='narrative-cue';
+   subtitleCue={id,layout,key,line:s.line,motion,track:s.track,revision:s.revision,index:s.index,time:s.time,element};
    subtitleWords=[];
    subtitlePlan=motion==='words'&&s.line?ListeningEngine.sweepPlan(s.line,s.next):null;
-   subtitles.replaceChildren(...rows.map(role=>{
+   element.append(...rows.map(role=>{
     const row=document.createElement('div');
     row.dataset.role=role;row.dir='auto';
     LyricPresentation.tagLanguage(row,text[role]);
@@ -226,7 +227,9 @@
     }else row.textContent=text[role];
     return row;
    }));
-   if(subtitleHandoff)subtitles.append(subtitleHandoff.ghost);
+   // Keep each cue and its glass in the same layer during the handoff.
+   if(subtitleHandoff)subtitles.replaceChildren(subtitleHandoff.ghost,element);
+   else subtitles.replaceChildren(element);
   }
   subtitleCue.time=s.time;
   subtitles.hidden=false;
