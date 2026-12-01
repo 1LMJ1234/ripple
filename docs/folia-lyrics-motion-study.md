@@ -1,0 +1,130 @@
+# Folia 歌词呈现、排布与转场研究
+
+研究日期为 2026 年 12 月 2 日。范围以 Folia 正式版 `v0.8.2`、提交 `2ac1f6262d2f9f342217ea7a0b3df5bf63c9f72b` 的 **18 种内置歌词样式**为准。参数、组合与边界行为以该版本源码和官方指南核对。虚拟机观察另列版本与测试范围。Folium 模组可以额外注册样式，数量随安装内容变化。 [正式版][release] · [内置清单][modes] · [官方参数手册][guide]
+
+## 1. 一句歌词是怎样出现的
+
+1. **先确定唱到哪儿。** 本地同名歌词、内嵌词、服务端词或匹配结果先被整理到歌曲时间轴。LRC 一般只给句起点，增强 LRC、YRC、QRC、KRC 与部分 TTML 等可携带细到词或字的时间。相同一首歌换样式时，样式重读同一个播放位置。 [播放与歌词][playback]
+2. **把扫亮和构图分开。** 真逐词数据以原词的开始和结束时间为准，词间停顿可以留白。只有行时间时，可以在当前句的时间窗口里估算扫亮，仍要标明它是估算。折行保留原文顺序，扫亮从上一视觉行末尾接到下一视觉行开头。合字、组合音标、表情等依字素处理，标点和连接空白参与排版。 [字素时间][grapheme] · [折行修正][wrap]
+3. **给行入场、持续和退场各留时间。** Folia 的公共提示将 `< 100 ms`、`100–< 180 ms` 和其余句子区分。极短句选即时显字、无行转场，短句用压缩的入退场窗口。实际怎样表现仍由各样式消费时序提示。停留时间应由句长和下一次切换共同决定，尤其是快速应答。 [行时序提示][hints]
+4. **区分歌词事件和音乐事件。** 文字是否出现跟歌词时间走，背景或机位的节奏反应可以参考鼓点、人声和强弱。智能动感属于全局设置，再由各样式选择效果。桌面端的分析能力有 WebGPU 条件，并有只用已分析结果的选项。间奏和纯音乐需要自己的画面时间线，花火的段落编排是明确的例子。 [官方设置][settings] · [花火分镜][hanabi]
+
+## 2. 全部 18 种内置样式
+
+表中「入场与交接」说明一个模式内部如何显字、换句或换镜。整套样式之间的过场见第 4 节。样式 ID 可与正式版注册表逐一核对。 [内置清单][modes] · [官方参数手册][guide]
+
+| 样式与 ID | 歌词排布 | 入场与交接 | 可提炼的设计手法 |
+| --- | --- | --- | --- |
+| 静止 `still` | 当前主句占稳定区域，视觉重心固定 | 按时间更新正文，最少动效 | 为高密歌词、减少动态和低负载提供基线。 [模式入口][still] |
+| 流光 `classic` | 当前句与后续句形成行栈，可选自适应或旧式排布 | 逐字素扫亮，字体可轻微旋转和呼吸，主句交接带动行栈 | 固定阅读轴，再让扫字承担主要节奏。 [模式入口][classic] |
+| 心象 `cadenza` | 词组拆为分散文字块，先测量大小再评估位置和碰撞 | 随当前内容突出词组，前后块用空间和层次区分 | 用少量主词撑起留白，密集时回到连续阅读。 [词组位置][cadenza] |
+| 云阶 `partita` | 沿阅读方向排列错开的列和行，引导线可选 | 文本沿结构推进，错位范围随参数变化 | 保住阅读顺序，再用列差表现段落层级。 [列排版][partita] |
+| 浮名 `fume` | 全曲进入报刊式版面，正文窄栏和跨栏标题共存 | 阅读视野跟随当前语句，字块按其所在版面出现和停留 | 先定版再运镜，避免每换一句都重排全页。 [报刊布局][fume] |
+| 莫奈 `monet` | 实测行高组织已唱、当前和后续行，封面、肖像与背景各有位置 | 主句换位推动行轨，背景和封面拥有独立交接节奏 | 锁住主句阅读锚点，让背景慢一点交接。 [行轨编排][monet] |
+| 群唱 `cappella` | 头像与消息气泡形成角色对答，可用表情 | 语句按时间进入，一句内可按字素推进 | 角色通过排布辨识，同时守住歌词时间顺序。 [显字时序][cappella] |
+| 倾诉 `tilt` | 句内拆成语段，保留其在原文中的位置关系 | 语段回对逐词时序，配合文字的呼吸与旋转 | 在停顿处组织文句，避免动效切断词义。 [模式入口][tilt] |
+| 回环 `claddagh` | 文字按实测字宽沿倾斜弧线排开，前后层有景深 | 环轨把新句送到焦点，旧句退向侧后方 | 焦点比轨道更重要，长句应优先留可读弧段。 [弧线排版][claddagh] |
+| 镜台 `diorama` | 歌词锚点布置在三维点云空间，近处单位优先参与绘制 | 镜头穿行于文字和粒子间，转场跟随局部场景 | 用镜头改变阅读层次，近焦仍须稳定。 [空间布局][diorama] |
+| 时计 `pendolo` | 主句和邻句沿机械弧面分布，按行块高度分配角度 | 换句时盘面转到新锚点，可由节奏叠加机械反应 | 先给主句和邻句留角度，再驱动盘面。 [弧面几何][pendolo] |
+| 商籁 `sonnet` | 主角、次主角、陪衬和装饰构成平面字块，支持分镜 | 文字焦点与镜头有各自的进度，在镜头边界交接 | 先给词组角色，再给可预测的镜头目标。 [文字角色][sonnet] · [转场][sonnet-transition] |
+| 凝彩 `tempera` | 大色块、网点、图像和反色文字共享版面 | 滑移、定向进入、摆入或盖印，镜头亦可平移 | 文字入场和版面移动用同一方向，减少视觉争夺。 [入场][tempera] · [转场][tempera-transition] |
+| 绘光 `lumiere` | 以段落和镜头组织大字与辅助信息，各段有构图和取景 | 段落边界两侧分别算退场与入场，含拉焦类过渡 | 让镜头服务段落变化，给新段首句留阅读时间。 [段落转场][lumiere] |
+| 花火 `hanabi` | 把歌词段和较长间奏安排进同一分镜序列 | 有上升、闪切和绽放一类过场，入场时长受段长约束 | 为前奏、间奏和长空档单独写画面，歌词回来时恢复阅读焦点。 [分镜编排][hanabi] · [转场][hanabi-transition] |
+| 雾笺 `nebbia` | 文字像留在玻璃上的字迹，旧痕迹、湿痕和照明分层 | 笔迹随时序写入、消退，用局部遮罩改变可见性 | 先确保字迹可读，再让雨雾经过字面。 [模式入口][nebbia] |
+| 町景 `machi` | 歌词进入三维布景中的屏幕或词牌 | 词牌纹理承担当前句与旧句，场景灯光可以独立响应 | 让字属于场景表面，同时预留画面外字幕。 [词牌绘制][machi] |
+| 隐喻 `metaphor` | 关键词组、墨色形态、半调和线稿一同构图 | 随段落或节拍变换机位，有可选的智能动感，纯音乐也有画面变化 | 关键词负责阅读，墨色和颗粒负责段落情绪。 [模式入口][metaphor] · [发布记录][release729] |
+
+## 3. 歌词怎么组合
+
+| 使用场合 | 有依据的组合 | 排布时要做的决定 |
+| --- | --- | --- |
+| 主歌词舞台 | 当前句单独呈现，或加前后文、词组、分栏、气泡、空间邻句。支持哪些由样式决定 | 先分配主视线和上下文，再确定每层的字号、宽度、对齐及进退场 |
+| 共享底部字幕 | 一到三行。首行可为当前原文、译文或罗马音，后续槽可为下一句、译文或罗马音。默认配置为译文，具备下一段预览开关。 [字幕组合源码][subtitles] | 每一行独立取内容。缺少译文或罗马音时，根据开关显示后续提示或留空。关闭共享字幕时，仍可能看见样式自己的字幕 |
+| 桌面遥控歌词 | 一组或两组。大字行选原文、译文、罗马音，小字行选自动、译文、罗马音、原文或隐藏。默认一组原文大字加自动小字。 [遥控行规则][remote] | 两组可安排当前与邻句，并分别选择附行。窄浮窗先保证大字行容纳空间 |
+| 跨语种或合唱 | 原文加译文、原文加罗马音、罗马音主读加原文，或当前原文＋译文＋下一句。同步的人声对答可由样式用左右或上下角色表现 | 对齐同一歌词条目的时间与内容。双语长行独立换行，双人发声按有据的轨道编排，避免把翻译误当第二个人声 |
+| 场景内嵌文字 | 玻璃笔迹、站牌或屏幕是构图的一部分，可另外使用共享字幕 | 同一主句若在场景和字幕都出现，让其中一处承担主要阅读。以字幕保住背光、缩窗和翻译场景的可读性 |
+
+歌词样式、背景、主题、主歌词与字幕排布是可组合的层。正式版内置背景 ID 共六个，对应通用、隐现、莫奈、漫游、Sora 与 URL 嵌入。模式可能有自己的背景或字幕构图。随机样式从勾选的池里按曲选取，尽量避免连续重复，仍保留各模式的参数。它与一首歌内的镜头变化属于不同层级。 [背景清单][modes] · [官方设置][settings] · [官方参数手册][guide]
+
+### 参数怎样搭配
+
+- 日常跟唱用稳定的当前句锚点，留一行低权重预告，词内主要靠颜色或明度推进。缩窄时先收掉装饰和预告，再缩正文。
+- 译文阅读保留两块独立的文本宽度。原文负责跟拍，译文可以整句进入。没有逐词数据的译文沿用行时间，缺少翻译时由预告开关决定后续行为。
+- 展示型排演先写段落板式，再定文字入场和镜头方向。扑面盖印、拉焦或闪白适合作为段落标点。密集换句仍维持较小位移和稳定视线。
+- 场景模式优先控制正文字重、局部对比和阅读方向。背景漂移、光照、粒子及镜头震动使用各自的强度，并通过减少动态档位降级。[官方参数手册][guide]
+
+## 4. 过场怎样衔接
+
+| 层级 | 常见触发 | Folia 实现观察 |
+| --- | --- | --- |
+| 字词 | 词内进度、语段停顿 | 逐字扫亮、分组入场或立即可读。过快时优先确保正文出现。 [字素时间][grapheme] · [行时序][hints] |
+| 句子 | 下句到来、密集回答、重入当前句 | 行栈让位、气泡追加、弧面转到新主句、笔迹在局部换层。固定阅读锚比让整屏移动更重要 |
+| 句组与段落 | 主副歌、桥段、前奏、间奏 | 商籁按镜头边界处理旧段与新段，绘光有拉焦式衔接，花火把间奏列入分镜，凝彩可用形状或机位接续。 [商籁][sonnet-transition] · [绘光][lumiere] · [花火][hanabi-transition] · [凝彩][tempera-transition] |
+| 手动切换整套样式 | 用户改模式、下一首抽到新模式 | 正式版支持旧层保留，新层准备首帧后启动交接。没有显式准备需求的样式可直接开始，显式准备有 1.5 秒等待上限。源码的柔焦默认包含轻放大、模糊和透明度交接，离场约 360 毫秒，入场约 520 毫秒。 [样式切换][style] · [柔焦参数][softfocus] |
+| 背景与换歌 | 封面解码、背景类型切换、整套样式同时变化 | 背景有自己的首帧与最长约 1 秒等待逻辑。随样式一起变更的背景可与样式同时开始交接。绘制顺序让新层盖到旧层之上。 [背景切换][background] |
+| 播放位置不连续 | 暂停、拖动、向后跳、缓冲、重复 | 歌词依当前媒体时间求值，交接需要允许中断。验证应分别检查当前句、正在扫的词、旧画面层和字幕。源实现存在持有等待层、跟随已有切换进度及退场兜底。 [层过渡][layers] |
+
+商籁的边界效果包括短模糊、单色错切感和透明度变化。绘光具体分为熄灯、闪白和拉焦，段间空档参与计算时长。花火则把上升、闪切与绽放分给段落。三者的设计共同点是能用时间和段落位置重算镜头，复播时可以回到一致的状态。 [商籁][sonnet-transition] · [绘光][lumiere] · [花火][hanabi-transition]
+
+**整套过场的验收重点**是旧层等待至新内容可用、切换可被下一次操作打断、慢资源有超时回退。样式不同可以有不同镜头语言，但播放状态、歌词位置与字幕来源要继续跟随歌曲。
+
+## 5. 转成 Ripple 自己的设计
+
+Ripple 当前已有 [歌词排演](../src/lyric-layout-stage.js)、[歌词渲染](../src/lyric-presentation.js)、[舞台设置](../src/listening-studio.js)、[播放时间轴](../src/listening-engine.js)、[场景歌词快照](../src/narrative-core.js) 和 [桌面歌词](../src/desktop-lyrics.js)。前几轮已梳理过 [v0.7.27 的逐模式实现](folia-0.7.27-study.md) 与 [v0.7.29 的本地对照](folia-0.7.29-study.md)。下面是结合这些现有入口得出的设计建议。
+
+| 优先级 | Ripple 可以用的手法 | 可见的验收结果 |
+| --- | --- | --- |
+| 1 | 把样式切换和歌词换句分成两条过渡。画面新层与文本排版就绪后再交接，并用统一的媒体时间采样两层 | 同一瞬间连续切三次样式，最后一次生效。歌曲进度不跳，当前句可读，等待中的旧层会回收 |
+| 2 | 保住一条阅读轴，再选择是否加邻句、译文或罗马音。短句优先用短位移与淡变，密集句直接交接 | 中文、拉丁词、组合音标和长译文遇到缩窗时，顺序保持，两层文本不重叠 |
+| 3 | 末班雨站给站牌分配新旧两份有界内容，换句在亮度低点交接。雾痕旅途先在实测文字区让湿痕减淡，附行交给底部字幕 | 雨和玻璃质感连续，主句清晰。译文不挤占笔迹位置，向后拖立即出现正确歌词 |
+| 4 | 用 Ripple 的现有场景灯光、封面晕染和纸面词排安排前奏、主句、段落转念与间奏。逐曲保存演出偏好和字幕组合 | 暖白唱片馆的颜色与触感贯穿模式。轻动效配置仍保留完整歌词层级与基本转场状态 |
+
+### 建议对照样本
+
+- 以一首含前奏、长句、两句快速应答、间奏与末句后空档的合成音轨为基线。为行级、逐词和无时间纯文本分别保存同一份原句。扩展样本加中文、罗马音、长译文、复合字素与同时间戳对唱。
+- 在相同时间点测试顺播、暂停、逐词跳转、向后拖动、切换样式、窗口缩窄和减少动态。将歌词索引、时间与屏幕画面一起比对。
+- 验证雨站与雾窗的前景文字、共享字幕和背景可独立切换。对没有逐词时序、译文或罗马音的样本检查回退。每次切换结束应能回到一个稳定画面。
+
+## 6. 虚拟机观察记录
+
+- **环境和版本**　QEMU 的 Alpine Linux 虚拟机，Chromium 158。社区 Web 页的发布弹窗显示 `v0.7.29`。正式版的源码核对固定在 `v0.8.2`。 [Folia 社区版](https://folia-ce.cn/) · [正式版][release]
+- **真实播放**　此前在同一虚拟机方案中，用本地导入的 24 秒合成曲《Paper Lantern》验证了逐行歌词。样本含 5.60 秒与 5.92 秒相邻短句。当前报告中的逐词、复杂排版与短句规则另依据正式版相关源码。
+- **歌词实验台**　本轮打开「外观 → 歌词动画样式」，在同一界面确认 18 种内置项以及「随机」入口。实验台提供 `Sample` 与 `Live` 预览入口，背景、歌词动画和字幕各自有调节入口。逐个切换 18 种样式后，播放页样式标签均更新为所选名称，样本预览仍在运行。进入字幕页选择三行后，三个行槽均显示。页面还提供独立的和声字幕开关与背景设置。该轮确认选择、预览状态和可配置项，细到逐帧的效果以正式版源码条目为依据。
+- **验证范围**　虚拟机使用社区 Web 版，桌面遥控窗口、WebGPU 音频分析和正式版的逐帧转场效果以源码和官方资料为依据。渲染帧率、所有参数组合及桌面设备差异另需专项实测。
+
+[release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
+[release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
+[modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts
+[guide]: https://github.com/chthollyphile/folia-site/blob/master/docs/guide/lyrics-animation-tuning.md
+[playback]: https://github.com/chthollyphile/folia-site/blob/master/docs/guide/playback-and-lyrics.md
+[settings]: https://github.com/chthollyphile/folia-site/blob/master/docs/guide/settings.md
+[grapheme]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/utils/lyrics/graphemeTiming.ts
+[wrap]: https://github.com/chthollyphile/folia-major/pull/1263
+[hints]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/utils/lyrics/renderHints.ts
+[subtitles]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/utils/lyrics/subtitleOverlayLayout.ts
+[remote]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/utils/remoteLyricLayout.ts
+[style]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/styleTransition/VisualizerStyleTransition.tsx
+[softfocus]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/styleTransition/softFocus.ts
+[background]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/styleTransition/VisualizerBackgroundTransition.tsx
+[layers]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/styleTransition/layerTransition.ts
+[still]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/still/entry.tsx
+[classic]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/classic/entry.tsx
+[cadenza]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/cadenza/cadenzaPlacements.ts
+[partita]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/partita/partitaLayout.ts
+[fume]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/fume/fumeArticleLayout.ts
+[monet]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/monet/monetRailLayout.ts
+[cappella]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/cappella/cappellaReveal.ts
+[tilt]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/tilt/entry.tsx
+[claddagh]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/claddagh/claddaghLayout.ts
+[diorama]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/diorama/dioramaSceneLayout.ts
+[pendolo]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/pendolo/pendoloGeometry.ts
+[sonnet]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/sonnet/sonnetTypographyRoles.ts
+[sonnet-transition]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/sonnet/sonnetTransitions.ts
+[tempera]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/tempera/temperaEnterStyles.ts
+[tempera-transition]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/tempera/temperaTransitions.ts
+[lumiere]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/lumiere/lumiereTransitions.ts
+[hanabi]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/hanabi/hanabiProgram.ts
+[hanabi-transition]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/hanabi/hanabiTransitions.ts
+[nebbia]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/nebbia/entry.tsx
+[machi]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/machi/engine/lyricScreen.ts
+[metaphor]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/components/visualizer/metaphor/entry.tsx
