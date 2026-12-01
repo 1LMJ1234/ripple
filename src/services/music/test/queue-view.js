@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { indexTracks, count, project, durationLabel, restoreRemoved, restoreHistory, normalizeSlots } = require('../../../queue-view');
+const { indexTracks, count, project, durationLabel, restoreRemoved, restoreHistory } = require('../../../queue-view');
 const tracks = Array.from({ length: 501 }, (_, i) => ({ id: `q${i}`, title: `曲目 ${i}`, artist: '歌手', album: '专辑', duration: 60 }));
 tracks[450] = { ...tracks[450], title: 'Ｍｏｏｎ 450', artist: '夜航', album: '静谧' };
 const ids = tracks.map(t => t.id), before = JSON.stringify({ tracks, ids });
@@ -13,16 +13,9 @@ assert.equal(distant.rows[0].position, 451); assert.equal(distant.rows[0].track.
 assert.equal(distant.total, 501); assert.equal(distant.matches, 1); assert.equal(distant.seconds, 60);
 assert.equal(project(ids, tracks, 'nothing').matches, 0);
 assert.equal(project(ids, tracks, '  \t ').filtered, false);
-assert.equal(project(['missing','q1','q1','q2'], tracks).total, 2, 'one repeated queue key is still one slot');
+assert.equal(project(['missing','q1','q1','q2'], tracks).total, 2);
 const lookup = indexTracks(tracks);
 assert.equal(count(['missing','q1','q1','q2'],lookup),2);
-const sameSong = { id: 'song', title: 'Same', artist: '夜航', album: '静谧', duration: 30 };
-const entryLookup = new Map([['entry-a', sameSong], ['entry-b', sameSong]]);
-const doubled = project(['entry-a', 'entry-b'], entryLookup);
-assert.equal(doubled.total, 2, 'two queue entries of one song both stay visible');
-assert.deepEqual(doubled.rows.map((row) => row.id), ['entry-a', 'entry-b']);
-assert.equal(doubled.seconds, 60);
-assert.equal(count(['entry-a', 'entry-b'], entryLookup), 2);
 assert.deepEqual(project(ids,lookup,'moon 夜航 静谧'),distant);
 assert.equal(JSON.stringify({ tracks, ids }), before, 'search and pagination must not mutate playback order');
 assert.equal(durationLabel(first), '8 小时 21 分');
@@ -69,26 +62,6 @@ const all = large.map(track => track.id);
 assert.deepEqual(restoreRemoved(['new'], all, all), ['new', ...all]);
 assert.deepEqual(restoreRemoved(all.slice().reverse(), all, all), all.slice().reverse());
 assert.deepEqual(restoreRemoved([], [], []), []);
-let minted = 0;
-const slots = normalizeSlots(['song-a', 'song-a', 'song-b'], 10, () => 'entry-' + (++minted));
-assert.equal(slots.length, 3);
-assert.equal(slots[0].trackId, 'song-a');
-assert.equal(slots[1].trackId, 'song-a');
-assert.notEqual(slots[0].queueEntryId, slots[1].queueEntryId);
-assert.notEqual(slots[0].queueEntryId, slots[0].trackId);
-assert.deepEqual(normalizeSlots([slots[1], slots[0], slots[2]]), [slots[1], slots[0], slots[2]], 'normalizing again keeps slot ids and does not match them by track');
-const fresh = normalizeSlots(['song-a', 'song-a']);
-assert.equal(fresh.length, 2);
-assert.notEqual(fresh[0].queueEntryId, fresh[1].queueEntryId);
-const slot = (queueEntryId, trackId) => ({ queueEntryId, trackId });
-const restoredSlots = restoreRemoved(
-  [slot('e1', 'a'), slot('e3', 'b'), slot('e4', 'c')],
-  [slot('e1', 'a'), slot('e2', 'a'), slot('e3', 'b')],
-  ['e2']
-);
-assert.deepEqual(restoredSlots.map((item) => item.queueEntryId), ['e1', 'e2', 'e3', 'e4']);
-assert.equal(restoredSlots[1].trackId, 'a');
-assert.notEqual(restoredSlots[0].queueEntryId, restoredSlots[1].queueEntryId, 'undo puts back that slot, not every copy of the song');
 assert.deepEqual(restoreHistory(['new','b'], ['a','b','missing','c'], new Set(['a','b','c','new'])), ['new','b','a','c'], 'history undo retains newly played songs first and excludes deleted tracks');
 assert.deepEqual(restoreHistory(['new'], all, new Set(['new',...all])), ['new',...all.slice(0,79)], 'restored history respects the 80-song limit');
 console.log('[PASS] queue browsing: search beyond render window, stable original positions, multilingual tokens, pagination, duration and immutable 5000-track order');

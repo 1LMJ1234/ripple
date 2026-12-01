@@ -16,13 +16,13 @@
     catch { return toast('声音设置未能保存'); }
     ensureAudioAnalysis(); state.playbackEngine?.configure(cachedSettings); sync(); saveSnapshot();
   }
-  const queueTrackId = (slot) => typeof slot === 'string' ? slot : slot?.trackId || '';
   function nextTrack() {
     if (state.playQueue.length) {
       const tracksById = new Map(state.tracks.map(track => [track.id, track]));
-      for (const slot of state.playQueue) {
-        const track = tracksById.get(queueTrackId(slot));
-        if (track) return track;
+      const currentId = current()?.id;
+      for (const id of state.playQueue) {
+        const track = tracksById.get(id);
+        if (track && id !== currentId) return track;
       }
     }
     if (state.radioActive) return localRadioRows(state.radioStyle).find(row => row.track.id !== current()?.id && !state.radioSessionPlayed.has(row.track.id))?.track || null;
@@ -38,11 +38,7 @@
   }
   function commitTrack(song, transition) {
     const index = state.tracks.findIndex(track => track.id === song.id); if (index < 0) return false;
-    const removeAt = state.playQueue.findIndex((slot) => queueTrackId(slot) === song.id);
-    if (removeAt >= 0) {
-      state.playQueue = state.playQueue.filter((_, at) => at !== removeAt);
-      persistPlayQueue();
-    }
+    state.playQueue = state.playQueue.filter(id => id !== song.id); persistPlayQueue();
     if (state.radioActive) state.radioSessionPlayed.add(song.id);
     window.ExperienceTools.ended();
     selectTrack(index, true, { playbackTransition: transition, preserveRadio: true }); return true;

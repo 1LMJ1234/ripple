@@ -131,64 +131,7 @@
     return fontLoads.get(family);
   }
 
-  function indexAt(lines, time) {
-    const list = Array.isArray(lines) ? lines : [];
-    if (root.ListeningEngine?.indexAt) return root.ListeningEngine.indexAt(list, time);
-    let left = 0, right = list.length;
-    while (left < right) {
-      const center = (left + right) >>> 1;
-      if (list[center].t <= time) left = center + 1;
-      else right = center;
-    }
-    return left - 1;
-  }
-
-  // Platform word clocks stay "逐词同步". Plain LRC has no word clock, so any word motion is "逐词估算".
-  function precision(line) {
-    const words = Array.isArray(line?.words) ? line.words : [];
-    let timed = words.length > 0;
-    let previous = -Infinity;
-    for (const word of words) {
-      if (typeof word?.text !== 'string' || !Number.isFinite(word.startTime) || !Number.isFinite(word.endTime)
-        || word.endTime < word.startTime || word.startTime < previous) {
-        timed = false;
-        break;
-      }
-      previous = word.startTime;
-    }
-    return timed
-      ? { precision: 'word', label: '逐词同步' }
-      : { precision: 'line', label: '逐词估算' };
-  }
-
-  function cue(lines, mediaTime, offsetMs = 0) {
-    const list = Array.isArray(lines) ? lines : [];
-    const media = Number.isFinite(mediaTime) ? mediaTime : 0;
-    const offset = Number.isFinite(Number(offsetMs)) ? Number(offsetMs) : 0;
-    const time = media - offset / 1000;
-    const index = indexAt(list, time);
-    const line = index >= 0 ? list[index] : null;
-    const next = index >= 0 && index + 1 < list.length ? list[index + 1] : null;
-    const previous = index > 0 ? list[index - 1] : null;
-    const kind = line ? precision(line) : { precision: 'none', label: '' };
-    return {
-      time,
-      mediaTime: media,
-      offset,
-      index,
-      line,
-      next,
-      previous,
-      text: line?.text || '',
-      translation: line?.trans || '',
-      romanization: line?.romanization || '',
-      words: line?.words,
-      precision: kind.precision,
-      precisionLabel: kind.label
-    };
-  }
-
-  const api = { fontStack, fontVersion, language, tagLanguage, subtitleRows, handoffTiming, handoffFrame, paintHandoff, indexAt, precision, cue };
+  const api = { fontStack, fontVersion, language, tagLanguage, subtitleRows, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);

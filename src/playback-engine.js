@@ -33,7 +33,6 @@
       this.listen('pause', () => { if (!this.internalPause) this.pauseBuffers(); });
       this.listen('play', () => { if (this.bufferState?.paused) this.resumeBuffers(); this.prepareNext(); });
       this.listen('seeking', () => { if ((this.suppressSeekUntil || 0) > this.context.currentTime) return; if (!this.internalSeek && this.bufferState) this.seekBuffered(Number(this.audio.currentTime) || 0); else if (!this.internalSeek && this.fade) this.cancelFade(); });
-      this.listen('ratechange', () => { if (!this.bufferState || this.bufferState.paused) return; this.seekBuffered(this.clock()); });
       this.timer = setInterval(() => this.tick(), 40);
     }
     listen(type, callback) { this.audio.addEventListener(type, callback); this.listeners.push([type, callback]); }
@@ -265,22 +264,14 @@
       this.secondary.pause(); this.secondaryGain.gain.cancelScheduledValues(this.context.currentTime); this.secondaryGain.gain.value = 0;
       if (!this.bufferState) { this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = this.trackGain(this.options.getTrack?.()); }
     }
-    mediaRate() {
-      const rate = Number(this.audio?.playbackRate);
-      return Number.isFinite(rate) && rate > 0 ? rate : 1;
-    }
     makeSource(track, buffer, at, offset = 0) {
       const source = this.context.createBufferSource(), gain = this.context.createGain(); source.buffer = buffer;
-      const rate = this.mediaRate();
-      if (source.playbackRate) source.playbackRate.value = rate;
-      const startOffset = Math.min(Math.max(0, offset), Math.max(0, buffer.duration - .001));
-      gain.gain.value = this.trackGain(track); source.connect(gain); gain.connect(this.options.inputNode); source.start(at, startOffset);
-      return { source, gain, track, buffer, at, offset: startOffset, rate, end: at + Math.max(0, buffer.duration - startOffset) / rate };
+      gain.gain.value = this.trackGain(track); source.connect(gain); gain.connect(this.options.inputNode); source.start(at, Math.min(Math.max(0, offset), Math.max(0, buffer.duration - .001)));
+      return { source, gain, track, buffer, at, offset, end: at + buffer.duration - offset };
     }
     startBuffered(track, buffer, offset) {
-      const rate = this.mediaRate();
       const at = this.context.currentTime + .04;
-      const adjustedOffset = Math.min(buffer.duration - .01, offset + .04 * rate);
+      const adjustedOffset = Math.min(buffer.duration - .01, offset + .04);
       if (adjustedOffset < 0 || buffer.duration - adjustedOffset < .15) return;
       this.bufferState = { ...this.makeSource(track, buffer, at, adjustedOffset), paused: false, next: null };
       this.primaryGain.gain.cancelScheduledValues(at); this.primaryGain.gain.setValueAtTime(0, at);
@@ -316,13 +307,7 @@
       };
       synchronize();
     }
-    clock() {
-      const state = this.bufferState;
-      if (!state) return Number(this.audio.currentTime) || 0;
-      const rate = state.rate > 0 ? state.rate : 1;
-      const elapsed = state.paused ? 0 : (this.context.currentTime - state.at) * rate;
-      return Math.max(0, Math.min(state.buffer.duration, state.offset + elapsed));
-    }
+    clock() { const state = this.bufferState; return state ? Math.max(0, Math.min(state.buffer.duration, state.paused ? state.offset : state.offset + this.context.currentTime - state.at)) : Number(this.audio.currentTime) || 0; }
     pauseBuffers() {
       if (this.fade || this.pendingPromotion) this.cancelFade();
       const state = this.bufferState; if (!state || state.paused) return;

@@ -234,36 +234,6 @@ async function cancellation() {
   } finally { engine?.destroy(); Object.assign(global, saved); }
 }
 
-async function bufferedPlaybackRate() {
-  class FakeAudio {
-    constructor() { this.listeners = new Map(); this.currentTime = 0; this.duration = 8; this.paused = false; this.readyState = 4; this.playbackRate = 1.5; }
-    addEventListener(name, callback) { const callbacks = this.listeners.get(name) || []; callbacks.push(callback); this.listeners.set(name, callbacks); }
-    removeEventListener() {}
-    pause() { this.paused = true; }
-    play() { this.paused = false; return Promise.resolve(); }
-    removeAttribute() {} load() {}
-  }
-  const parameter = () => ({ value: 1, cancelScheduledValues() {}, setValueAtTime(value) { this.value = value; }, setTargetAtTime(value) { this.value = value; }, setValueCurveAtTime() {} });
-  const source = () => ({ playbackRate: parameter(), connect() {}, disconnect() {}, start() {}, stop() { this.stopped = true; } });
-  const context = { currentTime: 10, createGain: () => ({ gain: parameter(), connect() {}, disconnect() {} }), createMediaElementSource: source, createBufferSource: source };
-  const savedAudio = global.Audio; global.Audio = FakeAudio;
-  const track = { id: 'rate', path: 'rate.wav', url: 'file:///rate.wav' };
-  const engine = attach({ audio: new FakeAudio(), context, source: source(), inputNode: {}, getTrack: () => track });
-  try {
-    clearInterval(engine.timer);
-    engine.startBuffered(track, { duration: 8, length: 100, numberOfChannels: 1 }, 1);
-    assert.equal(engine.bufferState.rate, 1.5);
-    assert.equal(engine.bufferState.source.playbackRate.value, 1.5);
-    const started = engine.clock();
-    context.currentTime += 1;
-    assert(Math.abs(engine.clock() - (started + 1.5)) < 1e-9, 'PCM clock advances at the element playback rate');
-    engine.audio.playbackRate = 2;
-    for (const notify of engine.audio.listeners.get('ratechange')) notify();
-    assert.equal(engine.bufferState.rate, 2);
-    assert.equal(engine.bufferState.source.playbackRate.value, 2);
-  } finally { engine.destroy(); global.Audio = savedAudio; }
-}
-
 function desktopBounds() {
   const main = { workArea: { x: 0, y: 0, width: 1280, height: 720 } }, left = { workArea: { x: -1280, y: -100, width: 1280, height: 1024 } };
   const unchanged = { x: -1000, y: 200, width: 800, height: 178 };
@@ -277,6 +247,6 @@ function desktopBounds() {
 
 (async () => {
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ripple-advanced-audio-'));
-  try { await stores(directory); await identity(directory); await caches(directory); await loudness(); await scheduling(); await revisedQueueScheduling(); await cancellation(); await bufferedPlaybackRate(); desktopBounds(); console.log('ADVANCED_AUDIO_OK snapshots / identity / matching / protected-cache / undo / loudness / equal-power / exact-buffer-boundary / AB-pause-seek / queue-plan-replacement / asynchronous-handoff / cancellation / pcm-playback-rate / desktop-DPI-bounds'); }
+  try { await stores(directory); await identity(directory); await caches(directory); await loudness(); await scheduling(); await revisedQueueScheduling(); await cancellation(); desktopBounds(); console.log('ADVANCED_AUDIO_OK snapshots / identity / matching / protected-cache / undo / loudness / equal-power / exact-buffer-boundary / AB-pause-seek / queue-plan-replacement / asynchronous-handoff / cancellation / desktop-DPI-bounds'); }
   finally { protectCacheFiles([]); await fs.promises.rm(directory, { recursive: true, force: true }); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

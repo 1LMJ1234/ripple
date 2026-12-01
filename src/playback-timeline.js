@@ -13,7 +13,7 @@
   const track = () => state.tracks[state.current];
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
   const hasDuration = () => !!track() && Number.isFinite(audio.duration) && audio.duration > 0;
-  const current = () => MusicSpace.clock();
+  const current = () => state.playbackEngine?.clock() ?? audio.currentTime;
 
   function jump(time, remember = true) {
     if (!hasDuration() || !Number.isFinite(time)) return false;
@@ -211,7 +211,7 @@
       if (event.key !== 'Escape' && !gesture) cancelled.delete(input);
     });
     input.addEventListener('blur', hidePreview);
-    const time = formatTime(current());
+    const time = formatTime(audio.currentTime);
     input.setAttribute('aria-valuetext', time);
   }
 
@@ -261,7 +261,7 @@
       if (returnPoint !== null && jump(returnPoint, false)) {
         returnPoint = null;
         $('#playbackTimelineLocate').focus({ preventScroll: true });
-        positionChanged(current());
+        positionChanged(audio.currentTime);
       }
     });
     $('#playbackTimelineLoop').addEventListener('click', () => {
@@ -269,8 +269,7 @@
       const range = SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), audio.duration);
       if (index < 0 || !range) return;
       if (ListeningTools.setSegment(range.startSeconds, range.endSeconds, track().id)) {
-        MusicSpace.sampleMediaClock();
-        if (Math.abs(time - current()) > .035) returnPoint = time;
+        if (Math.abs(time - audio.currentTime) > .035) returnPoint = time;
         setPlaybackIntent(true);
         void playAudio();
       }

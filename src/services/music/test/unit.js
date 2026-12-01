@@ -635,10 +635,8 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /function bindQueueReorderRow[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*moveQueueItem/);
   assert.match(renderer, /function keyboardShortcuts\(event\)\s*\{[\s\S]{0,180}?if \(event\.defaultPrevented\) return;/);
   assert.match(renderer, /async function restoreStreamPosition\(trackId, position, selectionGeneration[^)]*\)[\s\S]*?audio\.currentTime\s*=/);
-  assert.match(renderer, /async function refreshOnlineTrackStream\(track, options = \{\}\)[\s\S]*?const restoreAt = [^\n]*publishedMedia\(\)\.position[\s\S]*?audio\.src = track\.url;[\s\S]*?await restoreStreamPosition\(key, restoreAt, selectionGeneration\)/);
+  assert.match(renderer, /async function refreshOnlineTrackStream\(track, options = \{\}\)[\s\S]*?const restoreAt = [^\n]*audio\.currentTime[\s\S]*?audio\.src = track\.url;[\s\S]*?await restoreStreamPosition\(key, restoreAt, selectionGeneration\)/);
   assert.match(renderer, /await restoreStreamPosition\(key, restoreAt, selectionGeneration\)[\s\S]*?state\.trackSelectionGeneration !== selectionGeneration\) return false/);
-  assert.match(renderer, /window\.addEventListener\('beforeunload', \(\) => \{[\s\S]*?window\.NarrativeScenes\?\.deactivate\(\);[\s\S]*?state\.playbackEngine\?\.destroy\(\);\s*\}\);/);
-  assert.doesNotMatch(renderer, /window\.addEventListener\('beforeunload', \(\) => \{[\s\S]*?(?:forceContextLoss|NarrativeScenes\?\.dispose\()[\s\S]*?state\.playbackEngine\?\.destroy\(\);/);
   assert.match(renderer, /function setPlaybackIntent\(wanted, options = \{\}\)/);
   assert.match(renderer, /function handleAutoAdvanceFailure\(track\)[\s\S]*?session\.failures >= 3/);
   assert.match(renderer, /function recoverPendingOnlinePlayback[\s\S]*?playbackIntentGeneration[\s\S]*?schedulePendingPlaybackRecovery/);
@@ -908,8 +906,7 @@ function testSixFiveCorePolish() {
   assert.doesNotMatch(mainSource, /function cacheDirectoryStats\(/);
   assert.match(mainSource, /event\.data\?\.type === 'ripple-wallpaper-media'/);
   assert.match(renderer, /function pushWallpaperTrackMedia\(track = state\.tracks\[state\.current\]\)/);
-  assert.match(renderer, /function pushWallpaperTimeline\(force = false\)[\s\S]*?const media = publishedMedia\(\);[\s\S]*?postWallpaperMedia\('timeline', \{\s*position: media\.position/);
-  assert.doesNotMatch(renderer, /function pushWallpaperTimeline\(force = false\)[\s\S]*?audio\.currentTime[\s\S]*?function pushWallpaperThumbnail/);
+  assert.match(renderer, /function pushWallpaperTimeline\(force = false\)/);
   assert.match(renderer, /pushWallpaperTrackMedia\(state\.tracks\[state\.current\]\)/);
 
   assert.match(cache, /class CacheManifest/);

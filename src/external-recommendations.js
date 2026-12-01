@@ -34,7 +34,7 @@
         const button = document.createElement('button'); button.className = 'secondary-button subtle';
         button.textContent = index >= 0 ? '播放曲库版本' : '搜索歌曲';
         button.addEventListener('click', () => {
-          if (index >= 0) { openPlayDestination(); selectTrack(index,true); }
+          if (index >= 0) { switchView('player'); selectTrack(index,true); }
           else { const query = `${item.title} ${item.artist}`.trim(); switchView('online'); $('#onlineSearch').value = query; runOnlineSearch(query); }
         }); row.append(text,button); $('#recommendResults').append(row);
       }

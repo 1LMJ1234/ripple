@@ -1,24 +1,19 @@
 (function (root) {
   'use strict';
-  const slotKey = (item) => typeof item === 'string'
-    ? item
-    : (item && typeof item.queueEntryId === 'string' ? item.queueEntryId + '\0' + (item.trackId || '') : String(item));
-  const copyItem = (item) => item && typeof item === 'object' ? { queueEntryId: item.queueEntryId, trackId: item.trackId } : item;
-  const copy = (ids) => ids.map(copyItem);
-  const same = (a, b) => a.length === b.length && a.every((item, i) => slotKey(item) === slotKey(b[i]));
+  const same = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
   function create(initial = []) {
-    let current = copy(initial), past = [], future = [];
-    const reset = ids => { current = copy(ids); past = []; future = []; };
+    let current = [...initial], past = [], future = [];
+    const reset = ids => { current = [...ids]; past = []; future = []; };
     const record = ids => {
       if (same(current, ids)) return;
       past.push(current); if (past.length > 20) past.shift();
-      current = copy(ids); future = [];
+      current = [...ids]; future = [];
     };
     const step = direction => {
       const from = direction === 'redo' ? future : past;
       const to = direction === 'redo' ? past : future;
       if (!from.length) return null;
-      to.push(current); current = from.pop(); return copy(current);
+      to.push(current); current = from.pop(); return [...current];
     };
     return { record, reset, step, inspect: () => ({ undo: past.length, redo: future.length }) };
   }

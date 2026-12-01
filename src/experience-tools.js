@@ -76,13 +76,9 @@
     if (nextId !== activeTrackId || isEnded) { manualTrackId = ''; activeTrackId = nextId || ''; completed = false; heard = 0; sessionHeard = 0; }
     mediaPosition = 0;
   }
-  function publishedNow() {
-    MusicSpace.sampleMediaClock();
-    return MusicSpace.clock();
-  }
   function selected() {
     const id = track()?.id;
-    activeTrackId = id || ''; mediaPosition = publishedNow();
+    activeTrackId = id || ''; mediaPosition = audio.currentTime || 0;
     const entryId = bindings[id];
     if (entryId) {
       const entry = SceneLibrary.get?.(entryId);
@@ -92,7 +88,7 @@
     sync();
   }
   function sampledPosition() {
-    const current = publishedNow(), delta = current - mediaPosition;
+    const current = Number(audio.currentTime) || 0, delta = current - mediaPosition;
     if (canRecord() && !audio.paused && !audio.seeking && delta > 0 && delta < 2.5) { heard += delta; sessionHeard += delta; }
     mediaPosition = current;
     if (performance.now() - lastHabitWrite > 15000 && heard > 0) flushHabits(false, false);
@@ -107,7 +103,7 @@
     if (enabled) {
       persistPlaybackPosition(true); flushHabits(); privateBlockedSnapshot = new Set(state.radioBlocked);
     } else if (privateBlockedSnapshot) state.radioBlocked = privateBlockedSnapshot;
-    privateListening = enabled; heard = 0; sessionHeard = 0; completed = false; mediaPosition = publishedNow();
+    privateListening = enabled; heard = 0; sessionHeard = 0; completed = false; mediaPosition = audio.currentTime || 0;
     if(enabled)cancelStreamPreflight();
     localStorage.setItem(PRIVATE_KEY, enabled ? '1' : '0');
     state.preferenceTrackId = track()?.id || '';

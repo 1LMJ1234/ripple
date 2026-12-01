@@ -13,27 +13,6 @@
       ? Math.min(position, snapshot.duration) : position;
   }
 
-  // One published media snapshot. Lyric surfaces project it; they do not read the element clock.
-  let published = null;
-  function publish(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object') {
-      published = null;
-      return null;
-    }
-    published = {
-      position: Number.isFinite(snapshot.position) ? Math.max(0, snapshot.position) : 0,
-      rate: Number.isFinite(snapshot.rate) && snapshot.rate > 0 ? snapshot.rate : 1,
-      playing: snapshot.playing === true,
-      clockRunning: snapshot.clockRunning,
-      duration: Number.isFinite(snapshot.duration) && snapshot.duration > 0 ? snapshot.duration : 0,
-      updatedAt: Number.isFinite(snapshot.updatedAt) ? snapshot.updatedAt : Date.now()
-    };
-    return published;
-  }
-  function project(now = Date.now()) { return positionAt(published, now); }
-  function current() { return published; }
-
-  const api = { positionAt, publish, project, current };
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.PlaybackClock = api;
+  if (typeof module === 'object' && module.exports) module.exports = { positionAt };
+  else root.PlaybackClock = { positionAt };
 })(typeof window === 'object' ? window : globalThis);

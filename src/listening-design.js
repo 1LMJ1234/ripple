@@ -80,7 +80,6 @@
     return journey;
   }
   function back(){if(route().mode==='lyrics'&&readingReturn){const previous=readingReturn;readingReturn=null;return go(previous.mode);}const previous=returnRoute||{view:'single',mode:'immersive'};returnRoute=null;return go(previous.view==='collage'?'collage':previous.mode);}
-  function openPlay(){return go('stage');}
   function move(n,parent){if(!n||!parent)return;if(!homes.has(n)){const anchor=document.createComment('original playback control');n.before(anchor);homes.set(n,anchor);}parent.append(n);}
   function deck(on){
     if(on===deckMounted)return;deckMounted=on;
@@ -140,5 +139,5 @@
     for(const id of ['stageRecordArt','readingRecordArt'])$('#'+id).onerror=()=>{const t=current();if(t?.coverUrl)$('#'+id).src=RecordArt.artwork({...t,coverUrl:''});};
     window.ListeningStudio?.init();sync();
   }
-  window.ListeningDesign={init,sync,go,back,openPlay,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
+  window.ListeningDesign={init,sync,go,back,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
 })();

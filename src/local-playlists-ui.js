@@ -102,7 +102,7 @@
     if (target.matches('[data-play-index]')) {
       const track = state.tracks.find((entry) => entry.id === target.dataset.playIndex);
       const index = state.tracks.indexOf(track);
-      if (index >= 0) { openPlayDestination(); selectTrack(index, true); }
+      if (index >= 0) { switchView('player'); selectTrack(index, true); }
       return;
     }
     if (card) { openId = openId === card.dataset.id ? '' : card.dataset.id; render(); }
@@ -154,7 +154,7 @@
     const resolved = Core.resolve(read(), id, state.tracks);
     if (!resolved || !resolved.live.length) return toast('这个歌单没有可播放的歌曲');
     replacePlayQueue(resolved.live.map(({ track }) => track.id));
-    openPlayDestination();
+    switchView('player');
     selectTrack(state.tracks.indexOf(resolved.live[0].track), true);
     toast(`开始播放「${resolved.playlist.name}」 · 共 ${resolved.live.length} 首`);
   }
@@ -246,7 +246,7 @@
 
   // ---- 队列“存为歌单” ----
   function saveQueue() {
-    const items = state.playQueue.map((slot) => state.tracks.find((track) => track.id === (typeof slot === 'string' ? slot : slot?.trackId))).filter(Boolean);
+    const items = state.playQueue.map((id) => state.tracks.find((track) => track.id === id)).filter(Boolean);
     const current = state.tracks[state.current];
     if (current) items.unshift(current);
     const seen = new Set();

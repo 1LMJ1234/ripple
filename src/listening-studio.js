@@ -133,14 +133,12 @@
   function pauseFollow(){follow=false;readingScroll=null;sync();}
   function readingFrame(force=false,sample){
     if(!state.lyricStage){readingScroll=null;lastLayout='';return;}
-    const cue=sample?.cue||LyricPresentation.cue(state.lyrics,MusicSpace.clock(),ListeningTools.offset());
-    const style=MusicSpace.style,time=cue.time;
-    const body=$('#lyricStageBody'),lines=$('#lyricLines'),index=cue.index,layout=[style,fontSize('lyrics'),prefs.lineSpace,prefs.alignment,innerWidth,innerHeight].join('|');
+    const style=MusicSpace.style,time=sample?.time??MusicSpace.clock()-ListeningTools.offset()/1000;
+    const body=$('#lyricStageBody'),lines=$('#lyricLines'),index=sample?.index??lyricIndexAt(time),layout=[style,fontSize('lyrics'),prefs.lineSpace,prefs.alignment,innerWidth,innerHeight].join('|');
     const seeking=audio.seeking||readingSeek,quiet=audio.paused||reduced();
     const changed=index!==lastLine||force||lastLayout!==layout||seeking;
     const continuous=!quiet&&!force&&!seeking&&lastLayout===layout&&lastLine>=0&&index===lastLine+1&&follow;
-    const line=cue.line,next=cue.next;
-    $('#lyricStage').dataset.lyricPrecision=cue.precisionLabel||'';
+    const line=state.lyrics[index],next=state.lyrics[index+1];
     readingSeek=false;
     if(lines.style.transform!=='none')lines.style.transform='none';
     if(style==='echo'){
@@ -175,7 +173,7 @@
       const from=body.scrollTop,center=active.offsetTop+active.offsetHeight/2-body.clientHeight/2;
       const target=Math.max(0,Math.min(body.scrollHeight-body.clientHeight,center));
       const pacing=ListeningEngine.cuePacing(line,next);
-      const span=Math.min(.32,UiMotion.timing('artwork')/1000)*(window.PlaybackClock?.current?.()?.rate||1);
+      const span=Math.min(.32,UiMotion.timing('artwork')/1000)*audio.playbackRate;
       const duration=Math.min(span,pacing.duration*.48);
       if(continuous&&line&&!pacing.instant&&duration>0&&Math.abs(target-from)>1){
         readingScroll={from,target,start:line.t,duration};
@@ -231,9 +229,8 @@
   }
   function frame(sample){
     if(!ready)return;
-    const cue=sample?.cue||LyricPresentation.cue(state.lyrics,MusicSpace.clock(),sample?.offset??ListeningTools.offset());
-    const time=cue.time,index=cue.index,line=cue.line,next=cue.next;
-    readingFrame(false,{time,index,cue});fanFrame(index);
+    const time=sample?.time??MusicSpace.clock()-ListeningTools.offset()/1000,index=sample?.index??lyricIndexAt(time),line=state.lyrics[index],next=state.lyrics[index+1];
+    readingFrame(false,{time,index});fanFrame(index);
     if(line){
       const m=mode();
       if(m==='immersive'){
@@ -266,9 +263,8 @@
       SceneTransitions.cancelStage();
       return;
     }
-    const cue=sample?.cue||LyricPresentation.cue(state.lyrics,MusicSpace.clock(),sample?.offset??ListeningTools.offset());
-    const time=cue.time,index=cue.index,line=cue.line,next=cue.next,offset=cue.offset,track=state.tracks[state.current],style=prefs.stageStyle,stage=$('#performanceStage');
-    stage.dataset.lyricPrecision=cue.precisionLabel||'';
+    const offset=sample?.offset??ListeningTools.offset();
+    const time=sample?.time??MusicSpace.clock()-offset/1000,index=sample?.index??lyricIndexAt(time),line=state.lyrics[index],next=state.lyrics[index+1],track=state.tracks[state.current],style=prefs.stageStyle,stage=$('#performanceStage');
     if(book()){
       stage.dataset.style='kinetic';
       stage.dataset.studioStyle=style;

@@ -6,9 +6,12 @@
   let lastKey = '';
   function snapshot() {
     const track = state.tracks[state.current];
-    window.MusicSpace?.sampleMediaClock?.();
-    const clock = window.PlaybackClock?.current?.() || {};
-    const lyric = window.LyricPresentation?.cue(state.lyrics, window.MusicSpace?.clock?.() || 0, window.ListeningTools?.offset?.() || 0);
+    const engine = state.playbackEngine;
+    const buffered = engine?.bufferState;
+    const playing = Boolean(track && !audio.paused && !audio.ended);
+    const clockRunning = playing && (buffered
+      ? !buffered.paused && engine.context.state === 'running'
+      : !audio.seeking && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
     return {
       title: track?.title || '',
       artist: track?.artist || '',
@@ -17,14 +20,12 @@
       resolvedTheme:window.Appearance?.resolved||'light',
       reducedMotion:!motionAllowed(),
       muted:state.muted===true,
-      playing: clock.playing === true,
-      clockRunning: clock.clockRunning === true,
-      rate: clock.rate || 1,
-      position: window.PlaybackClock?.project?.() || 0,
-      duration: clock.duration || 0,
+      playing,
+      clockRunning,
+      rate: buffered ? 1 : audio.playbackRate,
+      position: MusicSpace.clock(),
+      duration: buffered?.buffer.duration || (Number.isFinite(audio.duration) ? audio.duration : 0),
       volume: state.volume ?? 0,
-      lyric: lyric?.text || '',
-      precisionLabel: lyric?.precisionLabel || '',
     };
   }
   function push(force = false) {
@@ -32,7 +33,7 @@
     const key = JSON.stringify([
       snap.selection, snap.title, snap.artist, snap.album, snap.resolvedTheme, snap.reducedMotion,
       snap.muted, snap.playing, snap.clockRunning, snap.rate, snap.duration, Math.round(snap.volume),
-      Math.floor(snap.position / 5), snap.lyric, snap.precisionLabel
+      Math.floor(snap.position / 5)
     ]);
     if (!force && key === lastKey) return;
     lastKey = key;

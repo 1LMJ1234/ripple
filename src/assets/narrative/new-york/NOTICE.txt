@@ -1,0 +1,21 @@
+New York geographic excerpt for Ripple — processed 2026-11-02
+
+Geometry: NYC Open Data; converted LoD2 model by TUM Chair of Geoinformatics.
+Published dataset: NYC-Model-20170501. Historical geography, not a 2026 survey.
+https://www.asg.ed.tum.de/en/gis/projects/3d-city-model-of-new-york-city/
+https://www.3dcitydb.net/3dcitydb/fileadmin/public/3dwebclientprojects/NYC-Model-20170501/Building_gltf/
+The TUM project states that copyright remains with the original data providers.
+
+Aerial imagery: NYC OTI, NYC Orthos 2024.
+https://www.arcgis.com/home/item.html?id=423f15185bd04f8dad8d99fba736772f
+https://tiles.arcgis.com/tiles/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Orthos_2024/MapServer
+Terms supplied by the official item: https://www.nyc.gov/main/terms-of-use
+Copyright remains with the original providers. No independent open license is asserted.
+
+Changes: bounded Midtown excerpt; KML placements and headings applied; local
+east/up/south metre coordinates; triangulated surfaces merged; rooftop UVs
+projected into a stitched 2024 aerial mosaic; metadata and integrity hash retained.
+No source advertising textures, glTF executable shaders or Folia code are included.
+
+Limitations: reconstructed facades and night lights; flat base; source dates differ.
+Not Google Maps imagery, a photorealistic mesh, or a current full-city reconstruction.

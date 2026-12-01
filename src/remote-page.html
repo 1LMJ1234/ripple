@@ -19,8 +19,6 @@
   small.brand { letter-spacing:4px; font-size:10px; color:#c9ae76; }
   .title { font-size:21px; font-weight:650; min-height:30px; }
   .artist { color:#acb3a8; font-size:13px; min-height:20px; }
-  #lyric { margin:8px 0 0; max-width:340px; font-size:var(--comp-title,16px); font-weight:650; line-height:1.45; }
-  #precision { display:block; margin-top:2px; color:#acb3a8; font-size:var(--comp-caption,11px); }
   .time { font-variant-numeric:tabular-nums; color:#acb3a8; font-size:12px; display:flex; justify-content:space-between; width:100%; max-width:340px; }
   input[type=range] { width:100%; max-width:340px; accent-color:#c9ae76; height:26px; }
   .transport { display:flex; align-items:center; gap:26px; margin-top:6px; }
@@ -38,8 +36,6 @@
   <div>
     <div class="title" id="title">连接中…</div>
     <div class="artist" id="artist"></div>
-    <p id="lyric" hidden></p>
-    <small id="precision" hidden></small>
   </div>
   <span class="time"><span id="cur">00:00</span><span id="dur">00:00</span></span>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
@@ -58,28 +54,7 @@
   const token = (location.hash.match(/tk=([0-9a-f]+)/i) || [])[1] || '';
   const $ = (id) => document.getElementById(id);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
-  let duration = 0, seeking = false, anchor = null, progressTimer = 0;
-  // /api/state already projected position. Continue from receipt with a monotonic clock.
-  function showPosition() {
-    clearTimeout(progressTimer);
-    if (!anchor || seeking) return;
-    const rate = anchor.rate > 0 ? anchor.rate : 1;
-    const elapsed = anchor.clockRunning ? Math.max(0, (performance.now() - anchor.mono) / 1000) : 0;
-    let position = anchor.position + elapsed * rate;
-    const span = anchor.duration;
-    if (span > 0) position = Math.min(position, span);
-    $('seek').value = span ? Math.round((position / span) * 1000) : 0;
-    $('cur').textContent = fmt(position);
-    if (anchor.clockRunning && span > position) progressTimer = setTimeout(showPosition, 200);
-  }
-  function showLyric(state) {
-    const line = typeof state?.lyric === 'string' ? state.lyric : '';
-    const precision = typeof state?.precisionLabel === 'string' ? state.precisionLabel : '';
-    $('lyric').textContent = line;
-    $('lyric').hidden = !line;
-    $('precision').textContent = precision;
-    $('precision').hidden = !precision;
-  }
+  let duration = 0, seeking = false;
   function fail(text) { $('msg').hidden = false; $('msg').textContent = text; }
   async function cmd(action, value) {
     try {
@@ -93,20 +68,15 @@
       const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`);
       if (res.status === 403) return fail('令牌无效：请重新扫码');
       const s = await res.json();
-      if (s.empty) { anchor = null; clearTimeout(progressTimer); $('title').textContent = '尚未播放'; showLyric(null); return; }
+      if (s.empty) { $('title').textContent = '尚未播放'; return; }
       $('title').textContent = s.title || '未知曲目';
       $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
-      showLyric(s);
       $('toggle').textContent = s.playing ? 'Ⅱ' : '▶';
       duration = s.duration || 0;
-      anchor = {
-        position: Number.isFinite(s.position) ? s.position : 0,
-        rate: Number.isFinite(s.rate) && s.rate > 0 ? s.rate : 1,
-        clockRunning: s.clockRunning === true,
-        duration,
-        mono: performance.now()
-      };
-      if (!seeking) showPosition();
+      if (!seeking) {
+        $('seek').value = duration ? Math.round((s.position / duration) * 1000) : 0;
+        $('cur').textContent = fmt(s.position);
+      }
       $('dur').textContent = fmt(duration);
       if (!$('volume').matches(':active')) { $('volume').value = s.volume ?? 0; $('volVal').textContent = Math.round(s.volume ?? 0); }
       $('msg').hidden = true;

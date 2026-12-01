@@ -41,8 +41,7 @@
     const rows=state.tracks.map((track,index)=>({track,index})),byId=new Map(rows.map(r=>[r.track.id,r]));
     const albums=new Map();for(const row of rows){const key=recordForTrack(row.track);if(!albums.has(key))albums.set(key,{key,name:row.track.album||row.track.title,artist:row.track.artist,kind:'albums',items:[],cover:row.track});albums.get(key).items.push(row);}
     const result=[...albums.values()];
-    const queueId=slot=>typeof slot==='string'?slot:slot?.trackId;
-    const queue=[current()?.id,...state.playQueue.map(queueId)].filter((id,i,a)=>typeof id==='string'&&id&&a.indexOf(id)===i).map(id=>byId.get(id)).filter(Boolean);
+    const queue=[current()?.id,...state.playQueue].filter((id,i,a)=>id&&a.indexOf(id)===i).map(id=>byId.get(id)).filter(Boolean);
     if(queue.length)result.unshift({key:'queue',name:'正在听的队列',artist:'当前歌曲与待播曲目',kind:'playlists',items:queue,cover:queue[0].track});
     const liked=rows.filter(r=>state.liked.has(r.track.id));if(liked.length)result.unshift({key:'liked',name:'我喜欢的音乐',artist:'你的收藏',kind:'playlists',items:liked,cover:liked[0].track});
     for(const platform of ['netease','qq','kugou'])for(const list of state.mine?.[platform]?.playlists||[]){

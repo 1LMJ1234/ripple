@@ -4,4 +4,3 @@ artifacts/
 outputs/
 *.tgz
 .DS_Store
-mobile/app/build/
