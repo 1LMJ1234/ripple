@@ -7098,6 +7098,10 @@ body.comfort-motion .list-skeleton-row span > i {
 .advanced-performance p { font-size: 11px; line-height: 1.7; color: var(--muted); }
 .advanced-performance pre { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; color: var(--muted); }
 .advanced-performance .listening-tool-buttons { margin-top: 14px; }
+.render-check { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(var(--ink-rgb),.07); }
+.render-check button[hidden] { display: none; }
+.render-check small { display: block; color: var(--secondary); font-size: 11px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.render-check small:not(:empty) { margin-top: 7px; }
 .expansion-preview { padding: 0 !important; overflow: hidden; }
 .expansion-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .theme[style*="--theme-preview"] > i { background: var(--theme-preview); }

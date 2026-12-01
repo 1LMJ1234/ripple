@@ -1271,6 +1271,13 @@
             <button data-frame-limit="60" class="active">60</button>
           </div>
         </div>
+        <div class="render-check">
+          <div class="listening-tool-buttons">
+            <button id="startRenderCheck" class="secondary-button subtle" type="button">检测当前画面</button>
+            <button id="applyRenderCheck" class="secondary-button" type="button" hidden>应用建议</button>
+          </div>
+          <small id="renderCheckStatus" role="status"></small>
+        </div>
         <div class="spectrum-meter" aria-label="低中高频能量">
           <span><i id="lowMeter"></i><small>LOW</small></span>
           <span><i id="midMeter"></i><small>MID</small></span>

@@ -38,7 +38,18 @@
     const sorted = [...values].sort((a, b) => a - b);
     return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * fraction))];
   }
-  const core = { boundedRecords, normalizeHabits, diversify, percentile };
+  function summarizeRenderCheck(intervals, target, qualityLevel, limits) {
+    const elapsed = intervals.reduce((total, interval) => total + interval, 0);
+    const fps = intervals.length * 1000 / elapsed;
+    const p95 = percentile(intervals, .95);
+    // Allow uneven display ticks at a cap that does not divide the refresh rate.
+    const withinBudget = limit => fps >= limit * .9 && p95 <= 1600 / limit;
+    const stable = withinBudget(target);
+    const frameLimit = stable ? 0 : Math.max(0, ...limits.filter(limit => limit < target && withinBudget(limit)));
+    const quality = !stable && !frameLimit && qualityLevel > 0 ? 'eco' : '';
+    return { fps, p95, stable, frameLimit, quality };
+  }
+  const core = { boundedRecords, normalizeHabits, diversify, percentile, summarizeRenderCheck };
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   let ready = false, privateListening = localStorage.getItem(PRIVATE_KEY) === '1';
   let bindings = boundedRecords(stored(BINDINGS_KEY, {}));
@@ -50,6 +61,7 @@
   const intervals = new Float64Array(600), submissions = new Float64Array(600);
   let samples = 0, cursor = 0, lastFrame = 0, drawStart = 0, graceUntil = performance.now() + 3000;
   let lastStatsUi = 0, downgradeReason = '等待稳定采样', longTasks = [], observer;
+  let renderCheck = null, renderSuggestion = null, scheduledTarget = 0;
   const track = () => state.tracks[state.current];
   const store = (key, value) => {
     try { localStorage.setItem(key, JSON.stringify(value)); return true; }
@@ -145,7 +157,76 @@
       avoided = before; store(AVOID_KEY, before); buildAiRadio(state.radioStyle);
     } });
   }
-  function frameBegin(now) {
+
+  function renderCheckContext() {
+    return [
+      state.activeView, root.MusicSpace?.mode, document.body.dataset.studioStage,
+      state.scene, state.atmosphere, state.intensity, state.wallpaperLayerMode,
+      state.trackSelectionGeneration, state.playing, state.frameRateLimit,
+      state.quality, state.qualityLevel, state.comfortMotion, state.material, state.materialLevel,
+      state.viewportWidth, state.viewportHeight, root.devicePixelRatio
+    ].join('|');
+  }
+  function reportRenderCheck(message, suggestion = null) {
+    if (renderCheck) clearTimeout(renderCheck.timeout);
+    renderCheck = null;
+    renderSuggestion = suggestion;
+    $('#startRenderCheck').textContent = '检测当前画面';
+    $('#applyRenderCheck').hidden = !suggestion;
+    $('#renderCheckStatus').textContent = message;
+  }
+  function startRenderCheck() {
+    if (renderCheck) return reportRenderCheck('已取消检测。');
+    if (document.hidden || state.activeView !== 'player') {
+      return reportRenderCheck('打开播放器画面后再进行检测。');
+    }
+    renderSuggestion = null;
+    renderCheck = {
+      context: renderCheckContext(), readyAt: performance.now() + 500,
+      target: 0, first: 0, previous: 0, intervals: [],
+      timeout: setTimeout(() => reportRenderCheck('可用帧太少。请在前台播放或打开动态场景后再试。'), 8000)
+    };
+    $('#startRenderCheck').textContent = '取消检测';
+    $('#applyRenderCheck').hidden = true;
+    $('#renderCheckStatus').textContent = '正在检测当前画面，约 3 秒。';
+  }
+  function sampleRenderCheck(now, target) {
+    const check = renderCheck;
+    if (check.context !== renderCheckContext() || (check.target && check.target !== target)) {
+      return reportRenderCheck('画面或渲染设置已变化，请重新检测。');
+    }
+    if (now < Math.max(check.readyAt, graceUntil)) return;
+    if (target < 25) return reportRenderCheck('当前画面以低频刷新。开启动态场景或播放后再试。');
+    if (!check.target) {
+      check.target = target;
+      check.first = check.previous = now;
+      return;
+    }
+    if (now <= check.previous) return;
+    check.intervals.push(now - check.previous);
+    check.previous = now;
+    if (now - check.first < 3000 || check.intervals.length < 8) return;
+    const limits = $$('#frameLimitSwitch [data-frame-limit]').map(button => Number(button.dataset.frameLimit));
+    const result = summarizeRenderCheck(check.intervals, target, state.qualityLevel, limits);
+    const summary = '平均 ' + Math.round(result.fps) + ' FPS · 目标 ' + target
+      + ' FPS · 帧间隔 P95 ' + result.p95.toFixed(1) + ' ms。';
+    const label = result.frameLimit ? result.frameLimit + ' FPS 帧率上限' : result.quality ? '节能画质' : '';
+    const detail = label ? '建议使用' + label + '。' : result.stable ? '帧率稳定。' : '帧间隔仍有波动。';
+    reportRenderCheck(summary + detail, label ? { ...result, context: check.context, label } : null);
+  }
+  function applyRenderSuggestion() {
+    const suggestion = renderSuggestion;
+    if (!suggestion) return;
+    if (suggestion.context !== renderCheckContext()) {
+      return reportRenderCheck('画面或渲染设置已变化，请重新检测。');
+    }
+    if (suggestion.frameLimit) setFrameRateLimit(suggestion.frameLimit, false);
+    else setQuality(suggestion.quality, false);
+    reportRenderCheck('已应用' + suggestion.label + '，可再次检测。');
+  }
+
+  function frameBegin(now, target) {
+    scheduledTarget = target;
     intervals[cursor] = 0;
     drawStart = performance.now();
     if (lastFrame && now >= graceUntil) { intervals[cursor] = now - lastFrame; }
@@ -156,10 +237,12 @@
       submissions[cursor] = performance.now() - drawStart;
       cursor = (cursor + 1) % intervals.length; samples = Math.min(intervals.length, samples + 1);
     }
+    if (renderCheck && scheduledTarget) sampleRenderCheck(lastFrame, scheduledTarget);
     if (performance.now() - lastStatsUi >= 1000) { lastStatsUi = performance.now(); syncStats(); }
   }
   function pauseSampling(ms = 1300, reason = '场景或窗口正在调整') {
     graceUntil = performance.now() + ms; lastFrame = 0; downgradeReason = reason;
+    if (renderCheck?.previous) reportRenderCheck('画面正在调整，请重新检测。');
   }
   function canAutoQuality() { return !document.hidden && performance.now() > graceUntil && !state.draggingSeek && state.playbackWanted && !state.pendingTrackEnrichment; }
   function qualityReason(reason) { downgradeReason = reason; }
@@ -225,6 +308,8 @@
         store(HABITS_KEY, habits); store(AVOID_KEY, avoided); store('ripple-radio-blocked', [...state.radioBlocked]); buildAiRadio(state.radioStyle);
       } });
     });
+    $('#startRenderCheck').addEventListener('click', startRenderCheck);
+    $('#applyRenderCheck').addEventListener('click', applyRenderSuggestion);
     $('#advancedPerformance').addEventListener('toggle', syncStats);
     $('#resetPerformanceSamples').addEventListener('click', () => { samples = cursor = 0; intervals.fill(0); submissions.fill(0); longTasks = []; pauseSampling(500); syncStats(); });
     $('#copyPerformanceSamples').addEventListener('click', async () => {
@@ -232,7 +317,10 @@
     });
     audio.addEventListener('timeupdate', sampledPosition);
     window.addEventListener('resize', () => pauseSampling(1600, '窗口缩放后等待稳定采样'));
-    document.addEventListener('visibilitychange', () => pauseSampling(1500, '恢复窗口后等待稳定采样'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && renderCheck) reportRenderCheck('检测已结束，请将 Ripple 保持在前台后再试。');
+      pauseSampling(1500, '恢复窗口后等待稳定采样');
+    });
     window.addEventListener('pagehide', () => { flushHabits(); observer?.disconnect(); });
     if (privateListening) privateBlockedSnapshot = new Set(state.radioBlocked);
     if (typeof PerformanceObserver === 'function') try {

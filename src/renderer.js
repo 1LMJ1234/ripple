@@ -6728,7 +6728,7 @@ function draw(now, force = false) {
     while (state.nextRenderAt <= now + .5) state.nextRenderAt += targetFrameMs;
     scheduleRenderTick(state.nextRenderAt - now);
   }
-  window.ExperienceTools.frameBegin(now);
+  window.ExperienceTools.frameBegin(now, force ? 0 : expectedFps);
   state.lastDraw = now;
   // Clamp dt below as well: the rAF timestamp clock can run behind
   // performance.now() (virtual time, visibility resets), and a negative dt
