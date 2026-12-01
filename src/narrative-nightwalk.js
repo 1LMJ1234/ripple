@@ -822,10 +822,10 @@
       const renderReflection=mirror.onBeforeRender;
       let lastReflection;
       mirror.onBeforeRender=(...args)=>{
-        const stamp=G.nightwalk.reflectionStamp;
-        if(stamp===lastReflection)return;
+        const frame=G.nightwalk.reflectionFrame;
+        if(!frame||!NarrativeCore.shouldUpdateWetReflection(lastReflection,frame))return;
         renderReflection.apply(mirror,args);
-        lastReflection=stamp;
+        lastReflection=frame;
         G.nightwalk.reflectionUpdates++;
       };
       G.nightwalk.mirror=mirror;G.extraDisposers.push(()=>mirror.dispose());
@@ -1062,9 +1062,22 @@
     scene.post.uniforms.aperture.value=p.spatialDepth||0;
     scene.post.uniforms.bloom.value=p.platformBloom*.64;
     scene.post.uniforms.focus.value=-scene.signView.copy(scene.sign.position).applyMatrix4(camera.matrixWorldInverse).z;
-    scene.reflectionStamp=[...camera.position.toArray().map(n=>n.toFixed(3)),camera.aspect,mix.toFixed(4),mirrorSize,
-      t,scene.train.visible?trainX:0,scene.boardRevision,scene.panel.uniforms.progress.value,scene.panel.uniforms.handoff.value,scene.panel.uniforms.power.value,
-      scene.surfaces.loaded,p.color,p.weather].join('|');
+    if(scene.mirror?.visible){
+      const {progress,handoff,power}=scene.panel.uniforms;
+      const {x,y,z}=camera.position;
+      scene.reflectionFrame={
+        time:t,
+        quality:state.qualityLevel,
+        // Reproject immediately on a new camera, lyric, light or target size.
+        sceneKey:[camera.aspect,camera.fov,mirrorSize,p.platformView,p.autoCamera,p.platformLight,
+          p.brightness,p.color,p.weather,s.reduced,scene.boardRevision,scene.surfaces.loaded].join('|'),
+        // Treat the sub-visible tail of the audio envelope as settled.
+        motionKey:[x.toFixed(3),y.toFixed(3),z.toFixed(3),mix.toFixed(4),
+          t,scene.train.visible?trainX:0,progress.value,handoff.value,power.value.toFixed(3)].join('|'),
+        // Keep interactive framing and the final paused view aligned with the mirror.
+        immediate:s.paused||s.seeking||s.reduced||camera.position.distanceToSquared(target)>.05**2
+      };
+    }
   }
 
   function render(G){

@@ -18,4 +18,20 @@ const trace={left:90,top:75,right:185,bottom:130};
 assert.deepEqual(N.spaceBesideTrace({left:160,top:100,right:230,bottom:155},trace,glass),{x:37,y:0},'new writing moves to the closest free space');
 assert.deepEqual(N.spaceBesideTrace({left:20,top:100,right:65,bottom:155},trace,glass),{x:0,y:0},'separate writing keeps its original composition');
 assert.deepEqual(N.spaceBesideTrace({left:12,top:20,right:288,bottom:175},trace,glass),{x:0,y:0},'oversize writing falls back to the authored position');
+const reflectionFrame=(time,quality=0,options={})=>({sceneKey:'initial',motionKey:String(time),quality,time,...options});
+const firstReflection=reflectionFrame(0);
+assert(N.shouldUpdateWetReflection(null,firstReflection));
+assert(!N.shouldUpdateWetReflection(firstReflection,reflectionFrame(0,0,{immediate:true})),'an unchanged paused frame reuses the reflection');
+assert(!N.shouldUpdateWetReflection(firstReflection,reflectionFrame(.02)),'rain can move between reflection samples');
+assert(N.shouldUpdateWetReflection(firstReflection,reflectionFrame(.02,0,{sceneKey:'seek'})),'a new cue can refresh inside the current slot');
+assert(N.shouldUpdateWetReflection(firstReflection,reflectionFrame(.02,0,{immediate:true})),'camera movement and paused changes can refresh inside the current slot');
+assert(N.shouldUpdateWetReflection(firstReflection,reflectionFrame(0,1)),'a quality change refreshes the new render target');
+for(const [quality,budget] of [[0,20],[1,30],[2,60]]){
+  let previous,updates=0;
+  for(let frame=0;frame<120;frame++){
+    const next=reflectionFrame(frame/60,quality);
+    if(N.shouldUpdateWetReflection(previous,next)){previous=next;updates++;}
+  }
+  assert.equal(updates,budget*2,'reflection cadence at quality '+quality);
+}
 console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek');

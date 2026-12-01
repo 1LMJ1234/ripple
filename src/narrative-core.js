@@ -35,6 +35,15 @@
    }
    return nearest||{x:0,y:0};
  }
+ const wetReflectionRates=[20,30];
+ function shouldUpdateWetReflection(previous,next){
+   if(!previous||previous.quality!==next.quality||previous.sceneKey!==next.sceneKey)return true;
+   if(previous.motionKey===next.motionKey)return false;
+   const rate=wetReflectionRates[next.quality];
+   if(next.immediate||!rate)return true;
+   // Absolute time slots give fractional frame cadences without catch-up renders.
+   return Math.floor(previous.time*rate+1e-7)!==Math.floor(next.time*rate+1e-7);
+ }
  const profiles={rain_platform:{name:'站台灯牌',entrance:.7,tail:.8},fogged_car:{name:'擦雾回潮',entrance:1.7,tail:2.2},city_lights:{name:'街区通电',entrance:1.1,tail:1.3}};
  function snapshot(lines,time,track='',revision=0,index=(root.ListeningEngine||require('./listening-engine')).indexAt(lines,time)){
    const line=lines[index],next=lines[index+1];
@@ -44,5 +53,5 @@
  }
  function rhythm(id,s,reduced=false,pace=1){const p=profiles[id]||profiles.fogged_car,elapsed=s.time-(s.line?.t||0),window=Math.min(p.entrance*clamp(pace,.4,2),s.duration*.36),tokens=Array.from(s.line?.text||'');const timed=s.line?.words?.length&&s.line.words.every(w=>Number.isFinite(w.startTime)&&Number.isFinite(w.endTime))&&s.line.words.map(w=>w.text).join('')===(s.line?.text||'');return{profile:p.name,alpha:reduced?1:smooth(elapsed/Math.max(.05,window)),progress:clamp(elapsed/s.duration),elapsed,window,tokens,timed:!!timed,units:tokens.map((_,i)=>reduced?1:smooth((elapsed-i/Math.max(1,tokens.length)*window*.55)/Math.max(.035,window*.45))),wordProgress:timed?s.line.words.map(w=>clamp((s.time-w.startTime)/Math.max(.001,w.endTime-w.startTime))):[]};}
  function wrap(ctx,text,width,size,maxLines=3){const parts=String(text).match(/\S+\s*|\s+/gu)||[];const chunks=[];for(const p of parts){if(ctx.measureText(p).width>width)chunks.push(...Array.from(p));else chunks.push(p);}const rows=[''];for(const part of chunks){let last=rows.length-1;if(rows[last]&&ctx.measureText(rows[last]+part).width>width){rows.push(part.trimStart());}else rows[last]+=part;}if(rows.length>maxLines&&size>15)return {rows,size:size*.88};return{rows,size};}
- const api={ids,ledScenes,profiles,clamp,smooth,hash,glassBead,spaceBesideTrace,snapshot,rhythm,wrap};if(typeof module==='object'&&module.exports)module.exports=api;else root.NarrativeCore=api;
+ const api={ids,ledScenes,profiles,clamp,smooth,hash,glassBead,spaceBesideTrace,shouldUpdateWetReflection,snapshot,rhythm,wrap};if(typeof module==='object'&&module.exports)module.exports=api;else root.NarrativeCore=api;
 })(typeof window==='object'?window:globalThis);
