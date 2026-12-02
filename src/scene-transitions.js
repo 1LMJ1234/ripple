@@ -7,8 +7,9 @@
   let incomingScene=[];
   let atmosphereSnapshot=null,atmosphereAnimation=null;
   let stageCopy=null,stageAnimations=[],stagePending=null,lastStageCue='';
+  const stageRenderers=new Map();
   const stageSurface=':is(.folio-stage,.bound-book,#chatStage,#pvStageCaption,.performance-poem):not([hidden])';
-  function cancelStage(){
+  function clearStage(keep){
     if(stagePending){
       cancelAnimationFrame(stagePending.frame);
       stagePending.hold?.cancel();
@@ -16,10 +17,13 @@
     }
     for(const animation of stageAnimations)animation.cancel();
     stageAnimations=[];
+    for(const live of stageRenderers.values())if(!keep?.has(live.node))live.dispose();
+    stageRenderers.clear();
     stageCopy?.remove();
     stageCopy=null;
   }
-  function prepareStage(stage,enabled){
+  function cancelStage(){clearStage();}
+  function prepareStage(stage,enabled,source){
     if(!enabled){cancelStage();return;}
     const active=stage.querySelector(stageSurface);
     const outgoingOpacity=stageCopy?Number(getComputedStyle(stageCopy).opacity):0;
@@ -34,7 +38,10 @@
     const copies=candidates.filter(item=>strongest.has(item)).map(({node,opacity})=>{
         const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
         if(rect.width<1||rect.height<1||style.visibility==='hidden')return null;
-        const copy=node.cloneNode(true);
+        const {display,font,color,maskImage,padding,textAlign}=style;
+        const folio=node.matches('.folio-stage,.folio-layout-layer');
+        const live=node===source?.node?source:stageRenderers.get(node);
+        const copy=live?node:node.cloneNode(true);
         copy.querySelector('.folio-cue-outgoing')?.remove();
         const identity=copy.id;
         if(identity)copy.dataset.clonedStage=identity;
@@ -45,33 +52,38 @@
         copy.removeAttribute('id');
         copy.classList.remove('folio-stage');
         copy.classList.add('stage-layout-layer');
-        if(node.matches('.folio-stage,.folio-layout-layer'))copy.classList.add('folio-layout-layer');
+        if(folio)copy.classList.add('folio-layout-layer');
         const scroll=node.querySelector('.folio-lines,#chatMessages,[data-cloned-stage="chatMessages"]')?.scrollTop||0;
         Object.assign(copy.style,{position:'absolute',inset:'auto',left:`${rect.left-bounds.left}px`,top:`${rect.top-bounds.top}px`,
           width:`${rect.width}px`,height:`${rect.height}px`,margin:'0',translate:'none',transform:'none',zIndex:'auto',
-          display:style.display,opacity:String(opacity),font:style.font,color:style.color,maskImage:style.maskImage,
-          padding:style.padding,textAlign:style.textAlign});
-        return {copy,scroll};
+          display,opacity:String(opacity),font,color,maskImage,padding,textAlign});
+        return {copy,scroll,live};
       }).filter(Boolean);
-    cancelStage();
+    clearStage(new Set(copies.filter(item=>item.live).map(item=>item.copy)));
     if(!copies.length)return;
     stageCopy=document.createElement('div');
     stageCopy.className='stage-layout-copy';
     stageCopy.dataset.cue=lastStageCue;
     stageCopy.setAttribute('aria-hidden','true');
     stageCopy.inert=true;
-    for(const {copy} of copies)stageCopy.append(copy);
+    for(const {copy,live} of copies){
+      if(live)stageRenderers.set(copy,live);
+      stageCopy.append(copy);
+    }
     stage.append(stageCopy);
     for(const {copy,scroll} of copies){
       const viewport=copy.querySelector('.folio-lines,[data-cloned-stage="chatMessages"]');
       if(viewport)viewport.scrollTop=scroll;
     }
+    return copies.some(item=>item.live===source && Boolean(source));
   }
-  function updateStageCue(key,line){
+  function updateStageCue(key,line,sample){
     lastStageCue=key;
+    if(sample)for(const live of stageRenderers.values())live.paint(sample);
     if(!stageCopy||stageCopy.dataset.cue===key)return;
     stageCopy.dataset.cue=key;
     for(const layer of stageCopy.children){
+      if(stageRenderers.has(layer))continue;
       const current=layer.querySelector('[aria-current="true"] .folio-line,[data-cloned-stage="performanceLine"]')
         ||(layer.dataset.clonedStage==='pvStageCaption'?layer.querySelector('p'):null);
       if(!current)continue;
@@ -108,17 +120,16 @@
     if(incoming){
       const opacity=Number(getComputedStyle(incoming).opacity);
       const frames=stageCopy?[
-        {opacity:0,translate:'0 9px'},
-        {opacity:.62*opacity,translate:'0 3px',offset:.46},
-        {opacity,translate:'0 0'}
+        {opacity:0,translate:'0 7px',filter:'blur(1.25px)'},
+        {opacity:.65*opacity,translate:'0 2px',filter:'blur(.35px)',offset:.44},
+        {opacity,translate:'0 0',filter:'blur(0px)'}
       ]:[{opacity:opacity*.68,translate:'0 7px'},{opacity,translate:'0 0'}];
       stageAnimations.push(incoming.animate(frames,{duration,easing,fill:'backwards'}));
     }
     if(stageCopy)stageAnimations.push(stageCopy.animate([
-      {opacity:1,translate:'0 0'},
-      {opacity:.55,translate:'0 -3px',offset:.43},
-      {opacity:0,translate:'0 -8px',offset:.86},
-      {opacity:0,translate:'0 -8px'}
+      {opacity:1,translate:'0 0',filter:'blur(0px)'},
+      {opacity:.72,translate:'0 -2px',filter:'blur(.45px)',offset:.43},
+      {opacity:0,translate:'0 -6px',filter:'blur(1.25px)'}
     ],{duration,easing,fill:'backwards'}));
     const batch=stageAnimations;
     Promise.allSettled(batch.map(animation=>animation.finished)).then(()=>{if(batch===stageAnimations)cancelStage();});
@@ -265,5 +276,5 @@
   }
   window.addEventListener?.('resize',cancel);
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{if(document.hidden)cancel();});
-  window.SceneTransitions = { prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,updateStageCue,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageWaiting:!!stagePending,stageCopy:!!stageCopy,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
+  window.SceneTransitions = { prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,updateStageCue,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageWaiting:!!stagePending,stageCopy:!!stageCopy,stageLiveLayers:stageRenderers.size,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
 })();

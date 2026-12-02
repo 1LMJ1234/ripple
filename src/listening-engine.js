@@ -44,6 +44,27 @@
     }
     return left-1;
   }
+  function cuePeers(lines,index,limit=2){
+    const cue=lines[index];
+    if(!cue||lines[index-1]?.t!==cue.t)return [];
+    const peers=[],seen=new Set([cue.text?.trim()]);
+    for(let i=index-1;i>=0&&lines[i].t===cue.t&&peers.length<limit;i--){
+      const text=lines[i].text?.trim();
+      if(text&&!seen.has(text)){seen.add(text);peers.unshift(i);}
+    }
+    return peers;
+  }
+  function cueTail(lines,index){
+    const cue=lines[index];
+    if(!cue||lines[index-1]?.t!==cue.t)return cue;
+    let tail=cue,end=cue.words?.at(-1)?.endTime??-Infinity;
+    if(!Number.isFinite(end))end=-Infinity;
+    for(let i=index-1;i>=0&&lines[i].t===cue.t;i--){
+      const candidate=lines[i].words?.at(-1)?.endTime;
+      if(Number.isFinite(candidate)&&candidate>end){tail=lines[i];end=candidate;}
+    }
+    return tail;
+  }
   function phraseGroups(text,timed){
     const phrases=[];
     let prefix='',offset=0,timingIndex=0,previousTiming=-1;
@@ -400,5 +421,5 @@
     }
     return messages;
   }
-  const api={wallLayout,spatialIndex,units,indexAt,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
+  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

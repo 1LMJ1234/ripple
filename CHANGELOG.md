@@ -2,6 +2,13 @@
 
 本文保留重要版本的发布记录。当前能力和开发入口见 [Ripple 开发总交接](AI_DEVELOPMENT_PROMPT.md)。历史审计原件见 `docs/archive/history`。
 
+## 8.100.31 · 歌词分镜与双行原文
+
+- 「留光分镜」让主句留在暖白纸面上，前后句退到旁侧。重点词组按歌词时间出现，明显的唱词空档会留出前奏、间奏或尾奏，段落切换时灯光换焦。
+- 「合唱信笺」给同一时间起唱的两条原文各自的字词时间和译文。宽窗并列，窄窗上下排布。
+- 切换歌词排演时，旧版式等待新版式排好，再交接文字焦点。等待中，两边继续取用同一播放位置。
+- 桌面歌词可为本句和下一句分别选择大字与小字。原文、译文和罗马音可搭配，窗口缩短时优先保留本句。
+
 ## 8.100.30 · 按钮触光与粒子
 
 - 参考鸿蒙的[触点光源](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-spatiality-immersive/)和[手势动效](https://developer.huawei.com/consumer/cn/doc/design-guides/gesture-animation-0000001797038213/)。鼠标按下时，场景光色从触点透进按钮，松开时反光轻轻回弹。键盘激活时从按钮中央反馈。

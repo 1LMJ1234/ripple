@@ -1204,6 +1204,7 @@
           <option value="current-next">当前句＋下一句</option>
           <option value="triple">当前句＋译文＋下一句</option>
           <option value="pairs">双句对读 · 两句各带译文</option>
+          <option value="groups">自定义大小字分组</option>
         </select></label>
         <label for="desktopSubtitlePreview"><span>空行用下一句补位</span><input id="desktopSubtitlePreview" type="checkbox" /></label>
         <label for="desktopLyricEntrance"><span>歌词出场</span>
@@ -1220,6 +1221,14 @@
             <option value="words">逐词扫亮</option>
           </select>
         </label>
+        <fieldset id="desktopLyricGroups" class="desktop-lyric-groups" hidden>
+          <legend>桌面歌词分组</legend>
+          <label for="desktopLyricGroupCount"><span>显示组数</span><select id="desktopLyricGroupCount" data-group-key="count"><option value="1">一组 · 本句</option><option value="2">两组 · 本句与下句</option></select></label>
+          <label for="desktopLyricGroupLarge"><span>本句大字</span><select id="desktopLyricGroupLarge" data-group-key="large"></select></label>
+          <label for="desktopLyricGroupSmall"><span>本句小字</span><select id="desktopLyricGroupSmall" data-group-key="small"></select></label>
+          <label for="desktopLyricNextLarge" data-next-group><span>下句大字</span><select id="desktopLyricNextLarge" data-group-key="nextLarge"></select></label>
+          <label for="desktopLyricNextSmall" data-next-group><span>下句小字</span><select id="desktopLyricNextSmall" data-group-key="nextSmall"></select></label>
+        </fieldset>
         </div>
       </div>
       <div class="setting cache-setting">

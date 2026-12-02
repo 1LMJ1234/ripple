@@ -44,14 +44,18 @@ function scheduleLyricFit(){
     for(const node of [mainLine,transLine,nextLine,nextTransLine]){
       node.style.fontSize='';node.style.maxHeight='';node.removeAttribute('data-lyric-wrap');
     }
-    const style=getComputedStyle(surface),form=document.documentElement.dataset.form;
+    const style=getComputedStyle(surface),{form,subtitleLayout}=document.documentElement.dataset;
     const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
     const metadata=form==='card'&&trackInfo.offsetHeight?trackInfo.offsetHeight+parseFloat(style.rowGap||0):0;
     const available=Math.max(22,surface.clientHeight-padding-metadata-8);
     const details=[transLine,nextLine,nextTransLine].filter(node=>node.textContent&&getComputedStyle(node).display!=='none');
     const canWrap=form!=='line'&&available>48;
-    const secondaryBudget=Math.max(12,available*(details.length>1?.51:.32)/Math.max(1,details.length));
-    for(const node of details)fitLine(node,secondaryBudget,9,canWrap&&secondaryBudget>=32);
+    const groupedNext=subtitleLayout==='groups'&&details.includes(nextLine);
+    for(const node of details){
+      const share=groupedNext?(node===nextLine?.28:.14):(details.length>1?.51:.32)/details.length;
+      const budget=Math.max(12,available*share);
+      fitLine(node,budget,node===nextLine&&groupedNext?12:9,canWrap&&budget>=32);
+    }
     const taken=details.reduce((height,node)=>height+node.offsetHeight+parseFloat(getComputedStyle(node).marginTop),0);
     fitLine(mainLine,Math.max(14,available-taken),12,canWrap);
   });
@@ -76,11 +80,11 @@ function resetDesktopHandoff(){
 
 function handoffLine(payload,motion){
   const current={key:payload.lineKey,track:payload.trackKey,generation:payload.selectionGeneration,index:payload.lineIndex,revision:payload.seekRevision,
-    t:payload.lineStart,time:payload.time,text:payload.line};
+    t:payload.lineStart,time:payload.time,text:payload.line,presentation:payload.presentation};
   const prior=previousCue;
   previousCue=current;
   if(!prior||document.hidden||!hasCueLayers(document.documentElement.dataset.form)||motion==='still'||current.revision!==prior.revision
-    ||current.track!==prior.track||current.generation!==prior.generation||!current.text){
+    ||current.track!==prior.track||current.generation!==prior.generation||current.presentation!==prior.presentation||!current.text){
     resetDesktopHandoff();
     return;
   }
@@ -197,21 +201,40 @@ function applyPayload(payload = {}) {
   quiet=Boolean(payload.reduced)||matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.body.toggleAttribute('data-quiet',quiet);
   if(quiet){resetDesktopHandoff();window.ParticleMotes?.clear();}
-  presentLyric(payload);
   const layout=payload.subtitleLayout||'auto';
   document.documentElement.dataset.subtitleLayout=layout;
-  const rows=LyricPresentation.subtitleRows(layout==='auto'?'triple':layout,
-    {current:payload.line,translation:payload.translation,next:payload.nextLine,
-      romanization:payload.romanization,nextTranslation:payload.nextLine?payload.nextTranslation:''},payload.subtitlePreview);
-  document.documentElement.toggleAttribute('data-subtitle-preview',Boolean(payload.subtitlePreview)&&!rows.includes('current')&&rows.includes('next'));
-  const translation=rows.includes('romanization')?payload.romanization:rows.includes('translation')?payload.translation:'';
-  const upcoming=layout==='auto'||rows.includes('next')?payload.nextLine||'':'';
-  const upcomingTranslation=rows.includes('nextTranslation')?payload.nextTranslation:'';
-  for(const [node,text] of [[transLine,translation],[nextLine,upcoming],[nextTransLine,upcomingTranslation]]){
-    if(node.textContent===text)continue;
-    node.textContent=text;
-    node.dir=ListeningEngine.textDirection(text);
-    LyricPresentation.tagLanguage(node,text);
+  let translation,upcoming,upcomingTranslation;
+  if(layout==='groups'){
+    const groups=LyricPresentation.desktopGroups(payload.desktopGroups,
+      {original:payload.line,translation:payload.translation,romanization:payload.romanization},
+      {original:payload.nextLine,translation:payload.nextTranslation,romanization:payload.nextRomanization},payload.subtitlePreview);
+    const main=groups.current.primary,usesOriginal=main?.role==='original'&&!groups.preview;
+    mainLine.dataset.content=main?.role||'';
+    const entrance=groups.preview?'still':usesOriginal||payload.entrance==='still'?payload.entrance:'fade';
+    presentLyric({...payload,line:main?.text||'',entrance,words:usesOriginal?payload.words:undefined,
+      presentation:layout+'|'+main?.role+'|'+groups.preview});
+    translation=groups.current.companion?.text;
+    upcoming=groups.next?.primary?.text;
+    upcomingTranslation=groups.next?.companion?.text;
+    document.documentElement.removeAttribute('data-subtitle-preview');
+  }else{
+    delete mainLine.dataset.content;
+    presentLyric({...payload,presentation:layout});
+    const rows=LyricPresentation.subtitleRows(layout==='auto'?'triple':layout,
+      {current:payload.line,translation:payload.translation,next:payload.nextLine,
+        romanization:payload.romanization,nextTranslation:payload.nextLine?payload.nextTranslation:''},payload.subtitlePreview);
+    document.documentElement.toggleAttribute('data-subtitle-preview',Boolean(payload.subtitlePreview)&&!rows.includes('current')&&rows.includes('next'));
+    translation=rows.includes('romanization')?payload.romanization:rows.includes('translation')?payload.translation:'';
+    upcoming=layout==='auto'||rows.includes('next')?payload.nextLine:'';
+    upcomingTranslation=rows.includes('nextTranslation')?payload.nextTranslation:'';
+  }
+  for(const [node,value] of [[transLine,translation],[nextLine,upcoming],[nextTransLine,upcomingTranslation]]){
+    const text=value||'';
+    if(node.textContent!==text){
+      node.textContent=text;
+      node.dir=ListeningEngine.textDirection(text);
+      LyricPresentation.tagLanguage(node,text);
+    }
   }
   track.textContent = payload.title || '等待播放';
   artist.textContent = payload.artist || '导入音乐后，歌词会显示在这里';

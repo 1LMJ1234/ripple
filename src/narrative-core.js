@@ -47,15 +47,8 @@
  }
  const profiles={rain_platform:{name:'站台灯牌',entrance:.7,tail:.8},fogged_car:{name:'擦雾回潮',entrance:1.7,tail:2.2},city_lights:{name:'街区通电',entrance:1.1,tail:1.3}};
  function simultaneousText(lines,index){
-   const cue=lines[index];
-   if(!cue||index<1||lines[index-1].t!==cue.t)return '';
-   const others=[];
-   // indexAt selects the last original at a shared start. Keep the other authored lines.
-   for(let i=index-1;i>=0&&lines[i].t===cue.t&&others.length<2;i--){
-     const text=lines[i].text?.trim();
-     if(text&&text!==cue.text?.trim()&&!others.includes(text))others.unshift(text);
-   }
-   return others.join('\n');
+   const engine=root.ListeningEngine||require('./listening-engine');
+   return engine.cuePeers(lines,index).map(i=>lines[i].text.trim()).join('\n');
  }
  function snapshot(lines,time,track='',revision=0,index=(root.ListeningEngine||require('./listening-engine')).indexAt(lines,time)){
    const line=lines[index],next=lines[index+1];

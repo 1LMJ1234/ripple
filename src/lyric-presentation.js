@@ -29,6 +29,32 @@
     ['off','仅原文'], ['translation','原文＋译文'], ['reading','原文＋罗马音'],
     ['current-translation-reading','原文＋译文＋罗马音'], ['triple','原文＋译文＋下一句']
   ]);
+  const desktopLargeChoices=Object.freeze([['original','原文'],['translation','译文'],['romanization','罗马音']]);
+  const desktopSmallChoices=Object.freeze([['auto','自动补充'],...desktopLargeChoices,['off','隐藏']]);
+
+  function desktopGroupProfile(profile) {
+    const role=(key,choices,defaultRole)=>choices.some(([id])=>id===profile?.[key])?profile[key]:defaultRole;
+    return {
+      count:Number(profile?.count)===1?1:2,
+      large:role('large',desktopLargeChoices,'original'),small:role('small',desktopSmallChoices,'auto'),
+      nextLarge:role('nextLarge',desktopLargeChoices,'original'),nextSmall:role('nextSmall',desktopSmallChoices,'auto')
+    };
+  }
+
+  function desktopGroups(profile,current,next,preview=false) {
+    const config=desktopGroupProfile(profile);
+    function group(text,large,small) {
+      const pick=role=>typeof text?.[role]==='string'&&text[role].trim()?{role,text:text[role]}:null;
+      const primary=pick(large)||pick('original')||pick('translation')||pick('romanization');
+      if(!primary)return {primary:null,companion:null};
+      const alternates=(small==='auto'?['translation','romanization','original']:[small])
+        .filter(role=>role!=='off'&&role!==primary.role);
+      return {primary,companion:alternates.map(pick).find(line=>line&&line.text.trim()!==primary.text.trim())||null};
+    }
+    const first=group(current,config.large,config.small);
+    if(!first.primary&&preview)return {current:group(next,config.large,config.small),next:null,preview:true};
+    return {current:first,next:config.count===2&&first.primary?group(next,config.nextLarge,config.nextSmall):null,preview:false};
+  }
 
   const fallback = {
     sans: ['Noto Sans CJK SC', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans JP', 'Yu Gothic UI', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', 'sans-serif'],
@@ -220,7 +246,7 @@
     return fontLoads.get(family);
   }
 
-  const api = { fontStack, fontVersion, language, tagLanguage, hasSceneSubtitleLayout, subtitleSlotChoices, customSubtitleRoles, resizeSubtitleSlots, setSubtitleSlot, lyricSection, lyricRestWeight, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
+  const api = { fontStack, fontVersion, language, tagLanguage, hasSceneSubtitleLayout, subtitleSlotChoices, customSubtitleRoles, resizeSubtitleSlots, setSubtitleSlot, lyricSection, lyricRestWeight, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, desktopLargeChoices, desktopSmallChoices, desktopGroupProfile, desktopGroups, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);

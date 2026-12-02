@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),C=require('../../../stage-catalog'),D=require('../../../stage-direction');
 const Folio=require('../../../lyric-layout-stage'),Typography=require('../../../lyric-presentation');
+const Engine=require('../../../listening-engine');
 const ids=C.stages.map(s=>s.id);assert.equal(new Set(ids).size,ids.length);
 const grouped=C.groups.filter(g=>g.id!=='all').flatMap(g=>C.list(g.id).map(s=>s.id));
 assert.deepEqual([...grouped].sort(),[...ids].sort(),'Category filters preserve every existing stage exactly once');
@@ -37,6 +38,52 @@ assert.deepEqual(Typography.subtitleRows(three,{current:'雨',romanization:'ame'
 assert.deepEqual(Typography.subtitleRows(three,{current:'雨',translation:'Rain',next:'雪'},true),['current','next','translation']);
 assert.deepEqual(Typography.subtitleRows('rows:current+romanization+next',{current:'雨',next:'雪'},true),['current','next']);
 assert.deepEqual(Typography.subtitleRows('translation',{next:'雪'},true),['next']);
+const original={original:'夜车停靠',translation:'The train stops',romanization:'yè chē tíng kào'};
+const upcoming={original:'让灯再亮一会',translation:'Leave the light on',romanization:'ràng dēng zài liàng'};
+const desktopProfile={count:2,large:'romanization',small:'original',nextLarge:'translation',nextSmall:'romanization'};
+const groups=Typography.desktopGroups(desktopProfile,original,upcoming);
+assert.equal(groups.current.primary.text,original.romanization);
+assert.equal(groups.current.companion.text,original.original);
+assert.equal(groups.next.primary.text,upcoming.translation);
+assert.equal(groups.next.companion.text,upcoming.romanization);
+const fallbackGroup=Typography.desktopGroups({count:1,large:'translation',small:'auto'},
+  {original:'雨',romanization:'yǔ'},upcoming);
+assert.equal(fallbackGroup.current.primary.role,'original','missing translation falls back to the original');
+assert.equal(fallbackGroup.current.companion.role,'romanization');
+assert.equal(fallbackGroup.next,null);
+assert.equal(Typography.desktopGroups({small:'original'},original,upcoming).current.companion,null,'the same text appears once');
+assert.equal(Typography.desktopGroups(desktopProfile,null,upcoming).current.primary,null);
+const preview=Typography.desktopGroups(desktopProfile,null,upcoming,true);
+assert.equal(preview.preview,true);
+assert.equal(preview.current.primary.text,upcoming.romanization);
+assert.equal(preview.next,null);
+assert.deepEqual(Typography.desktopGroupProfile({count:99,large:'off',small:'invented'}),Typography.desktopGroupProfile());
+const duet=[
+ {t:1,text:' દૂર',words:[{endTime:2.4}]},
+ {t:1,text:' distant ',words:[{endTime:3.2}]},
+ {t:1,text:'distant',words:[{endTime:2.1}]},
+ {t:1,text:'Is the light still on?',words:[{endTime:2.4}]},
+ {t:8.5,text:'There it is!'},
+ {t:8.57,text:'Look!'},
+ {t:8.65,text:'There.'},
+ {t:11,text:'The window wakes.'},
+ {t:13,text:'Let the street stay quiet.'},
+ {t:22,text:'One last step.'}
+];
+assert.equal(Engine.indexAt(duet,1),3);
+assert.deepEqual(Engine.cuePeers(duet,3),[0,2]);
+assert.deepEqual(Engine.cuePeers(duet,3,1),[2]);
+assert.deepEqual(Engine.cuePeers(duet,4),[]);
+assert.equal(Engine.cueTail(duet,3),duet[1],'rests wait for the last authored simultaneous line to end');
+const chapters=Folio.chapters(duet);
+assert.deepEqual(chapters,Folio.chapters(duet));
+assert.equal(chapters[0],chapters[3],'simultaneous lyrics stay together at the chapter boundary');
+assert.equal(chapters[4].chapter,0,'the later of the authored endings prevents an early timed break');
+assert.equal(chapters[5].chapter,chapters[6].chapter,'rapid replies share one chapter');
+assert.equal(chapters[7].opening,true);
+assert.equal(chapters[7].before,6);
+assert.equal(chapters[7].after,8);
+assert.equal(Folio.chapters([{t:1,text:'one',words:[{endTime:2}]},{t:9,text:'two'}])[1].chapter,1,'an authored long gap opens a chapter');
 const font=Typography.fontStack('"Ripple Paper Serif", "SimSun", serif');
 assert(font.startsWith('"Ripple Paper Serif", "SimSun"')&&font.includes('"Yu Mincho"')&&font.endsWith(', serif'));
 assert.equal(font.match(/SimSun/g).length,1);

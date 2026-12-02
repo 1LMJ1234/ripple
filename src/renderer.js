@@ -1373,8 +1373,35 @@ function bindEvents() {
   const desktopLayout=$('#desktopLyricLayout');
   desktopLayout.value=localStorage.getItem('ripple-desktop-lyric-layout')||'auto';
   if(!desktopLayout.value)desktopLayout.value='auto';
+  const desktopGroupPanel=$('#desktopLyricGroups');
+  const desktopGroupFields=[...desktopGroupPanel.querySelectorAll('select[data-group-key]')];
+  const desktopGroupKey='ripple-desktop-lyric-groups';
+  let savedDesktopGroups;
+  try{savedDesktopGroups=JSON.parse(localStorage.getItem(desktopGroupKey)||'{}');}catch{}
+  state.desktopLyrics.groups=LyricPresentation.desktopGroupProfile(savedDesktopGroups);
+  const showDesktopGroups=()=>{
+    desktopGroupPanel.hidden=desktopLayout.value!=='groups';
+    for(const field of desktopGroupPanel.querySelectorAll('[data-next-group]'))field.hidden=state.desktopLyrics.groups.count!==2;
+  };
+  for(const field of desktopGroupFields){
+    const key=field.dataset.groupKey;
+    if(key!=='count'){
+      const choices=key.toLowerCase().endsWith('small')?LyricPresentation.desktopSmallChoices:LyricPresentation.desktopLargeChoices;
+      for(const [value,label] of choices)field.add(new Option(label,value));
+    }
+    field.value=state.desktopLyrics.groups[key];
+  }
+  desktopGroupPanel.addEventListener('change',()=>{
+    const values=Object.fromEntries(desktopGroupFields.map(field=>[field.dataset.groupKey,field.value]));
+    state.desktopLyrics.groups=LyricPresentation.desktopGroupProfile(values);
+    localStorage.setItem(desktopGroupKey,JSON.stringify(state.desktopLyrics.groups));
+    showDesktopGroups();
+    syncDesktopLyrics(true);
+  });
+  showDesktopGroups();
   desktopLayout.addEventListener('change',()=>{
     localStorage.setItem('ripple-desktop-lyric-layout',desktopLayout.value);
+    showDesktopGroups();
     syncDesktopLyrics(true);
   });
   const desktopSubtitlePreview=$('#desktopSubtitlePreview');
@@ -11713,6 +11740,10 @@ function syncDesktopLyrics(force = false) {
   const palette = THEMES[state.theme] || THEMES.aurora;
   const desktopFont=$('#desktopLyricFont')?.value;
   const font=Object.hasOwn(LYRIC_FONTS,desktopFont)?desktopFont:state.lyricFont;
+  const subtitleLayout=$('#desktopLyricLayout')?.value||'auto';
+  const grouped=subtitleLayout==='groups';
+  const subtitlePreview=$('#desktopSubtitlePreview')?.checked??false;
+  const showNext=Boolean(line||subtitlePreview);
   window.ripple.desktopLyricsUpdate({
     resolvedTheme: window.Appearance?.resolved || 'light',
     title: track?.title || '',
@@ -11720,8 +11751,9 @@ function syncDesktopLyrics(force = false) {
     source: track?.source ? PLATFORM_LABELS[track.source] : 'RIPPLE · LOCAL',
     trackKey: track?.id || '',
     line: line?.text || '',
-    nextLine: line || $('#desktopSubtitlePreview')?.checked ? next?.text || '' : '',
-    nextTranslation: state.lyricTrans&&line ? next?.trans||'' : '',
+    nextLine: showNext ? next?.text || '' : '',
+    nextTranslation: (grouped?showNext:state.lyricTrans&&line) ? next?.trans||'' : '',
+    nextRomanization:grouped&&showNext?next?.romanization||'':'',
     romanization:line?.romanization||'',
     lineKey,
     lineIndex: index,
@@ -11733,7 +11765,7 @@ function syncDesktopLyrics(force = false) {
     words:timedEntrance?line?.words:undefined,
     time,entrance,rate:audio.playbackRate,reduced:!motionAllowed(),
     clockRunning:Boolean(clockRunning),
-    translation: state.lyricTrans ? line?.trans || '' : '',
+    translation: grouped||state.lyricTrans ? line?.trans || '' : '',
     playing: state.playing,
     progress: Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration * 100 : 0,
     accent: palette.accent,
@@ -11741,8 +11773,8 @@ function syncDesktopLyrics(force = false) {
     accentRgb: palette.rgb,
     lyricFont: LYRIC_FONTS[font]?.family || LYRIC_FONTS.modern.family,
     subtitleFont: LYRIC_FONTS[$('#desktopSubtitleFont')?.value]?.family||LYRIC_FONTS[$('#subtitleFont')?.value]?.family||LYRIC_FONTS[font]?.family,
-    subtitleLayout: $('#desktopLyricLayout')?.value||'auto',
-    subtitlePreview: $('#desktopSubtitlePreview')?.checked??false,
+    subtitleLayout,subtitlePreview,
+    desktopGroups:grouped?desktop.groups:undefined,
     lyricFontStyle: font,
     lyricScale: state.desktopLyricScale / 100
   }).then(syncDesktopLyricsStatus).catch(() => {});

@@ -261,6 +261,21 @@ button[data-playing] .desktop-icon-pause { display:initial; }
 @media(max-height: 130px) {
   :root[data-subtitle-layout="triple"] #transLine:not(:empty) + #nextLine { display: none; }
 }
+:root[data-subtitle-layout="groups"] #nextLine:not(:empty) {
+  margin-top:.54em; color:rgba(255,255,255,.86); opacity:.88; text-align:inherit;
+  font-family:var(--lyric-font-family); font-weight:640; line-height:1.16;
+  font-size:clamp(11px,calc(var(--desktop-main-size) * .55),46px);
+}
+:root[data-subtitle-layout="groups"] #nextTransLine:not(:empty) { display:block; }
+@media(max-height:176px) {
+  :root[data-subtitle-layout="groups"] #nextTransLine:not(:empty) { display:none; }
+}
+@media(max-height:141px) {
+  :root[data-subtitle-layout="groups"] #nextLine:not(:empty) { display:none; }
+}
+@media(max-height:106px) {
+  :root[data-subtitle-layout="groups"] #transLine:not(:empty) { display:none; }
+}
 
 #mainLine:is([data-entrance="fade"],[data-entrance="rise"],[data-entrance="mist"],[data-entrance="words"],[data-entrance="veil"],[data-entrance="phrase"]) {
   background:none; color:#f4f6fb; -webkit-text-fill-color:currentColor;

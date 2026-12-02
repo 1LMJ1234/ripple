@@ -10,10 +10,11 @@
     folio_rail: { before: 2, after: 2, motion: 'veil', label: '墨轨' },
     folio_voice: { before: 0, after: 0, motion: 'phrase', label: '分节独白' },
     folio_scatter: { before: 0, after: 0, motion: 'phrase', label: '词岛' },
-    folio_ensemble: { before: 3, after: 0, motion: 'veil', label: '合唱信笺' },
+    folio_ensemble: { before: 3, after: 0, motion: 'words', label: '合唱信笺' },
     folio_loop: { before: 0, after: 1, motion: 'highlight', label: '回音字环' },
     folio_clock: { before: 2, after: 2, motion: 'fade', label: '摆轮诗行' },
-    folio_paint: { before: 1, after: 0, motion: 'normal', label: '凝彩字印' }
+    folio_paint: { before: 1, after: 0, motion: 'normal', label: '凝彩字印' },
+    folio_frames: { before: 1, after: 1, motion: 'phrase', label: '留光分镜' }
   };
   const has = id => Object.hasOwn(modes, id);
 
@@ -31,6 +32,46 @@
 
   const paintDirections = Object.freeze(['left', 'right', 'up', 'down', 'swing', 'stamp']);
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+  const restLabels = Object.freeze({ prelude:'前奏', interlude:'间奏', outro:'尾奏', instrumental:'纯音乐' });
+
+  function chapters(lines) {
+    const cues = [];
+    for (const [index,line] of lines.entries()) {
+      const end = line.words?.at(-1)?.endTime;
+      const tail = Number.isFinite(end) && end >= line.t ? end : -Infinity;
+      const previous = cues.at(-1);
+      if (previous?.time === line.t) {
+        previous.last = index;
+        previous.end = Math.max(previous.end,tail);
+      } else cues.push({ first:index,last:index,time:line.t,end:tail });
+    }
+    const map = Array(lines.length);
+    let chapter = 0, start = 0;
+    const closes = /[.!?。！？；;][\p{Pe}\p{Pf}"'’”]*$/u;
+    for (const [position,cue] of cues.entries()) {
+      const previous = cues[position-1];
+      if (previous) {
+        const count = position-start;
+        const gap = cue.time-previous.time;
+        const timedBreak = Number.isFinite(previous.end) && cue.time-previous.end >= 5.5;
+        const phraseBreak = count >= 3 && gap >= .36 && closes.test((lines[previous.last].text||'').trimEnd());
+        if (timedBreak || phraseBreak || (count >= 6 && gap >= .18) || count >= 8) {
+          chapter++;
+          start = position;
+        }
+      }
+      const frame = { chapter, opening:position===start, before:cues[position-1]?.last, after:cues[position+1]?.last };
+      for (let index = cue.first; index <= cue.last; index++) map[index] = frame;
+    }
+    return map;
+  }
+
+  function chapterRows(frame,index) {
+    if (!frame) return [];
+    return [[frame.before,'before'],[index,'current'],[frame.after,'after']]
+      .filter(([i])=>i!==undefined)
+      .map(([index,role])=>({index,role}));
+  }
 
   function scatterPlacement(sizes, width, height) {
     if (!sizes.length || sizes.length > 9) return [];
@@ -104,6 +145,7 @@
 
   function create() {
     let host, key, previousLines, active, activeBody, upcoming, geometryBody, geometryText, geometryDirty = true;
+    let cues = [], chapterMap = [];
     let previousFrame, transition, resizeObserver, typographyObserver, fonts;
     function hide() {
       if (host) host.hidden = true;
@@ -111,6 +153,7 @@
       key = '';
       previousFrame = null;
       transition = null;
+      cues = [];
     }
 
     function invalidateGeometry() { geometryDirty = true; }
@@ -121,6 +164,7 @@
       fonts?.removeEventListener('loadingdone',invalidateGeometry);
       host?.remove();
       host = previousLines = active = activeBody = upcoming = geometryBody = geometryText = null;
+      chapterMap = [];
       resizeObserver = typographyObserver = fonts = null;
       geometryDirty = true;
     }
@@ -194,11 +238,18 @@
       }
       host.hidden = false;
       const mode = modes[id];
-      const stamp = [id, index, revision, track?.id, translation, companions, size, emptyText, artwork, family, weight].join('|');
+      const engine = root.ListeningEngine;
+      const framed = id === 'folio_frames';
+      const ensemble = id === 'folio_ensemble';
+      if (framed && (previousLines!==lines || previousFrame?.revision!==revision || previousFrame?.id!==id)) chapterMap = chapters(lines);
+      const chapter = framed ? chapterMap[index] : null;
+      const rest = framed ? restLabels[config.section] || '' : '';
+      const stamp = [id, index, revision, track?.id, translation, companions, size, emptyText, artwork, family, weight, rest].join('|');
       const delta = time - previousFrame?.time;
-      const canTransition = !quiet && !seeking && previousLines === lines && previousFrame?.id === id
+      const canTransition = !rest && !quiet && !seeking && previousLines === lines && previousFrame?.id === id
         && previousFrame.track === track?.id && previousFrame.seek === seek && previousFrame.revision === revision
-        && previousFrame.index + 1 === index && delta >= 0 && delta < .22;
+        && previousFrame.index >= 0 && previousFrame.index < index && lines[previousFrame.index+1]?.t === lines[index]?.t
+        && delta >= 0 && delta < .22;
       if (key !== stamp || previousLines !== lines) {
         const previousRows = new Map();
         let outgoing;
@@ -218,6 +269,7 @@
         previousLines = lines;
         active = null;
         upcoming = null;
+        cues = [];
         host.dataset.layout = id;
         host.setAttribute('aria-label', mode.label);
         host.style.setProperty('--folio-size', size / 100);
@@ -237,13 +289,32 @@
         activeBody = body;
         body.className = 'folio-lines';
         body.dir = 'auto';
+        const feature = framed && document.createElement('div');
+        const context = framed && document.createElement('div');
+        if (framed) {
+          feature.className = 'folio-frame-feature';
+          context.className = 'folio-frame-context';
+          body.dataset.shot = rest ? 'rest' : chapter?.opening ? 'opening' : 'detail';
+          if (chapter) body.dataset.chapter = String(chapter.chapter);
+          body.append(feature,context);
+        }
         const rails = id === 'folio_rail' ? ['before', 'current', 'after'].map(role => {
           const group = document.createElement('div');
           group.className = `folio-rail folio-rail-${role}`;
           body.append(group);
           return group;
         }) : null;
-        const rows = plan(id, index, lines.length);
+        const peer = ensemble ? engine.cuePeers(lines,index,1)[0] : undefined;
+        const duet = peer!==undefined && document.createElement('div');
+        if (duet) duet.className = 'folio-duet';
+        const restPreview = rest ? (chapter?.after ?? (index<0&&lines[0]?engine.indexAt(lines,lines[0].t):-1)) : -1;
+        const rows = rest
+          ? (restPreview>=0 ? [{index:restPreview,role:'after'}] : [])
+          : framed ? chapterRows(chapter,index)
+            : plan(id,index,lines.length)
+              .filter(row=>!ensemble || row.index===index || row.index===peer || lines[row.index].t!==lines[index]?.t)
+              .map(row=>row.index===peer ? {...row,role:'co-current'} : row);
+        if (duet && !rows.some(row=>row.index===peer)) rows.unshift({index:peer,role:'co-current'});
         const hasNext = rows.some(row => row.index === index + 1);
         for (const row of rows) {
           const block = document.createElement('article');
@@ -258,21 +329,24 @@
           lyric.textContent = line.text;
           LyricPresentation.tagLanguage(lyric,line.text);
           block.append(lyric);
-          if (id === 'folio_ensemble') {
+          const primary = row.role === 'current', concurrent = row.role === 'co-current';
+          if (ensemble && !(duet && (primary || concurrent))) {
             const side = row.index % 2;
             block.dataset.side = side ? 'end' : 'start';
-            const avatar = document.createElement(side || !artwork ? 'span' : 'img');
-            avatar.className = 'folio-avatar';
-            avatar.setAttribute('aria-hidden', 'true');
-            if (avatar.tagName === 'IMG') { avatar.src = artwork; avatar.alt = ''; }
-            else avatar.textContent = side ? 'B' : 'A';
-            block.prepend(avatar);
+            const mark = document.createElement(side || !artwork ? 'span' : 'img');
+            mark.className = 'folio-avatar';
+            mark.setAttribute('aria-hidden', 'true');
+            if (mark.tagName === 'IMG') { mark.src = artwork; mark.alt = ''; }
+            block.prepend(mark);
           }
-          if (row.role === 'current') {
-            active = lyric;
-            lyric.dir = root.ListeningEngine.textDirection(line.text);
-            block.setAttribute('aria-current', 'true');
-            const companionsRows = LyricPresentation.companionRows(companions,line,lines[index+1],translation,hasNext);
+          if (primary || concurrent) {
+            if (primary) {
+              active = lyric;
+              block.setAttribute('aria-current', 'true');
+            } else block.setAttribute('aria-label','同起原文');
+            lyric.dir = engine.textDirection(line.text);
+            cues.push({node:lyric,line});
+            const companionsRows = LyricPresentation.companionRows(companions,line,lines[index+1],translation,hasNext||concurrent);
             if (companionsRows.length) {
               const group = document.createElement('div');
               group.className = 'folio-companions';
@@ -289,14 +363,20 @@
             }
           }
           if (row.role === 'after' && !upcoming) upcoming = block;
-          const target = rails ? rails[['before', 'current', 'after'].indexOf(row.role)] : body;
+          if (duet && (primary || concurrent)) {
+            if (!duet.parentNode) body.append(duet);
+            duet.append(block);
+            continue;
+          }
+          const target = framed ? (primary ? feature : context)
+            : rails ? rails[['before', 'current', 'after'].indexOf(row.role)] : body;
           target.append(block);
         }
-        if (index < 0) {
+        if (index < 0 || rest) {
           const prelude = document.createElement('p');
           prelude.className = 'folio-prelude';
-          prelude.textContent = lines.length ? '前奏' : emptyText;
-          body.replaceChildren(prelude);
+          prelude.textContent = rest || (lines.length ? '前奏' : emptyText);
+          (framed ? feature : body).replaceChildren(prelude);
         }
         host.replaceChildren(heading, body);
         if (active) {
@@ -305,10 +385,11 @@
           if (row.bottom > viewport.bottom) body.scrollTop += Math.min(row.top - viewport.top, row.bottom - viewport.bottom);
           if (canTransition) {
             const line=lines[index], next=lines[index+1];
-            const pacing=root.ListeningEngine.cuePacing(line,next);
-            const timing=LyricPresentation.handoffTiming(line.t,line.t+pacing.duration,lines[index-1]?.t);
+            const pacing=engine.cuePacing(line,next);
+            const opening=chapter?.opening && chapter.chapter!==previousFrame.chapter;
+            const timing=LyricPresentation.handoffTiming(line.t,line.t+pacing.duration,lines[previousFrame.index]?.t,opening?'glide':'overlap');
             if(timing.enter){
-              transition={previousRows,timing,rows:null};
+              transition={previousRows,timing,rows:null,direction:active.dir==='rtl'?-1:1};
               if(outgoing&&!body.querySelector('[data-index="'+outgoing.row.dataset.index+'"]')){
                 const layer=document.createElement('div');
                 layer.className='folio-cue-outgoing';
@@ -332,14 +413,18 @@
           row.style.removeProperty('--folio-transition-opacity');
         }
       }
-      previousFrame = { id, index, time, seek, revision, track:track?.id };
+      previousFrame = { id, index, time, seek, revision, track:track?.id,chapter:chapter?.chapter };
+      if (framed) {
+        const strength=quiet ? 0 : rest ? config.restWeight || 0
+          : chapter?.opening ? Math.sin(Math.PI*clamp((time-lines[index].t)/.85,0,1)) : 0;
+        activeBody.style.setProperty('--folio-shot-light',strength.toFixed(3));
+      }
       if (active && id !== 'folio_still') {
-        const engine = root.ListeningEngine;
         const line = lines[index];
         const composed = id === 'folio_loop' || id === 'folio_scatter';
         const kind = entrance || mode.motion;
         const safeKind = composed && active.dir === 'rtl' && kind !== 'words' && !engine.isInk(kind) ? 'phrase' : kind;
-        decorate(active, line, time, lines[index + 1], safeKind);
+        for (const cue of cues) decorate(cue.node,cue.line,time,lines[index+1],safeKind,id);
         composeGeometry(id, activeBody, active);
         if (id === 'folio_loop' && upcoming) {
           const lead = Math.min(.42, (lines[index + 1].t - lines[index].t) * .42);
@@ -356,13 +441,13 @@
       }
       if (transition && active) {
         const age=time-lines[index].t;
-        const frame=quiet||seeking||delta<0||delta>=.22?null:LyricPresentation.handoffFrame(transition.timing,age);
+        const frame=quiet||seeking||delta<0||delta>=.22?null:LyricPresentation.handoffFrame(transition.timing,age,transition.direction);
         const progress=frame?clamp(age/transition.timing.enter,0,1):1;
         const remaining=1-progress*progress*(3-2*progress);
         if(transition.outgoing){
           if(frame?.outOpacity>0){
             transition.outgoing.style.opacity=String(frame.outOpacity);
-            transition.outgoing.style.translate='0 '+frame.outY+'px';
+            transition.outgoing.style.translate=frame.outX+'px '+frame.outY+'px';
           }else{
             transition.outgoing.remove();
             transition.outgoing=null;
@@ -371,10 +456,12 @@
         transition.rows ??= [...activeBody.querySelectorAll('.folio-row')].map(row => {
           const before = transition.previousRows.get(row.dataset.index);
           const after = row.getBoundingClientRect();
-          const x = before ? clamp(before.left - after.left, -96, 96)
-            : id === 'folio_ensemble' ? (row.dataset.side === 'end' ? 16 : -16) : 0;
-          const y = before ? clamp(before.top - after.top, -90, 90) : id === 'folio_still' ? 0 : 13;
-          return { row, x, y, entering: !before || row.contains(active) };
+          const gliding = transition.timing.axis==='x';
+          const x = gliding ? transition.timing.distance*transition.direction
+            : before ? clamp(before.left - after.left, -96, 96)
+              : id === 'folio_ensemble' ? (row.dataset.side === 'end' ? 16 : -16) : 0;
+          const y = gliding ? 0 : before ? clamp(before.top - after.top, -90, 90) : id === 'folio_still' ? 0 : 13;
+          return { row, x, y, entering: !before || row.matches('[data-role="current"],[data-role="co-current"]') };
         });
         for (const { row, x, y, entering } of transition.rows) {
           const arc=id==='folio_clock'&&y!==0?44*progress*(1-progress):0;
@@ -395,10 +482,10 @@
       }
     }
 
-    return { render, hide, destroy };
+    return { render, hide, destroy, get surface(){return host;} };
   }
 
-  const api = { ...create(), create, has, plan, scatterPlacement, arcPlacement, clockPlacement, paintFrame, defaultMotion: id => modes[id]?.motion };
+  const api = { create, has, plan, chapters, scatterPlacement, arcPlacement, clockPlacement, paintFrame, defaultMotion: id => modes[id]?.motion };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricLayoutStage = api;
 })(typeof window === 'undefined' ? globalThis : window);
