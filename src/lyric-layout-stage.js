@@ -104,13 +104,25 @@
 
   function create() {
     let host, key, previousLines, active, activeBody, upcoming, geometryBody, geometryText, geometryDirty = true;
-    let previousFrame, transition;
+    let previousFrame, transition, resizeObserver, typographyObserver, fonts;
     function hide() {
       if (host) host.hidden = true;
       transition?.outgoing?.remove();
       key = '';
       previousFrame = null;
       transition = null;
+    }
+
+    function invalidateGeometry() { geometryDirty = true; }
+    function destroy() {
+      hide();
+      resizeObserver?.disconnect();
+      typographyObserver?.disconnect();
+      fonts?.removeEventListener('loadingdone',invalidateGeometry);
+      host?.remove();
+      host = previousLines = active = activeBody = upcoming = geometryBody = geometryText = null;
+      resizeObserver = typographyObserver = fonts = null;
+      geometryDirty = true;
     }
 
     function setGeometry(node, frame) {
@@ -173,9 +185,12 @@
         host = stage.ownerDocument.createElement('section');
         host.className = 'folio-stage';
         stage.append(host);
-        new ResizeObserver(() => { geometryDirty = true; }).observe(host);
-        host.ownerDocument.fonts.addEventListener('loadingdone', () => { geometryDirty = true; });
-        new MutationObserver(() => { geometryDirty = true; }).observe(host.ownerDocument.body, { attributes: true, attributeFilter: ['data-lyric-font'] });
+        resizeObserver = new ResizeObserver(invalidateGeometry);
+        resizeObserver.observe(host);
+        fonts = host.ownerDocument.fonts;
+        fonts.addEventListener('loadingdone',invalidateGeometry);
+        typographyObserver = new MutationObserver(invalidateGeometry);
+        typographyObserver.observe(host.ownerDocument.body,{attributes:true,attributeFilter:['data-lyric-font']});
       }
       host.hidden = false;
       const mode = modes[id];
@@ -206,6 +221,9 @@
         host.dataset.layout = id;
         host.setAttribute('aria-label', mode.label);
         host.style.setProperty('--folio-size', size / 100);
+        host.style.setProperty('--folio-family',family||'');
+        host.style.setProperty('--folio-weight',weight||'');
+        if(family)LyricPresentation.fontVersion(family);
         const document = host.ownerDocument;
         const heading = document.createElement('header');
         const label = document.createElement('span');
@@ -286,10 +304,11 @@
           const viewport = body.getBoundingClientRect();
           if (row.bottom > viewport.bottom) body.scrollTop += Math.min(row.top - viewport.top, row.bottom - viewport.bottom);
           if (canTransition) {
-            const pacing = root.ListeningEngine.cuePacing(lines[index], lines[index + 1]);
-            if (!pacing.instant && !root.ListeningEngine.cuePacing(lines[index-1],lines[index]).instant) {
-              const duration=pacing.compact?Math.min(.10,pacing.duration*.48):Math.min(.32,pacing.duration*.38);
-              transition={previousRows,duration,rows:null};
+            const line=lines[index], next=lines[index+1];
+            const pacing=root.ListeningEngine.cuePacing(line,next);
+            const timing=LyricPresentation.handoffTiming(line.t,line.t+pacing.duration,lines[index-1]?.t);
+            if(timing.enter){
+              transition={previousRows,timing,rows:null};
               if(outgoing&&!body.querySelector('[data-index="'+outgoing.row.dataset.index+'"]')){
                 const layer=document.createElement('div');
                 layer.className='folio-cue-outgoing';
@@ -336,14 +355,18 @@
         }
       }
       if (transition && active) {
-        const progress = quiet || seeking || delta < 0 || delta >= .22 ? 1
-          : clamp((time - lines[index].t) / transition.duration, 0, 1);
-        const remaining = 1-progress*progress*(3-2*progress);
+        const age=time-lines[index].t;
+        const frame=quiet||seeking||delta<0||delta>=.22?null:LyricPresentation.handoffFrame(transition.timing,age);
+        const progress=frame?clamp(age/transition.timing.enter,0,1):1;
+        const remaining=1-progress*progress*(3-2*progress);
         if(transition.outgoing){
-          const exitProgress=Math.min(1,progress*1.45);
-          transition.outgoing.style.opacity=String((1-exitProgress)**2);
-          transition.outgoing.style.translate='0 '+(-7*exitProgress)+'px';
-          if(exitProgress===1){transition.outgoing.remove();transition.outgoing=null;}
+          if(frame?.outOpacity>0){
+            transition.outgoing.style.opacity=String(frame.outOpacity);
+            transition.outgoing.style.translate='0 '+frame.outY+'px';
+          }else{
+            transition.outgoing.remove();
+            transition.outgoing=null;
+          }
         }
         transition.rows ??= [...activeBody.querySelectorAll('.folio-row')].map(row => {
           const before = transition.previousRows.get(row.dataset.index);
@@ -356,7 +379,7 @@
         for (const { row, x, y, entering } of transition.rows) {
           const arc=id==='folio_clock'&&y!==0?44*progress*(1-progress):0;
           row.style.translate = progress < 1 ? `${x * remaining+arc}px ${y * remaining}px` : '';
-          row.style.setProperty('--folio-transition-opacity', entering ? String(1 - remaining * .68) : '');
+          row.style.setProperty('--folio-transition-opacity', entering&&frame?String(frame.inOpacity):'');
         }
         if(active.dataset.geometry==='scatter'||active.dataset.geometry==='arc'){
           const scatter=active.dataset.geometry==='scatter';
@@ -372,7 +395,7 @@
       }
     }
 
-    return { render, hide };
+    return { render, hide, destroy };
   }
 
   const api = { ...create(), create, has, plan, scatterPlacement, arcPlacement, clockPlacement, paintFrame, defaultMotion: id => modes[id]?.motion };

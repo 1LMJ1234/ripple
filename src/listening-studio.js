@@ -65,6 +65,7 @@
   let ready=false,lastLine=-2,follow=true,scrollDrag=null,readingScroll=null,stageKey='',chatKey='',effectKey='',lastLayout='',menuPath=[],panel=null,sectionTabs=null,menuKind='settings',menuStamp='',fanKey='';
   const stageNodes=new Map();let sceneKey='',lyricRevision=0,cameraPose=null;
   const decorationCache=new WeakMap();
+  let stagePreview=null;
   const directionMixer=StageDirection.retarget();
   let cameraTrack=-1,cameraHasLyrics=false,cameraOutgoing=null,cameraEntrance=null,cameraSeek=false,moodRevision=-1,songMood=StageDirection.mood([]);
   let readingDecoration=null,echo=null,readingSeek=false,chatScroll=null,chatFollow=true,chatDrag=null,stageGroup='all';
@@ -319,6 +320,7 @@
     }else $('#deckLyric').hidden=true;
     // Measure the cue after its lyric effect has updated the text and wrapping.
     readingFrame(false,{time,index});fanFrame(index);
+    stagePreview?.follow({time,index});
   }
   function fanFrame(index){
     if(!state.lyricStage||MusicSpace.style!=='fan'){fanKey='';return;}
@@ -358,12 +360,8 @@
     const stamp=[track?.id,index,line?.text,line?.trans,style,section,innerWidth,innerHeight,state.lyricEmptyReason,appearance()].join('|');
     if(stamp!==stageKey){
       stageKey=stamp;stage.dataset.style=style==='poem'?'poem':'kinetic';stage.dataset.shot=String(Math.max(0,index)%3);stage.dataset.studioStyle=style;
-      $('#performanceTitle').textContent=track?.title||'你的歌词舞台';$('#performanceArtist').textContent=track?.artist||'';
       $('#chatStage .chat-header strong').textContent=track?.title||'与旋律对话';
-      $('#performancePrevious').textContent=state.lyrics[index-1]?.text||'';$('#performanceNext').textContent=next?.text||'';$('#performanceNext').disabled=!next;
-      $('#performanceTranslation').textContent=prefs.translation&&state.lyricTrans?line?.trans||'':'';
       $('#stageSection').textContent=section==='interlude'?'间奏':section==='prelude'?'前奏':line?String(index+1).padStart(2,'0')+' / '+String(state.lyrics.length).padStart(2,'0'):'';
-      $('#performanceEcho').textContent='';
     }
     if(NarrativeCore.ids.includes(style))return;
     if(LyricLayoutStage.has(style)){
@@ -648,8 +646,9 @@
     });
     if(kind==='spaces')return [...spaces.children(),page('场景舞台',()=>StageCatalog.list('scenic').map(item=>({...action(item.label,()=>chooseScenicStage(item.id),mode()==='stage'&&stageStyle()===item.id,item.detail),preview:{type:isBookStyle(item.id)?'book':'scene',value:item.id}})),'纸本、雾窗与城市夜景')];
     const m=mode();
+    const previewPage=m==='stage'?[page('排演预览',()=>[])]:[];
     const fonts=page('歌词字体',()=>[]);
-    if(id==='stage'&&book())return [...(currentTrackId()?[songOptions]:[]),page(stageStyle()==='lyric_paper'?'报纸排版':'书页排版',()=>[
+    if(id==='stage'&&book())return [...(currentTrackId()?[songOptions]:[]),...previewPage,page(stageStyle()==='lyric_paper'?'报纸排版':'书页排版',()=>[
       ...(stageStyle()==='lyric_book'?[page('阅读方向',()=>[['horizontal','横排'],['vertical','竖排']].map(([v,l])=>action(l,()=>setModeLyric('orientation',v),(chosen.orientation||'horizontal')===v)),chosen.orientation==='vertical'?'竖排':'横排')]:[]),
       page('纸面字号',()=>[85,100,120,140].map(n=>action(n+'%',()=>setModeLyric('size',n),fontSize(id)===n)),fontSize(id)+'%'),
       ...(stageStyle()!=='bound_book'?[
@@ -659,8 +658,8 @@
       action(stageStyle()==='lyric_paper'?'换版动效':'翻页动效',()=>setModeLyric('turn',chosen.turn===false),chosen.turn!==false),
       action('显示译文 · 共用',()=>{prefs.translation=!prefs.translation;state.lyricTrans=prefs.translation;persist();setLyrics(state.lyrics);sync();renderMenu();},prefs.translation)
     ]),fonts];
-    if(sceneSettings())return [page('场景歌词',()=>[]),fonts,...(m==='stage'&&currentTrackId()?[songOptions]:[])];
-    return [...(m==='stage'&&currentTrackId()?[songOptions]:[]),read,fonts,...(folio&&stageStyle()==='folio_still'?[]:[appear]),...(m==='stage'?[stage]:[]),...(m==='collage'?[collage]:[])];
+    if(sceneSettings())return [page('场景歌词',()=>[]),fonts,...previewPage,...(m==='stage'&&currentTrackId()?[songOptions]:[])];
+    return [...(m==='stage'&&currentTrackId()?[songOptions]:[]),read,fonts,...previewPage,...(folio&&stageStyle()==='folio_still'?[]:[appear]),...(m==='stage'?[stage]:[]),...(m==='collage'?[collage]:[])];
   }
   function syncNavigation(roots){
     if(!sectionTabs||state.panelTab!=='listening')return;
@@ -716,7 +715,7 @@
     });
   }
   function openAtmosphere(){UiLayout.openDestination(scenicStage()?'visual:.narrative-settings':'visual:.scenes');}
-  function closeMenu(keepPanel=false){if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;menuPath=[];if(!keepPanel&&menuKind==='settings'&&$('#effectPanel').classList.contains('open')&&state.panelTab==='listening')closePanel();}
+  function closeMenu(keepPanel=false){clearStagePreview();if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;menuPath=[];if(!keepPanel&&menuKind==='settings'&&$('#effectPanel').classList.contains('open')&&state.panelTab==='listening')closePanel();}
   function appearancePreview(kind){
     const card=document.createElement('section');card.className='studio-reveal-preview';
     card.innerHTML='<div><span>入场预览</span><p></p></div><button type="button">播放预览</button>';
@@ -739,6 +738,103 @@
     };
     return card;
   }
+
+  const rehearsalSample=[
+    {t:.20,text:'雨落在车窗，灯火还醒着',trans:'Rain on the window, lights still awake.',romanization:'yǔ luò zài chē chuāng',words:[
+      {text:'雨落在车窗，',startTime:.20,endTime:1.15},{text:'灯火还醒着',startTime:1.35,endTime:2.35}
+    ]},
+    {t:2.6,text:'等',trans:'Wait.'},
+    {t:2.69,text:'听',trans:'Listen.'},
+    {t:2.86,text:'把这段光留在唱片里',trans:'Keep this bit of light on the record.',romanization:'bǎ zhè duàn guāng liú zài chàng piàn lǐ'},
+    {t:5.65,text:'Now the station falls quiet',trans:'此刻站台安静了。'}
+  ];
+  function clearStagePreview(){stagePreview?.destroy();stagePreview=null;}
+  function createStagePreview(){
+    const card=document.createElement('section');
+    card.className='studio-stage-preview';
+    card.setAttribute('aria-label','歌词排演预览');
+    card.innerHTML='<label>排演样式<select aria-label="排演样式"></select></label>'
+      +'<div class="studio-preview-sources" role="group" aria-label="预览来源"><button type="button" data-preview-source="sample">样本</button>'
+      +'<button type="button" data-preview-source="live">当前曲</button></div><div class="studio-preview-view"></div>'
+      +'<div class="studio-preview-controls"><input type="range" min="0" max="7.8" step=".01" value="0" aria-label="样本进度">'
+      +'<button type="button" data-preview-action="play">播放样本</button><button type="button" data-preview-action="apply">应用到舞台</button></div>';
+    const choice=card.querySelector('select'),view=card.querySelector('.studio-preview-view');
+    const sourceButtons=[...card.querySelectorAll('[data-preview-source]')];
+    const seek=card.querySelector('input'),play=card.querySelector('[data-preview-action=play]'),apply=card.querySelector('[data-preview-action=apply]');
+    for(const {id,label} of StageCatalog.list('folio'))choice.add(new Option(label,id));
+    choice.value=LyricLayoutStage.has(stageStyle())?stageStyle():'folio_glow';
+    const layout=LyricLayoutStage.create(),duration=Number(seek.max);
+    let source='sample',time=.55,start=0,last=0,animation=0,revision=0,playing=false;
+    seek.value=String(time);
+    function syncControls(){
+      for(const button of sourceButtons)button.setAttribute('aria-pressed',String(button.dataset.previewSource===source));
+      play.hidden=seek.hidden=source==='live';
+      play.textContent=playing?'暂停样本':time>=duration?'重播样本':'播放样本';
+      apply.disabled=stageStyle()===choice.value;
+    }
+    function draw(sample){
+      if(!card.isConnected||panel.hidden||document.hidden)return;
+      const id=choice.value,options=prefs.modeLyrics?.[id]||{};
+      const live=source==='live';
+      const lines=live?state.lyrics:rehearsalSample;
+      const clock=live?(sample?.time??MusicSpace.clock()-ListeningTools.offset()/1000):time;
+      const index=live?(sample?.index??ListeningEngine.indexAt(lines,clock)):ListeningEngine.indexAt(lines,clock);
+      layout.render(view,{id,lines,index,time:clock,revision:live?lyricRevision:0,
+        track:live?state.tracks[state.current]:null,translation:live?prefs.translation&&state.lyricTrans:true,
+        companions:live&&id===stageStyle()?stageCompanions():options.companions||'translation',emptyText:live?'当前歌曲暂无歌词':'',
+        entrance:options.appearance,size:options.size??100,quiet:reduced(),
+        seeking:live&&audio.seeking,seek:live?lyricSeekRevision:revision,paint:options.paint,
+        family:LYRIC_FONTS[options.font]?.family,weight:options.weight},decorate);
+    }
+    function stopSample(){
+      cancelAnimationFrame(animation);
+      animation=0;
+      playing=false;
+      syncControls();
+    }
+    function tick(now){
+      animation=0;
+      if(!card.isConnected||panel.hidden||document.hidden){stopSample();return;}
+      if(now-last>=32){
+        last=now;
+        time=Math.min(duration,(now-start)/1000);
+        seek.value=String(time);
+        draw();
+      }
+      if(time<duration)animation=requestAnimationFrame(tick);
+      else stopSample();
+    }
+    play.onclick=()=>{
+      if(playing){stopSample();return;}
+      if(time>=duration){time=0;revision++;}
+      start=performance.now()-time*1000;
+      last=0;
+      playing=true;
+      syncControls();
+      animation=requestAnimationFrame(tick);
+    };
+    seek.oninput=()=>{
+      time=Number(seek.value);
+      revision++;
+      if(playing)start=performance.now()-time*1000;
+      draw();
+      syncControls();
+    };
+    for(const button of sourceButtons)button.onclick=()=>{
+      if(source===button.dataset.previewSource)return;
+      stopSample();
+      source=button.dataset.previewSource;
+      layout.hide();
+      syncControls();
+      draw();
+    };
+    choice.onchange=()=>{layout.hide();syncControls();draw();};
+    apply.onclick=()=>{set('stageStyle',choice.value);syncControls();};
+    syncControls();
+    return {card,draw,follow:sample=>{if(source==='live')draw(sample);},suspend:stopSample,
+      destroy:()=>{stopSample();layout.destroy();card.remove();}};
+  }
+
   function renderMenu(){
     if(!panel||panel.hidden)return;
     const roots=menuTree();if(menuKind==='settings'&&(!menuPath.length||!roots.some(i=>i.label===menuPath[0]&&i.children)))menuPath=roots.find(i=>i.children)?[roots.find(i=>i.children).label]:[];
@@ -768,6 +864,7 @@
     if(menuKind==='settings')syncNavigation(roots);
     const stamp=JSON.stringify([menuKind,menuPath,id,sceneReady,items.map(i=>[i.label,i.detail,i.selected,!!i.children])]);if(menuStamp===stamp)return;menuStamp=stamp;
     const focused=panel.contains(document.activeElement)?document.activeElement.dataset.menuKey:null,path=menuPath.join('/'),scroll=panel.dataset.path===path?panel.querySelector('.studio-menu-list')?.scrollTop||0:0;panel.dataset.path=path;
+    clearStagePreview();
     panel.replaceChildren();const head=document.createElement('header');head.innerHTML='<button type="button" aria-label="返回上级">←</button><div><strong>'+escape(title)+'</strong></div><button type="button" aria-label="关闭空间菜单">×</button>';panel.append(head);
     head.firstElementChild.dataset.menuKey='back';head.lastElementChild.dataset.menuKey='close';
     const backDepth=menuKind==='spaces'?0:1;head.firstElementChild.disabled=menuPath.length<=backDepth;head.firstElementChild.onclick=()=>{if(menuPath.length>backDepth){menuPath.pop();renderMenu();}};head.lastElementChild.onclick=()=>closeMenu();
@@ -777,6 +874,12 @@
       return;
     }
     if(isFont)return;
+    if(path==='排演预览'){
+      stagePreview=createStagePreview();
+      panel.append(stagePreview.card);
+      stagePreview.draw();
+      return;
+    }
     if(menuKind==='settings'&&menuPath.length===1&&['歌词排布','歌词出现'].includes(menuPath[0])){
       const [name,copy]=lyricProfile(settingsMode()),intro=document.createElement('div');
       intro.className='studio-mode-intro';intro.innerHTML='<h3>'+escape(name)+'</h3><p>'+escape(menuPath[0]==='歌词出现'?'所选出场方式只用于这个模式。':copy)+'</p>';
@@ -821,7 +924,9 @@
   function keyboard(e){
     if(e.defaultPrevented)return true;if(e.isComposing||e.keyCode===229)return true;
     const menuVisible=!panel.hidden&&(menuKind==='spaces'?panel.matches(':popover-open'):panel.getClientRects().length);
+    const editable=e.target?.closest?.('input,textarea,select,[contenteditable="true"],[role="slider"]');
     if(menuVisible&&(menuKind==='spaces'||panel.contains(document.activeElement))){
+      if(editable&&e.key!=='Escape')return false;
       if(e.key==='Escape'||e.key==='ArrowLeft'){
         e.preventDefault();e.stopPropagation();
         if(e.key==='Escape'&&menuKind==='spaces'){closeMenu();$('#spaceMenu').focus({preventScroll:true});}
@@ -834,7 +939,7 @@
       if(e.key==='Tab'&&menuKind==='spaces'){trapOverlayFocus(e,panel);return true;}
       if(menuKind==='spaces')return true;
     }
-    if(e.target?.closest?.('input,textarea,select,[contenteditable="true"],[role="slider"],.room-submenu[open],dialog[open]'))return false;
+    if(editable||e.target?.closest?.('.room-submenu[open],dialog[open]'))return false;
     if(e.target?.closest?.('.queue-poster,.browse-poster')&&['Enter','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return true;
     if($('#effectPanel')?.classList.contains('open')||$('#queueDrawer')?.classList.contains('open')||$('#commandCenter')?.classList.contains('show')||$('#shortcutOverlay')?.classList.contains('show'))return false;
     const alt=e.altKey,ctrl=e.ctrlKey||e.metaKey;
@@ -911,7 +1016,7 @@
     $('#effectPanel .scenes')?.prepend(scenePolicy);
     const lyric=document.createElement('div');lyric.id='deckLyric';lyric.hidden=true;lyric.setAttribute('aria-label','唱片歌词');$('.turntable-stage').append(lyric);
     const sidebar=document.createElement('div');sidebar.className='studio-sidebar';sidebar.innerHTML='<small>聆听设计</small><button type="button" aria-label="歌词与舞台设置" title="歌词与舞台设置"><span class="studio-sidebar-label">歌词与舞台</span><span class="studio-sidebar-icon">♫</span></button><button type="button" aria-label="场景与氛围设置" title="场景与氛围设置"><span class="studio-sidebar-label">场景与氛围</span><span class="studio-sidebar-icon">✧</span></button>';$('aside.sidebar')?.append(sidebar);if(!sidebar.isConnected)$('.sidebar')?.append(sidebar);sidebar.children[1].onclick=()=>openMenu(sceneSettings()?'场景歌词':'歌词排布');sidebar.children[2].id='studioAtmosphereButton';sidebar.children[2].onclick=openAtmosphere;
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){chatScroll=null;chatDrag=null;readingScroll=null;lastLayout='';}});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){stagePreview?.suspend();chatScroll=null;chatDrag=null;readingScroll=null;lastLayout='';}});
     const body=$('#lyricStageBody');body.tabIndex=0;body.setAttribute('aria-label','滚动浏览歌词');
     body.addEventListener('wheel',pauseFollow,{passive:true});body.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('button'))return;scrollDrag={id:e.pointerId,y:e.clientY,top:body.scrollTop,moved:false};});
     body.addEventListener('pointermove',e=>{if(!scrollDrag||e.pointerId!==scrollDrag.id)return;const dy=e.clientY-scrollDrag.y;if(Math.abs(dy)>7){if(!scrollDrag.moved)pauseFollow();scrollDrag.moved=true;body.setPointerCapture(e.pointerId);body.scrollTop=scrollDrag.top-dy;}});
@@ -926,7 +1031,7 @@
       if(!panel.hidden&&(panel.contains(e.target)||e.key==='Escape')&&keyboard(e))e.stopPropagation();
     },true);
     $('#panelTabs').addEventListener('click',e=>{const tab=e.target.closest('[data-panel-tab]');if(tab&&tab.dataset.panelTab!=='listening')closeMenu(true);},true);
-    const originalClose=closePanel;closePanel=function(...args){if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;menuPath=[];return originalClose(...args);};
+    const originalClose=closePanel;closePanel=function(...args){clearStagePreview();if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;menuPath=[];return originalClose(...args);};
     const oldSync=ListeningDesign.sync;ListeningDesign.sync=function(...args){const r=oldSync(...args);sync();return r;};
     const oldView=switchView;switchView=function(...args){leave();const result=oldView(...args);sync();return result;};
     const shortcuts=$('#shortcutOverlay');if(shortcuts){const block=document.createElement('p');block.className='studio-shortcut-note';block.textContent='聆听快捷键：Alt+1…6 切换空间；Ctrl+, 聆听设置；↑↓ 音量；←→ 切歌。歌词阅读中 ↑↓ / PageUp / PageDown 滚动；封面墙中方向键选歌；队列墙直接输入筛选，空格播放 / 暂停，Esc 清除筛选。输入框与滑块优先使用自身按键。';shortcuts.append(block);}

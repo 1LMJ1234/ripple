@@ -78,9 +78,6 @@ body[data-single-mode="stage"] :is(.cover-wrap,.track-copy,.focus-lyric) { displ
 #performanceLine { font:600 clamp(28px,4.6vw,76px)/1.5 Georgia,'Songti SC','SimSun',serif; text-wrap:balance; color:var(--text-primary); letter-spacing:.04em; max-width:1100px; animation:lyricBreath 8s ease-in-out infinite; }
 #performanceLine span { color:var(--text-secondary); transition:color 120ms ease; }
 #performanceLine .sung { color:var(--accent); }
-#performancePrevious,#performanceNext { font-size:clamp(14px,1.4vw,22px); color:var(--text-secondary); opacity:.6; margin:0; }
-#performanceNext { border:0; padding:10px; background:transparent; min-height:40px; }
-#performanceTranslation { font-size:clamp(13px,1.2vw,20px); color:var(--text-secondary); margin:0; }
 .performance-footer { display:flex; justify-content:center; align-items:center; gap:14px; font-size:11px; color:var(--text-secondary); }
 .performance-footer button { min-height:40px; border:1px solid var(--border-subtle); border-radius:10px; background:rgba(var(--paper-rgb),.7); padding:8px 14px; }
 .performance-footer::before { content:''; position:absolute; bottom:52px; width:80px; height:2px; background:var(--accent); transform:scaleX(var(--line-progress)); transform-origin:left; }
@@ -159,9 +156,7 @@ body.reduced-motion *,body.comfort-motion #performanceLine { animation-duration:
 .performance-planes { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:-1; display:none; }
 #performanceStage[data-style="kinetic"] { overflow:hidden; isolation:isolate; }
 #performanceStage[data-style="kinetic"] .performance-planes { display:block; }
-.performance-planes::before,.performance-planes::after { content:''; position:absolute; width:130%; left:-15%; top:38%; height:26%; background:rgba(var(--paper-rgb),.8); border-block:1px solid rgba(var(--ink-rgb),.08); transform:rotate(var(--line-angle)); transition:transform 1.4s cubic-bezier(.2,.8,.2,1); }
-.performance-planes::after { height:1px; top:72%; background:rgba(var(--ink-rgb),.15); transform:rotate(calc(var(--line-angle) - 8deg)); }
-#performanceEcho { position:absolute; top:20%; left:-5%; width:110%; font-size:clamp(70px,12vw,220px); font-weight:800; line-height:1.2; white-space:nowrap; color:var(--text-primary); opacity:.055; rotate:-8deg; filter:blur(1px); }
+.performance-planes::before { content:''; position:absolute; }
 #performanceStage[data-style="kinetic"] #performanceLine { font-family:'HarmonyOS Sans SC','Segoe UI','Microsoft YaHei',sans-serif; font-weight:700; text-shadow:0 2px 22px rgba(var(--paper-rgb),.6); }
 #performanceLine .stage-glyph { display:inline-block; white-space:pre; color:var(--text-primary); }
 #performanceLine { overflow-y:auto; overflow-wrap:anywhere; scrollbar-width:none; flex-shrink:0; }

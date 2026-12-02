@@ -18,7 +18,10 @@
     pairs: ['current', 'translation', 'next', 'nextTranslation']
   });
 
-  const extraSubtitleLayouts = Object.freeze([
+  const sceneSubtitleLayouts = Object.freeze([
+    ['auto','场景默认'], ['off','关闭'], ['current','当前句'], ['translation','译文'],
+    ['current-next','当前句＋下一句'], ['current-translation','当前句＋译文'], ['current-reading','当前句＋罗马音'],
+    ['translation-current','译文＋当前句'], ['triple','当前句＋译文＋下一句'],
     ['reading','罗马音'], ['reading-current','罗马音＋当前句'],
     ['current-translation-reading','当前句＋译文＋罗马音'], ['reading-translation-next','罗马音＋译文＋下一句']
   ]);
@@ -159,7 +162,7 @@
     return fontLoads.get(family);
   }
 
-  const api = { fontStack, fontVersion, language, tagLanguage, hasSubtitleLayout, lyricSection, subtitleRows, companionRows, companionLayouts, extraSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
+  const api = { fontStack, fontVersion, language, tagLanguage, hasSubtitleLayout, lyricSection, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);

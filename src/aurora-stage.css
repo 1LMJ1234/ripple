@@ -20,5 +20,4 @@ body.focus-hide #performanceStage[data-studio-style="aurora"] .stage-record { tr
 #performanceStage[data-studio-style="aurora"] #performanceDots i.filled { background:var(--aurora-b); }
 #studioMenu .studio-option[data-stage-preview] { min-height:100px; position:relative; overflow:hidden; isolation:isolate; }
 #studioMenu .studio-option[data-stage-preview]::before { content:''; position:absolute; inset:0; z-index:-1; opacity:.15; background:radial-gradient(ellipse at 15% 100%,#ad64e9,transparent 65%),radial-gradient(ellipse at 85% 0%,#39d9ba,transparent 70%); }
-#studioMenu .studio-option[data-stage-preview] strong::after { content:'  NEW'; font-size:9px; letter-spacing:1px; color:var(--accent); }
 @media(max-width:1000px) { #performanceStage[data-studio-style="aurora"] .stage-record::after { display:none; } #performanceStage[data-studio-style="aurora"] .camera-line { width:88%; } }

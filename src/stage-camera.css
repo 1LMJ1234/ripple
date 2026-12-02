@@ -100,7 +100,7 @@ html[data-theme] #performanceStage[data-studio-style="panorama"] :is(.camera-tex
 #performanceStage[data-studio-style="horizon"] .camera-line { width:66%; }
 #performanceStage .performance-planes { pointer-events:none; }
 #performanceStage .performance-planes::before { inset:10% 0; width:auto; height:auto; border:0; background:radial-gradient(ellipse,rgba(var(--accent-rgb),.045),transparent 70%); transform:none; }
-#performanceStage .performance-planes::after,#performanceEcho { display:none; }
+#performanceStage .performance-planes::after { display:none; }
 /* Album identity is one compact anchor; actions have a separate reserved rail. */
 html[data-theme] #performanceStage .stage-record {
   position:absolute; top:0; bottom:auto; left:0; width:clamp(140px,32%,320px);

@@ -14,6 +14,28 @@ html[data-theme] :is(button,summary,input,select,[tabindex]):focus-visible { out
 #studioMenu { position:fixed; left:calc(var(--ui-sidebar-width) + 28px); top:calc(var(--ui-header-height) + 66px); width:340px; max-width:calc(100vw - 32px); max-height:calc(100vh - var(--ui-header-height) - var(--ui-transport-height) + 6px); z-index:120;
   border:1px solid var(--border-subtle); border-radius:20px; padding:10px; color:var(--text-primary); background:rgba(var(--paper-rgb),.96); backdrop-filter:blur(24px) saturate(120%); box-shadow:var(--surface-shadow); overflow:hidden; display:flex; flex-direction:column; }
 #studioMenu[hidden] { display:none; }
+.studio-stage-preview { display:grid; gap:12px; padding:4px 0; }
+.studio-stage-preview > label { display:grid; gap:6px; font-size:12px; color:var(--text-secondary); }
+.studio-stage-preview select { width:100%; min-height:34px; }
+.studio-preview-sources,.studio-preview-controls { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.studio-preview-sources button,.studio-preview-controls button {
+  min-height:34px; padding:5px 12px; border:1px solid var(--border-subtle); border-radius:10px;
+  background:var(--surface-base); color:var(--text-primary); font-size:12px;
+}
+.studio-preview-sources button[aria-pressed="true"],.studio-preview-controls button[data-preview-action="apply"]:not(:disabled) {
+  background:color-mix(in srgb,var(--accent) 13%,var(--surface-base));
+  border-color:color-mix(in srgb,var(--accent) 38%,var(--border-subtle));
+}
+.studio-preview-controls input { flex:1 1 110px; min-width:0; }
+.studio-preview-controls [hidden] { display:none; }
+.studio-preview-view {
+  position:relative; isolation:isolate; min-height:244px; overflow:hidden; border:1px solid var(--border-subtle); border-radius:16px;
+  background:radial-gradient(ellipse at 22% 22%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 68%),var(--surface-base);
+}
+.studio-preview-view .folio-stage { inset:10px 14px; border-block-start:none; }
+.studio-preview-view .folio-lines { font-family:var(--folio-family,var(--lyric-font-family,system-ui)); }
+.studio-preview-view .folio-row[data-role="current"] .folio-line { font-weight:var(--folio-weight,700); }
+#studioMenu .studio-preview-view .folio-stage > header { padding:4px 1px 8px; }
 #studioMenu header { display:flex; gap:14px; padding:8px 4px 12px; align-items:center; border-bottom:1px solid var(--border-subtle); }
 #studioMenu header>div { flex:1; } #studioMenu header small { display:block; font-size:9px; letter-spacing:1px; color:var(--text-secondary); margin-bottom:4px; }
 #studioMenu header strong { font-size:14px; font-weight:550; }
@@ -97,12 +119,9 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage { color:var(--
 #performanceStage .performance-poem[hidden] { display:none; }
 #performanceStage .performance-planes[hidden] { display:none!important; }
 #performanceStage #performanceLine { color:var(--text-primary); scrollbar-width:none; }
-#performanceStage #performancePrevious,#performanceStage #performanceNext { color:var(--text-secondary); }
-#performanceStage .performance-planes::after { background:rgba(var(--ink-rgb),.025); }
 
 #performanceStage[data-studio-style="cinema"] #performanceLine { font-family:Georgia,'Songti SC',serif; font-weight:400; letter-spacing:.055em; }
 #performanceStage[data-studio-style="chat"] .stage-record { display:none; }
-#performanceStage[data-studio-style="chat"] .performance-meta { display:none; }
 #performanceStage[data-studio-style="chat"] .performance-footer { bottom:0; }
 #performanceStage .performance-footer button { min-height:40px; background:rgba(var(--paper-rgb),.5); color:var(--text-primary); border:1px solid var(--border-subtle); border-radius:11px; padding:8px 12px; }
 #chatStage { position:absolute; top:20px; bottom:70px; left:12%; right:9%; display:flex; flex-direction:column; overflow:hidden; border-radius:0; border:0; background:transparent; padding:12px; }

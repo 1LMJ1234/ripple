@@ -76,9 +76,7 @@
         ||(layer.dataset.clonedStage==='pvStageCaption'?layer.querySelector('p'):null);
       if(!current)continue;
       current.textContent=line?.text||'';
-      for(const other of layer.querySelectorAll('.folio-row:not([aria-current="true"]), .folio-companions, [data-cloned-stage="performancePrevious"], [data-cloned-stage="performanceNext"]'))other.hidden=true;
-      const translation=layer.querySelector('[data-cloned-stage="performanceTranslation"]');
-      if(translation)translation.hidden=true;
+      for(const other of layer.querySelectorAll('.folio-row:not([aria-current="true"]),.folio-companions,.camera-translation'))other.hidden=true;
       if(layer.dataset.clonedStage==='pvStageCaption')layer.querySelector('small').hidden=true;
     }
   }
