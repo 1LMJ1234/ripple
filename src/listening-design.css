@@ -27,8 +27,21 @@ html[data-theme] body.listening-collage[data-playback-view][data-view="player"] 
    Only the dock is positioned; its children cannot cover each other. */
 html[data-theme] body.listening-collage #playerView .mode-header { position:fixed; inset:calc(var(--ui-header-height) + 18px) 24px auto auto; width:max-content; min-height:0; z-index:31; opacity:1; visibility:visible; transform:none; filter:none; }
 body.listening-collage #playerView .header-actions { position:static; display:grid; grid-template-columns:auto 38px 38px; align-items:center; gap:10px; }
-#collageJourney { display:flex; padding:5px; gap:5px; border-radius:16px; }
-#collageJourney button { min-height:40px; border:0; background:transparent; font-size:12px; border-radius:10px; padding:9px 14px; }
+#collageJourney {
+  display:flex; padding:4px; gap:3px; border-radius:15px;
+  color:var(--text-primary); background:color-mix(in srgb,var(--bg-raised) 93%,transparent);
+  border:1px solid var(--border-subtle); box-shadow:0 3px 12px var(--surface-cast);
+}
+#collageJourney button {
+  min-height:36px; border:1px solid transparent; color:inherit; background:transparent;
+  font-size:12px; border-radius:9px; padding:7px 11px; white-space:nowrap;
+}
+#collageJourney button[hidden] {display:none;}
+#collageJourney button:hover {background:var(--state-hover);}
+#collageJourney button[aria-pressed="true"] {
+  background:color-mix(in srgb,var(--accent) 16%,var(--bg-raised)); border-color:color-mix(in srgb,var(--accent) 33%,transparent);
+  color:var(--text-primary);
+}
 #collageJourney:has(button:not([hidden])) { display:flex; }
 #collageJourney:has(#collageStage[hidden]) { display:none; }
 @media(max-width:1279px) {

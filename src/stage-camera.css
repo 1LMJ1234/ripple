@@ -2,13 +2,15 @@
 /* A clear focal aperture, with progressively stronger blur toward the outside. */
 #collageCenterBlur {
   position:absolute; left:0; top:0; z-index:4; pointer-events:none; user-select:none;
+  will-change:transform;
+  animation:collage-blur-enter 120ms ease-out both;
+}
+#collageCenterBlur[data-fallback] {
   backdrop-filter:blur(var(--collage-effective-blur,var(--collage-blur-strength,16px)));
   mask-image:radial-gradient(
     circle var(--collage-focus-radius,240px) at var(--collage-focus-x,50%) var(--collage-focus-y,50%),
     transparent 30%,rgba(0,0,0,.12) 55%,rgba(0,0,0,.5) 100%,#000 180%
   );
-  will-change:transform;
-  animation:collage-blur-enter 120ms ease-out both;
 }
 #collageCenterBlur[hidden] { display:none; }
 #collageViewport[data-blur="center"] .queue-poster { z-index:0; }

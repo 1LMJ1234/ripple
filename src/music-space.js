@@ -11,14 +11,34 @@
   let atmosphere={mode:'off',strength:16,spread:60};
   try{const saved=JSON.parse(localStorage.getItem('ripple-collage-atmosphere-v1')||'{}');atmosphere={mode:saved?.mode==='center'?'center':'off',strength:[8,16,24].includes(saved?.strength)?saved.strength:16,spread:[40,60,80].includes(saved?.spread)?saved.spread:60};}catch{}
   let atmosphereStamp='',blurSize={width:0,height:0},blurFocus=null,blurTarget=null,blurRaf=0,blurTime=0,blurCamera={...camera},blurFollows=false,blurPaint='',blurTransform='',blurPointer=null;
+  let blurImage=null,artRaf=0,blurPosters=[],blurBackdrop='#e5dfd2';
   function stopBlur(){cancelAnimationFrame(blurRaf);blurRaf=0;blurTime=0;}
+  function invalidateBlur(){
+    blurImage?.invalidate();
+    blurPaint='';
+  }
+  function coverLoaded(){
+    if(!blurImage)return;
+    invalidateBlur();
+    if(!artRaf)artRaf=requestAnimationFrame(()=>{artRaf=0;paintBlur();});
+  }
+  function syncBlurMaterial(){
+    if(!blurImage)return;
+    blurBackdrop=getComputedStyle($('#collageViewport')).getPropertyValue('--bg-raised').trim()||'#e5dfd2';
+    paintBlur();
+  }
   function paintBlur(){
     const layer=$('#collageCenterBlur');if(!layer||layer.hidden||!blurFocus)return;
     // Counter the wall camera so its covers move under one viewport-sized sampler.
     const transform=`translate3d(${-camera.x}px,${-camera.y}px,0)`;
     if(blurTransform!==transform){blurTransform=transform;layer.style.transform=transform;}
-    const stamp=[blurFocus.x,blurFocus.y,blurFocus.radius].map(v=>v.toFixed(1)).join('|');
+    const strength=document.body.dataset.glassBudget==='tint'?Math.min(8,atmosphere.strength):atmosphere.strength;
+    const stamp=[blurFocus.x,blurFocus.y,blurFocus.radius,...(blurImage?[camera.x,camera.y,strength]:[])].map(v=>v.toFixed(1)).join('|')+blurBackdrop;
     if(stamp===blurPaint)return;blurPaint=stamp;
+    if(blurImage){
+      blurImage.paint({...blurSize,camera,focus:blurFocus,blur:strength,background:blurBackdrop,posters:blurPosters});
+      return;
+    }
     layer.style.setProperty('--collage-focus-x',blurFocus.x.toFixed(1)+'px');
     layer.style.setProperty('--collage-focus-y',blurFocus.y.toFixed(1)+'px');
     layer.style.setProperty('--collage-focus-radius',blurFocus.radius.toFixed(1)+'px');
@@ -53,7 +73,7 @@
     paintBlur();
     if(!blurRaf&&visible()&&Math.max(...['x','y','radius'].map(key=>Math.abs(blurTarget[key]-blurFocus[key])))>=.12)blurRaf=requestAnimationFrame(blurFrame);
   }
-  function flushWallPointer(){
+  function flushWallPointer(present=true){
     pointerFrame=0;
     const sample=pointerSample;pointerSample=null;
     if(!sample||view!=='collage'||!visible())return;
@@ -61,14 +81,14 @@
     const x=sample.x-box.left,y=sample.y-box.top;
     if(atmosphere.mode==='center'){
       blurPointer={x,y};
-      placeBlur();
+      if(present)placeBlur();
     }
     if(sample.hover&&!drag)hoverAt(sample,x,y);
   }
   function queueWallPointer(e,hover=false){
     if(!hover&&atmosphere.mode!=='center')return;
     pointerSample={x:e.clientX,y:e.clientY,time:e.timeStamp,hover};
-    if(!pointerFrame)pointerFrame=requestAnimationFrame(flushWallPointer);
+    if(!pointerFrame)pointerFrame=requestAnimationFrame(()=>flushWallPointer());
   }
   function cancelWallPointer(){
     cancelAnimationFrame(pointerFrame);pointerFrame=0;pointerSample=null;
@@ -82,13 +102,28 @@
     const layer=$('#collageCenterBlur'),viewport=$('#collageViewport');if(!layer||!viewport)return;
     w??=viewport.clientWidth;h??=viewport.clientHeight;
     const active=visible()&&view==='collage';
+    const focusToggle=$('#collageFocusToggle');
+    if(focusToggle){
+      focusToggle.hidden=!active||!entries.length;
+      const pressed=String(atmosphere.mode==='center');
+      if(focusToggle.getAttribute('aria-pressed')!==pressed)focusToggle.setAttribute('aria-pressed',pressed);
+    }
     if(!active)cancelWallPointer();
-    const enabled=active&&atmosphere.mode==='center'&&w>0&&h>0;
+    const enabled=active&&atmosphere.mode==='center'&&entries.length>0&&w>0&&h>0;
     const stamp=[enabled,atmosphere.mode,atmosphere.strength,atmosphere.spread,w,h].join('|');if(stamp===atmosphereStamp)return;atmosphereStamp=stamp;
     layer.hidden=!enabled;viewport.dataset.blur=atmosphere.mode;
-    if(layer.hidden){stopBlur();blurPointer=null;blurFocus=null;blurTarget=null;blurFollows=false;blurPaint='';return;}
+    if(layer.hidden){
+      stopBlur();cancelAnimationFrame(artRaf);artRaf=0;
+      blurImage?.dispose();blurImage=null;
+      blurPointer=null;blurFocus=null;blurTarget=null;blurFollows=false;blurPaint='';
+      return;
+    }
+    blurImage??=QueueFocus.create(layer);
+    layer.toggleAttribute('data-fallback',!blurImage);
     layer.style.setProperty('--collage-blur-strength',atmosphere.strength+'px');
-    blurSize={width:w,height:h};layer.style.width=w+'px';layer.style.height=h+'px';placeBlur();
+    blurSize={width:w,height:h};layer.style.width=w+'px';layer.style.height=h+'px';
+    blurBackdrop=getComputedStyle(viewport).getPropertyValue('--bg-raised').trim()||'#e5dfd2';
+    invalidateBlur();placeBlur();
   }
   function setAtmosphere(patch={}){
     if(['off','center'].includes(patch.mode))atmosphere.mode=patch.mode;
@@ -114,9 +149,10 @@
   const entryFor=r=>entries[r.index%entries.length];
   const instanceFor=r=>entryFor(r).queueEntryId+'@'+r.tile+(r.index>=entries.length?':fill-'+r.index:'');
   function moveWall(){
+    if(drag?.moved&&pointerSample){cancelAnimationFrame(pointerFrame);flushWallPointer(false);}
     const world=$('#collageWorld');world.style.transform=`translate3d(${camera.x}px,${camera.y}px,0)`;
-    placeBlur();
     if(Math.hypot(camera.x-wallPaint.x,camera.y-wallPaint.y)>64){wallPaint={...camera};renderWall();}
+    else placeBlur();
   }
   function panFrame(now){
     wallRaf=0;if(!visible()||view!=='collage'){cameraTarget=null;velocity={x:0,y:0};return;}
@@ -193,7 +229,7 @@
     if(!entries.some(e=>e.queueEntryId===selected)){selected='';selectedInstance='';}
     const width=$('#collageViewport').clientWidth,height=$('#collageViewport').clientHeight;
     if(next!==signature||width!==fieldWidth||height!==fieldHeight||!field){rects=wallLayout();field=ListeningEngine.spatialIndex(rects,320,0);fieldWidth=width;fieldHeight=height;worldBottom=field.height;}
-    if(next!==signature){signature=next;for(const [key,n]of nodes)if(!entryByKey.has(n.dataset.entry)){n.remove();nodes.delete(key);}}
+    signature=next;
     renderWall(); renderVinyl();window.RecordPlayer3D?.sync();
     syncAtmosphere(width,height);
     if(!raf && visible() && !audio.paused && (view==='collage'||mode==='vinyl'))raf=requestAnimationFrame(tick);
@@ -201,7 +237,10 @@
   function makePoster(e,instance=e.queueEntryId) {
     const card=document.createElement('article');card.className='queue-poster';card.tabIndex=0;card.dataset.entry=e.queueEntryId;card.dataset.instance=instance;
     card.innerHTML='<div class="poster-art"><img alt="" draggable="false"/></div><div class="poster-copy"><small></small><h3></h3><p></p><div class="poster-details" hidden><p class="poster-lyric"></p><button type="button" data-poster-play>播放这首 ↗</button><button type="button" data-poster-lyrics>完整歌词</button></div></div>';
-    card.querySelector('img').addEventListener('error',()=>{const entry=entries.find(e=>e.queueEntryId===card.dataset.entry);if(entry)card.querySelector('img').src=RecordArt.artwork({...entry.track,coverUrl:''});});
+    const image=card.querySelector('img');
+    card._focusArt={image,rect:null};
+    image.addEventListener('load',coverLoaded);
+    image.addEventListener('error',()=>{const entry=entries.find(e=>e.queueEntryId===card.dataset.entry);if(entry)image.src=RecordArt.artwork({...entry.track,coverUrl:''});});
     card.addEventListener('click',event=>{
       if(drag?.moved)return;
       const entry=entries.find(e=>e.queueEntryId===card.dataset.entry);if(!entry)return;
@@ -226,6 +265,7 @@
     if(view!=='collage'||!visible())return;
     const viewport=$('#collageViewport'),w=viewport.clientWidth,h=viewport.clientHeight,safe=wallSafe();
     const keep=new Set();
+    let artChanged=false;
     if(!field)return;
     const wallVisible=entries.length===1?rects.map(r=>({...r,tile:'0:0'})):field.periodic({x:-camera.x-180,y:-camera.y-180,width:w+360,height:h+360});
     wallVisible.sort((a,b)=>Math.hypot(a.x+camera.x-w/2,a.y+camera.y-h/2)-Math.hypot(b.x+camera.x-w/2,b.y+camera.y-h/2));
@@ -233,7 +273,10 @@
     wallVisible.slice(0,100).forEach(r=>{
       const e=entryFor(r),instance=instanceFor(r);keep.add(instance);const card=nodes.get(instance)||makePoster(e,instance);card._wallRect=r;
       const geometry=[r.x,r.y,r.width,r.height].join('|'),changed=card.dataset.geometry&&card.dataset.geometry!==geometry;const old=card._previousRect;
-      if(!old||changed){card.dataset.geometry=geometry;card._previousRect={...r};Object.assign(card.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});}
+      if(!old||changed){
+        artChanged=true;card._focusArt.rect=r;card.dataset.geometry=geometry;card._previousRect={...r};
+        Object.assign(card.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
+      }
       const lift=ListeningEngine.posterLift(r,{width:w,height:entries.length===1?safe.bottom-safe.top+36:h});if(card._lift!==lift){card._lift=lift;card.style.setProperty('--poster-lift',lift);}
       if(changed&&old&&motionAllowed()&&!drag){card.getAnimations().forEach(a=>a.cancel());card.animate([{transform:`translate(${old.x-r.x}px,${old.y-r.y}px) scale(${old.width/r.width},${old.height/r.height})`},{transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});}
       const expanded=instance===selectedInstance&&e.queueEntryId===selected;
@@ -245,7 +288,7 @@
       if(e.track.id===current()?.id)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
       const art=card.querySelector('.poster-art');
       const artKey=e.track.id+':'+(e.track.coverUrl||'');
-      if(art.dataset.cover!==artKey){art.dataset.cover=artKey;art.querySelector('img').src=RecordArt.artwork(e.track);}
+      if(art.dataset.cover!==artKey){artChanged=true;art.dataset.cover=artKey;card._focusArt.image.src=RecordArt.artwork(e.track);}
       card.querySelector('small').textContent=e.track.id===current()?.id?'● 正在播放':String(e.position+1).padStart(2,'0')+' · 队列';
       card.querySelector('h3').textContent=e.track.title;card.querySelector('.poster-copy > p').textContent=e.track.artist;
       card.querySelector('.poster-details').hidden=!expanded;
@@ -253,7 +296,8 @@
       card.querySelector('[data-poster-play]').disabled=Boolean(e.track.sourceUnavailable);
       card.querySelector('[data-poster-play]').textContent=e.track.id===current()?.id?(audio.paused?'继续播放 ↗':'暂停播放'):'播放这首 ↗';
     });
-    for(const[key,n]of nodes)if(!keep.has(key)){n.remove();nodes.delete(key);}
+    for(const[key,n]of nodes)if(!keep.has(key)){artChanged=true;n.remove();nodes.delete(key);}
+    if(artChanged){blurPosters=Array.from(nodes.values(),node=>node._focusArt);invalidateBlur();}
     $('#collageWorld').style.transform=`translate3d(${camera.x}px,${camera.y}px,0)`;
     placeBlur();
     $('#collageEmpty').hidden=entries.length>0;
@@ -359,8 +403,11 @@
     for(const button of toolbar.querySelectorAll('[data-playback-view]')){
       button.onclick=()=>ListeningDesign.go(button.dataset.playbackView==='collage'?'collage':'immersive');
     }
-    const collage=document.createElement('section');collage.id='collageViewport';collage.hidden=true;collage.setAttribute('aria-label','当前播放队列拼贴');collage.innerHTML='<div id="collageWorld"><div id="collageCenterBlur" aria-hidden="true" hidden></div></div><div id="collageEmpty"><strong>队列还没有唱片</strong><p>从音乐库播放歌曲，或通过队列入口添加下一首。</p></div>';
+    const collage=document.createElement('section');collage.id='collageViewport';collage.hidden=true;collage.setAttribute('aria-label','当前播放队列拼贴');collage.innerHTML='<div id="collageWorld"><canvas id="collageCenterBlur" aria-hidden="true" hidden></canvas></div><div id="collageEmpty"><strong>队列还没有唱片</strong><p>从音乐库播放歌曲，或通过队列入口添加下一首。</p></div>';
     $('#playerView').append(collage);
+    const blurMaterialObserver=new MutationObserver(syncBlurMaterial);
+    blurMaterialObserver.observe(document.body,{attributes:true,attributeFilter:['data-glass-budget']});
+    blurMaterialObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     const search=document.createElement('div');search.id='collageSearchBar';search.hidden=true;search.innerHTML='<label for="collageSearch" aria-label="筛选队列">⌕</label><input id="collageSearch" type="search" autocomplete="off" placeholder="找一首歌、歌手或专辑…" aria-label="筛选当前队列"><span id="collageSearchStatus" role="status"></span><button type="button" id="collageClearSearch" aria-label="清除筛选">×</button>';$('#playerView').append(search);
     const input=search.querySelector('input');input.addEventListener('compositionstart',()=>{queryComposing=true;clearTimeout(queryTimer);});input.addEventListener('compositionend',()=>{queryComposing=false;clearTimeout(queryTimer);queryTimer=setTimeout(()=>filter(input.value),100);});input.addEventListener('input',()=>{clearTimeout(queryTimer);if(!queryComposing)queryTimer=setTimeout(()=>filter(input.value),100);});
     $('#collageClearSearch').onclick=()=>{clearTimeout(queryTimer);input.value='';filter('');input.focus();};
@@ -387,14 +434,13 @@
       if(!e.isPrimary||drag&&drag.id!==e.pointerId)return;
       if(!drag){if(e.pointerType!=='touch')queueWallPointer(e,true);return;}
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-      if(e.pointerType!=='touch')queueWallPointer(e);
-      if(!drag.moved&&Math.hypot(dx,dy)<=6)return;
+      if(!drag.moved&&Math.hypot(dx,dy)<=6){if(e.pointerType!=='touch')queueWallPointer(e);return;}
       drag.moved=true;followSuspended=true;collage.setPointerCapture(e.pointerId);
       const now=performance.now(),dt=Math.max(8,now-drag.lastTime);
       velocity={x:Math.max(-28,Math.min(28,(e.clientX-drag.lastX)*16/dt)),y:Math.max(-28,Math.min(28,(e.clientY-drag.lastY)*16/dt))};
       drag.lastX=e.clientX;drag.lastY=e.clientY;drag.lastTime=now;cameraTarget={x:drag.cx+dx,y:drag.cy+dy};
       if(!wallRaf)wallRaf=requestAnimationFrame(panFrame);
-      if(e.pointerType==='touch')queueWallPointer(e);
+      queueWallPointer(e);
     });
     collage.addEventListener('pointerup',e=>{
       if(drag?.id!==e.pointerId)return;
@@ -436,5 +482,5 @@
   }
   window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,frame,positionNeedle,
     get view(){return view;},get mode(){return mode;},get style(){return style;},
-    inspect:()=>({view,mode,style,entries:entries.length,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,preview,raf,wallRaf,hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
+    inspect:()=>({view,mode,style,entries:entries.length,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf,blurImage:blurImage?.inspect()||null,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,preview,raf,wallRaf,hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
 })();

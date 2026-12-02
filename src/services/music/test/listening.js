@@ -16,4 +16,13 @@ assert.equal(validSegment(9.5, 10, 10), true);
 const media = { seekable: { length: 2, start: n => [2, 7][n], end: n => [5, 10][n] } };
 assert.equal(canSeek(media, 3), true); assert.equal(canSeek(media, 6), false);
 assert.equal(canSeek({ seekable: { length: 0 } }, 0), false);
+const QueueFocus = require('../../../queue-focus');
+for(const [width,height] of [[760,490],[1440,848],[3840,2160],[1600,2400]]){
+  const raster=QueueFocus.rasterSize(width,height);
+  assert(raster.scale>0&&raster.scale<=.5);
+  assert(raster.plateWidth<=768&&raster.plateHeight<=512,'blur texture stays bounded at large and tall sizes');
+  assert(raster.plateWidth>raster.width&&raster.plateHeight>raster.height,'camera overscan surrounds the viewport');
+}
+assert.deepEqual(QueueFocus.coverCrop(400,800,200,200),[0,200,400,400]);
+assert.deepEqual(QueueFocus.coverCrop(800,400,200,200),[200,0,400,400]);
 console.log('[PASS] calibration rejects malformed records, bounds storage, and keeps per-track IDs; segments validate length, endpoints and seekable gaps');

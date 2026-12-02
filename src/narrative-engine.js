@@ -2,15 +2,19 @@
 (() => {
  'use strict';
  const {ids,ledScenes,clamp,smooth}=NarrativeCore;
- const defaults={weather:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'shared',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:71,cityYaw:12,cityPosition:"roam",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
+ const defaults={weather:.65,musicLight:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'shared',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:71,cityYaw:12,cityPosition:"roam",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
+ const musicLightScenes=['rain_platform','fogged_car'];
  const nativeFonts={fogFont:['finger','serif','sans','brush','mono','runningInk','wenkai'],cityFont:['sans','serif','brush','mono'],platformFont:[]};
  let stored={};try{stored=JSON.parse(localStorage.getItem('ripple-narrative-v1')||'{}');}catch{}
  const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||71,53,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';if(stored[id]?.autoCamera===false&&!stored[id]?.cityCameraStyle)p.cityCameraStyle='manual';}for(const [key,native]of Object.entries(nativeFonts)){if(!p.fontPreferencesVersion&&p[key]===native[0])p[key]='shared';if(p[key]!=='shared'&&!native.includes(p[key])&&!/^font:[A-Za-z]+$/.test(p[key]))p[key]='shared';}p.fontPreferencesVersion=1;p._initialized=true;if(!LyricPresentation.hasSceneSubtitleLayout(p.subtitleLayout))p.subtitleLayout=defaults.subtitleLayout;return[id,p];}));
  for(const id of ids){
   settings[id].subtitlePreview=stored[id]?.subtitlePreview===true;
   settings[id].subtitleSimultaneous=stored[id]?.subtitleSimultaneous===true;
+  const light=stored[id]?.musicLight;
+  settings[id].musicLight=Number.isFinite(light)?clamp(light):defaults.musicLight;
  }
  const poses=Object.fromEntries(ids.map(id=>[id,{yaw:settings[id].cityYaw,tilt:settings[id].cityTilt,zoom:1,x:0,y:0}]));let active='',last=null,clock=0,G=null,loading=false,generation=0,error='',host=null,controls=null,lyricControls=null,drag=null,lastManual=-1e9,strokes=[];
+ let lightWave=null;
  const stats={frames:0,renderer:'loading',textureUpdates:0},make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
  let saveTimer=0,controlsState='';
  function persist(){localStorage.setItem('ripple-narrative-v1',JSON.stringify(settings));}
@@ -175,9 +179,10 @@
  }
  function renderSubtitles(id,p,s){
   const layout=p.subtitleLayout==='auto'?(id==='fogged_car'?'translation':'off'):p.subtitleLayout;
-  const text={current:s.line?.text,translation:p.translation?s.line?.trans:'',romanization:s.line?.romanization,next:s.next?.text};
+  const line=s.betweenLyrics?null:s.line;
+  const text={current:line?.text,translation:p.translation?line?.trans:'',romanization:line?.romanization,next:s.next?.text};
   const rows=LyricPresentation.subtitleRows(layout,text,p.subtitlePreview);
-  if(p.subtitleSimultaneous&&s.simultaneous){
+  if(line&&p.subtitleSimultaneous&&s.simultaneous){
    text.simultaneous=s.simultaneous;
    rows.push('simultaneous');
   }
@@ -253,7 +258,17 @@
    subtitleWords.forEach((span,index)=>ListeningEngine.paintSweep(span,ListeningEngine.sweepProgress(subtitlePlan.ranges[index],s.time)));
   }
  }
- function setParam(k,value){if(!active||!(k in defaults))return;if(k==="cityTilt")value=clamp(Number(value),53,88);if(['citySize','fogSize','platformSize'].includes(k))value=clamp(Number(value),60,155);if(k==="cityYaw")value=clamp(Number(value),-180,180);if(["cityTilt","cityYaw"].includes(k)&&G){G.reframePending=true;lastManual=performance.now();}if(['weather','fog','headlight','sensitivity','brightness','pace'].includes(k))value=clamp(Number(value),0,2);if(!window.ListeningStudio?.editSceneCaption?.(active,k,value)){settings[active][k]=value;saveSceneSettings();}syncControls(true);scheduleRenderTick();}
+ function setParam(k,value){
+  if(!active||!(k in defaults))return;
+  if(k==='musicLight')value=clamp(Number(value));
+  if(k==='cityTilt')value=clamp(Number(value),53,88);
+  if(['citySize','fogSize','platformSize'].includes(k))value=clamp(Number(value),60,155);
+  if(k==='cityYaw')value=clamp(Number(value),-180,180);
+  if(['cityTilt','cityYaw'].includes(k)&&G){G.reframePending=true;lastManual=performance.now();}
+  if(['weather','fog','headlight','sensitivity','brightness','pace'].includes(k))value=clamp(Number(value),0,2);
+  if(!window.ListeningStudio?.editSceneCaption?.(active,k,value)){settings[active][k]=value;saveSceneSettings();}
+  syncControls(true);scheduleRenderTick();
+ }
 
  function openSceneLyrics(){
   setFocusHidden(false);
@@ -438,7 +453,7 @@
    const readout=document.createElement('output');readout.setAttribute('for',input.id);
    const suffix=['cityTilt','cityYaw'].includes(name)?'°':['citySize','subtitleSize','fogSize','platformSize','fogSpot'].includes(name)?'%':name==='fogMemory'?' 秒':name==='pace'?'×':'';
    const updateReadout=()=>{
-    readout.value=p[name]+suffix;
+    readout.value=name==='musicLight'?Math.round(p[name]*100)+'%':p[name]+suffix;
     input.style.setProperty('--field-progress',clamp((p[name]-min)/(max-min))*100+'%');
    };
    updateReadout();
@@ -470,13 +485,22 @@
    group.append(grid,hint);container('fogComposition').append(group);
   }
  if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量');range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);subtitleLayoutFields();select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
-  if(focusedName){
+ if(musicLightScenes.includes(active))range('musicLight','随音乐补光',1,0,.05);
+ if(focusedName){
    const selector=focused.type==='radio'?'[name="'+focusedName+'"]:checked':'[name="'+focusedName+'"]';
    (controls.querySelector(selector)||lyricControls.querySelector(selector))?.focus({preventScroll:true});
   }
   if(sceneChanged)ListeningStudio.refreshSceneSettings();
  }
  function bind(){const player=document.getElementById('playerView');const blocked=e=>e.target.closest('button,input,select,summary,a,.transport,.room-controls,#effectPanel,.narrative-toolbar,[contenteditable],.lyric-line,.lyrics-container');player.addEventListener('pointerdown',e=>{if(!['city_lights','fogged_car'].includes(active)||e.button!==0||blocked(e)||document.querySelector('#effectPanel:not([hidden]).open')||window.getSelection()?.toString())return;drag={id:e.pointerId,lastX:e.clientX,lastY:e.clientY};player.setPointerCapture(e.pointerId);lastManual=performance.now();},true);player.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;drag.lastX=e.clientX;drag.lastY=e.clientY;lastManual=performance.now();const v=poses[active],sensitivity=clamp(settings[active].sensitivity,.2,1.6);if(active==='fogged_car'){const rect=document.getElementById('visualizer').getBoundingClientRect();const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;if(x>=0&&x<=1&&y>=0&&y<=1){strokes.push({x,y,fromX:x-dx/rect.width,fromY:y-dy/rect.height,t:clock});if(strokes.length>80)strokes.shift();}}else if(active==='city_lights'){v.x=clamp(v.x-dx*1.3*sensitivity,-1150,1150);v.y=clamp(v.y-dy*1.3*sensitivity,-1150,1150);}},true);const end=e=>{if(drag?.id===e.pointerId){if(player.hasPointerCapture(e.pointerId))player.releasePointerCapture(e.pointerId);drag=null;if(G?.built==='city_lights')G.reframePending=true;}};for(const event of ['pointerup','pointercancel','lostpointercapture'])player.addEventListener(event,end,true);player.addEventListener('wheel',e=>{if(active!=='city_lights'||blocked(e))return;e.preventDefault();if(e.shiftKey){setParam('cityTilt',settings[active].cityTilt+Math.sign(e.deltaY)*2);}else poses[active].zoom=clamp(poses[active].zoom+e.deltaY*.0007,.56,1.2);lastManual=performance.now();if(G)G.reframePending=true;},{passive:false});}
+ function signalAt(analyser){
+  // The smoothed spectrum can still contain energy after a seek into silence.
+  if(lightWave?.length!==analyser.fftSize)lightWave=new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(lightWave);
+  let sum=0,count=0;
+  for(let sample=0;sample<lightWave.length;sample+=8){sum+=lightWave[sample]**2;count++;}
+  return smooth((Math.sqrt(sum/count)-.0012)/.012);
+ }
  function render(c,id,input){if(!ids.includes(id)){deactivate();return false;}if(active&&active!==id){
    if(!SceneTransitions.status().snapshot)SceneTransitions.prepare([c.canvas],!input.reduced&&!document.hidden);
    deactivate();
@@ -502,8 +526,15 @@
    p.boardTranslation=p.platformTranslation==='on'||p.platformTranslation==='auto'
      &&p.translation&&!LyricPresentation.subtitleRows(layout,text).includes('translation');
  }
- const track=state.tracks[state.current];
- const lyrics={...input.lyrics,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,mediaDuration:audio.duration,trackTitle:track?.title,trackArtist:track?.artist};
+ const track=state.tracks[state.current],musicLit=musicLightScenes.includes(id),cue=input.lyrics;
+ const section=musicLit?LyricPresentation.lyricSection(cue.tail,cue.next,cue.time,input.mediaDuration):'singing';
+ const betweenLyrics=section==='interlude'||section==='outro';
+ const lightResponse=NarrativeCore.musicLight(state.visualFeatures,p.musicLight,
+   musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking);
+ const musicLight=lightResponse>0?lightResponse*signalAt(state.analyser):0;
+ const lyrics={...cue,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,
+   mediaDuration:input.mediaDuration,trackTitle:track?.title,trackArtist:track?.artist,section,betweenLyrics,musicLight};
+ stats.lyricSection=section;
  renderSubtitles(id,p,lyrics);
  c.save();c.globalAlpha=1;c.globalCompositeOperation='source-over';c.filter='none';c.shadowBlur=0;
  draw(c,input.width,input.height,p,clock,lyrics,id,dt);c.restore();
@@ -522,12 +553,13 @@
  }
  function lightState(){
    if(G?.cityLightUniforms)return {mix:G.cityLightLevel,lamps:G.cityLightUniforms.night.value,cueBlend:G.lampField.lampFade.value};
+   if(G?.fogUniforms)return {music:G.fogUniforms.musicLamp.value,condensation:G.traceCondensation};
    const scene=G?.nightwalk;
    if(!scene)return null;
    const buffer=scene.mirror?.getRenderTarget();
    return {mix:scene.lightMix,mist:scene.post.uniforms.mistDensity.value,
      reflection:buffer&&{size:[buffer.width,buffer.height],updates:scene.reflectionUpdates},
-     headlight:scene.trainHeadlight?.intensity};
+     headlight:scene.trainHeadlight?.intensity,music:scene.musicLight,board:scene.boardBounce?.light.value.r};
  }
  function suspend(){last=null;drag=null;clearSubtitleHandoff();subtitleCue=null;}
  function wallpaperCaption(id,lyrics,reduced){

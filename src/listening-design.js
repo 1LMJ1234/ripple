@@ -114,7 +114,12 @@
     const readingExit=document.createElement('button');readingExit.id='readingBackToWall';readingExit.textContent='返回选歌空间';readingExit.onclick=()=>go('collage');reading.append(readingExit);
     $('#lyricStage .lyric-stage-meta small').textContent='LYRIC READING';
     const choose=document.createElement('button');choose.id='immersiveChoose';choose.className='glass';choose.textContent='选一张唱片 ↗';choose.onclick=()=>go('collage');$('#playerView').append(choose);
-    const actions=document.createElement('div');actions.id='collageJourney';actions.setAttribute('role','group');actions.setAttribute('aria-label','拼贴快捷切换');actions.innerHTML='<button id="collageStage">歌词舞台 ↗</button><button id="collageImmersive">沉浸聆听 ↗</button>';$('#playerView .header-actions').prepend(actions);$('#collageStage').onclick=()=>go('stage');$('#collageImmersive').onclick=()=>go('immersive');
+    const actions=document.createElement('div');actions.id='collageJourney';actions.setAttribute('role','group');actions.setAttribute('aria-label','拼贴快捷操作');
+    actions.innerHTML='<button type="button" id="collageFocusToggle" aria-pressed="false" title="鼠标移动时保持焦点，柔化外围封面" hidden>封面跟焦</button>'
+      +'<button type="button" id="collageStage">歌词舞台 ↗</button><button type="button" id="collageImmersive">沉浸聆听 ↗</button>';
+    $('#playerView .header-actions').prepend(actions);
+    $('#collageFocusToggle').onclick=()=>MusicSpace.setAtmosphere({mode:MusicSpace.inspect().atmosphere.mode==='center'?'off':'center'});
+    $('#collageStage').onclick=()=>go('stage');$('#collageImmersive').onclick=()=>go('immersive');
     const model=document.createElement('div');model.id='deckModel';$('#turntableSurface').before(model);model.append($('#turntableSurface'));model.insertAdjacentHTML('beforeend','<div class="deck-console"><div id="deckPrimary"></div><div id="deckSound"></div><details class="room-submenu" id="deckOptions"><summary aria-label="唱机功能">⋯</summary><div class="room-submenu-body" id="deckOptionsBody"></div></details></div>');
     $('#turntableSurface').append($('.deck-caption'));
     window.RecordPlayer3D?.mount($('#turntableSurface'));

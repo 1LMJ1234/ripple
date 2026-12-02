@@ -295,14 +295,15 @@
       water:{value:G.wetTexture},time:{value:0},fog:{value:.9},beam:{value:.7},spot:{value:.043},lamp:{value:new T.Color('#ffcb92')},
       exposure:{value:1},aspect:{value:1.6},glass:{value:0},moisture:{value:0},drive:{value:0},aquarium:{value:0},windowOnly:{value:0},
       defocus:{value:0},cityTraffic:{value:0},viewOffset:{value:new T.Vector2()},
-      readingBounds:{value:new T.Vector4()},tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
+      readingBounds:{value:new T.Vector4()},readingHold:{value:1},musicLamp:{value:0},
+      tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
     G.fogUniforms=u;
     G.fogTip=new T.Vector2();
     G.fogMesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
       vertexShader:'varying vec2 uvWindow;void main(){uvWindow=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`precision highp float;
       varying vec2 uvWindow;uniform sampler2D plate,soft,glow,writing,water;
-      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
+      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic,readingHold,musicLamp;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1013,.1137,.0973));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
       float ink(vec2 p){vec4 c=texture2D(writing,p);return c.r*c.a;}
@@ -351,7 +352,7 @@
         vec4 drop=texture2D(water,uv);
         // Soften water glare around measured writing while leaving the drops in motion.
         vec2 fromWriting=abs(uv-readingBounds.xy)-readingBounds.zw;
-        float reading=step(.001,readingBounds.z)*(1.-smoothstep(0.,.035,max(fromWriting.x,fromWriting.y)));
+        float reading=readingHold*step(.001,readingBounds.z)*(1.-smoothstep(0.,.035,max(fromWriting.x,fromWriting.y)));
         float waterClarity=1.-.38*reading;
         float clearDrop=(1.-trace*drop.b*.92)*waterClarity;
         float waterFilmDepth=drop.a*drop.r*clearDrop;
@@ -394,7 +395,7 @@
         float cabinSoft=exp(-dot(cabinOffset,cabinOffset));
         float cabinEdge=exp(-abs(bevel-.092)*36.)*(1.-smoothstep(.12,.69,uv.x));
         float grazing=.46+.54*pow(clamp(length((uv-.5)*vec2(1.24,.93)),0.,1.),1.7);
-        float cabinLight=(cabinSoft*.65+cabinEdge*.19)*grazing;
+        float cabinLight=(cabinSoft*.65+cabinEdge*.19)*grazing*(1.+.74*musicLamp);
         vec3 cabinBounce=vec3(.17,.075,.027)*cabinLight*(.30+.70*density)*(1.-windowOnly);
         mist+=cabinBounce*(.81+.19*hazePattern);
         vec3 passingLight=vec3(0.);
@@ -646,7 +647,8 @@
     const drift=s.reduced?0:u.defocus.value;
     u.viewOffset.value.set(-state.parallaxX*drift*.037,state.parallaxY*drift*.024);
     u.exposure.value=NarrativeCore.clamp(p.brightness,.35,1.8);
-    if(s.trackTitle&&!s.next&&Number.isFinite(s.mediaDuration)&&s.mediaDuration>2&&s.time>=s.mediaDuration-.65&&s.time-(s.line?.t||0)>1){
+    u.musicLamp.value=s.musicLight||0;
+    if(!s.betweenLyrics&&s.trackTitle&&!s.next&&Number.isFinite(s.mediaDuration)&&s.mediaDuration>2&&s.time>=s.mediaDuration-.65&&s.time-(s.line?.t||0)>1){
       const title=[s.trackTitle,s.trackArtist].filter(Boolean).join(' · ');
       const start=s.mediaDuration-.65;
       s={...s,key:s.key+'|end',index:s.index+1,line:{text:title,t:start},previous:null,next:null,duration:.65};
@@ -661,7 +663,7 @@
       G.fogPlacement=null;
       G.fogPreviousPlacement=null;
     }else if(G.fogCue!==s.index){
-      G.fogPreviousPlacement=G.fogCue+1===s.index?G.fogPlacement:null;
+      G.fogPreviousPlacement=G.fogCue+1===s.index&&G.traceCondensation<.98?G.fogPlacement:null;
       G.fogPlacement=null;
     }
     G.fogCue=s.index;
@@ -669,6 +671,9 @@
     G.fogRevision=s.revision;
     G.fogMediaTime=s.time;
     const instant=s.reduced||s.duration<.10;
+    const condensation=NarrativeCore.traceCondensation(s.section,s.time,s.tail?.words?.at(-1)?.endTime,p.fogMemory,s.reduced);
+    G.traceCondensation=condensation;
+    u.readingHold.value=1-condensation;
     const refog=p.fogMemory,previous=G.fogPreviousPlacement;
     const old=previous&&!instant&&s.duration>=.18&&s.line&&elapsed>=0&&elapsed<refog?plan(s.previous,s.track,s.index-1,p):null;
     const oldPose=old?.bounds&&(previous.layout===old&&previous.areaKey===areaKey?previous.pose:place(old,area,aspect));
@@ -699,9 +704,9 @@
     }
     const penLift=frame?.rows?frame.rows.every(row=>row.progress>=1):frame?.segments.every(segment=>segment.progress>=1);
     const tail=penLift?1-NarrativeCore.smooth(frame.age/.85):1;
-    u.written.value=tip?tail*Math.min(1,frame.progress*10+.12):0;
+    u.written.value=tip?tail*Math.min(1,frame.progress*10+.12)*(1-condensation):0;
     const marks=[];
-    if(frame&&mode!=='appear'&&!s.reduced&&p.weather>0&&p.fog>.06){
+    if(frame&&condensation<.85&&mode!=='appear'&&!s.reduced&&p.weather>0&&p.fog>.06){
       for(let i=frame.segments.length-1;i>=0&&marks.length<48;i--){
         const {stroke,progress,endTime}=frame.segments[i],age=penTime-endTime;
         const seed=NarrativeCore.hash(i*4.47+s.index);
@@ -739,7 +744,7 @@
     const overlap=a&&b&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
     const oldOpacity=oldPose?Math.round((overlap?116:192)*(1-NarrativeCore.smooth(elapsed/(overlap?Math.min(.32,refog,s.duration*.35):refog)))):0;
     const moving=frame&&(frame.complete<frame.segments.length||frame.alpha<.999);
-    const stamp=[s.key,NarrativeHandwriting.revision(),composition,areaKey,currentPose?.tx,currentPose?.ty,moving?s.time:'settled',oldOpacity,p.pace,mode,s.reduced,wipes.length,wipes.length?Math.floor(t*30):0].join('|');
+    const stamp=[s.key,NarrativeHandwriting.revision(),composition,areaKey,currentPose?.tx,currentPose?.ty,moving&&condensation<1?s.time:'settled',oldOpacity,condensation,p.pace,mode,s.reduced,wipes.length,wipes.length?Math.floor(t*30):0].join('|');
     if(G.fogStamp===stamp&&G.lastWipe===wipes.at(-1))return;
     G.fogStamp=stamp;G.lastWipe=wipes.at(-1);
     const ctx=G.fogMask.getContext('2d');ctx.clearRect(0,0,W,H);
@@ -759,7 +764,13 @@
       ctx.drawImage(G.previousTrace,0,0);
       ctx.globalAlpha=1;
     }
-    if(frame)paintTrace(ctx,frame,currentPose,current);
+    if(frame&&condensation<1)paintTrace(ctx,frame,currentPose,current);
+    if(condensation>0){
+      ctx.globalCompositeOperation='destination-out';
+      ctx.fillStyle='rgba(0,0,0,'+condensation+')';
+      ctx.fillRect(0,0,W,H);
+      ctx.globalCompositeOperation='source-over';
+    }
     ctx.strokeStyle='#fff';ctx.lineCap='round';
     for(const wipe of wipes){
       ctx.globalAlpha=(1-NarrativeCore.smooth((t-wipe.t)/6))*.84;

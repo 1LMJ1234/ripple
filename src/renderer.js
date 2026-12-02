@@ -6849,6 +6849,7 @@ function draw(now, force = false) {
   document.body.classList.toggle('narrative-active',!!narrativeVisible);
   if(narrative){
     NarrativeScenes.render(ctx,narrativeScene,{now,width:state.viewportWidth,height:state.viewportHeight,color:state.theme==='aurora'?null:THEMES[state.theme].accent,reduced:!motionAllowed(),paused:audio.paused,
+      analysed:audioReactive&&Boolean(state.analyser),mediaDuration:audio.duration-lyricOffset/1000,
       lyrics:NarrativeCore.snapshot(state.lyrics,lyricTime,state.tracks[state.current]?.id||'',
         `${state.trackSelectionGeneration}:${lyricContentRevision}:${lyricSeekRevision}`,lyricSample.index),empty:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]});
     window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,playerActive&&state.playing);return;

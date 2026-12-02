@@ -1,6 +1,6 @@
 # Ripple
 
-Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.31**。
+Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.32**。
 
 [下载 Windows x64 便携版](https://github.com/1LMJ1234/ripple/releases/latest)。运行前先正常退出托盘中的 Ripple 实例。
 

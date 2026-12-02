@@ -967,9 +967,10 @@
       scene.trainBeam.material.uniforms.strength.value=wetAir*.043*trainLight;
     }
     scene.trackWetness.value=clamp(p.weather*1.4);
+    scene.musicLight=s.musicLight||0;
     if(scene.lampMist){
       scene.lampMist.visible=p.weather>.02&&state.qualityLevel>0;
-      scene.lampMist.material.uniforms.wetAir.value=wetAir;
+      scene.lampMist.material.uniforms.wetAir.value=wetAir*(1+.63*scene.musicLight);
     }
     const mirrorSize=[384,576,768][state.qualityLevel]||576;
     if(scene.mirror){
@@ -981,7 +982,9 @@
     }
     updateRain(scene.rain,t,p.weather,!s.reduced,state.qualityLevel,trainLight?trainNose:Infinity,trainLight);
     const stageTitle=scene.street?'霓虹后巷':'末班雨站';
-    const text=s.line?.text||s.trackTitle||stageTitle,ctx=scene.board.getContext('2d');
+    const sectionLabel=s.betweenLyrics?(s.section==='outro'?'尾奏':'间奏'):'';
+    const vocal=sectionLabel?null:s.line;
+    const text=sectionLabel||vocal?.text||s.trackTitle||stageTitle,ctx=scene.board.getContext('2d');
     const family=p.platformFontFamily||'"Segoe UI","Microsoft YaHei",sans-serif';
     const style=p.platformLayout==='scene'?(scene.street?'stagger':'center'):p.platformLayout;
     const layoutKey=JSON.stringify([text,p.platformSize,family,p.fontVersion]);
@@ -993,11 +996,11 @@
     const timingKey=JSON.stringify([s.key,layoutKey,p.platformReveal,s.duration]);
     if(scene.timingKey!==timingKey){
       scene.timingKey=timingKey;
-      scene.cueRanges=p.platformReveal==='timed'&&s.line?ListeningEngine.sweepPlan(s.line,{t:s.line.t+s.duration}).ranges:[];
+      scene.cueRanges=p.platformReveal==='timed'&&vocal?ListeningEngine.sweepPlan(vocal,{t:vocal.t+s.duration}).ranges:[];
       scene.pageStarts=NarrativeLEDLayout.pageStarts(fit,text,scene.cueRanges,s.line?.t||0,s.duration);
     }
     const page=Math.max(0,scene.pageStarts.findLastIndex(start=>elapsed>=start));
-    const caption=s.line?(p.boardTranslation?s.line.trans||'':''):s.trackArtist||'';
+    const caption=sectionLabel?s.trackTitle||'':vocal?(p.boardTranslation?vocal.trans||'':''):s.trackArtist||'';
     const key=JSON.stringify([text,page,caption,layoutKey,style,s.key,p.platformReveal,p.subtitleFamily,p.subtitleVersion]);
     const delta=s.time-scene.mediaTime;
     const continuous=scene.track===s.track&&scene.revision===s.revision&&delta>=0&&delta<.25&&!s.seeking;
@@ -1028,7 +1031,7 @@
       const ranges=scene.cueRanges;
       const start=rows[0].offset,last=rows.at(-1),end=last.offset+last.text.length;
       scene.boardTypography={family,style,rows:rows.map(({text,left,y,font})=>({text,left,y,font})),
-        timed:ranges.length>0&&ListeningEngine.sweepPlan(s.line,{t:s.line.t+s.duration}).timed,sweep:ranges.length>0};
+        timed:ranges.length>0&&ListeningEngine.sweepPlan(vocal,{t:vocal.t+s.duration}).timed,sweep:ranges.length>0};
       ctx.textAlign='left';
       for(const row of rows){
         ctx.direction=row.rtl?'rtl':'ltr';
@@ -1048,16 +1051,16 @@
       NarrativeCore.smooth((s.time-scene.handoffAt)/scene.handoffDuration);
     const pageStart=scene.pageStarts[page],pageDuration=(scene.pageStarts[page+1]??s.duration)-pageStart;
     const entryProgress=clamp((elapsed-pageStart)/Math.max(.04,Math.min(fade,pageDuration*.72)));
-    scene.panel.uniforms.progress.value=s.reduced||!s.line||s.duration<.10?1:scene.boardTypography.sweep?clamp(elapsed/s.duration):entryProgress;
+    scene.panel.uniforms.progress.value=s.reduced||!vocal||s.duration<.10?1:scene.boardTypography.sweep?clamp(elapsed/s.duration):entryProgress;
     scene.panel.uniforms.inkTint.value.set('#f8f2e6');
     if(p.color)scene.panel.uniforms.inkTint.value.lerp(scene.tint.set(p.color),.32);
     const handoffLight=scene.street?1:NarrativeCore.signHandoffLight(scene.panel.uniforms.handoff.value);
-    scene.panel.uniforms.power.value=(.93+.07*(s.features?.fastEnergy||0))*handoffLight;
+    scene.panel.uniforms.power.value=(scene.street?.93+.07*(s.features?.fastEnergy||0):.97)*handoffLight;
     scene.panel.uniforms.time.value=t;
     if(scene.boardBounce){
       const {inkTint,priorProgress,progress,handoff}=scene.panel.uniforms;
       const cueLight=G.T.MathUtils.lerp(smooth(priorProgress.value),smooth(progress.value),handoff.value);
-      scene.boardBounce.light.value.copy(inkTint.value).multiplyScalar(.042+.070*cueLight*handoffLight);
+      scene.boardBounce.light.value.copy(inkTint.value).multiplyScalar((.042+.070*cueLight*handoffLight)*(1+.56*scene.musicLight));
     }
     scene.post.uniforms.amount.value=p.platformFocus;
     scene.post.uniforms.aperture.value=p.spatialDepth||0;
@@ -1074,7 +1077,7 @@
           p.brightness,p.color,p.weather,s.reduced,scene.boardRevision,scene.surfaces.loaded].join('|'),
         // Treat the sub-visible tail of the audio envelope as settled.
         motionKey:[x.toFixed(3),y.toFixed(3),z.toFixed(3),mix.toFixed(4),
-          t,scene.train.visible?trainX:0,progress.value,handoff.value,power.value.toFixed(3)].join('|'),
+          t,scene.train.visible?trainX:0,progress.value,handoff.value,power.value.toFixed(3),scene.musicLight.toFixed(3)].join('|'),
         // Keep interactive framing and the final paused view aligned with the mirror.
         immediate:s.paused||s.seeking||s.reduced||camera.position.distanceToSquared(target)>.05**2
       };
