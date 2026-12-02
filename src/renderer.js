@@ -99,7 +99,7 @@ const state = {
   atmosphere: localStorage.getItem('ripple-atmosphere') || 'stars',
   quality: localStorage.getItem('ripple-quality') || 'auto',
   qualityLevel: 1,
-  qualityLastChangedAt: 0,
+  effectsQuality: 1,
   intensity: readNumber('ripple-intensity', 78, 0, 100),
   response: readNumber('ripple-response', 68, 10, 100),
   mode: localStorage.getItem('ripple-mode') || 'immersive',
@@ -126,11 +126,11 @@ const state = {
   lastMediaPositionAt: 0,
   mediaMetadataGeneration: 0,
   frameCount: 0,
+  qualityLateFrames: 0,
+  qualityLastFrame: 0,
   fps: 60,
   frameRateLimit: readNumber('ripple-frame-limit', 60, 25, 60),
   fpsWindowStart: performance.now(),
-  stableFpsWindows: 0,
-  slowFpsWindows: 0,
   viewportWidth: innerWidth,
   viewportHeight: innerHeight,
   coverScale: 1,
@@ -565,6 +565,15 @@ const QUALITY_PROFILES = [
   { label: 'BALANCED', dpr: 1.18, particles: 52, segments: 48, ribbons: 3, blur: 20 },
   { label: 'ULTRA', dpr: 1.5, particles: 84, segments: 66, ribbons: 4, blur: 38 }
 ];
+const SCENE_QUALITY_STORAGE = 'ripple-scene-quality-v1';
+const adaptiveSceneQuality = window.RenderQuality.create({
+  saved: readJson(SCENE_QUALITY_STORAGE, []),
+  write(records) {
+    try { localStorage.setItem(SCENE_QUALITY_STORAGE, JSON.stringify(records)); }
+    catch { /* Scene quality still works in memory. */ }
+  }
+});
+let sceneQualityScope = '';
 
 const SCENE_LABELS = window.SceneRegistry.labels;
 const PLATFORM_LABELS = { netease: '网易云', qq: 'QQ音乐', kugou: '酷狗音乐', qishui: '来源已移除' };
@@ -870,6 +879,9 @@ function stopRenderLoop() {
   state.renderFrame = 0;
   state.renderWakeTimer = 0;
   state.nextRenderAt = 0;
+  resetRenderWindow();
+  adaptiveSceneQuality.reset();
+  window.SceneGpuTiming.suspend();
   window.SceneCinema?.suspend();window.ReedMeadow?.suspend();
   window.NarrativeScenes?.suspend();window.NextScenes?.suspend();window.AudioVisualFeatures?.suspend();window.SceneRegistry?.stopPreview();
   window.OpticalParticles?.suspend();window.ParticleMotion?.suspend();window.ResonanceField?.suspend();
@@ -3798,8 +3810,8 @@ function setPlaying(playing) {
   const changed=state.playing!==playing;
   state.playing = playing;
   document.body.classList.toggle('is-playing', playing);
-  state.frameCount = 0;
-  state.fpsWindowStart = performance.now();
+  resetRenderWindow();
+  adaptiveSceneQuality.reset();
   state.lastDraw = 0;
   state.nextRenderAt = 0;
   $('#playIcon').textContent = playing ? 'Ⅱ' : '▶';
@@ -4057,10 +4069,8 @@ function switchView(view, options = {}) {
     ? UiMotion.preparePage(previousKey, view) : null;
   if (previousKey && previousKey !== view) {
     saveViewScroll(previousKey);
-    state.frameCount = 0;
-    state.fpsWindowStart = performance.now();
-    state.slowFpsWindows = 0;
-    state.stableFpsWindows = 0;
+    resetRenderWindow();
+    adaptiveSceneQuality.reset();
   }
   state.activeView = view;
   state.nextRenderAt = 0;
@@ -5289,23 +5299,27 @@ function addTuneControls(panel, groups) {
 
 function setQuality(quality, announce = true) {
   state.quality = ['eco', 'auto', 'ultra'].includes(quality) ? quality : 'auto';
-  if (state.quality === 'eco') state.qualityLevel = 0;
-  if (state.quality === 'ultra') state.qualityLevel = 2;
-  if (state.quality === 'auto' && !Number.isInteger(state.qualityLevel)) state.qualityLevel = 1;
-  syncGlassBudget();
-  window.ParticleMotes?.setQuality(state.qualityLevel);
+  const now = performance.now(), utc = Date.now();
+  let reason = '使用手动画质';
+  adaptiveSceneQuality.enter('', now, utc);
+  if (state.quality === 'auto') {
+    adaptiveSceneQuality.enter(sceneQualityScope, now, utc);
+    const profile = adaptiveSceneQuality.inspect();
+    applySceneQuality(profile);
+    reason = profile.restored ? '已恢复此场景在当前窗口的稳定画质' : '等待当前场景的稳定采样';
+  } else {
+    const tier = state.quality === 'eco' ? 0 : 2;
+    applySceneQuality({ detail: tier, effects: tier });
+  }
   $$('[data-quality]').forEach((button) => {
     const active = button.dataset.quality === state.quality;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  const detail = state.quality === 'auto' ? '帧率下降时优先减轻玻璃模糊' : state.quality === 'eco' ? '关闭玻璃实时模糊，降低粒子和像素密度' : '保留局部玻璃模糊，增强粒子与采样';
+  const detail = state.quality === 'auto' ? '每个场景记住合适的画质，先调整远景和雨雾' : state.quality === 'eco' ? '精简粒子、几何和像素采样' : '保留完整粒子与精细采样';
   $('#performanceDetail').textContent = detail;
   localStorage.setItem('ripple-quality', state.quality);
-  state.stableFpsWindows = 0;
-  state.slowFpsWindows = 0;
-  state.qualityLastChangedAt = performance.now();
-  resizeCanvas();
+  window.ExperienceTools.pauseSampling(1250, reason);
   if (announce) toast(`渲染质量：${state.quality === 'auto' ? '自适应' : state.quality === 'eco' ? '节能' : '高画质'}`);
 }
 
@@ -5320,14 +5334,25 @@ function setFrameRateLimit(limit, announce = true) {
   });
   state.lastDraw = 0;
   state.nextRenderAt = 0;
-  state.frameCount = 0;
-  state.fpsWindowStart = performance.now();
+  resetRenderWindow();
   postWallpaperMedia('general',{fps:{value:state.frameRateLimit}});
   if (announce) toast(`动画帧率上限：${state.frameRateLimit} FPS`);
 }
 
 function currentProfile() {
   return QUALITY_PROFILES[state.qualityLevel];
+}
+
+function sceneEffectsLevel() {
+  return Math.min(state.qualityLevel, state.effectsQuality);
+}
+
+function applySceneQuality({ detail, effects }) {
+  state.qualityLevel = detail;
+  state.effectsQuality = effects;
+  syncGlassBudget();
+  window.ParticleMotes?.setQuality(effects);
+  resizeCanvas();
 }
 
 function effectiveVisualDensity() {
@@ -6739,10 +6764,14 @@ function draw(now, force = false) {
   if (!force) {
     state.renderFrame = 0;
     if (document.hidden) return;
+    window.ExperienceTools.animationFrame(now);
   }
   const playerActive = state.activeView === 'player';
   const wallpaperOnly = state.wallpaperLayerMode === 'wallpaper' && Boolean(state.wallpaper);
   const sceneActive = !window.ListeningStudio?.ready || ListeningStudio.sceneAllowed();
+  const scenicStage = window.ListeningStudio?.scenicStage();
+  const narrativeScene = scenicStage || state.scene;
+  const narrative = window.NarrativeScenes?.supported(narrativeScene);
   const atmosphereActive = state.atmosphere !== 'none' && state.intensity > 0;
   const audioReactive = state.playing || state.noiseEnabled;
   const movingWallpaper=state.wallpaperType==='web'&&audioReactive;
@@ -6770,7 +6799,9 @@ function draw(now, force = false) {
     while (state.nextRenderAt <= now + .5) state.nextRenderAt += targetFrameMs;
     scheduleRenderTick(state.nextRenderAt - now);
   }
-  window.ExperienceTools.frameBegin(now, force ? 0 : expectedFps);
+  const measuredScene = playerActive && !wallpaperOnly && sceneActive && (narrative || state.intensity > 0) ? narrativeScene : '';
+  if (!force) syncSceneQualityScope(measuredScene, expectedFps);
+  window.ExperienceTools.frameBegin(now, force ? 0 : expectedFps, measuredScene, sceneQualityScope);
   state.lastDraw = now;
   // Clamp dt below as well: the rAF timestamp clock can run behind
   // performance.now() (virtual time, visibility resets), and a negative dt
@@ -6857,9 +6888,6 @@ function draw(now, force = false) {
     SceneTransitions.resume(motionAllowed());
     window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,false);return;
   }
-  const scenicStage=window.ListeningStudio?.scenicStage();
-  const narrativeScene=scenicStage||state.scene;
-  const narrative=window.NarrativeScenes?.supported(narrativeScene);
   const narrativeVisible=narrative&&state.activeView==='player'&&(MusicSpace.mode==='immersive'||MusicSpace.mode==='stage');
   document.body.classList.toggle('narrative-active',!!narrativeVisible);
   if(narrative){
@@ -6867,7 +6895,7 @@ function draw(now, force = false) {
       analysed:audioReactive&&Boolean(state.analyser),mediaDuration:audio.duration-lyricOffset/1000,
       lyrics:NarrativeCore.snapshot(state.lyrics,lyricTime,state.tracks[state.current]?.id||'',
         `${state.trackSelectionGeneration}:${lyricContentRevision}:${lyricSeekRevision}`,lyricSample.index),empty:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]});
-    window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,playerActive&&state.playing);return;
+    window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,!force&&Boolean(measuredScene)&&NarrativeScenes.frameReady(narrativeScene));return;
   }else {
     window.NarrativeScenes?.deactivate();
   }
@@ -7007,7 +7035,7 @@ function draw(now, force = false) {
   }
   SceneTransitions.resume(motionAllowed(),true,[canvas,...(cyberRendered?[cyberCanvas]:architectureRendered?[monolithCanvas]:[])]);
   window.ExperienceTools.frameEnd();
-  updateRenderStats(now, expectedFps, playerActive && state.playing);
+  updateRenderStats(now, expectedFps, !force && Boolean(measuredScene));
 }
 
 let nextSafeRects = [], nextSafeKey = '';
@@ -7031,7 +7059,7 @@ function nextSceneFrame(now,intensity) {
     }
   }
   const frame={now,width:state.viewportWidth,height:state.viewportHeight,intensity,quality:state.qualityLevel,
-    reduced:!motionAllowed(),features:state.visualFeatures,bursts:state.sceneBursts,safeRects:nextSafeRects};
+    effectsQuality:sceneEffectsLevel(),reduced:!motionAllowed(),features:state.visualFeatures,bursts:state.sceneBursts,safeRects:nextSafeRects};
   for(const def of TUNE_DEFS[state.scene]||[])frame[def.key]=getTune(state.scene,def.key)/100;
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
   return frame;
@@ -7052,7 +7080,7 @@ function drawCinematicScene(now,intensity) {
   for(const burst of state.sceneBursts.slice(-4))if(burst.scene===scene){const age=(now-burst.born)/1000;if(age>=0&&age<4)impulse=Math.max(impulse,(1-Math.exp(-age*10))*Math.exp(-age*1.7));}
   const tint=hexToRgb(THEMES[state.theme].accent);
   const input={now,width:state.viewportWidth,height:state.viewportHeight,intensity,quality:state.qualityLevel,reduced:!motionAllowed(),
-    low:state.smoothedLow,mid:state.smoothedMid,high:state.smoothedHigh,pace,controls,detail,impulse,bursts:state.sceneBursts,exposure:state.glow/100,accent:[tint.r/255,tint.g/255,tint.b/255]};
+    effectsQuality:sceneEffectsLevel(),low:state.smoothedLow,mid:state.smoothedMid,high:state.smoothedHigh,pace,controls,detail,impulse,bursts:state.sceneBursts,exposure:state.glow/100,accent:[tint.r/255,tint.g/255,tint.b/255]};
   return scene==='reeds'?window.ReedMeadow.render(ctx,input):window.SceneCinema.render(ctx,scene,input);
 }
 
@@ -9348,7 +9376,7 @@ function organicParticleFlow(index, now, speed = 1) {
 function drawVolumetricVeil(now, intensity, mode) {
   window.OpticalParticles.renderMist(ctx, mode, {
     now, intensity, width: state.viewportWidth, height: state.viewportHeight,
-    quality: state.qualityLevel, reduced: !motionAllowed(),
+    quality: sceneEffectsLevel(), reduced: !motionAllowed(),
     flow: mode === 'mist' ? getTune('atm:mist', 'flow') / 100 : 1,
     depth: mode === 'haze' ? getTune('atm:haze', 'depth') / 100 : 1
   });
@@ -9399,10 +9427,11 @@ function drawRoomAtmosphere(now) {
 
 function drawParticles(now, intensity) {
   if (['none', 'glass', 'sakura'].includes(state.atmosphere)) return;
+  const effects = sceneEffectsLevel();
   if (window.ResonanceField.modes.includes(state.atmosphere)) {
     const scope=`atm:${state.atmosphere}`,features=state.visualFeatures||{};
     window.ResonanceField.render(ctx,state.atmosphere,{
-      now,intensity,width:state.viewportWidth,height:state.viewportHeight,quality:state.qualityLevel,
+      now,intensity,width:state.viewportWidth,height:state.viewportHeight,quality:effects,
       reduced:!motionAllowed(),playing:state.playing,
       low:features.low||0,mid:features.mid||0,high:features.high||0,
       speed:getTune(scope,'speed')/100,density:getTune(scope,'density')/100*effectiveVisualDensity()/100,
@@ -9411,12 +9440,14 @@ function drawParticles(now, intensity) {
   }
   if (['frost_needles','ink_granules'].includes(state.atmosphere)) {
     const frame=nextSceneFrame(now,intensity),scope=`atm:${state.atmosphere}`;
+    frame.quality=effects;
     frame.density=getTune(scope,'density')/100*effectiveVisualDensity()/100;
     frame.speed=getTune(scope,'speed')/100;frame.size=getTune(scope,'size')/100;
     window.NextScenes.renderParticles(ctx,state.atmosphere,frame);return;
   }
   if (['tidal', 'reeds'].includes(state.atmosphere)) {
     const frame = expansionFrame(now, intensity, state.atmosphere);
+    frame.quality = effects;
     frame.density = getTune(`atm:${state.atmosphere}`, 'density') / 100 * effectiveVisualDensity() / 100;
     frame.size = getTune(`atm:${state.atmosphere}`, 'size') / 100;
     frame.speed = getTune(`atm:${state.atmosphere}`, 'speed') / 100;
@@ -9426,7 +9457,7 @@ function drawParticles(now, intensity) {
   if (state.atmosphere === 'titanium') {
     window.TitaniumScene.renderParticles(ctx, {
       now, intensity, width: state.viewportWidth, height: state.viewportHeight,
-      quality: state.qualityLevel, reduced: !motionAllowed(),
+      quality: effects, reduced: !motionAllowed(),
       speed: getTune('atm:titanium', 'speed') / 100,
       density: getTune('atm:titanium', 'density') / 100 * effectiveVisualDensity() / 100,
       size: getTune('atm:titanium', 'size') / 100
@@ -9437,7 +9468,7 @@ function drawParticles(now, intensity) {
     const scope = `atm:${state.atmosphere}`;
     window.OpticalParticles.render(ctx, state.atmosphere, {
       now, intensity, width: state.viewportWidth, height: state.viewportHeight,
-      quality: state.qualityLevel, reduced: !motionAllowed(), visualDensity: effectiveVisualDensity() / 100,
+      quality: effects, reduced: !motionAllowed(), visualDensity: effectiveVisualDensity() / 100,
       low: state.smoothedLow, mid: state.smoothedMid, high: state.smoothedHigh,
       speed: getTune(scope, 'speed') / 100, density: getTune(scope, 'density') / 100, size: getTune(scope, 'size') / 100
     });
@@ -9450,8 +9481,8 @@ function drawParticles(now, intensity) {
     return;
   }
   const palette = THEMES[state.theme];
-  const profile = currentProfile();
-  const eco = state.qualityLevel === 0;
+  const profile = QUALITY_PROFILES[effects];
+  const eco = effects === 0;
   const w = state.viewportWidth;
   const h = state.viewportHeight;
   const count = Math.min(particles.length, Math.round(profile.particles * effectiveVisualDensity() / 100));
@@ -9993,8 +10024,7 @@ function drawSakura(now, intensity) {
   const sizeTune = getTune('atm:sakura', 'size') / 100;
   const windTune = getTune('atm:sakura', 'wind') / 100;
   const depthTune = getTune('atm:sakura', 'depth') / 100;
-  const profile = currentProfile();
-  const cap = profile === QUALITY_PROFILES[0] ? 78 : profile === QUALITY_PROFILES[1] ? 118 : 168;
+  const cap = [78, 118, 168][sceneEffectsLevel()];
   const target = Math.min(cap, Math.round(68 * countTune * effectiveVisualDensity() / 100));
   while (state.sakuraPetals.length < target) state.sakuraPetals.push(spawnSakuraPetal(false));
   if (state.sakuraPetals.length > target) state.sakuraPetals.length = target;
@@ -10454,10 +10484,9 @@ function drawGlassRainGpu(now, intensity) {
   const height = Math.max(2, Math.floor(state.viewportHeight));
   const blurTune = getTune('atm:glass', 'blur') / 100;
   composeGlassSceneGpu(width, height, blurTune, now);
-  const profile = currentProfile();
   const updateFps = Math.max(25, Math.min(60, state.frameRateLimit || 60));
   const comfortScale = rainComfortScale();
-  const baseBudget = profile === QUALITY_PROFILES[0] ? 340 : profile === QUALITY_PROFILES[1] ? 620 : 860;
+  const baseBudget = [340, 620, 860][sceneEffectsLevel()];
   const budget = Math.max(220, Math.round(baseBudget * (.66 + comfortScale * .34)));
   rainRenderer.setVisible(true);
   return rainRenderer.render({
@@ -10579,7 +10608,7 @@ function drawGlassRain(now, intensity) {
     glassRefractionCtx.globalCompositeOperation = 'destination-in';
     glassRefractionCtx.drawImage(glassMaskCanvas, 0, 0);
     glassRefractionCtx.globalCompositeOperation = 'source-over';
-    const lensLimit = currentProfile() === QUALITY_PROFILES[0] ? 72 : currentProfile() === QUALITY_PROFILES[1] ? 150 : 230;
+    const lensLimit = [72, 150, 230][sceneEffectsLevel()];
     let renderedLenses = 0;
     for (const drop of state.glassStatic) {
       if (drop.r < 1.8 || renderedLenses >= lensLimit) continue;
@@ -11176,18 +11205,28 @@ function resizeCanvas() {
   return true;
 }
 
+function resetRenderWindow(now = performance.now()) {
+  state.frameCount = 0;
+  state.fpsWindowStart = now;
+  state.qualityLateFrames = 0;
+  state.qualityLastFrame = 0;
+}
+
 function updateRenderStats(now, expectedFps = targetRenderFps(), allowAutoQuality = true) {
+  // A fractional cap can alternate between normal and longer display ticks.
+  // Large gaps still count even when the one-second mean looks fast enough.
+  if (allowAutoQuality && state.qualityLastFrame && now - state.qualityLastFrame > 1650 / expectedFps) {
+    state.qualityLateFrames += 1;
+  }
+  state.qualityLastFrame = allowAutoQuality ? now : 0;
   state.frameCount += 1;
   const elapsed = now - state.fpsWindowStart;
   if (elapsed >= 1000) {
     state.fps = Math.round((state.frameCount * 1000) / elapsed);
-    state.frameCount = 0;
-    state.fpsWindowStart = now;
-    if (state.quality === 'auto' && state.playing && allowAutoQuality) adaptQuality(state.fps, expectedFps);
-    else {
-      state.slowFpsWindows = 0;
-      state.stableFpsWindows = 0;
-    }
+    const lateFrames = state.qualityLateFrames / state.frameCount;
+    resetRenderWindow(now);
+    if (state.quality === 'auto' && allowAutoQuality) adaptQuality(state.fps, expectedFps, lateFrames);
+    else adaptiveSceneQuality.reset();
     const modeLabel = state.playing ? currentProfile().label : 'IDLE';
     $('#renderStatus').textContent = `${modeLabel} · ${state.fps}`;
     $('#fpsValue').textContent = `${state.fps} FPS`;
@@ -11207,49 +11246,45 @@ function targetRenderFps() {
   return Math.max(25, Math.min(60, state.frameRateLimit || 60));
 }
 
-function adaptQuality(fps, targetFps = targetRenderFps()) {
-  if (!window.ExperienceTools.canAutoQuality()) { state.slowFpsWindows = state.stableFpsWindows = 0; return; }
+function syncSceneQualityScope(scene, fps) {
+  const dpr = window.devicePixelRatio || 1;
+  // Use the balanced canvas as the reference so a budget change cannot change
+  // its own lookup key. Actual per-pass dimensions are reported by the timer.
+  const scale = Math.min(dpr, QUALITY_PROFILES[1].dpr);
+  const next = window.RenderQuality.scope(scene, innerWidth * scale, innerHeight * scale, dpr, fps,
+    state.atmosphere, state.material, !motionAllowed());
+  if (next === sceneQualityScope) return;
+  sceneQualityScope = next;
   const now = performance.now();
-  if (fps < targetFps * .78) state.slowFpsWindows += 1;
-  else state.slowFpsWindows = 0;
-  if (state.slowFpsWindows >= 2 && state.qualityLevel > 0 && now - state.qualityLastChangedAt >= 2400) {
-    // Release live refraction before lowering the scene's geometry or particles.
-    if (state.material === 'liquid' && document.body.dataset.glassBudget === 'local') {
-      document.body.dataset.glassBudget = 'tint';
-      state.slowFpsWindows = 0;
-      state.stableFpsWindows = 0;
-      return;
+  resetRenderWindow(now);
+  let reason = '画面切换后等待稳定采样';
+  if (state.quality === 'auto') {
+    adaptiveSceneQuality.enter(next, now, Date.now());
+    if (next) {
+      const profile = adaptiveSceneQuality.inspect();
+      applySceneQuality(profile);
+      if (profile.restored) reason = '已恢复此场景在当前窗口的稳定画质';
     }
-    state.qualityLevel -= 1;
-    syncGlassBudget();
-    window.ParticleMotes?.setQuality(state.qualityLevel);
-    window.ExperienceTools.qualityReason(`连续两个采样窗口低于 ${Math.round(targetFps * .78)} FPS，降低几何与粒子数量`);
-    state.qualityLastChangedAt = now;
-    state.stableFpsWindows = 0;
-    state.slowFpsWindows = 0;
-    resizeCanvas();
-    return;
   }
-  if (fps >= targetFps * .95) state.stableFpsWindows += 1;
-  else state.stableFpsWindows = 0;
-  if (state.material === 'liquid' && state.stableFpsWindows >= 10 && state.qualityLevel > 0 && document.body.dataset.glassBudget === 'tint') {
-    syncGlassBudget();
-    state.stableFpsWindows = 0;
-    return;
-  }
-  if (state.stableFpsWindows >= 10 && state.qualityLevel < 2 && now - state.qualityLastChangedAt >= 12000) {
-    state.qualityLevel += 1;
-    syncGlassBudget();
-    window.ParticleMotes?.setQuality(state.qualityLevel);
-    window.ExperienceTools.qualityReason('十个采样窗口稳定，逐步恢复画质');
-    state.qualityLastChangedAt = now;
-    state.stableFpsWindows = 0;
-    resizeCanvas();
-  }
+  window.ExperienceTools.pauseSampling(1500, reason);
+}
+
+function adaptQuality(fps, targetFps = targetRenderFps(), lateFrames = 0) {
+  if (!window.ExperienceTools.canAutoQuality()) { adaptiveSceneQuality.reset(); return; }
+  const decision = adaptiveSceneQuality.observe(fps, targetFps, performance.now(), Date.now(), lateFrames);
+  if (!decision) return;
+  if (decision === 'learned') { window.ExperienceTools.qualityReason('已记住此场景的稳定画质'); return; }
+  const previous = state.qualityLevel;
+  const profile = adaptiveSceneQuality.inspect();
+  applySceneQuality(profile);
+  const reason = decision === 'raise' ? '连续十二个窗口稳定，恢复一级画质'
+    : previous === profile.detail ? '帧率持续偏低，先精简远景、雨雾和粒子'
+    : '帧率持续偏低，降低主体绘制开销';
+  window.ExperienceTools.pauseSampling(900, reason);
 }
 
 function syncGlassBudget() {
-  document.body.dataset.glassBudget = state.qualityLevel > 0 ? 'local' : 'tint';
+  document.body.dataset.glassBudget = state.qualityLevel > 0 && sceneEffectsLevel() === state.qualityLevel ? 'local' : 'tint';
 }
 
 function parseStoredLibraryDirect(raw) {

@@ -838,15 +838,16 @@
     const glowTarget=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
     const glowMaterial=new T.ShaderMaterial({
       depthTest:false,depthWrite:false,toneMapped:false,
-      uniforms:{picture:{value:target.texture},stepSize:{value:new T.Vector2()}},
+      uniforms:{picture:{value:target.texture},stepSize:{value:new T.Vector2()},wide:{value:1}},
       vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:`varying vec2 v;uniform sampler2D picture;uniform vec2 stepSize;
+      fragmentShader:`varying vec2 v;uniform sampler2D picture;uniform vec2 stepSize;uniform float wide;
       void main(){
         vec3 light=vec3(0.);
         for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
+          if(wide<.5&&(abs(x)>1||abs(y)>1))continue;
           vec3 c=texture2D(picture,v+vec2(float(x),float(y))*stepSize).rgb;
           float peak=max(c.r,max(c.g,c.b));
-          light+=c*smoothstep(.47,1.52,peak)*exp(-.5*float(x*x+y*y))/6.169;
+          light+=c*smoothstep(.47,1.52,peak)*exp(-.5*float(x*x+y*y))/mix(4.898,6.169,wide);
         }
         gl_FragColor=vec4(light,1.);
       }`
@@ -966,13 +967,15 @@
       scene.trainBeam.visible=trainLight>.005&&p.weather>.04&&state.qualityLevel>0;
       scene.trainBeam.material.uniforms.strength.value=wetAir*.043*trainLight;
     }
+    const effects=G.effectsQuality??state.qualityLevel;
     scene.trackWetness.value=clamp(p.weather*1.4);
     scene.musicLight=s.musicLight||0;
     if(scene.lampMist){
       scene.lampMist.visible=p.weather>.02&&state.qualityLevel>0;
+      scene.lampMist.count=[4,7,10][effects];
       scene.lampMist.material.uniforms.wetAir.value=wetAir*(1+.63*scene.musicLight);
     }
-    const mirrorSize=[384,576,768][state.qualityLevel]||576;
+    const mirrorSize=[384,576,768][effects];
     if(scene.mirror){
       scene.mirror.visible=p.weather>.02;
       scene.mirror.material.uniforms.rainTime.value=s.reduced?0:t;
@@ -980,7 +983,7 @@
       const buffer=scene.mirror.getRenderTarget();
       if(scene.mirror.visible&&buffer.width!==mirrorSize)buffer.setSize(mirrorSize,mirrorSize/2);
     }
-    updateRain(scene.rain,t,p.weather,!s.reduced,state.qualityLevel,trainLight?trainNose:Infinity,trainLight);
+    updateRain(scene.rain,t,p.weather,!s.reduced,effects,trainLight?trainNose:Infinity,trainLight);
     const stageTitle=scene.street?'霓虹后巷':'末班雨站';
     const sectionLabel=s.betweenLyrics?(s.section==='outro'?'尾奏':'间奏'):'';
     const vocal=sectionLabel?null:s.line;
@@ -1097,6 +1100,7 @@
     if(scene.post.uniforms.bloom.value>0){
       if(scene.glowTarget.width!==gw||scene.glowTarget.height!==gh)scene.glowTarget.setSize(gw,gh);
       scene.glowMaterial.uniforms.stepSize.value.set(2.5/width,2.5/height);
+      scene.glowMaterial.uniforms.wide.value=Number((G.effectsQuality??state.qualityLevel)>0);
       renderer.setRenderTarget(scene.glowTarget);
       renderer.render(scene.glowScene,scene.screenCamera);
     }

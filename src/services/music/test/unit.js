@@ -651,7 +651,7 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /function renderListSkeleton\(target, count = 6\)/);
   assert.match(styles, /\.list-skeleton-row/);
   assert.match(renderer, /return Math\.max\(25, Math\.min\(60, state\.frameRateLimit \|\| 60\)\)/);
-  assert.match(renderer, /now - state\.qualityLastChangedAt >= 12000/);
+  assert.match(renderer, /adaptiveSceneQuality\.observe\(fps, targetFps/);
   assert.match(renderer, /function timeCorrectedAlpha\(frameAlpha, dt = state\.dt\)/);
   assert.match(renderer, /const lowAlpha = timeCorrectedAlpha\(smoothing \* \(state\.low > state\.smoothedLow \? 3\.3 : 1\.45\), dt\)/);
   assert.match(renderer, /const alpha = timeCorrectedAlpha\(response \* \(rising \? 1 : \.48\), state\.dt\)/);

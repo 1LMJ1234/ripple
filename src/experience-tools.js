@@ -58,8 +58,10 @@
   let automaticDepth = 0, manualTrackId = '', activeTrackId = '', mediaPosition = 0, heard = 0, completed = false;
   let privateBlockedSnapshot, lastHabitWrite = 0, sessionHeard = 0;
   let diversity = clamp(localStorage.getItem('ripple-radio-diversity') ?? 55, 0, 100) / 100;
-  const intervals = new Float64Array(600), submissions = new Float64Array(600);
-  let samples = 0, cursor = 0, lastFrame = 0, drawStart = 0, graceUntil = performance.now() + 3000;
+  const intervals = new Float64Array(600), submissions = new Float64Array(600), rafIntervals = new Float64Array(600);
+  let samples = 0, cursor = 0, rafSamples = 0, rafCursor = 0, lastFrame = 0, lastRaf = 0, drawStart = 0;
+  let graceUntil = performance.now() + 3000, sampleKey = '', sampledScene = '';
+  let performanceDetails, performanceCard, settingsPanel;
   let lastStatsUi = 0, downgradeReason = '等待稳定采样', longTasks = [], observer;
   let renderCheck = null, renderSuggestion = null, scheduledTarget = 0;
   const track = () => state.tracks[state.current];
@@ -163,7 +165,7 @@
       state.activeView, root.MusicSpace?.mode, document.body.dataset.studioStage,
       state.scene, state.atmosphere, state.intensity, state.wallpaperLayerMode,
       state.trackSelectionGeneration, state.playing, state.frameRateLimit,
-      state.quality, state.qualityLevel, state.comfortMotion, state.material, state.materialLevel,
+      state.quality, state.qualityLevel, sceneEffectsLevel(), state.comfortMotion, state.material, state.materialLevel,
       state.viewportWidth, state.viewportHeight, root.devicePixelRatio
     ].join('|');
   }
@@ -225,14 +227,41 @@
     reportRenderCheck('已应用' + suggestion.label + '，可再次检测。');
   }
 
-  function frameBegin(now, target) {
+  function resetSamples() {
+    samples = cursor = rafSamples = rafCursor = lastFrame = lastRaf = 0;
+    longTasks = [];
+  }
+  function diagnosticsVisible() {
+    return performanceDetails?.open && !performanceCard.hidden && settingsPanel.classList.contains('open');
+  }
+  function animationFrame(now) {
+    const interval = now - lastRaf;
+    if (lastRaf && interval > 0 && now >= graceUntil) {
+      rafIntervals[rafCursor] = interval;
+      rafCursor = (rafCursor + 1) % rafIntervals.length;
+      rafSamples = Math.min(rafIntervals.length, rafSamples + 1);
+    }
+    lastRaf = now;
+  }
+  function frameBegin(now, target, scene = '', scope = '') {
     scheduledTarget = target;
-    intervals[cursor] = 0;
+    if (!target) {
+      root.SceneGpuTiming.frame(now, false, '');
+      return;
+    }
+    const key = scope + '|' + state.activeView + '|' + target + '|' + state.qualityLevel + '|' + sceneEffectsLevel();
+    if (key !== sampleKey) {
+      sampleKey = key;
+      sampledScene = scene;
+      resetSamples();
+    }
+    root.SceneGpuTiming.frame(now, Boolean(!document.hidden && now >= graceUntil && (renderCheck || diagnosticsVisible())), key);
+    intervals[cursor] = lastFrame && now >= graceUntil ? now - lastFrame : 0;
     drawStart = performance.now();
-    if (lastFrame && now >= graceUntil) { intervals[cursor] = now - lastFrame; }
     lastFrame = now;
   }
   function frameEnd() {
+    if (!scheduledTarget) return;
     if (lastFrame >= graceUntil && intervals[cursor] > 0) {
       submissions[cursor] = performance.now() - drawStart;
       cursor = (cursor + 1) % intervals.length; samples = Math.min(intervals.length, samples + 1);
@@ -241,35 +270,51 @@
     if (performance.now() - lastStatsUi >= 1000) { lastStatsUi = performance.now(); syncStats(); }
   }
   function pauseSampling(ms = 1300, reason = '场景或窗口正在调整') {
-    graceUntil = performance.now() + ms; lastFrame = 0; downgradeReason = reason;
+    graceUntil = Math.max(graceUntil, performance.now() + ms);
+    lastFrame = lastRaf = 0; downgradeReason = reason;
+    root.SceneGpuTiming.suspend();
     if (renderCheck?.previous) reportRenderCheck('画面正在调整，请重新检测。');
   }
-  function canAutoQuality() { return !document.hidden && performance.now() > graceUntil && !state.draggingSeek && state.playbackWanted && !state.pendingTrackEnrichment; }
+  function canAutoQuality() {
+    return !document.hidden && performance.now() > graceUntil && !state.draggingSeek && !audio.seeking
+      && !renderCheck && !diagnosticsVisible() && !root.SceneTransitions?.status().snapshot;
+  }
   function qualityReason(reason) { downgradeReason = reason; }
   function metrics() {
-    const frame = [...intervals.slice(0, samples)], js = [...submissions.slice(0, samples)];
+    const frame = [...intervals.slice(0, samples)], js = [...submissions.slice(0, samples)], raf = [...rafIntervals.slice(0, rafSamples)];
     const inspection = {};
     for (const [key, module] of [['titanium', root.TitaniumScene], ['landscapes', root.LandscapeScenes], ['deep', root.DeepScenes]]) {
       if (module?.inspect) inspection[key] = module.inspect(state.scene);
     }
     return { samples, fps: state.fps, cap: state.frameRateLimit, quality: currentProfile().label,
+      effectsQuality: sceneEffectsLevel(), targetFps: scheduledTarget,
       frameMs: { p50: percentile(frame, .5), p95: percentile(frame, .95), max: Math.max(0, ...frame) },
+      scheduledRafMs: { p50: percentile(raf, .5), p95: percentile(raf, .95), samples: rafSamples },
       jsSubmissionMs: { p50: percentile(js, .5), p95: percentile(js, .95), max: Math.max(0, ...js) },
+      gpuSegment: root.SceneGpuTiming.inspect(), chromiumCompositorMs: null,
       longTasks: longTasks.slice(), heapBytes: performance.memory?.usedJSHeapSize || null,
-      downgradeReason, scene: state.scene, window: [state.viewportWidth, state.viewportHeight], dpr: window.devicePixelRatio,
-      resources: inspection, note: '绘制间隔与 JS 提交耗时，不是 GPU 计时' };
+      downgradeReason, scene: sampledScene, window: [state.viewportWidth, state.viewportHeight], dpr: window.devicePixelRatio,
+      visible: !document.hidden, canvasPixels: [canvas.width, canvas.height], resources: inspection };
   }
   function syncStats() {
-    if (!ready || !$('#advancedPerformance')?.open || document.hidden) return;
-    const m = metrics(), number = n => n ? n.toFixed(1) : '—';
-    $('#frameP50').textContent = `${number(m.frameMs.p50)} ms`;
-    $('#frameP95').textContent = `${number(m.frameMs.p95)} ms`;
-    $('#frameMax').textContent = `${number(m.frameMs.max)} ms`;
-    $('#jsP95').textContent = `${number(m.jsSubmissionMs.p95)} ms`;
+    if (!ready || !diagnosticsVisible() || document.hidden) return;
+    const m = metrics(), ms = n => n ? `${n.toFixed(1)} ms` : '—';
+    $('#frameP50').textContent = ms(m.frameMs.p50);
+    $('#frameP95').textContent = ms(m.frameMs.p95);
+    $('#frameMax').textContent = ms(m.frameMs.max);
+    $('#rafP95').textContent = ms(m.scheduledRafMs.p95);
+    $('#jsP95').textContent = ms(m.jsSubmissionMs.p95);
+    $('#gpuP95').textContent = m.gpuSegment.samples ? ms(m.gpuSegment.p95)
+      : m.gpuSegment.supported ? '采样中' : performance.now() < graceUntil ? '等待采样' : '不可用';
+    $('#gpuDetail').textContent = m.gpuSegment.label
+      ? `${m.gpuSegment.label} · ${m.gpuSegment.pixels.join(' × ')}${m.gpuSegment.samples ? ` · ${m.gpuSegment.samples} 个样本` : ''}`
+      : '当前画面无 GPU 样本';
     $('#longTaskCount').textContent = String(m.longTasks.length);
     $('#heapSize').textContent = m.heapBytes ? `${(m.heapBytes / 1048576).toFixed(1)} MiB` : '不可用';
-    $('#qualityReason').textContent = `${m.cap} FPS 上限 · ${m.quality} · ${downgradeReason}`;
-    $('#resourceStatus').textContent = Object.entries(m.resources).map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join('\n').slice(0, 2000);
+    const level = ['节能档','均衡档','高画质档'][state.qualityLevel];
+    $('#qualityReason').textContent = `${m.cap} FPS 上限 · ${level}${m.effectsQuality < state.qualityLevel ? ' · 远景与雨雾已精简' : ''} · ${downgradeReason}`;
+    const resources = m.gpuSegment.adapter ? { graphics: m.gpuSegment.adapter, ...m.resources } : m.resources;
+    $('#resourceStatus').textContent = Object.entries(resources).map(([name, value]) => `${name} ${JSON.stringify(value)}`).join('\n').slice(0, 2200);
   }
   function sync() {
     if (!ready) return;
@@ -286,6 +331,9 @@
   }
   function init() {
     if (ready) return; ready = true;
+    performanceDetails = $('#advancedPerformance');
+    performanceCard = performanceDetails.closest('.performance-card');
+    settingsPanel = $('#effectPanel');
     $('#privateListening').addEventListener('change', event => setPrivate(event.target.checked));
     $('#privateQuick').addEventListener('click', () => setPrivate(!privateListening));
     $('#trackAtmosphereBind').addEventListener('click', bindCurrent);
@@ -310,8 +358,8 @@
     });
     $('#startRenderCheck').addEventListener('click', startRenderCheck);
     $('#applyRenderCheck').addEventListener('click', applyRenderSuggestion);
-    $('#advancedPerformance').addEventListener('toggle', syncStats);
-    $('#resetPerformanceSamples').addEventListener('click', () => { samples = cursor = 0; intervals.fill(0); submissions.fill(0); longTasks = []; pauseSampling(500); syncStats(); });
+    performanceDetails.addEventListener('toggle', syncStats);
+    $('#resetPerformanceSamples').addEventListener('click', () => { resetSamples(); pauseSampling(500); syncStats(); });
     $('#copyPerformanceSamples').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(JSON.stringify(metrics(), null, 2)); toast('性能快照已复制'); } catch { toast('无法访问剪贴板'); }
     });
@@ -333,6 +381,6 @@
   }
   root.ExperienceTools = { init, privateMode, canRecord, setPrivate, manualVisual, automatic, canDirect,
     selected, selectionBefore, ended, schemesChanged, habits: () => structuredClone(habits), habit: id => habits[id] ? { ...habits[id] } : null, feedbackPenalty, less,
-    diversify: rows => diversify(rows, diversity), frameBegin, frameEnd, pauseSampling, canAutoQuality,
+    diversify: rows => diversify(rows, diversity), animationFrame, frameBegin, frameEnd, pauseSampling, canAutoQuality,
     qualityReason, metrics, sync, inspect: () => ({ privateListening, bindings: { ...bindings }, manualTrackId, activeTrackId }) };
 })(typeof window === 'object' ? window : globalThis);

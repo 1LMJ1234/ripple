@@ -164,6 +164,7 @@
       float ripple=0.,frequency=3.2,amplitude=.005+uBands.z*.013;
       vec2 direction=normalize(vec2(.78,.63));
       for(int band=0;band<4;band++){
+        if(length(world)>18.&&band>=2+int(uQuality))break;
         float phase=dot(p,direction)*frequency+uMotion.z*(.64+float(band)*.19);
         phase+=sin(dot(p,direction.yx)*.74-uMotion.y*.12)*1.3;
         ripple+=sin(phase)*amplitude/(1.+length(world)*frequency*.008);
@@ -229,7 +230,7 @@
       }
       // Music passes through the environment; lunar size stays fixed.
       vec2 cloudPoint=vec2(ray.x*3.8+uMotion.y*.028,ray.y*8.8-uMotion.y*.010);
-      float cloud=fbm(vec3(cloudPoint,.3));
+      float cloud=uQuality<1.?noise(vec3(cloudPoint,.3)):fbm(vec3(cloudPoint,.3));
       float veil=smoothstep(.46,.73,cloud)*exp(-pow((ray.y-.04)/.15,2.));
       color=mix(color,vec3(.048,.056,.072),veil*(.36+uBands.y*.31)*uControls.z);
       float distant=ridge(ray.x,0.),near=ridge(ray.x,2.);
@@ -238,7 +239,8 @@
         if(ray.y<height){
           float slope=(ridge(ray.x+.003,id)-height)/.003;
           float valley=abs(noise(vec3(ray.x*32.+id*7.,ray.y*18.,id))*2.-1.);
-          float detail=fbm(vec3(ray.x*95.+valley*3.,ray.y*61.,id));
+          vec3 rockPoint=vec3(ray.x*95.+valley*3.,ray.y*61.,id);
+          float detail=layer==2||uQuality>=1.?fbm(rockPoint):noise(rockPoint);
           vec3 stone=mix(vec3(.024,.035,.050),vec3(.005,.010,.016),id*.45);
           color=stone*(.48+detail*.46+valley*.24+max(0.,-slope)*.19);
           color+=vec3(.020,.031,.045)*exp(-max(0.,height-ray.y)*48.)*(.24+max(0.,-slope)*.2);
@@ -326,7 +328,9 @@
       vec3 color;
       #if SCENE_ID == 1 || SCENE_ID == 2 || SCENE_ID == 3 || SCENE_ID == 4
         vec2 jitter=vec2(.45,.30)/uResolution.y;
-        color=(sceneColor(uv-jitter)+sceneColor(uv+jitter))*.5;
+        float focusRadius=uQuality>=1.?.92:.27;
+        if(uQuality>=2.||dot(uv,uv)<focusRadius)color=(sceneColor(uv-jitter)+sceneColor(uv+jitter))*.5;
+        else color=sceneColor(uv);
       #else
         color=sceneColor(uv);
       #endif
@@ -410,8 +414,10 @@
       }
       gl.uniform4fv(u['uWaves[0]'],waves);
       gl.uniform3fv(u.uAccent,p.accent||[.65,.75,.9]);gl.uniform1f(u.uExposure,clamp(p.exposure??.5,0,1));
-      gl.uniform1f(u.uTime,c.time);gl.uniform1f(u.uIntensity,clamp(p.intensity,0,1));gl.uniform1f(u.uQuality,q);
-      gl.uniform1f(u.uImpulse,impulse);gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.uniform1f(u.uTime,c.time);gl.uniform1f(u.uIntensity,clamp(p.intensity,0,1));gl.uniform1f(u.uQuality,p.effectsQuality??q);
+      gl.uniform1f(u.uImpulse,impulse);
+      const timer=window.SceneGpuTiming,query=timer?.begin(gl,'场景着色');
+      try{gl.drawArrays(gl.TRIANGLES,0,3);}finally{timer?.end(query);}
       ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.drawImage(canvas,0,0,p.width,p.height);ctx.restore();active=scene;lastError=null;return true;
     }catch(error){lastError=String(error.message||error);const entry=programs.get(scene);if(entry){releaseEntry(entry);programs.delete(scene);}failed.add(scene);return false;}
   }

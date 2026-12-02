@@ -15,14 +15,19 @@
     const gullies=Math.pow(Math.abs(Math.sin(x*.48+z*.095+noise(x*.2,z*.2))),8)*.85;
     return .3+ridge+distant+near+detail-gullies;
   }
-  function mesh(cols,rows){
-    const vertices=new Float32Array((cols+1)*(rows+1)*6),indices=new Uint16Array(cols*rows*6);let offset=0,k=0;
-    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-      const x=-42+i/cols*84,z=12-j/rows*108,y=height(x,z),dx=(height(x+.12,z)-height(x-.12,z))/.24,dz=(height(x,z+.12)-height(x,z-.12))/.24;
+  function mesh(cols,rows,farScale=1){
+    // Keep the same samples across the foreground and the main ridge.
+    const nearRows=Math.ceil(rows*.54), sourceFar=rows-nearRows;
+    const farRows=sourceFar?Math.max(1,Math.round(sourceFar*farScale)):0;
+    const gridRows=nearRows+farRows;
+    const vertices=new Float32Array((cols+1)*(gridRows+1)*6),indices=new Uint16Array(cols*gridRows*6);let offset=0,k=0;
+    for(let j=0;j<=gridRows;j++)for(let i=0;i<=cols;i++){
+      const row=j<=nearRows?j:nearRows+(j-nearRows)*sourceFar/farRows;
+      const x=-42+i/cols*84,z=12-row/rows*108,y=height(x,z),dx=(height(x+.12,z)-height(x-.12,z))/.24,dz=(height(x,z+.12)-height(x,z-.12))/.24;
       const len=Math.hypot(dx,1,dz);vertices.set([x,y,z,-dx/len,1/len,-dz/len],offset);offset+=6;
     }
-    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;indices.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
-    return{vertices,indices,cols,rows};
+    for(let j=0;j<gridRows;j++)for(let i=0;i<cols;i++){const a=j*(cols+1)+i,b=a+cols+1;indices.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
+    return{vertices,indices,cols,rows:gridRows};
   }
   // Fixed-resolution wet density ping-pong + a separate dry deposit field.
   // Explicit diffusion <= .12 (four-neighbour stability bound .25). Advection
@@ -107,8 +112,9 @@
     }catch(error){failed=String(error.message);if(program)gl.deleteProgram(program);program=null;return false;}
     finally{for(const shader of shaders)gl.deleteShader(shader);}
   }
-  function loadMesh(q){if(level===q)return;const data=mesh(...[[90,76],[136,112],[188,148]][q]);
-    gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.indices,gl.STATIC_DRAW);indexCount=data.indices.length;level=q;}
+  let farTrimmed=false;
+  function loadMesh(q,trimFar){if(level===q&&farTrimmed===trimFar)return;const data=mesh(...[[90,76],[136,112],[188,148]][q],trimFar?.56:1);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.indices,gl.STATIC_DRAW);indexCount=data.indices.length;level=q;farTrimmed=trimFar;}
   function sky(ctx,w,h){const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#111c32');g.addColorStop(.46,'#657b98');g.addColorStop(.6,'#ae998a');g.addColorStop(1,'#142337');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);}
   function mountainFallback(ctx,p){
     const key=[p.width,p.height,p.quality,p.ridge,p.sun].join(':');
@@ -129,7 +135,7 @@
   }
   function alpine(ctx,p){
     sky(ctx,p.width,p.height);if(!prepare()){mountainFallback(ctx,p);return;}
-    try{const q=Math.round(clamp(p.quality,0,2));loadMesh(q);const scale=Math.min(devicePixelRatio||1,[1,1.2,1.5][q],1920/p.width,1200/p.height);
+    try{const q=Math.round(clamp(p.quality,0,2));loadMesh(q,(p.effectsQuality??q)<q);const scale=Math.min(devicePixelRatio||1,[1,1.2,1.5][q],1920/p.width,1200/p.height);
       const w=Math.max(2,Math.round(p.width*scale)),h=Math.max(2,Math.round(p.height*scale));if(gpuCanvas.width!==w||gpuCanvas.height!==h){gpuCanvas.width=w;gpuCanvas.height=h;}
       gl.viewport(0,0,w,h);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);
@@ -138,7 +144,9 @@
       gl.uniform1f(uniforms.uLow,p.features?.low||0);gl.uniform1f(uniforms.uMid,p.features?.mid||0);gl.uniform1f(uniforms.uSun,p.sun??.35);gl.uniform1f(uniforms.uCloud,p.cloud??.8);
       const burst=p.bursts?.filter(e=>e.scene==='alpine_frost').at(-1),age=burst?clamp((p.now-burst.born)/1000,0,5):5;
       gl.uniform1f(uniforms.uGap,burst&&!p.reduced?(1-Math.exp(-age*6))*Math.exp(-age*.9):0);gl.uniform2f(uniforms.uClick,burst?burst.x/p.width:.5,burst?burst.y/p.height:.7);
-      gl.drawElements(gl.TRIANGLES,indexCount,gl.UNSIGNED_SHORT,0);ctx.drawImage(gpuCanvas,0,0,p.width,p.height);
+      const timer=window.SceneGpuTiming,query=timer?.begin(gl,'霜脊山体网格');
+      try{gl.drawElements(gl.TRIANGLES,indexCount,gl.UNSIGNED_SHORT,0);}finally{timer?.end(query);}
+      ctx.drawImage(gpuCanvas,0,0,p.width,p.height);
     }catch(error){failed=String(error.message);mountainFallback(ctx,p);}
   }
   function prepareInk(){

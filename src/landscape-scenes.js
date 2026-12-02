@@ -274,7 +274,13 @@
       }
       gl.uniform4fv(program.uniform['uRipples[0]'], this.ripples);
       gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      if (kind === 'water') { gl.disable(gl.BLEND); gl.drawElements(gl.TRIANGLES, entry.count, gl.UNSIGNED_SHORT, 0); }
+      if (kind === 'water') {
+        gl.disable(gl.BLEND);
+        const timer = typeof window !== 'undefined' && window.SceneGpuTiming;
+        const query = timer ? timer.begin(gl, '潮汐水面网格') : null;
+        try { gl.drawElements(gl.TRIANGLES, entry.count, gl.UNSIGNED_SHORT, 0); }
+        finally { if (query) timer.end(query); }
+      }
       else {
         // Compact only visible stable identities, retaining depth order. The
         // seed buffer changes at fade thresholds, not on every plant motion.

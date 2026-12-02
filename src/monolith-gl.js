@@ -1052,7 +1052,10 @@
         this.ripple.born >= 0 ? rippleAge : -1,
         this.ripple.strength
       );
-      gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.instanceCount);
+      const timer = typeof window !== 'undefined' && window.SceneGpuTiming;
+      const query = timer ? timer.begin(gl, '场景建筑网格') : null;
+      try { gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.instanceCount); }
+      finally { if (query) timer.end(query); }
       gl.bindVertexArray(null);
 
       if (this.sparkCount && intensity > .01) {

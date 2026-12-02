@@ -112,7 +112,10 @@
       bursts.forEach((b, i) => { const age = (p.now - b.born) / 1000; this.ripples.set([b.x - viewport.left, b.y - viewport.top, age, Math.sin(Math.min(1, age * 5) * Math.PI / 2) * Math.exp(-age * 1.25)], i * 4); });
       gl.uniform4fv(this.uniforms['uRipples[0]'], this.ripples);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
+      const timer=typeof window!=='undefined'&&window.SceneGpuTiming;
+      const query=timer?timer.begin(gl,'磁性薄膜网格'):null;
+      try{gl.drawElements(gl.TRIANGLES,this.indexCount,gl.UNSIGNED_SHORT,0);}finally{if(query)timer.end(query);}
+      gl.bindVertexArray(null);
       ctx.globalAlpha = 1;
       ctx.drawImage(this.canvas, viewport.left, viewport.top, viewport.size, viewport.size);
       return true;

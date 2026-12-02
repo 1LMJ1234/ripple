@@ -1198,7 +1198,27 @@
           <button data-quality="auto" class="active">自适应</button>
           <button data-quality="ultra">高画质</button>
         </div>
-        <details id="advancedPerformance" class="advanced-performance"><summary>高级性能视图</summary><div class="performance-metrics"><span>帧间隔 P50<strong id="frameP50">—</strong></span><span>帧间隔 P95<strong id="frameP95">—</strong></span><span>最长帧间隔<strong id="frameMax">—</strong></span><span>JS 提交 P95<strong id="jsP95">—</strong></span><span>长任务<strong id="longTaskCount">0</strong></span><span>JS 堆<strong id="heapSize">—</strong></span></div><p id="qualityReason">等待稳定采样</p><small>保留最近 600 个样本。绘制间隔和 JS 提交耗时不能代表 GPU 耗时。</small><details><summary>场景资源数量</summary><pre id="resourceStatus">等待采样</pre></details><div class="listening-tool-buttons"><button class="secondary-button subtle" id="resetPerformanceSamples" type="button">重新采样</button><button class="secondary-button subtle" id="copyPerformanceSamples" type="button">复制快照</button></div></details>
+        <details id="advancedPerformance" class="advanced-performance">
+          <summary>高级性能视图</summary>
+          <div class="performance-metrics">
+            <span>绘制间隔 P50<strong id="frameP50">—</strong></span>
+            <span>绘制间隔 P95<strong id="frameP95">—</strong></span>
+            <span>最长绘制间隔<strong id="frameMax">—</strong></span>
+            <span>调度 rAF P95<strong id="rafP95">—</strong></span>
+            <span>JS 提交 P95<strong id="jsP95">—</strong></span>
+            <span>GPU 绘制段 P95<strong id="gpuP95">等待采样</strong></span>
+            <span>长任务<strong id="longTaskCount">0</strong></span>
+            <span>JS 堆<strong id="heapSize">—</strong></span>
+          </div>
+          <small id="gpuDetail">当前画面无 GPU 样本</small>
+          <p id="qualityReason">等待稳定采样</p>
+          <small>GPU 数据仅对应上述 WebGL 绘制段。Chromium 合成总耗时未采样。</small>
+          <details><summary>图形环境与场景资源</summary><pre id="resourceStatus">等待采样</pre></details>
+          <div class="listening-tool-buttons">
+            <button class="secondary-button subtle" id="resetPerformanceSamples" type="button">重新采样</button>
+            <button class="secondary-button subtle" id="copyPerformanceSamples" type="button">复制快照</button>
+          </div>
+        </details>
         <div class="frame-limit-row">
           <div><strong>帧率上限</strong><small>限制动画刷新率，最高 60 FPS</small></div>
           <div class="frame-limit-switch" id="frameLimitSwitch">
@@ -1369,6 +1389,8 @@
     <dialog id="matchingDialog" class="matching-dialog" role="dialog" aria-labelledby="matchingTitle"><header><div><h2 id="matchingTitle">本地匹配纠错</h2><p id="matchingTrack"></p></div><button id="matchingClose" type="button" aria-label="关闭匹配纠错">×</button></header><div class="matching-body"><div class="match-query"><input id="matchQuery" type="search" maxlength="160" placeholder="歌曲、歌手或版本" aria-label="搜索歌词封面候选" /><button id="matchSearch" class="secondary-button" type="button">查询候选</button></div><p id="matchCenterStatus" role="status"></p><div id="matchCandidates"></div></div><footer><button id="matchPure" class="secondary-button subtle" type="button">确认纯音乐</button><button id="matchReset" class="secondary-button subtle" type="button">解除确认并重新匹配</button></footer></dialog>
     <script src="scene-materials.js"></script>
     <script src="reed-meadow.js"></script>
+    <script src="render-quality.js"></script>
+    <script src="webgl-timing.js"></script>
     <script src="scene-cinema.js"></script>
     <script src="monolith-gl.js"></script>
     <script src="cyber-gl.js"></script>

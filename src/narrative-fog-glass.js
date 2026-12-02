@@ -295,7 +295,7 @@
       water:{value:G.wetTexture},time:{value:0},fog:{value:.9},beam:{value:.7},spot:{value:.043},lamp:{value:new T.Color('#ffcb92')},
       exposure:{value:1},aspect:{value:1.6},glass:{value:0},moisture:{value:0},drive:{value:0},aquarium:{value:0},windowOnly:{value:0},
       defocus:{value:0},cityTraffic:{value:0},viewOffset:{value:new T.Vector2()},
-      readingBounds:{value:new T.Vector4()},readingHold:{value:1},musicLamp:{value:0},
+      readingBounds:{value:new T.Vector4()},readingHold:{value:1},musicLamp:{value:0},fineWeather:{value:1},
       tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
     G.fogUniforms=u;
     G.fogTip=new T.Vector2();
@@ -303,7 +303,7 @@
       vertexShader:'varying vec2 uvWindow;void main(){uvWindow=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`precision highp float;
       varying vec2 uvWindow;uniform sampler2D plate,soft,glow,writing,water;
-      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic,readingHold,musicLamp;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
+      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic,readingHold,musicLamp,fineWeather;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1013,.1137,.0973));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
       float ink(vec2 p){vec4 c=texture2D(writing,p);return c.r*c.a;}
@@ -440,7 +440,8 @@
           float frost=crystal*step(.64,hash(id+41.))*rimFrost;
           frostVeil=(rimFrost*.13+frost*.40)*moisture;
           mist+=vec3(.37,.54,.73)*(rimFrost*.038+frost*.09)*moisture;
-          float flakes=aquarium>.5?0.:fallingSnow(uv,vec2(27.,15.),1.15)*.18+fallingSnow(uv+.137,vec2(52.,31.),.82)*.10;
+          float flakes=aquarium>.5?0.:fallingSnow(uv,vec2(27.,15.),1.15)*.18;
+          if(aquarium<.5&&fineWeather>.5)flakes+=fallingSnow(uv+.137,vec2(52.,31.),.82)*.10;
           exterior+=vec3(.56,.72,.89)*flakes*moisture;
           lens+=vec3(.56,.72,.89)*flakes*moisture;
           mist+=vec3(.51,.66,.82)*flakes*moisture*(1.-density)*.65;
@@ -648,6 +649,7 @@
     u.viewOffset.value.set(-state.parallaxX*drift*.037,state.parallaxY*drift*.024);
     u.exposure.value=NarrativeCore.clamp(p.brightness,.35,1.8);
     u.musicLamp.value=s.musicLight||0;
+    u.fineWeather.value=Number((G.effectsQuality??state.qualityLevel)>0);
     if(!s.betweenLyrics&&s.trackTitle&&!s.next&&Number.isFinite(s.mediaDuration)&&s.mediaDuration>2&&s.time>=s.mediaDuration-.65&&s.time-(s.line?.t||0)>1){
       const title=[s.trackTitle,s.trackArtist].filter(Boolean).join(' · ');
       const start=s.mediaDuration-.65;

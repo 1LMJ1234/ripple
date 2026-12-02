@@ -815,7 +815,10 @@
       set1f('uBrilliance', bands[6]);
       set1f('uAir', bands[7]);
       set1f('uGlowIntensity', params.glow);
-      gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.instanceCount);
+      const timer = typeof window !== 'undefined' && window.SceneGpuTiming;
+      const query = timer ? timer.begin(gl, '频域地貌网格') : null;
+      try { gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.instanceCount); }
+      finally { if (query) timer.end(query); }
       gl.bindVertexArray(null);
       return true;
     }

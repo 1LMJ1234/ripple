@@ -144,6 +144,7 @@
  if(G.canvas.width!==rw||G.canvas.height!==rh)G.renderer.setSize(rw,rh,false);
  if(G.camera.aspect!==w/h){G.camera.aspect=w/h;G.camera.updateProjectionMatrix();}
  stats.pixelWidth=rw;stats.pixelHeight=rh;
+ G.effectsQuality=sceneEffectsLevel();
  G.renderer.toneMappingExposure=clamp(p.brightness,.35,1.8)*(id==='city_lights'?1.40:1);
  if(id==='fogged_car'){G.fogUniforms.aspect.value=w/h;NarrativeFogGlass.update(G,p,t,s,strokes,dt,measureFogArea(w,h));}
  else if(id==='city_lights'){
@@ -166,7 +167,10 @@
   G.lampField.lampProgress.value=clamp(age/s.duration)*238/255;G.lampField.strokeMode.value=Number(p.cityReveal==="stroke");
   G.lampField.lampDrift.value=NarrativeCityDirection.motion(p,s,fade);
  }else NarrativeNightwalk.update(G,p,t,s,dt);
- if(ledScenes.includes(id))NarrativeNightwalk.render(G);else G.renderer.render(G.world,G.camera);c.drawImage(G.canvas,0,0,w,h);stats.renderer='three';
+ const timer=window.SceneGpuTiming,query=timer?.begin(G.renderer.getContext(),'叙事舞台三维与后期');
+ try{if(ledScenes.includes(id))NarrativeNightwalk.render(G);else G.renderer.render(G.world,G.camera);}
+ finally{timer?.end(query);}
+ c.drawImage(G.canvas,0,0,w,h);stats.renderer='three';
  strokes=strokes.filter(v=>t-v.t<6);
  }
 
