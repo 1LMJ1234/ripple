@@ -27,6 +27,8 @@ for(const dimensions of [[90,76],[136,112],[188,148]]){const m=scenes.mesh(...di
 const ink=scenes.inkField(48,32);ink.inject(.2,.5,.09,.8);const first=ink.wet().slice();
 for(let i=0;i<400;i++)ink.step({diffusion:100,speed:100,dryRate:.02});assert(ink.wet().every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert(ink.dry.some(v=>v>0));assert(!ink.wet().every((v,i)=>v===first[i]));
 const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../scene-catalog.js'),'utf8'),sandbox);
-const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,27);assert.equal(new Set(items.map(x=>x.id)).size,27);
+const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,28);assert.equal(new Set(items.map(x=>x.id)).size,28);
+assert.deepEqual(items.filter(x=>x.modeOnly).map(x=>x.id).sort(),['city_lights','fogged_car','neon_alley','rain_platform']);
+for(const item of items)assert(fs.existsSync(path.join(__dirname,'../../..',item.preview)),item.preview);
 assert(!items.some(x=>Object.hasOwn(sandbox.window.ExpansionCatalog.retiredScenes,x.id)));
-console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 24-scene registry');
+console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 28-scene registry');

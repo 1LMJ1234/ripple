@@ -30,14 +30,6 @@
   }
   const hints = { alpine_frost:'可互动 · 点击山谷，打开一处有限云隙', ink_wash:'可互动 · 点击留白，落下一滴湿墨', tidal:'可互动 · 点击海面触发局部潮纹',
     reeds:'可互动 · 点击或拖动空白处，唤起有限风阵' };
-  function illustration(id, accent, second) {
-    const common = `<rect width="180" height="100" fill="#07101a"/><defs><linearGradient id="g"><stop stop-color="${accent}"/><stop offset="1" stop-color="${second}"/></linearGradient></defs>`;
-    const shapes = id === 'tidal' ? '<path d="M0 68Q35 55 70 68T180 65V100H0Z" fill="#123244"/><path d="M36 61L99 76L164 57L101 44Z" fill="#304858"/><path d="M40 49L99 64L160 46M48 52V76M98 64V91M155 48V77" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M140 21H153V51H140Z" fill="#6b8292"/><path d="M137 21H156L146 13Z" fill="#365062"/>'
-      : id === 'reeds' ? '<path d="M0 61Q40 45 85 64T180 58V100H0Z" fill="#382936"/><path d="M30 100Q24 72 45 33M62 100Q56 79 80 26M94 100Q89 73 115 42M134 100Q131 79 155 28" stroke="url(#g)" fill="none" stroke-width="2"/><path d="M42 34L53 20M78 28L86 12M113 43L123 28M154 29L161 15" stroke="#d9c298" stroke-width="5"/>'
-      : id === 'abyss' ? '<path d="M0 0H180V100H0Z M45 21L78 14L128 23L145 47L125 82L67 86L36 65Z" fill="#173b48" fill-rule="evenodd"/><path d="M92 0L137 82L66 92Z" fill="url(#g)" opacity=".14"/><path d="M17 25L37 39M149 19L171 31M7 78L27 91" stroke="#37727b" fill="none"/>'
-      : '<path d="M23 76L95 94L164 76L92 60Z" fill="#1c2935"/><path d="M67 72L55 31L79 15L89 65Z M89 65L79 15L112 25L128 76Z M128 76L112 25L135 36L143 78Z" fill="url(#g)" opacity=".5" stroke="#dce8ee" stroke-width="1"/><path d="M50 83L71 81L113 87L99 91Z" fill="#c5a276" opacity=".25"/>';
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100">${common}${shapes}</svg>`)}`;
-  }
   function mount() {
     for (const item of items) {
       const preset = document.createElement('button'); preset.dataset.ambientPreset = item.id;
@@ -46,9 +38,6 @@
       const theme = document.createElement('button'); theme.className='theme'; theme.dataset.theme=item.theme;
       theme.innerHTML=`<i></i><span>${item.themeName}</span><small>${item.category}</small>`;
       theme.style.setProperty('--theme-preview', item.accent); document.querySelector('.theme-grid')?.append(theme);
-      const scene = document.createElement('button'); scene.className='scene'; scene.dataset.scene=item.id; scene.dataset.keywords=item.words;
-      scene.innerHTML=`<i class="scene-preview expansion-preview"><img alt="" loading="lazy" /></i><span>${item.name}</span><small>${item.description}</small>`;
-      scene.querySelector('img').src=illustration(item.id,item.accent,item.second); document.querySelector('.scene-grid')?.prepend(scene);
       if(item.atmosphere!=='glass' && item.atmosphere!=='none') {
         const particle=document.createElement('button');particle.dataset.atmosphere=item.atmosphere;
         particle.innerHTML=`<i aria-hidden="true">${item.id==='reeds'?'〰':item.id==='refraction'?'◈':'⋮'}</i><span>${item.particle}</span>`;

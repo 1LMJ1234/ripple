@@ -2216,6 +2216,9 @@ app.whenReady().then(async () => {
   registerMainCapability('net:search', (event, query, options = {}) => networkTasks.run({
     sender: event.sender, operationId: options?.operationId || query?.operationId || '', kind: 'search', timeoutMs: 12000
   }, (signal) => buildMusicService().search(query, { signal })));
+  registerMainCapability('net:streamAlternates', (event, track, options = {}) => networkTasks.run({
+    sender: event.sender, operationId: options?.operationId, timeoutMs: 12000
+  }, (signal) => buildMusicService().findStreamAlternates(track, { signal })));
   registerMainCapability('net:taskCancel', (event, operationId) => ({
     ok: networkTasks.cancel(operationId, event.sender, 'canceled')
   }));

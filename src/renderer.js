@@ -1209,7 +1209,7 @@ function bindEvents() {
   $$('.nav-item').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
   $$('.theme').forEach((button) => button.addEventListener('click', () => applyTheme(button.dataset.theme)));
   $$('.scene').forEach((button) => {
-    button.addEventListener('click',()=>setScene(button.dataset.scene));
+    button.addEventListener('click',()=>applySceneFromBrowser(button.dataset.scene));
   });
   $('#sceneFavoriteToggle').addEventListener('click', toggleCurrentSceneFavorite);
   $('#sceneFavoritesFilter').addEventListener('click', toggleSceneFavoritesFilter);
@@ -1708,8 +1708,8 @@ function bindEvents() {
     if (track && state.tracks[state.current]?.id === trackId
       && await handleAutoAdvanceFailure(track)) return;
     setPlaybackIntent(false);
-    if (track?.pageUrl) {
-      showPlayError(`「${track.title}」在线播放失败：可能无版权、需要会员或网络受限`, track.pageUrl);
+    if (track?.source || track?.pageUrl) {
+      showPlayError(`「${track.title}」在线播放失败：可能无版权、需要会员或网络受限`, track.pageUrl, null, { track });
     } else {
       toast('无法播放这个文件，请确认格式受系统支持');
     }
@@ -1855,6 +1855,7 @@ function bindEvents() {
     hidePlayError();
     retry?.();
   });
+  $('#playErrorAlternates').addEventListener('click', () => void findPlayErrorAlternates());
   $('#toggleTrans').addEventListener('click', () => {
     state.lyricTrans = !state.lyricTrans;
     localStorage.setItem('ripple-lyric-trans', state.lyricTrans ? '1' : '0');
@@ -3723,6 +3724,7 @@ async function refreshOnlineTrackStream(track, options = {}) {
   if (!key) return false;
   const existing = state.streamRefreshes.get(key);
   if (existing?.cancelGeneration === state.streamCancelGeneration) return existing.promise;
+  hidePlayError();
   const restoreAt = state.tracks[state.current]?.id === key ? Number(audio.currentTime) || 0 : 0;
   const selectionGeneration = state.trackSelectionGeneration;
   const loading = showStreamLoading(`${track.title} · 刷新音源`, track);
@@ -3760,7 +3762,8 @@ async function refreshOnlineTrackStream(track, options = {}) {
           setPlaybackIntent(true, { clearRecovery: true });
           void playAudio();
         } : null;
-        showPlayError(result?.error || '音源刷新失败', result?.pageUrl || track.pageUrl, retry);
+        showPlayError(result?.error || '音源刷新失败', result?.pageUrl || track.pageUrl, retry,
+          result?.canceled ? null : { track });
       }
       return false;
     }
@@ -3770,7 +3773,7 @@ async function refreshOnlineTrackStream(track, options = {}) {
     track.streamResolvedAt = Date.now();
     track.streamExpiresAt = result.expiresAt || 0;
     delete track.lastStreamFailure;
-    track.streamQuality = result.qualityLabel || track.streamQuality || '';
+    track.streamQuality = result.qualityLabel || '';
     audio.crossOrigin = 'anonymous';
     audio.src = track.url;
     audio.load();
@@ -4884,6 +4887,20 @@ function beginVisualTransition(kind = 'scene') {
   scheduleRenderTick();
 }
 
+function applySceneFromBrowser(id) {
+  const item=window.SceneRegistry.byId.get(id);
+  if(!item)return;
+  window.SceneRegistry.stopPreview();
+  if(item.modeOnly){
+    closePanel();
+    void ListeningStudio.chooseScenicStage(id);
+    return;
+  }
+  const narrative=ListeningStudio.scenicStage();
+  setScene(id);
+  if(narrative)void ListeningDesign.go('immersive');
+}
+
 function setScene(scene, updatePanel = true) {
   scene = window.ExpansionCatalog.retiredScenes[scene] || scene;
   if (updatePanel) window.ExperienceTools.manualVisual();
@@ -4909,12 +4926,7 @@ function setScene(scene, updatePanel = true) {
   cyber?.setVisible(state.scene === 'cyber' && state.wallpaperLayerMode !== 'wallpaper');
   const monolith = isArchitectureScene() ? ensureMonolithRenderer() : monolithRenderer;
   monolith?.setVisible(isArchitectureScene() && state.wallpaperLayerMode !== 'wallpaper');
-  $$('.scene').forEach((button) => {
-    const active = button.dataset.scene === state.scene;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-  $('#sceneHint').textContent = SCENE_LABELS[state.scene];
+  window.SceneRegistry.sync();
   localStorage.setItem('ripple-scene', state.scene);
   state.lastRotate = performance.now();
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
@@ -4928,9 +4940,10 @@ function setScene(scene, updatePanel = true) {
 }
 
 function syncSceneCuration() {
+  window.SceneRegistry.sync();
   state.sceneFavorites = new Set([...state.sceneFavorites].filter((scene) => SCENE_LABELS[scene]));
   $$('.scene').forEach((button) => button.classList.toggle('favorite', state.sceneFavorites.has(button.dataset.scene)));
-  const favorite = state.sceneFavorites.has(state.scene);
+  const favorite = state.sceneFavorites.has(window.SceneRegistry.currentId());
   const toggle = $('#sceneFavoriteToggle');
   toggle?.setAttribute('aria-pressed', favorite ? 'true' : 'false');
   if (toggle) toggle.innerHTML = `<span aria-hidden="true">${favorite ? '★' : '☆'}</span> ${favorite ? '已收藏当前' : '收藏当前'}`;
@@ -4955,10 +4968,12 @@ function syncSceneCuration() {
 }
 
 function toggleCurrentSceneFavorite() {
-  if (state.sceneFavorites.has(state.scene)) state.sceneFavorites.delete(state.scene);
-  else state.sceneFavorites.add(state.scene);
+  const id=window.SceneRegistry.currentId();
+  if (!SCENE_LABELS[id]) return;
+  if (state.sceneFavorites.has(id)) state.sceneFavorites.delete(id);
+  else state.sceneFavorites.add(id);
   syncSceneCuration();
-  toast(state.sceneFavorites.has(state.scene) ? `已收藏场景：${SCENE_LABELS[state.scene]}` : '已取消场景收藏');
+  toast(state.sceneFavorites.has(id) ? `已收藏场景：${SCENE_LABELS[id]}` : '已取消场景收藏');
 }
 
 function toggleSceneFavoritesFilter() {
@@ -12892,7 +12907,8 @@ async function playOnlineTrack(item, row, options = {}) {
   if (!result?.url) {
     const retry = result?.retryable !== false && !result?.canceled
       ? () => void playOnlineTrack(item, row?.isConnected ? row : null, options) : null;
-    showPlayError(result?.error || '未能获取播放地址', result?.pageUrl || item.pageUrl, retry);
+    showPlayError(result?.error || '未能获取播放地址', result?.pageUrl || item.pageUrl, retry,
+      result?.canceled ? null : { track: item, stay: options.stay });
     return;
   }
   const trackId = `${item.platform}:${item.id}`;
@@ -12947,7 +12963,7 @@ async function playOnlineTrack(item, row, options = {}) {
     },
     ...(window.ExperienceTools.canRecord() ? { lastPlayedAt: Date.now() } : {})
   })).then((saved) => { if (saved) invalidateCacheStats(); }).catch(() => {});
-  toast(`正在播放：${item.title} · ${PLATFORM_LABELS[item.platform]} · ${result.qualityLabel || '自动音质'}${result.via === 'account' ? '（你的账号）' : result.via === 'web' ? '（网页版音源）' : ''}`);
+  toast(`正在播放：${item.title} · ${PLATFORM_LABELS[item.platform]} · ${result.qualityLabel || '自动音质'}${result.via === 'account' ? '（你的账号）' : result.via === 'official-page' ? '（网页版音源）' : ''}`);
   if (!options.stay) switchView('player');
   selectTrack(index, true, { streamLoading: loading });
   void ensureOnlineCover(track, item, onlineEpoch);
@@ -13691,23 +13707,94 @@ async function runTuneSelfCheck() {
 
 /* ---------- 播放错误条 ---------- */
 
-let playErrorTimer, playErrorRetry = null;
-function showPlayError(message, url, retry = null) {
+let playErrorTimer, playErrorRetry = null, playErrorAlternates = null;
+function showPlayError(message, url, retry = null, alternatives = null) {
+  hidePlayError();
   state.playErrorUrl = url || '';
   $('#playErrorText').textContent = message;
-  $('#playErrorOpen').style.display = url ? '' : 'none';
+  $('#playErrorOpen').hidden = !url;
   playErrorRetry = retry;
   $('#playErrorRetry').hidden = !retry;
+  const track = alternatives?.track;
+  const platform = track?.platform || track?.source;
+  if (['netease', 'qq', 'kugou'].includes(platform) && track.title && track.artist && Number(track.duration) > 0 && navigator.onLine) {
+    playErrorAlternates = {
+      track: { platform, title: track.title, artist: track.artist, album: track.album, duration: track.duration },
+      stay: alternatives.stay,
+      operationId: ''
+    };
+  }
+  $('#playErrorAlternates').hidden = !playErrorAlternates;
   $('#playError').classList.add('show');
-  clearTimeout(playErrorTimer);
   playErrorTimer = setTimeout(hidePlayError, 9000);
 }
 
 function hidePlayError() {
+  if (playErrorAlternates?.operationId) {
+    void window.ripple.netTaskCancel(playErrorAlternates.operationId).catch(() => {});
+  }
+  playErrorAlternates = null;
   $('#playError').classList.remove('show');
   playErrorRetry = null;
   $('#playErrorRetry').hidden = true;
+  const find = $('#playErrorAlternates');
+  find.hidden = true;
+  find.textContent = '查找其他平台';
+  find.removeAttribute('aria-disabled');
+  find.setAttribute('aria-expanded', 'false');
+  $('#playErrorSources').hidden = true;
+  $('#playErrorSourceList').replaceChildren();
+  $('#playErrorSourceStatus').textContent = '';
   clearTimeout(playErrorTimer);
+}
+
+async function findPlayErrorAlternates() {
+  const lookup = playErrorAlternates;
+  if (!lookup || lookup.operationId) return;
+  clearTimeout(playErrorTimer);
+  const sourceList = $('#playErrorSourceList');
+  const status = $('#playErrorSourceStatus');
+  const find = $('#playErrorAlternates');
+  $('#playErrorSources').hidden = false;
+  find.setAttribute('aria-expanded', 'true');
+  find.setAttribute('aria-disabled', 'true');
+  sourceList.replaceChildren();
+  status.textContent = '正在查找其他平台的歌曲版本…';
+  const operationId = `alternate:${crypto.randomUUID()}`;
+  lookup.operationId = operationId;
+  const result = navigator.onLine
+    ? await window.ripple.netStreamAlternates(lookup.track, { operationId })
+      .catch(() => ({ error: '查找失败，请检查网络后重试' }))
+    : { error: '当前离线，请联网后重试' };
+  if (playErrorAlternates !== lookup) return;
+  lookup.operationId = '';
+  find.removeAttribute('aria-disabled');
+  find.textContent = '重新查找';
+  renderPlayErrorAlternates(lookup, result);
+}
+
+function renderPlayErrorAlternates(lookup, result) {
+  const items = result?.candidates || [];
+  const unavailable = (result?.unavailable || []).map((platform) => PLATFORM_LABELS[platform]).filter(Boolean);
+  const message = result?.error || (items.length ? '其他平台的候选版本' : '未找到时长与署名相符的版本');
+  $('#playErrorSourceStatus').textContent = unavailable.length ? `${message} · ${unavailable.join('、')}暂未返回` : message;
+  const sourceList = $('#playErrorSourceList');
+  for (const item of items) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'play-error-source';
+    const label = document.createElement('strong');
+    label.textContent = `${PLATFORM_LABELS[item.platform]} · ${item.title}`;
+    const detail = document.createElement('small');
+    detail.textContent = [item.artist, item.album, formatTime(item.duration)].filter(Boolean).join(' · ');
+    const action = document.createElement('span');
+    action.textContent = '播放';
+    row.append(label, detail, action);
+    row.addEventListener('click', () => {
+      if (playErrorAlternates === lookup) void playOnlineTrack(item, null, { stay: lookup.stay });
+    });
+    sourceList.append(row);
+  }
 }
 
 /* ---------- 体验开关 / 沉浸自动隐藏 ---------- */

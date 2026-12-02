@@ -26,8 +26,11 @@
     ['magnetar','极夜磁穹','天体','深空磁场光丝','磁 极夜 magnetar','ocean','ions','optical']
   ];
   function build(expansion) {
+    const city = {id:'neon_alley',modeOnly:true,name:'霓虹后巷',category:'城市',description:'巷口灯牌与湿街倒影',
+      words:'后巷 湿街 夜景 灯牌 neon alley',theme:'platform_night',atmosphere:'none'};
     return [...legacy.map(([id,name,category,description,words,theme,atmosphere,renderer])=>({id,name,category,description,words,theme,atmosphere,renderer})),
-      ...expansion.map(item=>({...item,category:item.category==='城市'?'城市':item.id==='tidal'?'建筑':item.id==='ink_wash'?'水墨':'自然',renderer:['alpine_frost','ink_wash'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
+      ...[...expansion,city].map(item=>({...item,category:item.category==='城市'?'城市':item.id==='tidal'?'建筑':item.id==='ink_wash'?'水墨':'自然',
+        renderer:item.modeOnly?'narrative':['alpine_frost','ink_wash'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
       .map(item=>({...item,preview:`assets/scene-previews/${item.id}.png`,oldIds:[]}));
   }
   function validate(items,themes,atmospheres,presets,tunes,retired) {
@@ -44,29 +47,83 @@
   if(typeof module==='object'&&module.exports){module.exports={build,validate,categories};return;}
   const items=build(root.ExpansionCatalog.items), byId=new Map(items.map(item=>[item.id,item]));
   for(const [oldId,id]of Object.entries(root.ExpansionCatalog.retiredScenes))byId.get(id)?.oldIds.push(oldId);
-  let timer=0,active=null,preview=null;
-  function stopPreview() {clearTimeout(timer);timer=0;active=null;if(preview){preview.remove();preview=null;}}
-  function showPreview(button) {
-    stopPreview();const item=byId.get(button.dataset.scene);if(!item)return;
-    active=button;timer=setTimeout(()=>{
-      timer=0;if(document.hidden||!$('#effectPanel').classList.contains('open')||button.hidden||active!==button)return;
-      const image=document.createElement('img');image.src=item.preview;image.alt=`${item.name} · 静态场景预览`;image.className='scene-hover-preview';
-      image.addEventListener('error',stopPreview,{once:true});button.querySelector('.scene-preview').append(image);preview=image;
-    },350);
+  let attributes, hero, art, title, kind, grid, panel, section, timer=0, candidate=null, preview=null, shown='',current='';
+  const cards=new Map();
+  function currentId(){
+    const stage=root.ListeningStudio?.scenicStage();
+    return state.activeView==='player'&&stage || state.scene;
+  }
+  function visible(){
+    return !document.hidden&&panel?.classList.contains('open')&&hero.getClientRects().length>0;
+  }
+  function present(item,moving=false){
+    if(!item)return;
+    if(shown!==item.id){
+      shown=item.id;
+      title.textContent=item.name;
+      kind.textContent=item.modeOnly?'场景舞台':'动态背景';
+      art.hidden=false;
+      art.src=item.preview;
+    }
+    hero.toggleAttribute('data-audition',moving&&motionAllowed());
+  }
+  function stopPreview(){
+    clearTimeout(timer);timer=0;candidate=null;preview=null;
+    if(!hero)return;
+    hero.removeAttribute('data-audition');
+    if(visible())present(byId.get(currentId()));
+  }
+  function showPreview(button,delay){
+    clearTimeout(timer);timer=0;
+    if(!visible()||button.hidden)return;
+    candidate=button;
+    const show=()=>{
+      timer=0;
+      if(!visible()||button.hidden||candidate!==button)return;
+      preview=button.dataset.scene;
+      present(byId.get(preview),true);
+    };
+    if(delay)timer=setTimeout(show,delay);else show();
+  }
+  function release(button){
+    if(candidate!==button)return;
+    if(button.matches(':focus-visible')||button.matches(':hover'))return;
+    stopPreview();
+  }
+  function sync(){
+    if(!hero)return false;
+    const id=currentId();
+    const changed=id!==current;
+    if(changed){
+      const before=cards.get(current),after=cards.get(id);
+      before?.classList.remove('active');before?.setAttribute('aria-pressed','false');
+      after?.classList.add('active');after?.setAttribute('aria-pressed','true');
+      current=id;
+      $('#sceneHint').textContent=byId.has(id)?root.SceneRegistry.labels[id]:'当前场景';
+    }
+    if(visible()&&!preview)present(byId.get(current));
+    return changed;
+  }
+  function observeBrowser(){
+    if(!visible())stopPreview();else sync();
   }
   function mount(themes,atmospheres,presets,tunes) {
     const issues=validate(items,themes,atmospheres,presets,tunes,root.ExpansionCatalog.retiredScenes);
     if(issues.length)throw Error(issues.join('; '));
-    const grid=$('.scene-grid');grid.replaceChildren();
+    grid=$('.scene-grid');grid.replaceChildren();
+    panel=$('#effectPanel');section=grid.closest('.scenes');
     for(const item of items) {
-      if(item.modeOnly)continue;
       const card=document.createElement('button');card.type='button';card.className='scene';card.dataset.scene=item.id;card.dataset.keywords=item.words;card.dataset.category=item.category;
+      card.setAttribute('aria-pressed','false');
+      if(item.modeOnly)card.setAttribute('aria-label','进入场景舞台 · '+item.name);
       const plate=document.createElement('i');plate.className='scene-preview registry-preview';plate.setAttribute('aria-hidden','true');
       const img=document.createElement('img');img.src=item.preview;img.alt='';img.loading='lazy';plate.append(img);
       const name=document.createElement('span');name.textContent=item.name;const description=document.createElement('small');description.textContent=item.description;
-      card.append(plate,name,description);grid.append(card);
-      card.addEventListener('pointerenter',()=>showPreview(card));card.addEventListener('pointerleave',stopPreview);
-      card.addEventListener('focus',()=>showPreview(card));card.addEventListener('blur',stopPreview);
+      card.append(plate,name,description);grid.append(card);cards.set(item.id,card);
+      card.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')showPreview(card,350);});
+      card.addEventListener('pointerleave',()=>{if(candidate===card&&!card.matches(':focus-visible'))stopPreview();});
+      card.addEventListener('focus',()=>{if(card.matches(':focus-visible'))showPreview(card,0);});
+      card.addEventListener('blur',()=>release(card));
     }
     for(const button of $$('[data-ambient-preset]')) {
       const preset=presets[button.dataset.ambientPreset];if(!preset)continue;
@@ -79,7 +136,15 @@
     const tools=document.createElement('div');tools.className='scene-browser-tools';
     $('.scene-curation').before(tools);tools.append($('.scene-search'),$('.scene-curation'));
     bar.dataset.category='全部';tools.after(bar);
-    document.addEventListener('visibilitychange',stopPreview);window.addEventListener('beforeunload',stopPreview);
+    hero=document.createElement('figure');hero.className='scene-exhibit';hero.setAttribute('aria-label','场景预览');
+    hero.innerHTML='<div class="scene-exhibit-image"><img alt="" decoding="async"></div><figcaption><strong></strong><span></span></figcaption>';
+    art=hero.querySelector('img');title=hero.querySelector('strong');kind=hero.querySelector('figcaption span');
+    art.addEventListener('error',()=>{art.hidden=true;});
+    bar.after(hero);
+    attributes=new MutationObserver(observeBrowser);
+    attributes.observe(panel,{attributes:true,attributeFilter:['class','data-settings-destination']});
+    attributes.observe(section,{attributes:true,attributeFilter:['class','hidden','open']});
+    document.addEventListener('visibilitychange',observeBrowser);window.addEventListener('beforeunload',stopPreview);
   }
-  root.SceneRegistry={items,byId,categories,mount,validate,stopPreview,labels:Object.fromEntries(items.map(item=>[item.id,`${item.category} · ${item.name}`])),inspect:()=>({count:items.length,preview:active?.dataset.scene||null,pending:!!timer,raf:0})};
+  root.SceneRegistry={items,byId,categories,mount,validate,stopPreview,currentId,sync,labels:Object.fromEntries(items.map(item=>[item.id,`${item.category} · ${item.name}`])),inspect:()=>({count:items.length,preview,pending:!!timer,raf:0})};
 })(typeof window==='object'?window:globalThis);

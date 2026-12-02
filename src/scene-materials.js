@@ -17,6 +17,7 @@
   };
   const assignments = {
     fogged_car:['glass','雾气与清玻璃'],city_lights:['light','街区窗灯'],rain_platform:['stone','湿站台'],
+    neon_alley:['water','街面积水与霓虹倒影'],
     alpine_frost: ['stone','粗岩与积雪'], ink_wash: ['cloth','纸纤维与湿墨沉积'],
     tidal: ['water','海水与湿石'], reeds: ['organic','苇叶与暖穗'], halo: ['glass','光学镀膜'], cyber: ['metal','微晶地貌'],
     nebula: ['volume','星云尘气'], tunnel: ['metal','光谱舱壁'], galaxy: ['volume','星际尘盘'],

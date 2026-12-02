@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('ripple', {
   onWindowFirstShow: (callback) => subscribe('window:firstShow', callback),
   openExternal: (url) => ipcRenderer.invoke('external:open', url),
   netSearch: (query, options) => ipcRenderer.invoke('net:search', query, networkOptions(options)),
+  netStreamAlternates: (track, options) => ipcRenderer.invoke('net:streamAlternates', track, networkOptions(options)),
   netTaskCancel: (operationId) => ipcRenderer.invoke('net:taskCancel', operationId),
   netStream: (payload, operationId) => ipcRenderer.invoke('net:stream', { payload, operationId }),
   netStreamCancel: (operationId, reason) => ipcRenderer.invoke('net:streamCancel', operationId, reason),

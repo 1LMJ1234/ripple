@@ -46,18 +46,18 @@ html[data-theme] body.mat-liquid {
   --optical-local-blur:blur(clamp(3px,calc(var(--mat-blur,15px)*.42),8px)) saturate(1.12);
   --optical-edge:rgba(var(--optical-ink),calc(var(--mat-edge,.18)*.76));
 }
-html[data-theme] body :is(.sidebar,.effect-panel,.queue-drawer,.workflow-popover,.transport-popover,.library-sort-menu,.browse-menu-popover,.optical-menu,.settings-jump-nav:popover-open,#libraryDiscovery:popover-open,.transport,.mini-player,.matching-dialog,.command-dialog,.shortcut-dialog,.track-detail,.toast,#streamLoading .stream-loading-card) {
+html[data-theme] body :is(.sidebar,.effect-panel,.queue-drawer,.workflow-popover,.transport-popover,.library-sort-menu,.browse-menu-popover,.optical-menu,.settings-jump-nav:popover-open,#libraryDiscovery:popover-open,.transport,.mini-player,.matching-dialog,.command-dialog,.shortcut-dialog,.track-detail,.toast,.play-error,#streamLoading .stream-loading-card) {
   background:var(--optical-fill)!important; color:var(--text-primary); border-color:var(--optical-edge);
   backdrop-filter:var(--optical-blur)!important; box-shadow:var(--optical-shadow)!important;
 }
 /* Reading surfaces retain a solid backing beneath the rim and reflected light. */
-html[data-theme] body :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-dialog,.track-detail,.matching-dialog,.stream-loading-card) {
+html[data-theme] body :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-dialog,.track-detail,.matching-dialog,.play-error,.stream-loading-card) {
   --sheet-face:color-mix(in srgb,var(--bg-surface) 69%,var(--bg-canvas));
   --optical-fill:var(--sheet-face);
   --optical-blur:none;
   --optical-shadow:0 19px 65px var(--surface-cast),0 4px 12px var(--surface-contact),inset 0 1px var(--surface-highlight);
 }
-html[data-theme] body:is(.mat-frosted,.mat-liquid) :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-dialog,.track-detail,.matching-dialog,.stream-loading-card) {
+html[data-theme] body:is(.mat-frosted,.mat-liquid) :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-dialog,.track-detail,.matching-dialog,.play-error,.stream-loading-card) {
   --optical-fill:radial-gradient(ellipse 680px 260px at var(--room-light-x) 0%,var(--surface-highlight),transparent 76%),var(--sheet-face);
 }
 html[data-theme] body:not([data-view="player"]) .content {

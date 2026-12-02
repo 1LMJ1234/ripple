@@ -221,14 +221,15 @@
 
   function filterScenes() {
     if (!ready) return;
-    const query = $('#sceneSearch').value.trim().toLocaleLowerCase();
+    const query = $('#sceneSearch').value.normalize('NFKC').trim().toLocaleLowerCase();
+    const terms=query.split(/\s+/u).filter(Boolean);
     const category = $('#sceneCategories')?.dataset.category || '全部';
     window.SceneRegistry?.stopPreview();
     let visible = 0;
     $$('.scene-grid .scene').forEach(button => {
       const item = window.SceneRegistry?.byId.get(button.dataset.scene);
-      const matches = (category === '全部' || item?.category === category)
-        && `${item?.name || ''} ${item?.description || ''} ${item?.words || ''} ${button.dataset.scene}`.toLocaleLowerCase().includes(query);
+      const searchable=[item?.name,item?.description,item?.words,item?.category,item?.modeOnly?'场景舞台 歌词':'动态背景',button.dataset.scene].join(' ').normalize('NFKC').toLocaleLowerCase();
+      const matches=(category==='全部'||item?.category===category)&&terms.every(term=>searchable.includes(term));
       button.hidden = !matches;
       if (matches && (!state.sceneFavoritesOnly || state.sceneFavorites.has(button.dataset.scene))) visible++;
     });

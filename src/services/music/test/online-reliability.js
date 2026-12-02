@@ -152,6 +152,57 @@ async function main() {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-online-qa-'));
   const service = createMusicService({ cacheDir, fileUrlFor: (file) => pathToFileURL(file).href, getCookies: async () => [], cookieHeaderFor: async () => '', fetchImpl: async () => { throw new Error('Unexpected network'); } });
   try {
+    await check('A source lookup filters versions, preserves candidate platform IDs and never starts a stream', async () => {
+      const original = { platform: 'netease', title: '城市 ＦＭ', artist: '北岸 / 蓝灯', album: '入夜', duration: 201 };
+      const searched = [];
+      const candidate = { id: 'same-id', title: '城市 FM', artist: '蓝灯、北岸', album: '合辑', duration: 200 };
+      const qq = service.providers.qq.search;
+      const kugou = service.providers.kugou.search;
+      const netease = service.providers.netease.search;
+      const stream = service.providers.qq.stream;
+      service.providers.netease.search = async () => { throw new Error('Should skip the original platform'); };
+      service.providers.qq.stream = () => { throw new Error('Should only search'); };
+      service.providers.qq.search = async (query) => {
+        searched.push(query);
+        return [
+          candidate,
+          { ...candidate, id: 'alternate-album', album: '入夜', duration: 204, mediaMid: 'provider-media' },
+          { ...candidate, id: 'cover', artist: '别的歌手' },
+          { ...candidate, id: 'live', album: '入夜 Live' },
+          { ...candidate, id: 'remix', title: '城市 FM (Remix)' },
+          { ...candidate, id: 'short', duration: 27 },
+          { ...candidate, id: 'unknown-length', duration: null },
+          { ...candidate }
+        ];
+      };
+      service.providers.kugou.search = async () => { throw new Error('Network timeout'); };
+      try {
+        const result = await service.findStreamAlternates(original);
+        assert.deepEqual(searched, ['城市 ＦＭ 北岸 / 蓝灯']);
+        assert.deepEqual(result.candidates.map(({ platform, id }) => [platform, id]), [['qq', 'alternate-album'], ['qq', 'same-id']]);
+        assert.equal(result.candidates[0].mediaMid, 'provider-media');
+        assert.deepEqual(result.unavailable, ['kugou']);
+        assert.equal((await service.findStreamAlternates({ ...original, duration: 0 })).code, ERROR_CODES.INVALID_INPUT);
+        assert.equal((await service.findStreamAlternates({ ...original, artist: '未知歌手' })).code, ERROR_CODES.INVALID_INPUT);
+        assert.equal(searched.length, 1);
+        const controller = new AbortController();
+        const signals = [];
+        service.providers.qq.search = service.providers.kugou.search = async (_query, { signal }) => {
+          signals.push(signal);
+          return new Promise(() => {});
+        };
+        const pending = service.findStreamAlternates({ ...original, title: '待取消' }, { signal: controller.signal });
+        controller.abort();
+        await assert.rejects(pending, { name: 'AbortError' });
+        assert.equal(signals.length, 2);
+        assert(signals.every((signal) => signal.aborted));
+      } finally {
+        service.providers.netease.search = netease;
+        service.providers.qq.search = qq;
+        service.providers.kugou.search = kugou;
+        service.providers.qq.stream = stream;
+      }
+    });
     await check('Authorization and malformed lyric responses never become a negative lyric cache', async () => {
       let calls = 0;
       const provider = createNeteaseProvider({ getCookies: async () => [], cookieHeaderFor: async () => '', http: { fetchJson: async () => {
@@ -360,9 +411,12 @@ async function main() {
     api.netLyric({ platform: 'netease', id: '123' }, { operationId: 'lyric:123:7', force: true });
     api.playlistTracks({ platform: 'qq', id: '201' }, { operationId: 'playlist:8' });
     api.netTaskCancel('search:7');
+    api.netStreamAlternates({ platform: 'qq', title: 'Fixture' }, { operationId: 'alternate:1' });
     assert.equal(calls[0][0], 'net:search'); assert.equal(calls[0][2].operationId, 'search:7');
     assert.equal(calls[1][2].force, true); assert.equal(calls[2][2].operationId, 'playlist:8');
     assert.deepEqual(calls[3], ['net:taskCancel', 'search:7']);
+    assert.equal(calls[4][0], 'net:streamAlternates');
+    assert.equal(calls[4][2].operationId, 'alternate:1');
   });
   console.log(`[ONLINE RELIABILITY] ${passed} behavioral cases passed`);
 }

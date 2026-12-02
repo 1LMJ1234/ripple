@@ -63,6 +63,18 @@ function allowedMediaHost(url) {
   }
 }
 
+function catalogText(value) {
+  return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+function catalogArtists(value) {
+  return catalogText(value).split(/\s*[/、]\s*/).filter(Boolean).sort().join('/');
+}
+
+function albumVersion(album) {
+  return (album.match(/\b(?:live|remix|instrumental|demo|acoustic|remaster(?:ed)?)\b|现场|伴奏|重制/g) || []).sort().join('/');
+}
+
 /**
  * @param {object} ctx
  * @param {(platform:string)=>Promise<Array>} ctx.getCookies 读取平台分区 Cookie
@@ -149,6 +161,51 @@ function createMusicService(ctx) {
       return result;
     };
     return signal ? run() : dedupe.run(`search:${cacheKey}`, run);
+  }
+
+  async function findStreamAlternates(payload, { signal } = {}) {
+    const platform = payload?.platform;
+    const title = catalogText(payload?.title);
+    const artists = catalogArtists(payload?.artist);
+    const duration = Number(payload?.duration);
+    if (!PLATFORMS.includes(platform) || !title || title === '未知歌曲' || !artists || artists.includes('未知歌手')
+      || !Number.isFinite(duration) || duration <= 0) {
+      return { candidates: [], error: '歌曲信息不足，无法查找其他平台的版本', code: ERROR_CODES.INVALID_INPUT };
+    }
+    const album = catalogText(payload.album);
+    const version = albumVersion(album);
+    const query = `${payload.title.trim()} ${payload.artist.trim()}`;
+    const targets = PLATFORMS.filter((source) => source !== platform);
+    const results = await Promise.all(targets.map((source) => search({ query, source }, { signal })));
+    throwIfAborted(signal, '查找音源已取消');
+    const candidates = [];
+    const unavailable = [];
+    targets.forEach((source, index) => {
+      const result = results[index];
+      if (result.errors[source]) {
+        unavailable.push(source);
+        return;
+      }
+      const matches = new Map();
+      for (const item of result[source]) {
+        const candidateDuration = Number(item?.duration);
+        const gap = Math.abs(candidateDuration - duration);
+        const candidateAlbum = catalogText(item?.album);
+        if (!item?.id || !Number.isFinite(candidateDuration) || candidateDuration <= 0 || gap > 3
+          || albumVersion(candidateAlbum) !== version
+          || catalogText(item.title) !== title || catalogArtists(item.artist) !== artists) continue;
+        const sameAlbum = Boolean(album && candidateAlbum === album);
+        const match = { item, gap, sameAlbum };
+        const previous = matches.get(item.id);
+        if (!previous || Number(sameAlbum) > Number(previous.sameAlbum) || sameAlbum === previous.sameAlbum && gap < previous.gap) {
+          matches.set(item.id, match);
+        }
+      }
+      candidates.push(...[...matches.values()]
+        .sort((a, b) => Number(b.sameAlbum) - Number(a.sameAlbum) || a.gap - b.gap)
+        .slice(0, 2).map(({ item }) => ({ ...item, platform: source })));
+    });
+    return { candidates, unavailable };
   }
 
   /* ---------- 播放地址 ---------- */
@@ -386,6 +443,7 @@ function createMusicService(ctx) {
 
   return {
     search,
+    findStreamAlternates,
     stream,
     lyric,
     detail,

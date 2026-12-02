@@ -359,11 +359,9 @@ function testLibraryAudioAndThemeExpansion() {
   assert.match(html, /id="recommendPlay"/);
   assert.strictEqual((html.match(/data-eq-band="/g) || []).length, 10);
   assert.strictEqual((html.match(/data-noise-preset="/g) || []).length, 12);
-  assert.doesNotMatch(html, /data-scene="(?:echo|noir|museum)"/);
-  assert.match(html, /data-scene="lightsea"/);
-  assert.match(html, /data-scene="lunar"/);
-  assert.match(html, /data-scene="gallery"/);
-  assert.doesNotMatch(html, /data-scene="bloom"/);
+  const scenes = require('../../../scene-registry').build([]).map(({ id }) => id);
+  assert(['lightsea', 'lunar', 'gallery'].every((id) => scenes.includes(id)));
+  assert(['echo', 'noir', 'museum', 'bloom'].every((id) => !scenes.includes(id)));
   assert.match(renderer, /function renderLibraryGroups/);
   assert.match(renderer, /function applyAmbientPreset/);
   assert.match(renderer, /function drawLunarTide/);
@@ -732,9 +730,7 @@ function testSixThreeCinematicArchitectureSystem() {
   assert.match(monolith, /destroy\(\)/);
   assert.match(monolith, /window\.MonolithAtriumRenderer = MonolithAtriumRenderer/);
 
-  assert.match(html, /data-scene="sanctum"/);
   assert.doesNotMatch(html, /data-ambient-preset="curator"/);
-  assert.match(html, /data-scene="eclipse"/);
   assert.match(html, /data-theme="atelier"/);
   assert.match(html, /data-theme="ivory"/);
   assert.match(html, /data-theme="abyss"/);
@@ -854,7 +850,8 @@ function testSixFourOneImmersiveLyricsAndWallpaperCompatibility() {
   const mainSource = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 
-  assert.doesNotMatch(html, /data-scene="(?:monolith|abyss)"/);
+  const scenes = require('../../../scene-registry').build([]).map(({ id }) => id);
+  assert(!scenes.includes('monolith') && !scenes.includes('abyss'));
   assert.doesNotMatch(renderer, /(?:monolith|abyss): '[^']*(?:黑曜回廊|沉渊神殿)'/);
   assert.doesNotMatch(renderer, /(?:architecture|abyssal): \{[^}]*scene: '(?:monolith|abyss)'/);
   assert.match(renderer, /function isArchitectureScene\(scene = state\.scene\) \{\s*return scene === 'sanctum';/);

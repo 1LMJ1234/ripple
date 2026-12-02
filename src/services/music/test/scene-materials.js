@@ -5,14 +5,12 @@ const StageCatalog = require('../../../stage-catalog.js');
 const root = path.resolve(__dirname, '../../..');
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root,'scene-catalog.js'),'utf8'), sandbox);
-const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
-const active = [...html.matchAll(/data-scene="([a-z]+)"/g)].map(match => match[1]);
-active.push(...sandbox.window.ExpansionCatalog.items.map(item => item.id));
+const registry = require('../../../scene-registry').build(sandbox.window.ExpansionCatalog.items);
+const active = registry.map(item => item.id);
 assert.deepEqual(Object.keys(materials.profiles).sort(), active.sort(), 'every active scene has an explicit material');
-assert.equal(active.length,27);
+assert.equal(active.length,28);
 const renderer=fs.readFileSync(path.join(root,'renderer.js'),'utf8');
 const labels=renderer.slice(renderer.indexOf('const SCENE_LABELS = '),renderer.indexOf('const PLATFORM_LABELS'));
-const registry = require('../../../scene-registry').build(sandbox.window.ExpansionCatalog.items);
 const catalog={window:{SceneRegistry:{labels:Object.fromEntries(registry.map(item=>[item.id,item.name]))}}};
 vm.runInNewContext(labels+'\nthis.ids=Object.keys(SCENE_LABELS);',catalog);
 assert.deepEqual([...catalog.ids].sort(),active.sort(),'renderer and public scene menu agree');
@@ -32,7 +30,7 @@ for(const id of active){
 }
 assert.ok(materials.profile('silk').roughness>materials.profile('argent').roughness);
 const placements = new Set();
-for (const id of [...active,'neon_alley']) {
+for (const id of active) {
   const rig = materials.rig(id);
   assert.ok(rig.x>0 && rig.x<1 && rig.y>0 && rig.y<1 && rig.shadow>0 && rig.shadow<1, id);
   assert.ok(Math.abs(Math.hypot(...rig.direction)-1)<1e-8, id);
@@ -42,7 +40,7 @@ for (const id of [...active,'neon_alley']) {
   assert.ok(Math.sin(angle)*(.5-rig.x)-Math.cos(angle)*(.5-rig.y)>0,id+' face shades away from its light');
   placements.add(`${rig.x}:${rig.y}`);
 }
-assert.equal(placements.size,active.length+1,'the source occupies a deliberate position in every world');
+assert.equal(placements.size,active.length,'the source occupies a deliberate position in every world');
 for (const {id,group} of StageCatalog.stages) assert.ok(materials.stageRig(id,group),id);
 assert.notDeepEqual(materials.stageRig('lyric_book'),materials.stageRig('lyric_paper'));
 assert.notDeepEqual(materials.rig('rain_platform'),materials.rig('neon_alley'));

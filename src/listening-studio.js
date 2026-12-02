@@ -190,6 +190,7 @@
     $('#modeLyricWeight').value=fontWeight(typographyMode)||'';
     $('.lyric-font-setting')?.removeAttribute('hidden');
     $('#performanceStage').dataset.studioStyle=stageStyle();
+    if(window.SceneRegistry?.sync())syncSceneCuration();
     AuroraStage.sync(m==='stage'&&stageStyle()==='aurora',reduced());
     PVStage.sync(m==='stage'&&stageStyle()==='pv',reduced());
     PrismStage.sync(m==='stage'&&['prism','halo','letterpress'].includes(stageStyle()),reduced());
@@ -622,7 +623,7 @@
     const keepScenePicker=prefs.keepScenePicker!==false;
     if(!keepScenePicker)closeMenu();
     set('stageStyle',id);
-    void ListeningDesign.go('stage',{keepScenePicker});
+    return ListeningDesign.go('stage',{keepScenePicker});
   }
   function menuTree(kind=menuKind){
     const id=settingsMode(),chosen=modeLyrics(id),folio=id==='stage'&&LyricLayoutStage.has(stageStyle());
@@ -1116,5 +1117,5 @@
     if(ready&&menuKind==='settings'&&!panel.hidden)renderMenu();
     else syncNavigation();
   }
-  window.ListeningStudio={init,sync,frame,backgroundFrame,stageFrame,sceneAllowed,animating,keyboard,leave,lyricsChanged,openMenu,closeMenu,resume,pauseFollow,set,scenicStage,selectedScenicStage,sharedAppearance,handoffStyle,syncNavigation,refreshSceneSettings,decorate,sceneCaptionPrefs,editSceneCaption,get ready(){return ready;},inspect:()=>({ready,mode:mode(),sceneAllowed:sceneAllowed(),prefs:{...JSON.parse(JSON.stringify(prefs)),stageStyle:stageStyle()},follow,readingScrolling:!!readingScroll,stageKey,camera:cameraPose,chatScrolling:!!chatScroll,chatFollow,menuPath:[...menuPath],menuOpen:panel&&!panel.hidden})};
+  window.ListeningStudio={init,sync,frame,backgroundFrame,stageFrame,sceneAllowed,animating,keyboard,leave,lyricsChanged,openMenu,closeMenu,resume,pauseFollow,set,chooseScenicStage,scenicStage,selectedScenicStage,sharedAppearance,handoffStyle,syncNavigation,refreshSceneSettings,decorate,sceneCaptionPrefs,editSceneCaption,get ready(){return ready;},inspect:()=>({ready,mode:mode(),sceneAllowed:sceneAllowed(),prefs:{...JSON.parse(JSON.stringify(prefs)),stageStyle:stageStyle()},follow,readingScrolling:!!readingScroll,stageKey,camera:cameraPose,chatScrolling:!!chatScroll,chatFollow,menuPath:[...menuPath],menuOpen:panel&&!panel.hidden})};
 })();
