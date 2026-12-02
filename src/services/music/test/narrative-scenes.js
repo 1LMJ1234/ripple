@@ -34,4 +34,17 @@ for(const [quality,budget] of [[0,20],[1,30],[2,60]]){
   }
   assert.equal(updates,budget*2,'reflection cadence at quality '+quality);
 }
+assert.equal(N.signHandoffLight(0),1);
+assert.equal(N.signHandoffLight(.5),.78);
+assert.equal(N.signHandoffLight(1),1);
+const presentation=require('../../../lyric-presentation');
+const multilingual={t:0,text:'雨落 cafe\u0301',trans:'Rain falls',romanization:'yǔ luò'};
+assert.deepEqual(presentation.companionRows('current-translation-reading',multilingual,null).map(row=>row.role),['translation','romanization']);
+assert.deepEqual(presentation.companionRows('current-translation-reading',multilingual,null,false).map(row=>row.role),['romanization']);
+assert.deepEqual(presentation.companionRows('triple',multilingual,{text:'下一句'},true,true).map(row=>row.role),['translation']);
+assert.deepEqual(presentation.subtitleRows('reading-translation-next',{romanization:'ao',translation:'blue',next:'next'}),['romanization','translation','next']);
+assert.equal(presentation.lyricSection(null,multilingual,-1),'prelude');
+assert.equal(presentation.lyricSection(multilingual,{t:14},10),'singing');
+assert.equal(presentation.lyricSection({...multilingual,words:[{endTime:3}]},{t:14},4),'interlude');
+assert.equal(presentation.lyricSection({...multilingual,words:[{endTime:3}]},{t:14},3.3),'singing');
 console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek');

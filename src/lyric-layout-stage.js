@@ -168,7 +168,7 @@
     }
 
     function render(stage, config, decorate) {
-      const { id, index, lines, revision, track, time, size, translation, emptyText, entrance, quiet, seeking, seek, paint, artwork, family, weight } = config;
+      const { id, index, lines, revision, track, time, size, translation, companions='translation', emptyText, entrance, quiet, seeking, seek, paint, artwork, family, weight } = config;
       if (!host) {
         host = stage.ownerDocument.createElement('section');
         host.className = 'folio-stage';
@@ -179,7 +179,7 @@
       }
       host.hidden = false;
       const mode = modes[id];
-      const stamp = [id, index, revision, track?.id, translation, size, emptyText, artwork, family, weight].join('|');
+      const stamp = [id, index, revision, track?.id, translation, companions, size, emptyText, artwork, family, weight].join('|');
       const delta = time - previousFrame?.time;
       const canTransition = !quiet && !seeking && previousLines === lines && previousFrame?.id === id
         && previousFrame.track === track?.id && previousFrame.seek === seek && previousFrame.revision === revision
@@ -225,7 +225,9 @@
           body.append(group);
           return group;
         }) : null;
-        for (const row of plan(id, index, lines.length)) {
+        const rows = plan(id, index, lines.length);
+        const hasNext = rows.some(row => row.index === index + 1);
+        for (const row of rows) {
           const block = document.createElement('article');
           block.className = 'folio-row';
           block.dataset.role = row.role;
@@ -252,12 +254,20 @@
             active = lyric;
             lyric.dir = root.ListeningEngine.textDirection(line.text);
             block.setAttribute('aria-current', 'true');
-            if (translation && line.trans) {
-              const caption = document.createElement('small');
-              caption.className = 'folio-translation';
-              caption.dir = 'auto';
-              caption.textContent = line.trans;
-              block.append(caption);
+            const companionsRows = LyricPresentation.companionRows(companions,line,lines[index+1],translation,hasNext);
+            if (companionsRows.length) {
+              const group = document.createElement('div');
+              group.className = 'folio-companions';
+              for (const item of companionsRows) {
+                const caption = document.createElement('small');
+                caption.className = 'folio-translation';
+                caption.dataset.role = item.role;
+                caption.dir = 'auto';
+                LyricPresentation.tagLanguage(caption,item.text);
+                caption.textContent = item.text;
+                group.append(caption);
+              }
+              block.append(group);
             }
           }
           if (row.role === 'after' && !upcoming) upcoming = block;
@@ -277,7 +287,7 @@
           if (row.bottom > viewport.bottom) body.scrollTop += Math.min(row.top - viewport.top, row.bottom - viewport.bottom);
           if (canTransition) {
             const pacing = root.ListeningEngine.cuePacing(lines[index], lines[index + 1]);
-            if (!pacing.instant) {
+            if (!pacing.instant && !root.ListeningEngine.cuePacing(lines[index-1],lines[index]).instant) {
               const duration=pacing.compact?Math.min(.10,pacing.duration*.48):Math.min(.32,pacing.duration*.38);
               transition={previousRows,duration,rows:null};
               if(outgoing&&!body.querySelector('[data-index="'+outgoing.row.dataset.index+'"]')){

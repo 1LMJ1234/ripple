@@ -997,7 +997,7 @@
       scene.pageStarts=NarrativeLEDLayout.pageStarts(fit,text,scene.cueRanges,s.line?.t||0,s.duration);
     }
     const page=Math.max(0,scene.pageStarts.findLastIndex(start=>elapsed>=start));
-    const caption=p.translation?(s.line?s.line.trans||'':s.trackArtist||''):'';
+    const caption=s.line?(p.boardTranslation?s.line.trans||'':''):s.trackArtist||'';
     const key=JSON.stringify([text,page,caption,layoutKey,style,s.key,p.platformReveal,p.subtitleFamily,p.subtitleVersion]);
     const delta=s.time-scene.mediaTime;
     const continuous=scene.track===s.track&&scene.revision===s.revision&&delta>=0&&delta<.25&&!s.seeking;
@@ -1051,12 +1051,13 @@
     scene.panel.uniforms.progress.value=s.reduced||!s.line||s.duration<.10?1:scene.boardTypography.sweep?clamp(elapsed/s.duration):entryProgress;
     scene.panel.uniforms.inkTint.value.set('#f8f2e6');
     if(p.color)scene.panel.uniforms.inkTint.value.lerp(scene.tint.set(p.color),.32);
-    scene.panel.uniforms.power.value=.93+.07*(s.features?.fastEnergy||0);
+    const handoffLight=scene.street?1:NarrativeCore.signHandoffLight(scene.panel.uniforms.handoff.value);
+    scene.panel.uniforms.power.value=(.93+.07*(s.features?.fastEnergy||0))*handoffLight;
     scene.panel.uniforms.time.value=t;
     if(scene.boardBounce){
       const {inkTint,priorProgress,progress,handoff}=scene.panel.uniforms;
       const cueLight=G.T.MathUtils.lerp(smooth(priorProgress.value),smooth(progress.value),handoff.value);
-      scene.boardBounce.light.value.copy(inkTint.value).multiplyScalar(.042+.070*cueLight);
+      scene.boardBounce.light.value.copy(inkTint.value).multiplyScalar(.042+.070*cueLight*handoffLight);
     }
     scene.post.uniforms.amount.value=p.platformFocus;
     scene.post.uniforms.aperture.value=p.spatialDepth||0;

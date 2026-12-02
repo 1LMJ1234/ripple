@@ -36,12 +36,18 @@
 .folio-row { min-inline-size: 0; max-inline-size: 100%; color: var(--text-secondary); }
 .folio-row[data-role="current"] { color: var(--text-primary); font-weight: 700; }
 .folio-line { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
-.folio-row > .folio-line, .folio-row > .folio-translation { filter: opacity(var(--folio-transition-opacity, 1)); }
+.folio-row > .folio-line, .folio-row > .folio-companions { filter: opacity(var(--folio-transition-opacity, 1)); }
 .folio-cue-outgoing { position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none; }
 .folio-cue-outgoing > .folio-row { position:absolute; margin:0; }
 .folio-row:not([data-role="current"]) .folio-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .folio-row[data-role="current"] .folio-line { font-size: clamp(20px, calc(5.8cqw * var(--folio-size)), 83px); }
-.folio-translation { display: block; margin-block-start: .62em; color: var(--text-secondary); font: 400 .78em/1.4 var(--subtitle-font-family, var(--lyric-font-family, system-ui)); }
+.folio-companions { display:grid; gap:.25em; margin-block-start:.62em; min-inline-size:0; }
+.folio-translation { display:block; overflow-wrap:anywhere; color:var(--text-secondary); font:400 .78em/1.4 var(--subtitle-font-family,var(--lyric-font-family,system-ui)); }
+.folio-translation[data-role="next"] { opacity:.75; }
+#performanceStage[data-lyric-section="interlude"] .folio-stage .folio-row[data-role="current"] {
+  color:var(--text-secondary);
+}
+#performanceStage[data-lyric-section="interlude"] .folio-stage .folio-companions { opacity:.75; }
 .folio-prelude { justify-self: center; color: var(--text-secondary); font-size: clamp(15px, 2.8cqw, 26px); }
 
 [data-layout="folio_still"] .folio-lines { text-align: center; justify-items: center; }
@@ -141,4 +147,11 @@
   [data-layout="folio_steps"] .folio-lines, [data-layout="folio_press"] .folio-lines { grid-template-columns: 1fr; }
   [data-layout="folio_steps"] .folio-row { grid-column: 1 / -1 !important; }
   [data-layout="folio_voice"] .folio-row[data-role="current"] { max-inline-size: 100%; }
+}
+
+@container (max-width: 430px) {
+  [data-layout="folio_steps"] .folio-lines { grid-template-columns:minmax(0,1fr); }
+  [data-layout="folio_steps"] .folio-lines > .folio-row { grid-column:1; }
+  [data-layout="folio_steps"] .folio-row[data-role="current"] { padding-inline-start:0; }
+  [data-layout="folio_rail"] .folio-lines { grid-template-rows:auto auto auto; align-content:safe center; }
 }

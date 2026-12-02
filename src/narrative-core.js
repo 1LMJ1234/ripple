@@ -35,6 +35,7 @@
    }
    return nearest||{x:0,y:0};
  }
+ const signHandoffLight=progress=>1-.22*Math.sin(Math.PI*clamp(progress))**2;
  const wetReflectionRates=[20,30];
  function shouldUpdateWetReflection(previous,next){
    if(!previous||previous.quality!==next.quality||previous.sceneKey!==next.sceneKey)return true;
@@ -53,5 +54,5 @@
  }
  function rhythm(id,s,reduced=false,pace=1){const p=profiles[id]||profiles.fogged_car,elapsed=s.time-(s.line?.t||0),window=Math.min(p.entrance*clamp(pace,.4,2),s.duration*.36),tokens=Array.from(s.line?.text||'');const timed=s.line?.words?.length&&s.line.words.every(w=>Number.isFinite(w.startTime)&&Number.isFinite(w.endTime))&&s.line.words.map(w=>w.text).join('')===(s.line?.text||'');return{profile:p.name,alpha:reduced?1:smooth(elapsed/Math.max(.05,window)),progress:clamp(elapsed/s.duration),elapsed,window,tokens,timed:!!timed,units:tokens.map((_,i)=>reduced?1:smooth((elapsed-i/Math.max(1,tokens.length)*window*.55)/Math.max(.035,window*.45))),wordProgress:timed?s.line.words.map(w=>clamp((s.time-w.startTime)/Math.max(.001,w.endTime-w.startTime))):[]};}
  function wrap(ctx,text,width,size,maxLines=3){const parts=String(text).match(/\S+\s*|\s+/gu)||[];const chunks=[];for(const p of parts){if(ctx.measureText(p).width>width)chunks.push(...Array.from(p));else chunks.push(p);}const rows=[''];for(const part of chunks){let last=rows.length-1;if(rows[last]&&ctx.measureText(rows[last]+part).width>width){rows.push(part.trimStart());}else rows[last]+=part;}if(rows.length>maxLines&&size>15)return {rows,size:size*.88};return{rows,size};}
- const api={ids,ledScenes,profiles,clamp,smooth,hash,glassBead,spaceBesideTrace,shouldUpdateWetReflection,snapshot,rhythm,wrap};if(typeof module==='object'&&module.exports)module.exports=api;else root.NarrativeCore=api;
+ const api={ids,ledScenes,profiles,clamp,smooth,hash,glassBead,spaceBesideTrace,signHandoffLight,shouldUpdateWetReflection,snapshot,rhythm,wrap};if(typeof module==='object'&&module.exports)module.exports=api;else root.NarrativeCore=api;
 })(typeof window==='object'?window:globalThis);

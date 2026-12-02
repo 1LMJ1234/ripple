@@ -6,10 +6,14 @@
   let snapshotDeadline=0;
   let incomingScene=[];
   let atmosphereSnapshot=null,atmosphereAnimation=null;
-  let stageCopy=null,stageAnimations=[];
+  let stageCopy=null,stageAnimations=[],stagePending=null,lastStageCue='';
   const stageSurface=':is(.folio-stage,.bound-book,#chatStage,#pvStageCaption,.performance-poem):not([hidden])';
   function cancelStage(){
-    if(!stageAnimations.length&&!stageCopy)return;
+    if(stagePending){
+      cancelAnimationFrame(stagePending.frame);
+      stagePending.hold?.cancel();
+      stagePending=null;
+    }
     for(const animation of stageAnimations)animation.cancel();
     stageAnimations=[];
     stageCopy?.remove();
@@ -53,6 +57,7 @@
     if(!copies.length)return;
     stageCopy=document.createElement('div');
     stageCopy.className='stage-layout-copy';
+    stageCopy.dataset.cue=lastStageCue;
     stageCopy.setAttribute('aria-hidden','true');
     stageCopy.inert=true;
     for(const {copy} of copies)stageCopy.append(copy);
@@ -62,8 +67,43 @@
       if(viewport)viewport.scrollTop=scroll;
     }
   }
-  function startStage(stage,enabled){
+  function updateStageCue(key,line){
+    lastStageCue=key;
+    if(!stageCopy||stageCopy.dataset.cue===key)return;
+    stageCopy.dataset.cue=key;
+    for(const layer of stageCopy.children){
+      const current=layer.querySelector('[aria-current="true"] .folio-line,[data-cloned-stage="performanceLine"]')
+        ||(layer.dataset.clonedStage==='pvStageCaption'?layer.querySelector('p'):null);
+      if(!current)continue;
+      current.textContent=line?.text||'';
+      for(const other of layer.querySelectorAll('.folio-row:not([aria-current="true"]), .folio-companions, [data-cloned-stage="performancePrevious"], [data-cloned-stage="performanceNext"]'))other.hidden=true;
+      const translation=layer.querySelector('[data-cloned-stage="performanceTranslation"]');
+      if(translation)translation.hidden=true;
+      if(layer.dataset.clonedStage==='pvStageCaption')layer.querySelector('small').hidden=true;
+    }
+  }
+  function startStage(stage,enabled,ready=()=>true){
     if(!enabled){cancelStage();return;}
+    if(!stageCopy){animateStage(stage);return;}
+    const incoming=stage.querySelector(stageSurface);
+    const hold=incoming?.animate?.([{opacity:0},{opacity:0}],{duration:1,fill:'both'});
+    hold?.pause();
+    const pending=stagePending={hold,frame:0};
+    const deadline=performance.now()+750;
+    function present(now){
+      if(stagePending!==pending)return;
+      if(stage.hidden||document.hidden){cancelStage();return;}
+      if(now<deadline&&!ready()){
+        pending.frame=requestAnimationFrame(present);
+        return;
+      }
+      pending.hold?.cancel();
+      stagePending=null;
+      animateStage(stage);
+    }
+    pending.frame=requestAnimationFrame(present);
+  }
+  function animateStage(stage){
     const incoming=stage.querySelector(stageSurface);
     const duration=window.UiMotion?.timing('mode')||280;
     const easing='cubic-bezier(.36,0,.28,1)';
@@ -227,5 +267,5 @@
   }
   window.addEventListener?.('resize',cancel);
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{if(document.hidden)cancel();});
-  window.SceneTransitions = { prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageCopy:!!stageCopy,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
+  window.SceneTransitions = { prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,updateStageCue,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageWaiting:!!stagePending,stageCopy:!!stageCopy,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
 })();

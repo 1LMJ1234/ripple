@@ -295,14 +295,14 @@
       water:{value:G.wetTexture},time:{value:0},fog:{value:.9},beam:{value:.7},spot:{value:.043},lamp:{value:new T.Color('#ffcb92')},
       exposure:{value:1},aspect:{value:1.6},glass:{value:0},moisture:{value:0},drive:{value:0},aquarium:{value:0},windowOnly:{value:0},
       defocus:{value:0},cityTraffic:{value:0},viewOffset:{value:new T.Vector2()},
-      tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
+      readingBounds:{value:new T.Vector4()},tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
     G.fogUniforms=u;
     G.fogTip=new T.Vector2();
     G.fogMesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
       vertexShader:'varying vec2 uvWindow;void main(){uvWindow=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`precision highp float;
       varying vec2 uvWindow;uniform sampler2D plate,soft,glow,writing,water;
-      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;
+      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1013,.1137,.0973));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
       float ink(vec2 p){vec4 c=texture2D(writing,p);return c.r*c.a;}
@@ -349,10 +349,14 @@
         vec2 inkEdge=vec2(1.8/896.,-1.8/560.);
         float ridge=ink(uv+inkEdge)-ink(uv-inkEdge);
         vec4 drop=texture2D(water,uv);
-        float clearDrop=1.-trace*drop.b*.92;
+        // Soften water glare around measured writing while leaving the drops in motion.
+        vec2 fromWriting=abs(uv-readingBounds.xy)-readingBounds.zw;
+        float reading=step(.001,readingBounds.z)*(1.-smoothstep(0.,.035,max(fromWriting.x,fromWriting.y)));
+        float waterClarity=1.-.38*reading;
+        float clearDrop=(1.-trace*drop.b*.92)*waterClarity;
         float waterFilmDepth=drop.a*drop.r*clearDrop;
         float ice=glass>1.5?drop.a*(1.-drop.r)*drop.g:0.;
-        float dewLight=glass>.5&&glass<1.5?drop.a*(1.-drop.r)*max(0.,drop.b-drop.g):0.;
+        float dewLight=glass>.5&&glass<1.5?drop.a*(1.-drop.r)*max(0.,drop.b-drop.g)*waterClarity:0.;
         float dewBody=glass>.5&&glass<1.5?drop.a*(1.-drop.r)*drop.g:0.;
         vec2 waterPx=vec2(1./640.,1./400.);
         vec2 slope=vec2(wet(uv+vec2(waterPx.x,0.))-wet(uv-vec2(waterPx.x,0.)),
@@ -675,6 +679,10 @@
       G.fogPlacement={layout:current,areaKey,pose};
     }
     const currentPose=G.fogPlacement?.pose;
+    const bounds=currentPose?.bounds;
+    if(bounds)u.readingBounds.value.set((bounds.left+bounds.right)/(2*W),1-(bounds.top+bounds.bottom)/(2*H),
+      (bounds.right-bounds.left)/(2*W),(bounds.bottom-bounds.top)/(2*H));
+    else u.readingBounds.value.set(0,0,0,0);
     const preload=s.next&&s.track+'|'+s.index+'|'+NarrativeHandwriting.revision()+'|'+composition;
     if(preload&&G.fogPreload!==preload){
       G.fogPreload=preload;

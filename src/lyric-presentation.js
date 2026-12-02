@@ -10,9 +10,22 @@
     'current-next': ['current', 'next'],
     'current-translation': ['current', 'translation'],
     'current-reading': ['current', 'romanization'],
+    reading: ['romanization'],
+    'reading-current': ['romanization', 'current'],
+    'current-translation-reading': ['current', 'translation', 'romanization'],
+    'reading-translation-next': ['romanization', 'translation', 'next'],
     triple: ['current', 'translation', 'next'],
     pairs: ['current', 'translation', 'next', 'nextTranslation']
   });
+
+  const extraSubtitleLayouts = Object.freeze([
+    ['reading','罗马音'], ['reading-current','罗马音＋当前句'],
+    ['current-translation-reading','当前句＋译文＋罗马音'], ['reading-translation-next','罗马音＋译文＋下一句']
+  ]);
+  const companionLayouts = Object.freeze([
+    ['off','仅原文'], ['translation','原文＋译文'], ['reading','原文＋罗马音'],
+    ['current-translation-reading','原文＋译文＋罗马音'], ['triple','原文＋译文＋下一句']
+  ]);
 
   const fallback = {
     sans: ['Noto Sans CJK SC', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans JP', 'Yu Gothic UI', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', 'sans-serif'],
@@ -59,10 +72,25 @@
     else if (node.hasAttribute('lang')) node.removeAttribute('lang');
   }
 
+  const hasSubtitleLayout=layout=>Object.hasOwn(layouts,layout);
+  function lyricSection(line, next, time){
+    if(!line)return next?'prelude':'empty';
+    if(!next)return 'singing';
+    // A real end from timed words can mark a rest. Ordinary LRC leaves the line visible.
+    const end=line.words?.at(-1)?.endTime;
+    return Number.isFinite(end)&&end>=line.t&&next.t-end>=5.5&&time>=end+.8?'interlude':'singing';
+  }
+
   function subtitleRows(layout, text, previewUpcoming = false) {
     if (!Object.hasOwn(layouts, layout) || layout === 'off') return [];
     const rows = layouts[layout].filter(role => typeof text[role] === 'string' && text[role].trim());
     return !rows.length && previewUpcoming && typeof text.next === 'string' && text.next.trim() ? ['next'] : rows;
+  }
+
+  function companionRows(layout, line, next, translation = true, hasNext = false) {
+    const text = { translation: translation ? line?.trans : '', romanization: line?.romanization,
+      next: hasNext ? '' : next?.text };
+    return subtitleRows(layout, text).map(role => ({role, text:text[role]}));
   }
 
   function handoffTiming(start, end, previousStart, style = 'overlap') {
@@ -131,7 +159,7 @@
     return fontLoads.get(family);
   }
 
-  const api = { fontStack, fontVersion, language, tagLanguage, subtitleRows, handoffTiming, handoffFrame, paintHandoff };
+  const api = { fontStack, fontVersion, language, tagLanguage, hasSubtitleLayout, lyricSection, subtitleRows, companionRows, companionLayouts, extraSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);
