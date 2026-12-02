@@ -42,7 +42,14 @@ body:is(.narrative-active,.wallpaper-layer-only).focus-hide { --scenic-caption-b
 .narrative-subtitles [data-role]:not([data-role="current"]) { font-family:var(--subtitle-font-family,var(--lyric-font-family,system-ui)); }
 .narrative-subtitles [data-role="current"] { font-weight:650; }
 .narrative-subtitles [data-role]:is([data-role="translation"],[data-role="romanization"]) { font-size:.83em;color:#e0ecf1; }
+.narrative-subtitles .narrative-cue[data-layout="custom"] > :first-child:is([data-role="translation"],[data-role="romanization"]) {
+  font-size:1em; font-weight:650; color:#f3f8ff;
+}
 .narrative-subtitles [data-role="next"] { font-size:.76em;color:#b7cddc; }
+.narrative-subtitles [data-role="simultaneous"] {
+  font-size:.8em; color:#f6e2bd; padding-block-start:.22em; border-block-start:1px solid rgba(226,212,180,.25);
+}
+.narrative-subtitles [data-role="simultaneous"]:first-child { padding-block-start:0; border-block-start:none; }
 .narrative-subtitles [data-reveal="words"] { --lyric-foreground:#e0ecf1; --sweep-light:#ffda9c; }
 .narrative-subtitles[data-lyric-handoff] > .narrative-cue:not(.narrative-cue-outgoing) {
   opacity:var(--cue-in-alpha);

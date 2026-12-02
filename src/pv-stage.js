@@ -421,6 +421,8 @@
     const began=performance.now();viewport??=measureViewport();
     const {width:w,height:h,area}=viewport;if(w<1||h<1)return;
     const time=p.time,quiet=p.reduced||p.strength===0,fit=p.fitLyrics!==false;
+    const rest=quiet?Number(['prelude','interlude','outro','instrumental'].includes(p.section)):clamp(p.rest||0);
+    const textStrength=1-(quiet?.32:.68)*rest;
     const variant=['script','floating','scatter','flow','stanzas'].includes(p.variant)?p.variant:'script';
     const ratio=Math.min(w/1600,h/900),fitWidth=Math.max(1,Math.round(area.width/ratio)),fitHeight=Math.max(1,Math.round(area.height/ratio));
     const track=[p.track,p.generation].join('|');
@@ -439,7 +441,7 @@
     lastTrack=track;hadLyrics=p.lines.length>0;
     if(presentation!==presentationKey){presentationKey=presentation;dirty=true;}
     if(cacheLight!==p.light+'|'+variant){clearSprites();measurements.clear();cacheLight=p.light+'|'+variant;dirty=true;}
-    const key=[quiet?indexAt(p.lines,time):time,w,h,p.light,p.reduced,p.strength,p.pace,p.appearance,p.fontScale,p.impact].join('|');
+    const key=[quiet?indexAt(p.lines,time):time,w,h,p.light,p.reduced,p.strength,p.pace,p.appearance,p.fontScale,p.impact,p.section,rest].join('|');
     if(!dirty&&!warmPending&&stats.key===key)return;
     if(!dirty&&!p.paused&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
     const d=Math.min(1.5,Math.sqrt(1600000/(w*h))),cw=Math.round(w*d),ch=Math.round(h*d);
@@ -454,7 +456,7 @@
     const zoom=pose.scale*ratio*clamp(p.fontScale,.85,1.4)*(1+(impact-1)*.35),angle=-pose.angle*Math.PI/180;
     const shots=fit?(area.width>0&&area.height>0?safeShots(pose,get,area,zoom):[]):null;
     const fallback={x:w*.55,y:h*.45,zoom,angle,cos:Math.cos(angle),sin:Math.sin(angle),worldX:pose.x,worldY:pose.y};
-    backdrop(w,h,time,p.light,pose,quiet,clamp(p.energy),variant,p.detail??1);
+    backdrop(w,h,time,p.light,pose,quiet,clamp(p.energy),variant,(p.detail??1)*(1-rest*.35));
     let visible=0,hero=0,particles=0,tracked=null;const keep=new Set();
     for(let i=Math.max(0,index-2);i<=Math.min(lines.length-1,index+2);i++){
       const shot=shots?shots.find(view=>view.index===i):fallback;if(!shot)continue;
@@ -463,11 +465,11 @@
       if(variant==='stanzas'&&weight.active>.01){
         ctx.strokeStyle=p.light?'#887457':'#d3af75';ctx.lineWidth=1.2;
         for(const guide of c.guides){
-          ctx.globalAlpha=weight.active*(guide.lead?.31:.14);
+          ctx.globalAlpha=weight.active*(guide.lead?.31:.14)*textStrength;
           ctx.beginPath();ctx.moveTo(guide.x,guide.y);ctx.lineTo(guide.x+Math.min(guide.width,110),guide.y);ctx.stroke();
         }
         if(!quiet)particles+=phraseParticles(c.bursts,time,p.detail??1,clamp(p.energy),(x,y,alpha,radius,streak,angle)=>{
-          ctx.globalAlpha=alpha*weight.active;
+          ctx.globalAlpha=alpha*weight.active*(1-rest*.85);
           ctx.fillStyle=streak?'#f4c984':p.light?'#826542':'#b6d9e8';
           if(streak){
             ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=radius*.62;ctx.lineCap='round';
@@ -483,7 +485,7 @@
         const dx=gx-shot.worldX,dy=gy-shot.worldY,sx=shot.x+(dx*shot.cos-dy*shot.sin)*shot.zoom,sy=shot.y+(dx*shot.sin+dy*shot.cos)*shot.zoom,screenSize=Math.max(g.size,g.advance)*shot.zoom*2;
         if(sx<-screenSize||sx>w+screenSize||sy<-screenSize||sy>h+screenSize)continue;
         const f=state(g,time,p.appearance,quiet,c.timed),entrance=['characters','mist','rise','fade','veil','phrase'].includes(p.appearance)?f.alpha:variant==='script'||variant==='floating'?.3+.7*f.alpha:.03+.97*f.alpha;
-        const opacity=(weight.before*.28+weight.after*.075+weight.active*entrance)*(variant==='stanzas'&&!g.hero?.80:1);
+        const opacity=(weight.before*.28+weight.after*.075+weight.active*entrance)*(variant==='stanzas'&&!g.hero?.80:1)*textStrength;
         if(opacity<.01)continue;
         const liveText=g.joined||g.rx>g.size*.83||g.ry>g.size*.83;
         const texture=liveText?null:sprite(g.text,p.light,variant,weight.active>.25),size=g.size*(1+(f.scale-1)*weight.active)*(floating?1+.5*ghost:1),box=size*160/96,kind=variant==='script'&&g.hero?'hero':'body';
@@ -509,7 +511,7 @@
     ctx.globalAlpha=1;ctx.fillStyle=p.light?'#7c806f':'#69736e';ctx.font='9px Segoe UI';ctx.fillText('RIPPLE  /  TYPOGRAPHIC PERFORMANCE',24,h-18);
     dirty=false;lastPaint=began;painted++;costMs=performance.now()-began;
     const current=get(index);
-    stats={key,variant,appearance:p.appearance,font,particles,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};
+    stats={key,variant,appearance:p.appearance,font,section:p.section,rest,particles,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};
   }
   Object.assign(api,{mount,sync,render,animating:()=>active&&warmPending,inspect:()=>({active,painted,...stats,costMs,sprites:sprites.size,textureBytes,layoutReads,rasterizedFrame,rasterizedTotal,baseBuilds,backingBytes:backing?.width*backing?.height*4||0,bridgeCopies,warmPending,transitioning:!!bridgeFade,ownRaf:false})});root.PVStage=api;
 })(typeof window!=='undefined'?window:globalThis);

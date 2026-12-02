@@ -45,6 +45,15 @@
   ].map(([id,label,group,detail])=>Object.freeze({id,label,group,detail})));
   function list(group='all'){return stages.filter(s=>group==='all'||s.group===group);}
   function find(id){return stages.find(s=>s.id===id)||null;}
-  const api={groups,stages,list,find};
+  const defaultPool=Object.freeze(['folio_glow','folio_rail','folio_voice','folio_paint','folio_steps']);
+  function normalizePool(pool){
+    if(!Array.isArray(pool))return [...defaultPool];
+    return [...new Set(pool.filter(id=>find(id)))];
+  }
+  function drawFromPool(pool,previous,random=Math.random){
+    const choices=pool.length>1?pool.filter(id=>id!==previous):pool;
+    return choices[Math.floor(random()*choices.length)]||null;
+  }
+  const api={groups,stages,list,find,normalizePool,drawFromPool};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.StageCatalog=api;
 })(typeof window==='undefined'?globalThis:window);

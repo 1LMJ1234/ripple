@@ -2,12 +2,13 @@
 (() => {
  'use strict';
  const {ids,ledScenes,clamp,smooth}=NarrativeCore;
- const defaults={weather:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'shared',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:71,cityYaw:12,cityPosition:"roam",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,platformTranslation:'auto'};
+ const defaults={weather:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'shared',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:71,cityYaw:12,cityPosition:"roam",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
  const nativeFonts={fogFont:['finger','serif','sans','brush','mono','runningInk','wenkai'],cityFont:['sans','serif','brush','mono'],platformFont:[]};
  let stored={};try{stored=JSON.parse(localStorage.getItem('ripple-narrative-v1')||'{}');}catch{}
- const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||71,53,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],subtitleLayout:LyricPresentation.sceneSubtitleLayouts.map(([id])=>id),platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';if(stored[id]?.autoCamera===false&&!stored[id]?.cityCameraStyle)p.cityCameraStyle='manual';}for(const [key,native]of Object.entries(nativeFonts)){if(!p.fontPreferencesVersion&&p[key]===native[0])p[key]='shared';if(p[key]!=='shared'&&!native.includes(p[key])&&!/^font:[A-Za-z]+$/.test(p[key]))p[key]='shared';}p.fontPreferencesVersion=1;p._initialized=true;return[id,p];}));
+ const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||71,53,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';if(stored[id]?.autoCamera===false&&!stored[id]?.cityCameraStyle)p.cityCameraStyle='manual';}for(const [key,native]of Object.entries(nativeFonts)){if(!p.fontPreferencesVersion&&p[key]===native[0])p[key]='shared';if(p[key]!=='shared'&&!native.includes(p[key])&&!/^font:[A-Za-z]+$/.test(p[key]))p[key]='shared';}p.fontPreferencesVersion=1;p._initialized=true;if(!LyricPresentation.hasSceneSubtitleLayout(p.subtitleLayout))p.subtitleLayout=defaults.subtitleLayout;return[id,p];}));
  for(const id of ids){
   settings[id].subtitlePreview=stored[id]?.subtitlePreview===true;
+  settings[id].subtitleSimultaneous=stored[id]?.subtitleSimultaneous===true;
  }
  const poses=Object.fromEntries(ids.map(id=>[id,{yaw:settings[id].cityYaw,tilt:settings[id].cityTilt,zoom:1,x:0,y:0}]));let active='',last=null,clock=0,G=null,loading=false,generation=0,error='',host=null,controls=null,lyricControls=null,drag=null,lastManual=-1e9,strokes=[];
  const stats={frames:0,renderer:'loading',textureUpdates:0},make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
@@ -176,6 +177,10 @@
   const layout=p.subtitleLayout==='auto'?(id==='fogged_car'?'translation':'off'):p.subtitleLayout;
   const text={current:s.line?.text,translation:p.translation?s.line?.trans:'',romanization:s.line?.romanization,next:s.next?.text};
   const rows=LyricPresentation.subtitleRows(layout,text,p.subtitlePreview);
+  if(p.subtitleSimultaneous&&s.simultaneous){
+   text.simultaneous=s.simultaneous;
+   rows.push('simultaneous');
+  }
   if(!rows.length){
    clearSubtitleHandoff();
    if(subtitles)subtitles.hidden=true;
@@ -210,6 +215,7 @@
    }
    const element=document.createElement('div');
    element.className='narrative-cue';
+   if(LyricPresentation.customSubtitleRoles(layout))element.dataset.layout='custom';
    subtitleCue={id,layout,key,line:s.line,motion,track:s.track,revision:s.revision,index:s.index,time:s.time,element};
    subtitleWords=[];
    subtitlePlan=motion==='words'&&s.line?ListeningEngine.sweepPlan(s.line,s.next):null;
@@ -325,7 +331,7 @@
  function syncControls(force=false){
   if(!controls)mountControls();
   const player=state.activeView==='player',stage=document.body.dataset.singleMode==='stage';
-  const stamp=active+'|'+player+'|'+stage;
+  const stamp=active+'|'+player+'|'+stage+'|'+(stage?state.trackSelectionGeneration:'');
   if(!force&&stamp===controlsState)return;
   controlsState=stamp;
   controls.hidden=!active;host.hidden=!active||state.activeView!=='player';
@@ -407,13 +413,24 @@
    row.append(title,input);container(name).append(row);
   }
   const fontChoices=()=>[['shared','跟随共用字体'],...Object.entries(LYRIC_FONTS).map(([id,font])=>['font:'+id,font.label])];
-  function select(name,label,choices){
+  function select(name,label,choices,selected=p[name],change=value=>setParam(name,typeof p[name]==='boolean'?value==='true':value)){
    const input=document.createElement('select');
    input.name=name;input.id='scene-field-'+name;
    for(const [value,text]of choices)input.add(new Option(text,String(value)));
-   input.value=String(p[name]);
-   input.onchange=()=>setParam(name,typeof p[name]==='boolean'?input.value==='true':input.value);
+   input.value=String(selected);
+   input.onchange=()=>change(input.value);
    field(name,label,input);
+  }
+  function subtitleLayoutFields(){
+   const rows=LyricPresentation.customSubtitleRoles(p.subtitleLayout);
+   select('subtitleLayout','显示内容',[...LyricPresentation.sceneSubtitleLayouts,['custom','自定义每行']],
+     rows?'custom':p.subtitleLayout,value=>setParam('subtitleLayout',
+       value==='custom'?LyricPresentation.resizeSubtitleSlots(p.subtitleLayout,2):value));
+   if(!rows)return;
+   select('subtitleRowCount','字幕行数',[[1,'一行'],[2,'两行'],[3,'三行']],rows.length,
+     count=>setParam('subtitleLayout',LyricPresentation.resizeSubtitleSlots(p.subtitleLayout,count)));
+   rows.forEach((role,index)=>select('subtitleSlot'+index,'第 '+(index+1)+' 行',LyricPresentation.subtitleSlotChoices(index),role,
+     value=>setParam('subtitleLayout',LyricPresentation.setSubtitleSlot(p.subtitleLayout,index,value))));
   }
   function range(name,label,max=1.5,min=0,step=.05){
    const input=document.createElement('input');
@@ -452,7 +469,7 @@
    hint.textContent='横竖混排与竖写适用于东亚文字，英文沿用横排。';
    group.append(grid,hint);container('fogComposition').append(group);
   }
- if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量');range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);select('subtitleLayout','显示内容',LyricPresentation.sceneSubtitleLayouts);if(p.subtitleLayout!=='off'){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
+ if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量');range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);subtitleLayoutFields();select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
   if(focusedName){
    const selector=focused.type==='radio'?'[name="'+focusedName+'"]:checked':'[name="'+focusedName+'"]';
    (controls.querySelector(selector)||lyricControls.querySelector(selector))?.focus({preventScroll:true});

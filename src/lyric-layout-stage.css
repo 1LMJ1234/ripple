@@ -44,10 +44,10 @@
 .folio-companions { display:grid; gap:.25em; margin-block-start:.62em; min-inline-size:0; }
 .folio-translation { display:block; overflow-wrap:anywhere; color:var(--text-secondary); font:400 .78em/1.4 var(--subtitle-font-family,var(--lyric-font-family,system-ui)); }
 .folio-translation[data-role="next"] { opacity:.75; }
-#performanceStage[data-lyric-section="interlude"] .folio-stage .folio-row[data-role="current"] {
+#performanceStage:is([data-lyric-section="interlude"],[data-lyric-section="outro"]) .folio-stage .folio-row[data-role="current"] {
   color:var(--text-secondary);
 }
-#performanceStage[data-lyric-section="interlude"] .folio-stage .folio-companions { opacity:.75; }
+#performanceStage:is([data-lyric-section="interlude"],[data-lyric-section="outro"]) .folio-stage .folio-companions { opacity:.75; }
 .folio-prelude { justify-self: center; color: var(--text-secondary); font-size: clamp(15px, 2.8cqw, 26px); }
 
 [data-layout="folio_still"] .folio-lines { text-align: center; justify-items: center; }

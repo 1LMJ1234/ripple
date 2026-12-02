@@ -75,19 +75,77 @@
     else if (node.hasAttribute('lang')) node.removeAttribute('lang');
   }
 
-  const hasSubtitleLayout=layout=>Object.hasOwn(layouts,layout);
-  function lyricSection(line, next, time){
+  const customSubtitlePrefix='rows:';
+  const subtitleContent=Object.freeze([
+    ['current','当前句'],['translation','译文'],['romanization','罗马音'],['next','下一句']
+  ]);
+  const subtitleSlotChoices=index=>subtitleContent.filter(([role])=>index===0?role!=='next':role!=='current');
+  function customSubtitleRoles(layout){
+    if(typeof layout!=='string'||!layout.startsWith(customSubtitlePrefix))return null;
+    const roles=layout.slice(customSubtitlePrefix.length).split('+');
+    if(roles.length>3||new Set(roles).size!==roles.length)return null;
+    return roles.every((role,index)=>subtitleSlotChoices(index).some(([value])=>value===role))?roles:null;
+  }
+  const encodeSubtitleRoles=roles=>customSubtitlePrefix+roles.join('+');
+  function resizeSubtitleSlots(layout,count){
+    const configured=customSubtitleRoles(layout);
+    const preset=Object.hasOwn(layouts,layout)?layouts[layout]:null;
+    const total=[1,2,3].includes(Number(count))?Number(count):1;
+    const initial=configured||((preset?.length&&preset[0]!=='next')?[preset[0]]:['current']);
+    const roles=initial.slice(0,total);
+    while(roles.length<total){
+      const choices=subtitleSlotChoices(roles.length);
+      const candidate=[...(preset||[]),...choices.map(([role])=>role)]
+        .find(role=>!roles.includes(role)&&choices.some(([value])=>value===role));
+      roles.push(candidate);
+    }
+    return encodeSubtitleRoles(roles);
+  }
+  function setSubtitleSlot(layout,index,role){
+    const roles=customSubtitleRoles(layout);
+    if(!roles||index<0||index>=roles.length||!subtitleSlotChoices(index).some(([value])=>value===role))return layout;
+    const conflict=roles.indexOf(role),previous=roles[index];
+    roles[index]=role;
+    if(conflict>=0&&conflict!==index){
+      const choices=subtitleSlotChoices(conflict);
+      roles[conflict]=choices.some(([value])=>value===previous)?previous:choices.find(([value])=>!roles.includes(value))[0];
+    }
+    return encodeSubtitleRoles(roles);
+  }
+  const hasSceneSubtitleLayout=layout=>sceneSubtitleLayouts.some(([id])=>id===layout)||Boolean(customSubtitleRoles(layout));
+  function lyricSection(line,next,time,mediaEnd){
     if(!line)return next?'prelude':'empty';
-    if(!next)return 'singing';
-    // A real end from timed words can mark a rest. Ordinary LRC leaves the line visible.
+    // Only authored word endings can identify a rest inside a lyric line.
     const end=line.words?.at(-1)?.endTime;
-    return Number.isFinite(end)&&end>=line.t&&next.t-end>=5.5&&time>=end+.8?'interlude':'singing';
+    if(!Number.isFinite(end)||end<line.t||time<end+.8)return 'singing';
+    if(next)return next.t-end>=5.5?'interlude':'singing';
+    return Number.isFinite(mediaEnd)&&mediaEnd-end>=3.5&&time<=mediaEnd?'outro':'singing';
+  }
+  function lyricRestWeight(section,line,next,time){
+    if(section==='instrumental')return 1;
+    if(!['prelude','interlude','outro'].includes(section))return 0;
+    const from=section==='prelude'?0:line.words.at(-1).endTime+.8;
+    const nextCue=next?.t??Infinity;
+    const amount=Math.max(0,Math.min(1,(time-from)/.72,(nextCue-time)/.92));
+    return amount*amount*(3-2*amount);
   }
 
   function subtitleRows(layout, text, previewUpcoming = false) {
-    if (!Object.hasOwn(layouts, layout) || layout === 'off') return [];
-    const rows = layouts[layout].filter(role => typeof text[role] === 'string' && text[role].trim());
-    return !rows.length && previewUpcoming && typeof text.next === 'string' && text.next.trim() ? ['next'] : rows;
+    if(layout==='off')return [];
+    const custom=customSubtitleRoles(layout);
+    const configured=custom||(Object.hasOwn(layouts,layout)?layouts[layout]:null);
+    if(!configured)return [];
+    const available=role=>typeof text[role]==='string'&&text[role].trim();
+    const rows=[];
+    let useNext=Boolean(previewUpcoming&&available('next')&&!configured.includes('next'));
+    for(const role of configured){
+      if(available(role))rows.push(role);
+      else if(custom&&useNext&&(role==='romanization'||role==='translation')){
+        rows.push('next');
+        useNext=false;
+      }
+    }
+    return !rows.length&&useNext?['next']:rows;
   }
 
   function companionRows(layout, line, next, translation = true, hasNext = false) {
@@ -162,7 +220,7 @@
     return fontLoads.get(family);
   }
 
-  const api = { fontStack, fontVersion, language, tagLanguage, hasSubtitleLayout, lyricSection, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
+  const api = { fontStack, fontVersion, language, tagLanguage, hasSceneSubtitleLayout, subtitleSlotChoices, customSubtitleRoles, resizeSubtitleSlots, setSubtitleSlot, lyricSection, lyricRestWeight, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);
