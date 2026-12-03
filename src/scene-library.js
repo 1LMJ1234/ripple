@@ -5,6 +5,7 @@
   const ranges = { intensity: [0, 100], response: [10, 100], glow: [0, 100], density: [30, 160], hue: [0, 360] };
   let entries = [];
   let previous = null;
+  let boundLook = null;
   let editingId = '';
   let ready = false;
   let refreshFrame = 0;
@@ -156,51 +157,74 @@
     }
   }
 
-  function restore(look, rotate) {
+  function writeVisualParameters() {
+    for (const key of Object.keys(ranges)) localStorage.setItem(`ripple-${key}`, state[key]);
+    localStorage.setItem('ripple-tune', JSON.stringify(state.tune));
+    localStorage.setItem('ripple-cyber-cam', state.cyberCam);
+    localStorage.setItem('ripple-cyber-palette', state.cyberPalette);
+    localStorage.setItem('ripple-cyber-colors', JSON.stringify(state.cyberColors));
+  }
+
+  function restore(look, persist = true) {
     const safe = normalize(look);
     if (!safe) return;
     for (const key of Object.keys(ranges)) {
       state[key] = safe[key];
-      localStorage.setItem(`ripple-${key}`, safe[key]);
       const input = $(`#${key}`);
       input.value = safe[key];
       $(`#${key}Value`).textContent = `${safe[key]}${key === 'hue' ? '°' : '%'}`;
       syncRange(input);
     }
     for (const [scope, values] of Object.entries(safe.tune)) state.tune[scope] = { ...values };
-    localStorage.setItem('ripple-tune', JSON.stringify(state.tune));
     if (safe.scene === 'cyber') {
       state.cyberCam = safe.cyberCam;
       state.cyberPalette = safe.cyberPalette;
       state.cyberColors = [...safe.cyberColors];
-      localStorage.setItem('ripple-cyber-cam', state.cyberCam);
-      localStorage.setItem('ripple-cyber-palette', state.cyberPalette);
-      localStorage.setItem('ripple-cyber-colors', JSON.stringify(state.cyberColors));
     }
-    state.autoRotate = rotate;
-    localStorage.setItem('ripple-rotate', rotate ? '1' : '0');
-    state.directorPreset = '';
+    if (persist) writeVisualParameters();
     $$('#ambientPresets button').forEach(button => button.classList.remove('active'));
     document.body.classList.toggle('reduced-motion', state.intensity === 0);
-    applyTheme(safe.theme);
+    applyTheme(safe.theme, persist);
     applyHue();
-    setScene(safe.scene, false);
-    setAtmosphere(safe.atmosphere, false);
+    setScene(safe.scene, false, persist);
+    setAtmosphere(safe.atmosphere, false, persist);
     renderTunePanel();
     syncToggleButtons();
     scheduleFocusVisibilityCheck();
     syncNow();
   }
 
+  function restoreBoundLook() {
+    if (!boundLook) return;
+    const { look, tune, cyberCam, cyberPalette, cyberColors } = boundLook;
+    boundLook = null;
+    Object.assign(state, { tune, cyberCam, cyberPalette, cyberColors });
+    window.ExperienceTools.automatic(() => restore(look, false));
+  }
+
+  function adoptBoundLook() {
+    if (!boundLook) return;
+    boundLook = null;
+    writeVisualParameters();
+    for (const key of ['theme', 'scene', 'atmosphere']) localStorage.setItem(`ripple-${key}`, state[key]);
+  }
+
   function applyEntry(entry, options = {}) {
-    if (!options.automatic) window.ExperienceTools?.manualVisual();
+    if (options.automatic) {
+      boundLook ??= { look: capture(), tune: state.tune, cyberCam: state.cyberCam,
+        cyberPalette: state.cyberPalette, cyberColors: state.cyberColors };
+      state.tune = { ...boundLook.tune };
+      restore(entry.look, false);
+      return;
+    }
+    window.ExperienceTools.manualVisual();
     const current = capture();
-    if (JSON.stringify(current) === JSON.stringify(entry.look) && !state.autoRotate) {
+    if (JSON.stringify(current) === JSON.stringify(entry.look)) {
       toast(`当前已是「${entry.name}」`);
       return;
     }
-    previous = { look: current, rotate: state.autoRotate };
-    window.ExperienceTools ? window.ExperienceTools.automatic(() => restore(entry.look, false)) : restore(entry.look, false);
+    previous = current;
+    window.ExperienceTools.automatic(() => restore(entry.look));
     toast(`已应用「${entry.name}」${state.wallpaperLayerMode === 'wallpaper' ? '；仅壁纸模式下需开启 Ripple 动效才能看到场景' : ''}`);
   }
 
@@ -261,8 +285,9 @@
     $('#restorePreviousAtmosphere').addEventListener('click', () => {
       if (!previous) return;
       const target = previous;
-      previous = { look: capture(), rotate: state.autoRotate };
-      restore(target.look, target.rotate);
+      window.ExperienceTools.manualVisual();
+      previous = capture();
+      window.ExperienceTools.automatic(() => restore(target));
       toast('已回到切换前的氛围；再次点击可对比两套效果');
     });
     $('#sceneSearch').addEventListener('input', filterScenes);
@@ -274,7 +299,7 @@
     render();
     filterScenes();
   }
-  window.SceneLibrary = { init, sync, filterScenes, capture, normalize,
+  window.SceneLibrary = { init, sync, filterScenes, capture, normalize, restoreBoundLook, adoptBoundLook,
     list: () => entries.map(entry => ({ id: entry.id, name: entry.name })),
     get: id => entries.find(entry => entry.id === id),
     apply: (id, options) => { const entry = entries.find(item => item.id === id); if (entry) applyEntry(entry, options); return Boolean(entry); }

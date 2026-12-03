@@ -768,7 +768,7 @@ function testSixThreeCinematicArchitectureSystem() {
   assert.match(renderer, /function rainEffectAllowed\(\) \{\s*return state\.intensity > 0 && state\.wallpaperLayerMode !== 'wallpaper';/);
   assert.match(renderer, /function rainComfortScale\(\)[\s\S]*?return reduced \? \.42 : 1;/);
   assert.match(renderer, /function syncComfortMotion\(\)[\s\S]*?state\.glassTrails\.length = 0;[\s\S]*?ensureRainRenderer\(\)\?\.setVisible\(rainEffectAllowed\(\)\)/);
-  assert.match(renderer, /function setAtmosphere\(atmosphere, updatePanel = true\)[\s\S]*?rain\?\.setVisible\([\s\S]*?rainEffectAllowed\(\)\)/);
+  assert.match(renderer, /function setAtmosphere\(atmosphere, updatePanel = true, persist = true\)[\s\S]*?rain\?\.setVisible\([\s\S]*?rainEffectAllowed\(\)\)/);
   assert.match(renderer, /function drawGlassRainGpu\(now, intensity\) \{\s*if \(!rainEffectAllowed\(\) \|\| !rainRenderer\?\.ready\)/);
   assert.match(renderer, /function drawGlassRain\(now, intensity\) \{\s*if \(!rainEffectAllowed\(\)\)/);
 }
@@ -948,7 +948,8 @@ function testSixEightRuntimeAccessibilityAndResilience() {
   assert.match(renderer, /if \(document\.hidden\) \{[\s\S]*?stopRenderLoop\(\);/);
   assert.match(renderer, /state\.renderFrame = requestAnimationFrame\(draw\)/);
   assert.doesNotMatch(renderer, /setInterval\(updateFocusVisibility/);
-  assert.match(renderer, /const FOCUS_HIDE_DELAY_MS = 3200;[\s\S]*?const DIRECTOR_ROTATION_DELAY_MS = 90000;/);
+  assert.match(renderer, /const FOCUS_HIDE_DELAY_MS = 3200;/);
+  assert.doesNotMatch(renderer, /DIRECTOR_ROTATION_DELAY_MS/);
   assert.match(renderer, /state\.focusVisibilityDueAt <= dueAt \+ 24/);
   assert.match(renderer, /function scheduleSleepTimerTick\(\)[\s\S]*?minuteBoundary = remaining % 60000/);
   assert.doesNotMatch(renderer, /setInterval\(tickSleepTimer/);

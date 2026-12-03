@@ -919,14 +919,18 @@
     scene.startTime??=t;
     const stationTime=t-scene.startTime;
     const slide=p.autoCamera&&!s.reduced?Math.sin(stationTime*.12):0;
+    const space=!scene.street&&p.autoCamera&&!s.reduced?s.directorSpace||0:0;
+    scene.directorSpace=space;
     const track=p.platformView==='track',distance=Math.max(0,1.16-camera.aspect)*11;
     const first=!scene.cameraTarget;
     const target=scene.cameraTarget??=new G.T.Vector3();
     if(scene.street)target.set((track?3.8:6.8)+slide*1.25,track?3.9:8.1,19.7+distance-slide*.64);
-    else target.set((track?13.7:13.2)+slide*1.5,(track?3.15:7.3)+slide*.28,(track?17.8:18.4)+distance-slide*.61);
-    if(first||s.reduced||camera.position.distanceToSquared(target)<.000001)camera.position.copy(target);
+    else target.set((track?13.7:13.2)+slide*1.5+space*.55,(track?3.15:7.3)+slide*.28+space*.45,
+      (track?17.8:18.4)+distance-slide*.61+space*2.7);
+    if(first||s.reduced||s.seeking||camera.position.distanceToSquared(target)<.000001)camera.position.copy(target);
     else camera.position.lerp(target,1-Math.exp(-dt*8));
-    if(camera.fov!==39){camera.fov=39;camera.updateProjectionMatrix();}
+    const fov=39+space*2.5;
+    if(Math.abs(camera.fov-fov)>.02||!space&&camera.fov!==39){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.lookAt(scene.street?0:1.7,scene.street?3.15:2.78,scene.street?-3.05:-1.25);
     camera.updateMatrixWorld();
     const late=Number(p.platformLight==='late');

@@ -189,7 +189,6 @@ const state = {
     : localStorage.getItem('ripple-comfort-motion') === '1',
   sceneFavorites: new Set(Array.isArray(storedSceneFavorites) ? storedSceneFavorites : []),
   sceneFavoritesOnly: localStorage.getItem('ripple-scene-favorites-only') === '1',
-  directorPreset: '',
   playQueue: Array.isArray(storedPlayQueue)
     ? storedPlayQueue.filter((id) => typeof id === 'string').slice(0, MAX_PLAY_QUEUE_TRACKS)
     : [],
@@ -216,7 +215,6 @@ const state = {
   wallpaperInteraction: false,
   wallpaperProjects: [],
   wallpaperVideoResumeOnVisible: false,
-  lastRotate: performance.now(),
   focusHidden: false,
   lastMouseMove: performance.now(),
   galaxyAngle: 0,
@@ -897,7 +895,6 @@ function syncVisualRendererVisibility() {
 }
 
 const FOCUS_HIDE_DELAY_MS = 3200;
-const DIRECTOR_ROTATION_DELAY_MS = 90000;
 
 function scheduleFocusVisibilityCheck() {
   if (document.hidden) {
@@ -912,10 +909,6 @@ function scheduleFocusVisibilityCheck() {
   if (!state.focusHidden && immersiveControlsCanAutoHide()) {
     dueAt = Math.min(dueAt, state.lastMouseMove + FOCUS_HIDE_DELAY_MS);
   }
-  if (state.autoRotate && !state.comfortMotion && state.playing) {
-    dueAt = Math.min(dueAt, state.lastRotate + DIRECTOR_ROTATION_DELAY_MS);
-  }
-
   if (!Number.isFinite(dueAt)) {
     clearTimeout(state.focusVisibilityTimer);
     state.focusVisibilityTimer = 0;
@@ -926,7 +919,7 @@ function scheduleFocusVisibilityCheck() {
   // earlier wake-up instead of churning one timeout for every pointer event.
   if (state.focusVisibilityTimer && state.focusVisibilityDueAt <= dueAt + 24) return;
   clearTimeout(state.focusVisibilityTimer);
-  const delay = Math.max(40, Math.min(DIRECTOR_ROTATION_DELAY_MS, dueAt - now));
+  const delay = Math.max(40, dueAt - now);
   state.focusVisibilityDueAt = now + delay;
   state.focusVisibilityTimer = window.setTimeout(() => {
     state.focusVisibilityTimer = 0;
@@ -1345,13 +1338,7 @@ function bindEvents() {
     storeWallpaperDescriptor(result);
     toast(`${result.warning || '已读取 Wallpaper Engine 项目'}：${result.name || '壁纸'}`);
   });
-  $('#toggleRotate').addEventListener('click', () => {
-    state.autoRotate = !state.autoRotate;
-    localStorage.setItem('ripple-rotate', state.autoRotate ? '1' : '0');
-    syncToggleButtons();
-    scheduleFocusVisibilityCheck();
-    toast(state.autoRotate ? '智能场景导演已开启：将根据歌曲能量联动完整氛围' : '智能场景导演已关闭');
-  });
+  bindSceneDirector();
   $('#toggleComfort').addEventListener('click', () => {
     state.comfortMotion = !state.comfortMotion;
     localStorage.setItem('ripple-comfort-motion', state.comfortMotion ? '1' : '0');
@@ -1659,6 +1646,7 @@ function bindEvents() {
     updateLyricsDisplay();
     window.ListeningStudio?.frame();
     window.ListeningStudio?.stageFrame();
+    scheduleRenderTick();
     syncDesktopLyrics(true);
   });
   audio.addEventListener('seeked', () => window.AudioVisualFeatures.reset(state.tracks[state.current]?.id || '',state.trackSelectionGeneration));
@@ -4856,7 +4844,7 @@ function continueLastListeningSession() {
   selectTrack(index, true);
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, persist = true) {
   window.ExperienceTools.manualVisual();
   state.theme = THEMES[theme] ? theme : 'aurora';
   const palette = THEMES[state.theme];
@@ -4871,7 +4859,7 @@ function applyTheme(theme) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  localStorage.setItem('ripple-theme', state.theme);
+  if (persist) localStorage.setItem('ripple-theme', state.theme);
   applyMaterialVars();
   state.lastDraw=0;
   state.nextRenderAt=0;
@@ -4912,7 +4900,7 @@ function applySceneFromBrowser(id) {
   if(narrative)void ListeningDesign.go('immersive');
 }
 
-function setScene(scene, updatePanel = true) {
+function setScene(scene, updatePanel = true, persist = true) {
   scene = window.ExpansionCatalog.retiredScenes[scene] || scene;
   if (updatePanel) window.ExperienceTools.manualVisual();
   window.ExperienceTools.pauseSampling(1500, '场景切换后等待稳定采样');
@@ -4938,8 +4926,7 @@ function setScene(scene, updatePanel = true) {
   const monolith = isArchitectureScene() ? ensureMonolithRenderer() : monolithRenderer;
   monolith?.setVisible(isArchitectureScene() && state.wallpaperLayerMode !== 'wallpaper');
   window.SceneRegistry.sync();
-  localStorage.setItem('ripple-scene', state.scene);
-  state.lastRotate = performance.now();
+  if (persist) localStorage.setItem('ripple-scene', state.scene);
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
   if (state.scene === 'alpine_frost') window.NextScenes.prepare();
   if (changed) beginVisualTransition('scene');
@@ -4952,6 +4939,7 @@ function setScene(scene, updatePanel = true) {
 
 function syncSceneCuration() {
   window.SceneRegistry.sync();
+  syncSceneDirectorControls();
   state.sceneFavorites = new Set([...state.sceneFavorites].filter((scene) => SCENE_LABELS[scene]));
   $$('.scene').forEach((button) => button.classList.toggle('favorite', state.sceneFavorites.has(button.dataset.scene)));
   const favorite = state.sceneFavorites.has(window.SceneRegistry.currentId());
@@ -4992,7 +4980,7 @@ function toggleSceneFavoritesFilter() {
   syncSceneCuration();
 }
 
-function setAtmosphere(atmosphere, updatePanel = true) {
+function setAtmosphere(atmosphere, updatePanel = true, persist = true) {
   atmosphere = window.ExpansionCatalog.retiredAtmospheres[atmosphere] || atmosphere;
   if (updatePanel) window.ExperienceTools.manualVisual();
   window.ExperienceTools.pauseSampling(1200, '粒子切换后等待稳定采样');
@@ -5010,7 +4998,7 @@ function setAtmosphere(atmosphere, updatePanel = true) {
     button.setAttribute('aria-pressed', String(active));
   });
   $('#atmosphereHint').textContent = ATMOSPHERE_LABELS[state.atmosphere];
-  localStorage.setItem('ripple-atmosphere', state.atmosphere);
+  if (persist) localStorage.setItem('ripple-atmosphere', state.atmosphere);
   document.body.classList.toggle('rain-atmosphere', state.atmosphere === 'glass');
   const rain = state.atmosphere === 'glass' ? ensureRainRenderer() : rainRenderer;
   rain?.setVisible(state.atmosphere === 'glass'
@@ -5074,13 +5062,13 @@ function applyAmbientPreset(name, options = {}) {
   const preset = AMBIENT_PRESETS[name];
   if (!preset) return;
   if (options.announce !== false) window.ExperienceTools.manualVisual();
+  const persist = options.persist !== false;
   window.ExperienceTools.automatic(() => {
-    applyTheme(preset.theme);
-    setScene(preset.scene, false);
-    setAtmosphere(preset.atmosphere, false);
+    applyTheme(preset.theme, persist);
+    setScene(preset.scene, false, persist);
+    setAtmosphere(preset.atmosphere, false, persist);
   });
   renderTunePanel();
-  state.directorPreset = name;
   $$('#ambientPresets button').forEach((button) => button.classList.toggle('active', button.dataset.ambientPreset === requestedName));
   if (options.announce !== false) toast(`${preset.label}：主题、光效与环境粒子已联动`);
 }
@@ -6862,6 +6850,9 @@ function draw(now, force = false) {
   const lyricOffset = ListeningTools.offset();
   const lyricTime = MusicSpace.clock()-lyricOffset/1000;
   const lyricSample = {time:lyricTime,offset:lyricOffset,index:lyricIndexAt(lyricTime)};
+  const lyricMediaEnd = (state.playbackEngine?.bufferState?.buffer.duration ?? audio.duration) - lyricOffset / 1000;
+  const directorSpace = playerActive && sceneActive && !wallpaperOnly
+    ? sceneDirectorFrame(now, lyricSample, lyricMediaEnd, narrative ? narrativeScene : '', force) : 0;
   window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly);
   window.RoomExperience?.stageFrame(lyricSample);
   if(!wallpaperOnly)drawRoomAtmosphere(now);
@@ -6893,7 +6884,7 @@ function draw(now, force = false) {
   document.body.classList.toggle('narrative-active',!!narrativeVisible);
   if(narrative){
     NarrativeScenes.render(ctx,narrativeScene,{now,width:state.viewportWidth,height:state.viewportHeight,color:state.theme==='aurora'?null:THEMES[state.theme].accent,reduced:!motionAllowed(),paused:audio.paused,
-      analysed:audioReactive&&Boolean(state.analyser),mediaDuration:audio.duration-lyricOffset/1000,
+      analysed:audioReactive&&Boolean(state.analyser),mediaDuration:lyricMediaEnd,directorSpace,
       lyrics:NarrativeCore.snapshot(state.lyrics,lyricTime,state.tracks[state.current]?.id||'',
         `${state.trackSelectionGeneration}:${lyricContentRevision}:${lyricSeekRevision}`,lyricSample.index),empty:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]});
     window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,!force&&Boolean(measuredScene)&&NarrativeScenes.frameReady(narrativeScene));return;
@@ -13942,6 +13933,177 @@ function renderPlayErrorAlternates(lookup, result) {
 
 /* ---------- 体验开关 / 沉浸自动隐藏 ---------- */
 
+const sceneDirector = SceneDirector.create();
+const savedExclusions = readJson('ripple-director-excluded', []);
+const directorExcluded = new Set(SceneRegistry.categories.filter(category => Array.isArray(savedExclusions) && savedExclusions.includes(category)));
+const directorPresets = {
+  quiet: ['tidal', 'reeds', 'dreamscape', 'solitude'],
+  surge: ['overdrive', 'polarfield', 'gravity', 'instrument']
+};
+let directorResponse = localStorage.getItem('ripple-director-response') || 'follow';
+if (!Object.hasOwn(SceneDirector.profiles, directorResponse)) directorResponse = 'follow';
+let directorResidence = Number(localStorage.getItem('ripple-director-residence'));
+let directorContrast = Number(localStorage.getItem('ripple-director-contrast'));
+if (![20, 30, 40, 45].includes(directorResidence)) directorResidence = 0;
+if (![5, 8, 12].includes(directorContrast)) directorContrast = 0;
+let directorHeldGeneration = -1;
+let directorSampleAt = -Infinity;
+let directorLook = null;
+
+function directorCategory(scene = SceneRegistry.currentId()) {
+  return SceneRegistry.byId.get(scene)?.category || '';
+}
+
+function directorBlock() {
+  return window.ExperienceTools.directorBlock() || (directorHeldGeneration === state.trackSelectionGeneration ? 'hold' : '');
+}
+
+function resetSceneDirector() {
+  sceneDirector.reset();
+  directorSampleAt = -Infinity;
+}
+
+function restoreDirectorLook() {
+  const look = directorLook;
+  directorLook = null;
+  resetSceneDirector();
+  if (!look) return;
+  window.ExperienceTools.automatic(() => {
+    applyTheme(look.theme, false);
+    setScene(look.scene, false, false);
+    setAtmosphere(look.atmosphere, false, false);
+  });
+  $$('#ambientPresets [data-ambient-preset]').forEach(button => button.classList.remove('active'));
+  renderTunePanel();
+}
+
+function adoptDirectorLook() {
+  if (!directorLook) return;
+  for (const key of ['theme', 'scene', 'atmosphere']) localStorage.setItem(`ripple-${key}`, state[key]);
+  directorLook = null;
+}
+
+function syncSceneDirectorControls() {
+  const status = $('#directorStatus');
+  if (!status) return;
+  const hasTrack = Boolean(state.tracks[state.current]);
+  const held = hasTrack && directorHeldGeneration === state.trackSelectionGeneration;
+  const blocked = directorBlock();
+  const messages = { manual: '本曲手动选景', binding: '使用本曲绑定', hold: '本曲已保持' };
+  status.textContent = !state.autoRotate ? '已关闭' : messages[blocked]
+    || (hasTrack ? (!motionAllowed() ? '舒适动效下保持当前场景' : '跟随本曲') : '等待播放');
+  const hold = $('#directorHold');
+  hold.disabled = !hasTrack;
+  hold.setAttribute('aria-pressed', String(held));
+  const category = directorCategory();
+  const excluded = directorExcluded.has(category);
+  const exclude = $('#directorExclude');
+  exclude.disabled = !category;
+  exclude.textContent = excluded ? `恢复推荐 · ${category}` : '不推荐这类场景';
+  exclude.title = category;
+  exclude.setAttribute('aria-pressed', String(excluded));
+  $$('#effectPanel [data-director-response]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.directorResponse === directorResponse));
+  });
+  $('#directorResidence').value = directorResidence;
+  $('#directorContrast').value = directorContrast;
+  $('#directorExclusions').hidden = directorExcluded.size === 0;
+  $('#directorExcluded').textContent = `已排除 ${[...directorExcluded].join('、')}`;
+}
+
+function bindSceneDirector() {
+  $('#toggleRotate').addEventListener('click', () => {
+    state.autoRotate = !state.autoRotate;
+    localStorage.setItem('ripple-rotate', state.autoRotate ? '1' : '0');
+    if (!state.autoRotate) restoreDirectorLook();
+    else resetSceneDirector();
+    syncToggleButtons();
+    scheduleRenderTick();
+  });
+  $$('#effectPanel [data-director-response]').forEach(button => button.addEventListener('click', () => {
+    directorResponse = button.dataset.directorResponse;
+    localStorage.setItem('ripple-director-response', directorResponse);
+    resetSceneDirector();
+    syncSceneDirectorControls();
+    scheduleRenderTick();
+  }));
+  $('#directorHold').addEventListener('click', () => {
+    directorHeldGeneration = directorHeldGeneration === state.trackSelectionGeneration ? -1 : state.trackSelectionGeneration;
+    resetSceneDirector();
+    syncSceneDirectorControls();
+    scheduleRenderTick();
+  });
+  $('#directorExclude').addEventListener('click', () => {
+    const category = directorCategory();
+    if (directorExcluded.has(category)) directorExcluded.delete(category);
+    else directorExcluded.add(category);
+    localStorage.setItem('ripple-director-excluded', JSON.stringify([...directorExcluded]));
+    if (directorExcluded.has(category) && directorCategory($('#sceneSuggest').dataset.scene) === category) hideSceneSuggest();
+    syncSceneDirectorControls();
+  });
+  $('#directorResetExcluded').addEventListener('click', () => {
+    directorExcluded.clear();
+    localStorage.removeItem('ripple-director-excluded');
+    syncSceneDirectorControls();
+    $('#directorExclude').focus();
+  });
+  $('#directorResidence').addEventListener('change', event => {
+    directorResidence = Number(event.target.value);
+    localStorage.setItem('ripple-director-residence', directorResidence);
+  });
+  $('#directorContrast').addEventListener('change', event => {
+    directorContrast = Number(event.target.value);
+    localStorage.setItem('ripple-director-contrast', directorContrast);
+  });
+}
+
+function directorCanCut() {
+  return state.activeView === 'player' && MusicSpace.mode === 'immersive' && !ListeningStudio.scenicStage()
+    && !NarrativeScenes.supported(state.scene) && !state.lyricStage && !state.draggingSeek
+    && document.body.dataset.playbackView !== 'collage' && document.body.dataset.singleMode !== 'vinyl'
+    && !document.body.classList.contains('panel-open') && !window.SurfaceSystem?.activeModal()
+    && !document.hidden && motionAllowed();
+}
+
+function directorMusicRunning() {
+  const buffered = state.playbackEngine?.bufferState;
+  return state.playing && !audio.seeking && (buffered ? !buffered.paused : !audio.paused && audio.readyState >= 2);
+}
+
+function sceneDirectorFrame(now, sample, mediaEnd, nativeScene, force) {
+  if (!state.autoRotate || !motionAllowed() || directorBlock()) {
+    if (directorSampleAt !== -Infinity) resetSceneDirector();
+    return 0;
+  }
+  const pure = state.lyricEmptyReason === 'pure';
+  if (nativeScene === 'rain_platform' || nativeScene === 'fogged_car') {
+    return SceneDirector.readingMoment(state.lyrics, sample.index, sample.time, mediaEnd, pure).space
+      * SceneDirector.profile(directorResponse).space;
+  }
+  if (force || now - directorSampleAt < 220) return 0;
+  directorSampleAt = now;
+  const generation = state.trackSelectionGeneration, revision = lyricSeekRevision;
+  const moment = SceneDirector.readingMoment(state.lyrics, sample.index, sample.time, mediaEnd, pure, state.lyricEmptyReason === 'empty');
+  const change = sceneDirector.sample({
+    key: `${generation}:${revision}`, time: sample.time + sample.offset / 1000, features: state.visualFeatures,
+    active: Boolean(state.analyser) && directorMusicRunning(),
+    safeCut: moment.safeCut && !nativeScene && directorCanCut(), response: directorResponse,
+    residence: directorResidence, contrast: directorContrast / 100
+  });
+  if (!change) return 0;
+  const name = directorPresets[change].find(preset => AMBIENT_PRESETS[preset]
+    && !directorExcluded.has(directorCategory(AMBIENT_PRESETS[preset].scene)));
+  if (!name || AMBIENT_PRESETS[name].scene === state.scene) return 0;
+  const content = lyricContentRevision;
+  queueMicrotask(() => {
+    if (!state.autoRotate || directorBlock() || !directorMusicRunning() || !directorCanCut()
+      || generation !== state.trackSelectionGeneration || revision !== lyricSeekRevision || content !== lyricContentRevision) return;
+    directorLook ??= { theme: state.theme, scene: state.scene, atmosphere: state.atmosphere };
+    applyAmbientPreset(name, { announce: false, persist: false });
+  });
+  return 0;
+}
+
 function syncToggleButtons() {
   [
     ['#toggleTrans', state.lyricTrans],
@@ -13954,6 +14116,7 @@ function syncToggleButtons() {
     button?.classList.toggle('on', active);
     button?.setAttribute('aria-pressed', String(active));
   });
+  syncSceneDirectorControls();
 }
 
 function motionAllowed() {
@@ -14041,17 +14204,6 @@ function updateFocusVisibility() {
     toast('控制已自动隐藏 · 移动鼠标即可唤回');
   }
   if (shouldHide !== state.focusHidden) setFocusHidden(shouldHide);
-  // 智能场景导演：使用整首歌的能量画像联动主题、场景和环境粒子。
-  if (state.autoRotate && !state.comfortMotion && state.playing && window.ExperienceTools.canDirect()
-    && performance.now() - state.lastRotate >= DIRECTOR_ROTATION_DELAY_MS) {
-    const recommendation = recommendedAmbientPresetName();
-    const sequence = ['melancholy', 'dreamscape', 'sanctuary', 'instrument', 'velvet', 'solitude', 'overdrive'];
-    const next = recommendation === state.directorPreset
-      ? sequence[(sequence.indexOf(recommendation) + 1) % sequence.length]
-      : recommendation;
-    applyAmbientPreset(next, { announce: false });
-    toast(`智能场景导演：${AMBIENT_PRESETS[next].label}`);
-  }
 }
 
 /* ---------- 场景智能推荐 ---------- */
@@ -14075,12 +14227,6 @@ function suggestSceneFromEnergy() {
     };
     persistLibrary();
   }
-  if (state.autoRotate && !state.comfortMotion && window.ExperienceTools.canDirect()) {
-    const presetName = recommendedAmbientPresetName();
-    applyAmbientPreset(presetName, { announce: false });
-    toast(`智能场景导演：${AMBIENT_PRESETS[presetName].label}`);
-    return;
-  }
   suggestSceneFromTrackProfile(track, true);
 }
 
@@ -14100,7 +14246,7 @@ function suggestSceneFromTrackProfile(track = state.tracks[state.current], refin
   else if (mid > .3) { scene = 'gallery'; basis = '均衡声场'; }
   else if (low + mid > .42) { scene = 'halo'; basis = '低中频空间'; }
   else if (track.audioProfile) { scene = 'lunar'; basis = '低能量氛围'; }
-  if (!scene || scene === state.scene) return;
+  if (!scene || scene === state.scene || directorExcluded.has(directorCategory(scene))) return;
   const chip = $('#sceneSuggest');
   chip.dataset.scene = scene;
   $('#sceneSuggestText').textContent = `${basis} · ${SCENE_LABELS[scene].split(' · ')[1] || SCENE_LABELS[scene]}`;

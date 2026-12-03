@@ -72,9 +72,20 @@
   function privateMode() { return privateListening; }
   function canRecord() { return !privateListening; }
   function automatic(fn) { automaticDepth++; try { return fn(); } finally { automaticDepth--; } }
-  function manualVisual() { if (ready && !automaticDepth && track()?.id) manualTrackId = track().id; }
+  function manualVisual() {
+    const id = track()?.id;
+    if (!ready || automaticDepth || !id || manualTrackId === id) return;
+    manualTrackId = id;
+    adoptDirectorLook();
+    SceneLibrary.adoptBoundLook();
+    syncSceneDirectorControls();
+  }
   function hasBinding() { return Boolean(bindings[track()?.id] && SceneLibrary.get?.(bindings[track()?.id])); }
-  function canDirect() { return !hasBinding() && manualTrackId !== track()?.id; }
+  function directorBlock() {
+    if (track()?.id && manualTrackId === track().id) return 'manual';
+    return hasBinding() ? 'binding' : '';
+  }
+  function canDirect() { return !directorBlock(); }
   function flushHabits(ended = false, skipped = false) {
     if (!canRecord() || !activeTrackId || (heard < 1 && !ended && !skipped)) return;
     if (sessionHeard < 1) return;
@@ -93,13 +104,20 @@
   function selected() {
     const id = track()?.id;
     activeTrackId = id || ''; mediaPosition = audio.currentTime || 0;
+    restoreDirectorLook();
     const entryId = bindings[id];
-    if (entryId) {
-      const entry = SceneLibrary.get?.(entryId);
-      if (entry) automatic(() => SceneLibrary.apply?.(entryId, { automatic: true }));
-      else { delete bindings[id]; store(BINDINGS_KEY, bindings); toast('绑定的氛围方案已删除，已回到当前搭配'); }
+    const entry = SceneLibrary.get(entryId);
+    if (entry && manualTrackId !== id) automatic(() => SceneLibrary.apply(entryId, { automatic: true }));
+    else {
+      SceneLibrary.restoreBoundLook();
+      if (entryId && !entry) {
+        delete bindings[id];
+        store(BINDINGS_KEY, bindings);
+        toast('绑定的氛围方案已删除，已回到当前搭配');
+      }
     }
     sync();
+    syncSceneDirectorControls();
   }
   function sampledPosition() {
     const current = Number(audio.currentTime) || 0, delta = current - mediaPosition;
@@ -132,14 +150,20 @@
     if (entryId && SceneLibrary.get(entryId)) next[id] = entryId; else delete next[id];
     if (!store(BINDINGS_KEY, boundedRecords(next))) return;
     bindings = boundedRecords(next); manualTrackId = '';
-    if (entryId) automatic(() => SceneLibrary.apply(entryId, { automatic: true }));
+    if (entryId) {
+      restoreDirectorLook();
+      automatic(() => SceneLibrary.apply(entryId, { automatic: true }));
+    } else SceneLibrary.restoreBoundLook();
+    syncSceneDirectorControls();
     sync(); toast(entryId ? '已绑定这首歌的氛围；手动调整在本曲内优先' : '已解除这首歌的氛围绑定');
   }
   function schemesChanged() {
     let changed = false;
     for (const [id, entryId] of Object.entries(bindings)) if (!SceneLibrary.get(entryId)) { delete bindings[id]; changed = true; }
     if (changed) { store(BINDINGS_KEY, bindings); if (ready) toast('已解除已删除方案的曲目绑定，继续使用当前搭配'); }
+    if (!hasBinding()) SceneLibrary.restoreBoundLook();
     sync();
+    syncSceneDirectorControls();
   }
   function feedbackPenalty(song) {
     const artist = String(song.artist || ''), genres = trackGenres(song);
@@ -379,7 +403,7 @@
     } catch { /* optional platform metric */ }
     sync();
   }
-  root.ExperienceTools = { init, privateMode, canRecord, setPrivate, manualVisual, automatic, canDirect,
+  root.ExperienceTools = { init, privateMode, canRecord, setPrivate, manualVisual, automatic, directorBlock, canDirect,
     selected, selectionBefore, ended, schemesChanged, habits: () => structuredClone(habits), habit: id => habits[id] ? { ...habits[id] } : null, feedbackPenalty, less,
     diversify: rows => diversify(rows, diversity), animationFrame, frameBegin, frameEnd, pauseSampling, canAutoQuality,
     qualityReason, metrics, sync, inspect: () => ({ privateListening, bindings: { ...bindings }, manualTrackId, activeTrackId }) };

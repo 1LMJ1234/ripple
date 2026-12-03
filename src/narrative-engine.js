@@ -537,7 +537,8 @@
    musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking);
  const musicLight=lightResponse>0?lightResponse*signalAt(state.analyser):0;
  const lyrics={...cue,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,
-   mediaDuration:input.mediaDuration,trackTitle:track?.title,trackArtist:track?.artist,section,betweenLyrics,musicLight};
+   mediaDuration:input.mediaDuration,trackTitle:track?.title,trackArtist:track?.artist,section,betweenLyrics,musicLight,
+   directorSpace: input.reduced ? 0 : clamp(input.directorSpace || 0)};
  stats.lyricSection=section;
  renderSubtitles(id,p,lyrics);
  c.save();c.globalAlpha=1;c.globalCompositeOperation='source-over';c.filter='none';c.shadowBlur=0;
@@ -557,13 +558,14 @@
  }
  function lightState(){
    if(G?.cityLightUniforms)return {mix:G.cityLightLevel,lamps:G.cityLightUniforms.night.value,cueBlend:G.lampField.lampFade.value};
-   if(G?.fogUniforms)return {music:G.fogUniforms.musicLamp.value,condensation:G.traceCondensation};
+   if(G?.fogUniforms)return {music:G.fogUniforms.musicLamp.value,condensation:G.traceCondensation,directorGlow:G.fogUniforms.chapterGlow.value};
    const scene=G?.nightwalk;
    if(!scene)return null;
    const buffer=scene.mirror?.getRenderTarget();
    return {mix:scene.lightMix,mist:scene.post.uniforms.mistDensity.value,
      reflection:buffer&&{size:[buffer.width,buffer.height],updates:scene.reflectionUpdates},
-     headlight:scene.trainHeadlight?.intensity,music:scene.musicLight,board:scene.boardBounce?.light.value.r};
+     headlight:scene.trainHeadlight?.intensity,music:scene.musicLight,board:scene.boardBounce?.light.value.r,
+     directorSpace:scene.directorSpace,framing:{z:G.camera.position.z,fov:G.camera.fov}};
  }
  function suspend(){last=null;drag=null;clearSubtitleHandoff();subtitleCue=null;}
  function wallpaperCaption(id,lyrics,reduced){

@@ -1011,13 +1011,42 @@
         <small id="sceneSearchEmpty" class="setting-note" role="status" hidden>没有匹配的场景，试试其他关键词或关闭“只看收藏”。</small>
         <div class="scene-grid"></div>
       </div>
+      <div class="setting director-setting">
+        <label><span>智能场景导演</span><output id="directorStatus">已关闭</output></label>
+        <button class="toggle" id="toggleRotate" type="button"><i></i><span>跟随音乐与歌词</span><small>能量变化持续一段时间后，在段落交界换景</small></button>
+        <div class="director-actions" role="group" aria-label="场景响应">
+          <button class="secondary-button" data-director-response="quiet" type="button">安静</button>
+          <button class="secondary-button" data-director-response="follow" type="button">跟随音乐</button>
+          <button class="secondary-button" data-director-response="vivid" type="button">充满活力</button>
+        </div>
+        <div class="director-actions">
+          <button class="secondary-button subtle" id="directorHold" type="button" aria-pressed="false">本曲保持</button>
+          <button class="secondary-button subtle" id="directorExclude" type="button" aria-pressed="false">不推荐这类场景</button>
+        </div>
+        <details class="director-advanced">
+          <summary>高级</summary>
+          <label>最短驻留
+            <select id="directorResidence">
+              <option value="0">随响应档位</option><option value="20">20 秒</option><option value="30">30 秒</option><option value="40">40 秒</option><option value="45">45 秒</option>
+            </select>
+          </label>
+          <label>能量变化阈值
+            <select id="directorContrast">
+              <option value="0">随响应档位</option><option value="5">5%</option><option value="8">8%</option><option value="12">12%</option>
+            </select>
+          </label>
+          <div class="director-actions" id="directorExclusions" hidden>
+            <output id="directorExcluded"></output>
+            <button class="secondary-button subtle" id="directorResetExcluded" type="button">恢复所有类别</button>
+          </div>
+        </details>
+      </div>
       <div class="setting toggles-setting">
         <label><span>体验开关</span></label>
         <div class="toggle-grid">
           <button class="toggle" id="toggleTrans"><i></i><span>歌词翻译</span><small>原文 + 译文双行</small></button>
           <button class="toggle" id="toggleAutoHide"><i></i><span>沉浸自动隐藏</span><small>静止 3 秒隐藏控件</small></button>
           <button class="toggle" id="toggleAlwaysLyric"><i></i><span>专注歌词译文</span><small>隐藏控件时显示翻译行</small></button>
-          <button class="toggle" id="toggleRotate"><i></i><span>智能场景导演</span><small>根据歌曲能量联动主题、场景和粒子</small></button>
           <button class="toggle" id="toggleComfort"><i></i><span>舒适动效</span><small>限制强闪、突发缩放和高密度粒子</small></button>
         </div>
       </div>
@@ -1437,6 +1466,7 @@
     <script src="narrative-city-direction.js"></script>
     <script src="narrative-nightwalk.js"></script>
     <script src="lyric-presentation.js"></script>
+    <script src="scene-director.js"></script>
     <script src="narrative-engine.js"></script>
     <script src="scene-catalog.js"></script>
     <script src="scene-registry.js"></script>

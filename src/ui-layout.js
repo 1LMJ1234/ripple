@@ -6,7 +6,7 @@
   try { remembered=JSON.parse(localStorage.getItem('ripple-settings-sections'))||{}; } catch { remembered={}; }
   const definitions = {
     audio: [['声音实验室','.sound-lab-setting'],['连续播放','.advanced-audio-setting'],['音效','#audioFxSwitch'],['均衡器','.eq-setting'],['白噪音','.noise-setting'],['听歌工具','#listeningTools']],
-    visual: [['推荐方案','.preset-setting'],['场景浏览','.scenes'],['场景灯色','.themes'],['当前场景','.narrative-settings'],['环境粒子','.atmosphere-setting'],['外观与材质','.material-layout-setting'],['进场与布局','#entryLayoutSettings'],['我的氛围','.personal-atmospheres-setting'],['自选壁纸','#chooseWallpaper'],['壁纸项目','.wallpaper-engine-setting'],['基础响应','.visual-basics-setting'],['效果微调','.tune-setting']],
+    visual: [['推荐方案','.preset-setting'],['场景浏览','.scenes'],['智能场景导演','.director-setting'],['场景灯色','.themes'],['当前场景','.narrative-settings'],['环境粒子','.atmosphere-setting'],['外观与材质','.material-layout-setting'],['进场与布局','#entryLayoutSettings'],['我的氛围','.personal-atmospheres-setting'],['自选壁纸','#chooseWallpaper'],['壁纸项目','.wallpaper-engine-setting'],['基础响应','.visual-basics-setting'],['效果微调','.tune-setting']],
     listening: [['排布与演出','#studioSettings'],['空间与交互','#spaceSettings']],
     tools: [['系统集成','.integration-setting'],['手机遥控','.remote-control-setting'],['桌面歌词','.desktop-lyrics-setting'],['使用介绍','#listeningGuideSetting'],['体验开关','.toggles-setting'],['存储','.storage-layout-setting'],['备份','.backup-setting'],['性能','.performance-card'],['匹配离线','.advanced-track-setting'],['单曲隐私','.experience-settings']],
     account: [['平台账号','.account-card'],['私密听歌','.privacy-shortcut-setting']]
