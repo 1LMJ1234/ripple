@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: http: https:; media-src 'self' data: blob: file: stream: http: https:; connect-src 'self' blob: stream: http: https:; frame-src 'self' data: blob: file: ripple-wallpaper: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: stream: http: https:; media-src 'self' data: blob: file: stream: http: https:; connect-src 'self' blob: stream: http: https:; frame-src 'self' data: blob: file: ripple-wallpaper: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>Ripple</title>
     <script src="appearance.js"></script>
     <script src="source-migration.js"></script>
@@ -346,6 +346,7 @@
                 <button data-library-source="netease">网易云</button>
                 <button data-library-source="qq">QQ音乐</button>
                 <button data-library-source="kugou">酷狗</button>
+                <button data-library-source="navidrome">Navidrome</button>
               </div>
             </div>
             <div class="library-result-toolbar">
@@ -491,6 +492,9 @@
             <button class="platform-connect-card kugou" data-platform-open="kugou">
               <span class="platform-logo">K</span><strong>酷狗音乐</strong><small data-platform-state="kugou">连接账号与个人音乐</small><i>连接</i>
             </button>
+            <button type="button" class="platform-connect-card navidrome" id="navidromeAccount" aria-haspopup="dialog">
+              <span class="platform-logo" aria-hidden="true">N</span><strong>Navidrome</strong><small id="navidromeAccountStatus">自托管音乐曲库</small><i id="navidromeAccountAction">连接</i>
+            </button>
           </div>
           <div class="auth-flow-bar glass" id="authFlowBar" hidden>
             <span class="auth-flow-dot"></span>
@@ -510,6 +514,7 @@
                 <button data-online-source="netease">网易云</button>
                 <button data-online-source="qq">QQ</button>
                 <button data-online-source="kugou">酷狗</button>
+                <button data-online-source="navidrome">Navidrome</button>
               </div>
             </div>
             <div class="online-control-group">
@@ -696,6 +701,23 @@
         <div id="playErrorSourceList"></div>
       </section>
     </div>
+
+    <dialog class="matching-dialog navidrome-dialog" id="navidromeDialog" aria-labelledby="navidromeTitle">
+      <header>
+        <div><h2 id="navidromeTitle">连接 Navidrome</h2><p>账号加密保存在此设备。</p></div>
+        <button class="secondary-button subtle" id="navidromeClose" type="button" aria-label="关闭 Navidrome 设置">×</button>
+      </header>
+      <form id="navidromeForm">
+        <label>服务器地址<input id="navidromeServer" type="url" placeholder="https://music.example.com" maxlength="2048" spellcheck="false" required autofocus /></label>
+        <label>用户名<input id="navidromeUser" autocomplete="username" maxlength="160" required /></label>
+        <label>密码<input id="navidromePassword" type="password" autocomplete="current-password" maxlength="512" required /></label>
+        <p id="navidromeFormStatus" role="status"></p>
+        <footer>
+          <button class="secondary-button subtle" id="navidromeDisconnect" type="button" hidden>断开连接</button>
+          <button class="secondary-button" id="navidromeConnect" type="submit">连接并搜索</button>
+        </footer>
+      </form>
+    </dialog>
 
     <div class="track-detail-overlay" id="trackDetailOverlay" aria-hidden="true" inert>
       <section class="track-detail glass" role="dialog" aria-modal="true" aria-labelledby="trackDetailTitle">

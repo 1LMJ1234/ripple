@@ -895,6 +895,13 @@ body.lite .track-copy .mini-lyric { margin-left: 0; max-width: none; }
 .platform-badge.netease { color: #ff8d8d; background: rgba(236, 65, 65, .16); box-shadow: inset 0 0 0 1px rgba(236,65,65,.3); }
 .platform-badge.qq { color: #ffd97a; background: rgba(250, 190, 60, .14); box-shadow: inset 0 0 0 1px rgba(250,190,60,.3); }
 .platform-badge.kugou { color: #88caff; background: rgba(45,147,235,.14); box-shadow: inset 0 0 0 1px rgba(45,147,235,.28); }
+.platform-badge.navidrome {
+  width: auto;
+  padding-inline: 8px;
+  color: var(--text);
+  background: rgba(var(--accent-rgb),.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.24);
+}
 
 .platform-connect-grid {
   display: grid;
@@ -935,6 +942,7 @@ body.lite .track-copy .mini-lyric { margin-left: 0; max-width: none; }
 .platform-connect-card.netease .platform-logo { color: #ff8c8c; background: rgba(236,65,65,.14); }
 .platform-connect-card.qq .platform-logo { color: #ffd36c; background: rgba(250,190,60,.13); }
 .platform-connect-card.kugou .platform-logo { color: #82c8ff; background: rgba(45,147,235,.13); }
+.platform-connect-card.navidrome .platform-logo { color: var(--text); background: rgba(var(--accent-rgb),.15); }
 .platform-connect-card.connected { border-color: rgba(104,233,178,.25); }
 .platform-connect-card.connected i { color: #78dfb0; }
 .platform-connect-card.connecting {
@@ -975,6 +983,7 @@ body.lite .track-copy .mini-lyric { margin-left: 0; max-width: none; }
   50% { opacity: 1; transform: scale(1.08); }
 }
 .search-memory { display: flex; align-items: center; gap: 8px; margin: -3px 1px 10px; color: var(--tertiary); font-size: 9px; }
+#onlineSearchMemory[hidden], #chartChips[hidden], .online-control-group[hidden], #navidromeDisconnect[hidden] { display: none !important; }
 .search-memory > div { display: flex; gap: 5px; flex: 1; overflow: hidden; }
 .search-memory button { padding: 5px 8px; border-radius: 999px; color: var(--secondary); background: rgba(var(--ink-rgb),.045); font-size: 9px; white-space: nowrap; }
 .search-memory > button { background: transparent; color: var(--tertiary); }
@@ -7165,6 +7174,22 @@ body.comfort-motion .list-skeleton-row span > i {
 .match-lyric-preview { grid-column: 2 / -1; margin: 0; padding: 12px; border-radius: 12px; background: rgba(var(--ink-rgb),.035); color: var(--muted); white-space: pre-wrap; font-size: 12px; line-height: 1.8; max-height: 190px; overflow: auto; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .match-candidate { gap: 10px; } .match-candidate-actions { grid-column: 2 / -1; flex-direction: row; flex-wrap: wrap; } .match-lyric-preview { grid-column: 1 / -1; } }
 .matching-dialog footer { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+#navidromeDialog { width: min(430px, calc(100vw - 32px)); overflow: auto; }
+.navidrome-dialog form { display: grid; gap: 13px; padding: 16px var(--ui-dialog-padding) 18px; }
+.navidrome-dialog label { display: grid; gap: 6px; color: var(--secondary); font-size: 12px; }
+.navidrome-dialog input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--ink-rgb),.16);
+  border-radius: 10px;
+  color: var(--text);
+  background: rgba(var(--ink-rgb),.055);
+  font: inherit;
+}
+.navidrome-dialog input:focus-visible { outline: 2px solid rgba(var(--accent-rgb),.62); outline-offset: 2px; }
+.navidrome-dialog p, .navidrome-dialog footer { margin: 0; }
+.navidrome-dialog footer { justify-content: flex-end; }
+.navidrome-dialog #navidromeFormStatus:empty { display: none; }
 .external-recommendations input { width: 100%; border: 1px solid rgba(var(--ink-rgb),.12); border-radius: 12px; background: #101925; color: var(--text); padding: 11px 13px; }
 .external-recommendations p { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .external-recommend-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-top: 1px solid rgba(var(--ink-rgb),.07); }

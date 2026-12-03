@@ -53,6 +53,7 @@ function ensureRainRenderer() {
 }
 
 function makeStreamProxyUrl(rawUrl) {
+  if (rawUrl?.startsWith('stream://navidrome/audio/')) return rawUrl;
   const bytes = new TextEncoder().encode(String(rawUrl || ''));
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -431,7 +432,7 @@ function migrateSettingsSchema() {
 }
 
 migrateSettingsSchema();
-if (!['all', 'netease', 'qq', 'kugou'].includes(state.onlineSource)) state.onlineSource = 'all';
+if (!['all', 'netease', 'qq', 'kugou', 'navidrome'].includes(state.onlineSource)) state.onlineSource = 'all';
 if (!['auto', 'standard', 'high', 'lossless'].includes(state.audioQuality)) state.audioQuality = 'auto';
 if (Array.isArray(state.eqGains) && state.eqGains.length === 6) {
   const [low, bass, lowMid, mid, presence, air] = state.eqGains;
@@ -442,7 +443,7 @@ if (!Array.isArray(state.eqGains) || state.eqGains.length !== 10) {
   state.eqGains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 }
 if (!['tracks', 'liked', 'artists', 'genres', 'recent', 'resume', 'added'].includes(state.libraryFacet)) state.libraryFacet = 'tracks';
-if (!['all', 'local', 'netease', 'qq', 'kugou'].includes(state.librarySource)) state.librarySource = 'all';
+if (!['all', 'local', 'netease', 'qq', 'kugou', 'navidrome'].includes(state.librarySource)) state.librarySource = 'all';
 // 雨打玻璃离屏缓存：清晰场景、景深底图、静态水珠法线层与折射层相互独立。
 const glassSceneCanvas = document.createElement('canvas');
 const glassSceneCtx = glassSceneCanvas.getContext('2d');
@@ -576,15 +577,16 @@ const adaptiveSceneQuality = window.RenderQuality.create({
 let sceneQualityScope = '';
 
 const SCENE_LABELS = window.SceneRegistry.labels;
-const PLATFORM_LABELS = { netease: '网易云', qq: 'QQ音乐', kugou: '酷狗音乐', qishui: '来源已移除' };
-const LIBRARY_SOURCE_GLYPH = { netease: '云', qq: 'Q', kugou: 'K' };
+const PLATFORM_LABELS = { netease: '网易云', qq: 'QQ音乐', kugou: '酷狗音乐', navidrome: 'Navidrome', qishui: '来源已移除' };
+const LIBRARY_SOURCE_GLYPH = { netease: '云', qq: 'Q', kugou: 'K', navidrome: 'N' };
 const MINE_IDS = { netease: 'Netease', qq: 'Qq', kugou: 'Kugou' };
 let mineRequestGeneration = 0;
 
 const SOURCE_LABELS = {
   netease: 'NETEASE CLOUD · STREAM',
   qq: 'QQ MUSIC · STREAM',
-  kugou: 'KUGOU MUSIC · STREAM'
+  kugou: 'KUGOU MUSIC · STREAM',
+  navidrome: 'NAVIDROME · PRIVATE LIBRARY'
 };
 const CYBER_PALETTES = {
   nocturne: { label: '紫曜夜域', colors: ['#241533', '#5c2b78', '#bb5aaa', '#f1dff5'] },
@@ -1826,12 +1828,11 @@ function bindEvents() {
     if (event.key === 'Enter') rememberSearch('online', $('#onlineSearch').value);
   });
   $$('#onlineSourceSwitch [data-online-source]').forEach((button) => button.addEventListener('click', () => {
-    state.onlineSource = button.dataset.onlineSource;
-    localStorage.setItem('ripple-online-source', state.onlineSource);
-    syncOnlineControls();
-    const query = ($('#onlineSearch')?.value || '').trim();
-    if (query) runOnlineSearch(query);
+    const source = button.dataset.onlineSource;
+    if (source === 'navidrome' && !navidromeConnection.connected) openNavidromeDialog();
+    else selectOnlineSource(source);
   }));
+  bindNavidromeControls();
   $$('#audioQualitySwitch [data-audio-quality]').forEach((button) => button.addEventListener('click', () => {
     cancelStreamPreflight();
     state.audioQuality = button.dataset.audioQuality;
@@ -2180,7 +2181,7 @@ async function buildAiRadio(style = 'personal') {
     const result = await window.ripple.netSearch({ query: seed, source: 'all' });
     if (token !== state.radioToken) return;
     const existing = new Set(state.tracks.map((track) => `${normalizeMatchText(track.title)}|${normalizeMatchText(track.artist)}`));
-    const online = interleaveResults(result?.netease || [], result?.qq || [], result?.kugou || [])
+    const online = interleaveResults([result?.netease || [], result?.qq || [], result?.kugou || []])
       .filter((item) => !existing.has(`${normalizeMatchText(item.title)}|${normalizeMatchText(item.artist)}`))
       .filter((item) => !state.radioBlocked.has(`${item.platform}:${item.id}`))
       .slice(0, 10)
@@ -2575,7 +2576,7 @@ function syncLibraryActiveRow() {
 }
 
 function renderLibraryFilterUi(count) {
-  const sourceLabels = { all: '全部来源', local: '本地收藏', netease: '网易云', qq: 'QQ音乐', kugou: '酷狗' };
+  const sourceLabels = { all: '全部来源', local: '本地收藏', netease: '网易云', qq: 'QQ音乐', kugou: '酷狗', navidrome: 'Navidrome' };
   $$('#libraryFacet [data-library-facet]').forEach((button) => {
     const active = button.dataset.libraryFacet === state.libraryFacet;
     button.classList.toggle('active', active);
@@ -4101,7 +4102,7 @@ function switchView(view, options = {}) {
     else button.removeAttribute('aria-current');
   });
   if (view === 'mine' && !state.mine.loaded) loadMyPlaylists();
-  if (view === 'online' && !state.onlineChart) {
+  if (view === 'online' && state.onlineSource !== 'navidrome' && !state.onlineChart) {
     if (navigator.onLine) loadOnlineChart('19723756', false);
     else $('#onlineStatus').textContent = '当前处于离线模式，可搜索本机保存过的结果';
   }
@@ -12078,7 +12079,7 @@ async function loadTrackLyrics(track) {
         window.AdvancedListening.protect(track); return;
       }
     }
-    if (['netease', 'qq', 'kugou'].includes(track.source)) {
+    if (['netease', 'qq', 'kugou', 'navidrome'].includes(track.source)) {
       const result = await window.ripple.netLyric({
         operationId,
         platform: track.source,
@@ -12389,7 +12390,109 @@ function syncOnlineControls() {
   const sourceName = state.onlineSource === 'all' ? '全部音源' : PLATFORM_LABELS[state.onlineSource];
   const qualityNames = { auto: '自动', standard: '标准', high: '高品质', lossless: '无损' };
   const limited = `${sourceName} · 优先请求${qualityNames[state.audioQuality]}，无权限时会明确降级`;
-  $('#audioQualityHint').textContent = limited;
+  const privateLibrary = state.onlineSource === 'navidrome';
+  $('#audioQualityHint').textContent = privateLibrary ? 'Navidrome 按服务器为 Ripple 配置的音质播放' : limited;
+  $('#audioQualitySwitch').closest('.online-control-group').hidden = privateLibrary;
+  $('#chartChips').hidden = privateLibrary;
+  renderSearchHistory();
+}
+
+let navidromeConnection = { connected: false };
+
+function selectOnlineSource(source) {
+  const previous = state.onlineSource;
+  state.onlineSource = source;
+  localStorage.setItem('ripple-online-source', source);
+  syncOnlineControls();
+  clearTimeout(onlineDebounce);
+  if (previous !== source && (previous === 'navidrome' || source === 'navidrome')) $('#onlineSearch').value = '';
+  const query = $('#onlineSearch').value.trim();
+  if (query) void runOnlineSearch(query);
+  else if (previous === 'navidrome' || source === 'navidrome') handleOnlineInput();
+}
+
+function updateNavidromeStatus(status) {
+  navidromeConnection = status;
+  $('#navidromeAccount').classList.toggle('connected', status.connected);
+  $('#navidromeAccountAction').textContent = status.connected ? '管理' : '连接';
+  $('#navidromeAccountStatus').textContent = status.connected ? `已连接 · ${status.username}` : '自托管音乐曲库';
+  $('#navidromeDisconnect').hidden = !status.connected;
+}
+
+function openNavidromeDialog() {
+  const dialog = $('#navidromeDialog');
+  if (dialog.open) return;
+  $('#navidromeServer').value = navidromeConnection.server || '';
+  $('#navidromeUser').value = navidromeConnection.username || '';
+  $('#navidromePassword').value = '';
+  $('#navidromeFormStatus').textContent = navidromeConnection.connected ? '当前连接已保存。' : '';
+  dialog.showModal();
+}
+
+function bindNavidromeControls() {
+  const dialog = $('#navidromeDialog');
+  const form = $('#navidromeForm');
+  const connect = $('#navidromeConnect');
+  const disconnect = $('#navidromeDisconnect');
+  const status = $('#navidromeFormStatus');
+  const password = $('#navidromePassword');
+  const setBusy = (busy) => {
+    form.setAttribute('aria-busy', String(busy));
+    connect.disabled = disconnect.disabled = $('#navidromeClose').disabled = busy;
+  };
+  $('#navidromeAccount').addEventListener('click', openNavidromeDialog);
+  $('#navidromeClose').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (event) => { if (connect.disabled) event.preventDefault(); });
+  dialog.addEventListener('close', () => { password.value = ''; });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (connect.disabled) return;
+    setBusy(true);
+    status.textContent = '正在验证服务器与账号…';
+    try {
+      const result = await window.ripple.navidromeConnect({
+        server: $('#navidromeServer').value,
+        username: $('#navidromeUser').value,
+        password: password.value
+      });
+      if (result.error) {
+        status.textContent = result.error;
+        return;
+      }
+      updateNavidromeStatus(result);
+      $('#onlineSearch').value = '';
+      selectOnlineSource('navidrome');
+      dialog.close();
+      $('#onlineSearch').focus();
+    } catch {
+      status.textContent = '无法连接 Navidrome，请重试';
+    } finally {
+      password.value = '';
+      setBusy(false);
+    }
+  });
+  disconnect.addEventListener('click', async () => {
+    setBusy(true);
+    try {
+      const result = await window.ripple.navidromeDisconnect();
+      if (result.error) {
+        status.textContent = result.error;
+        return;
+      }
+      updateNavidromeStatus(result);
+      if (state.onlineSource === 'navidrome') selectOnlineSource('all');
+      dialog.close();
+      $('#navidromeAccount').focus();
+    } catch {
+      status.textContent = '无法断开 Navidrome，请重试';
+    } finally {
+      setBusy(false);
+    }
+  });
+  void window.ripple.navidromeStatus().then((result) => {
+    updateNavidromeStatus(result);
+    if (!result.connected && state.onlineSource === 'navidrome') selectOnlineSource('all');
+  }).catch(() => {});
 }
 
 function setSleepTimer(value) {
@@ -12471,7 +12574,7 @@ function finishSleepTimer() {
 /* ---------- 在线搜索与播放 ---------- */
 
 function rememberSearch(kind, rawQuery) {
-  if (!window.ExperienceTools.canRecord()) return;
+  if (!window.ExperienceTools.canRecord() || (kind === 'online' && state.onlineSource === 'navidrome')) return;
   const query = String(rawQuery || '').trim().slice(0, 60);
   if (!query) return;
   const current = Array.isArray(state.searchHistory[kind]) ? state.searchHistory[kind] : [];
@@ -12483,7 +12586,7 @@ function rememberSearch(kind, rawQuery) {
 function renderSearchHistory() {
   const rows = Array.isArray(state.searchHistory.online) ? state.searchHistory.online : [];
   const wrap = $('#onlineSearchMemory');
-  wrap.hidden = rows.length === 0;
+  wrap.hidden = rows.length === 0 || state.onlineSource === 'navidrome';
   $('#onlineSearchHistory').innerHTML = rows
     .map((query) => `<button data-history-query="${escapeHtml(query)}">${escapeHtml(query)}</button>`)
     .join('');
@@ -12494,12 +12597,16 @@ function handleOnlineInput() {
   clearTimeout(onlineDebounce);
   const query = ($('#onlineSearch')?.value || '').trim();
   if (!query) {
+    if (state.searchOperationId) void window.ripple.netTaskCancel?.(state.searchOperationId).catch(() => {});
+    state.searchOperationId = '';
     state.onlineSeq += 1;
     state.onlineLoading = false;
     state.onlineRows = [];
     $('#onlineStatus').classList.remove('error');
-    $('#onlineStatus').textContent = '输入关键词，选择音源后开始搜索';
+    $('#onlineStatus').textContent = state.onlineSource === 'navidrome'
+      ? '输入歌名、歌手或专辑，搜索你的 Navidrome 曲库' : '输入关键词，选择音源后开始搜索';
     $('#onlineList').innerHTML = '';
+    clearListBusy('#onlineList');
     return;
   }
   onlineDebounce = setTimeout(() => runOnlineSearch(query), 450);
@@ -12511,26 +12618,28 @@ async function runOnlineSearch(query) {
   const operationId = `search:${Date.now()}:${seq}`;
   state.searchOperationId = operationId;
   const onlineEpoch = cacheEpoch('online');
+  const source = state.onlineSource;
+  const privateLibrary = source === 'navidrome';
   state.onlineLoading = true;
   $('#onlineStatus').classList.remove('error');
-  const sourceName = state.onlineSource === 'all' ? '网易云、QQ与酷狗' : PLATFORM_LABELS[state.onlineSource];
+  const sourceName = source === 'all' ? '网易云、QQ与酷狗' : PLATFORM_LABELS[source];
   $('#onlineStatus').innerHTML = `<span class="online-spinner"></span>正在搜索${sourceName}…`;
   if (!state.onlineRows.length) renderListSkeleton('#onlineList', 7);
   let diskCache = null;
   try {
-    const cacheKey = `${state.onlineSource}:${query}`;
-    let result = onlineQueryCache.get(cacheKey);
-    if (!result) {
+    const cacheKey = `${source}:${query}`;
+    let result = privateLibrary ? null : onlineQueryCache.get(cacheKey);
+    if (!result && !privateLibrary) {
       diskCache = await window.ripple.cacheGet?.('online', `search:${cacheKey}`).catch(() => null);
       const fresh = diskCache?.result && Date.now() - Number(diskCache.cachedAt || 0) < 30 * 60 * 1000;
       const diskFailures = Object.values(diskCache?.result?.errors || {}).filter(Boolean);
       if (diskCache?.result && (!navigator.onLine || (fresh && diskFailures.length === 0))) result = diskCache.result;
     }
-    if (!result && !navigator.onLine) throw new Error('当前离线且没有这次搜索的本机缓存');
+    if (!result && !privateLibrary && !navigator.onLine) throw new Error('当前离线且没有这次搜索的本机缓存');
     if (seq !== state.onlineSeq) return;
-    if (!result) result = await window.ripple.netSearch({ query, source: state.onlineSource, operationId });
+    if (!result) result = await window.ripple.netSearch({ query, source, operationId });
     if (seq !== state.onlineSeq) return;
-    const rowCount = ['netease', 'qq', 'kugou']
+    const rowCount = ['netease', 'qq', 'kugou', 'navidrome']
       .reduce((sum, platform) => sum + (Array.isArray(result?.[platform]) ? result[platform].length : 0), 0);
     const failures = Object.values(result?.errors || {}).filter(Boolean);
     if (!rowCount && failures.length && result !== diskCache?.result) {
@@ -12542,7 +12651,7 @@ async function runOnlineSearch(query) {
       }
       throw new Error(failures[0] || '音乐平台暂时不可用');
     }
-    const completeResult = failures.length === 0;
+    const completeResult = !privateLibrary && failures.length === 0;
     if (rowCount) {
       rememberSearch('online', query);
       if (completeResult) {
@@ -12554,7 +12663,7 @@ async function runOnlineSearch(query) {
       runScopedCacheMutation('online', onlineEpoch, () => window.ripple.cacheSet?.('online', `search:${cacheKey}`, {
         result,
         query,
-        source: state.onlineSource,
+        source,
         cachedAt: Date.now()
       })).then((saved) => { if (saved) invalidateCacheStats(); }).catch(() => {});
     }
@@ -12602,22 +12711,21 @@ function handleOnlineListKeydown(event) {
 
 function renderOnlineResults(result, query, origin = 'network') {
   clearListBusy('#onlineList');
-  const netease = result?.netease || [];
-  const qq = result?.qq || [];
-  const kugou = result?.kugou || [];
+  const platforms = state.onlineSource === 'all' ? ['netease', 'qq', 'kugou'] : [state.onlineSource];
+  const groups = platforms.map((platform) => result?.[platform] || []);
   const errors = result?.errors || {};
-  const rows = [...interleaveResults(netease, qq, kugou)];
+  const rows = interleaveResults(groups, (item) => `${item.platform}:${item.id}`);
   state.onlineRows = rows.slice(0,ListBatchCore.MAX);
   const statusParts = [];
   if (rows.length) {
     if(rows.length>ListBatchCore.MAX)statusParts.push(`仅显示前 ${ListBatchCore.MAX} 条，请细化搜索`);
-    statusParts.push(
-      `「${query}」${rows.length} 条 · 网易云 ${netease.length} / QQ ${qq.length} / 酷狗 ${kugou.length}`
-    );
+    const sources = platforms.length === 1 ? PLATFORM_LABELS[platforms[0]]
+      : platforms.map((platform, index) => `${PLATFORM_LABELS[platform]} ${groups[index].length}`).join(' / ');
+    statusParts.push(`「${query}」${rows.length} 条 · ${sources}`);
     if (origin === 'cache') statusParts.push(navigator.onLine ? '本机缓存' : '离线结果');
     if (origin === 'stale') statusParts.push('网络不可用，显示上次缓存');
   }
-  for (const platform of ['netease', 'qq', 'kugou']) {
+  for (const platform of platforms) {
     if (errors[platform]) statusParts.push(`${PLATFORM_LABELS[platform]}：${errors[platform]}`);
   }
   if (!rows.length && !statusParts.length) statusParts.push('没有找到匹配的歌曲');
@@ -12651,11 +12759,11 @@ function appendOnlineResults(initial=false){
   else{const focused=more===document.activeElement;more.remove();if(focused)list.querySelector(`[data-online="${page.start}"]`)?.focus({preventScroll:true});}
 }
 
-function interleaveResults(...groups) {
+function interleaveResults(groups, identify = (item) => `${normalizeMatchText(item.title)}|${normalizeMatchText(item.artist)}`) {
   const rows = [];
   const seen = new Set();
   const push = (item) => {
-    const key = `${normalizeMatchText(item.title)}|${normalizeMatchText(item.artist)}`;
+    const key = identify(item);
     if (seen.has(key)) return;
     seen.add(key);
     rows.push(item);
@@ -12716,7 +12824,7 @@ function maybePreflightNextStream(remaining) {
       || window.ListeningTools.status().enabled || state.activeStreamOperationId) return;
   if (streamPreflight?.generation === state.trackSelectionGeneration) return;
   const track = upcomingStream();
-  if (!track?.source || track.sourceUnavailable || track.offlineAudio || track.id === state.tracks[state.current]?.id
+  if (!track?.source || track.source === 'navidrome' || track.sourceUnavailable || track.offlineAudio || track.id === state.tracks[state.current]?.id
       || streamIsFresh(track, 12000)) return;
   cancelStreamPreflight();
   const operationId = 'warm-' + nextStreamOperationId();
@@ -13023,7 +13131,7 @@ async function ensureOnlineCover(track, item, expectedEpoch = cacheEpoch('online
         return;
       }
     }
-    if (!isCacheEpochCurrent('online', onlineEpoch)) return;
+    if (item.platform === 'navidrome' || !isCacheEpochCurrent('online', onlineEpoch)) return;
     if (item.platform === 'netease'
       && await fetchMatchedCover(track, item.id, state.lyricToken, false, onlineEpoch)) return;
     const query = `${item.title || track.title} ${item.artist || track.artist}`.trim();

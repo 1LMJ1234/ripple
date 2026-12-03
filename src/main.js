@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
 const { execFile } = require('node:child_process');
 const { createMusicService } = require('./services/music');
+const { createNavidromeSource } = require('./services/music/navidrome');
 const { createQQNative } = require('./services/qq-native');
 let qqNativeInstance;
 function qqNative(){return qqNativeInstance||(qqNativeInstance=createQQNative({directory:path.join(app.getPath('userData'),'auth'),safeStorage}));}
@@ -417,6 +418,7 @@ function logSafe(message) {
 /* ---------- 在线音乐服务（统一 Provider 架构，见 src/services/music/） ---------- */
 
 let musicServiceInstance = null;
+let navidromeSource;
 let snifferInstance = null;
 let authSessionManager = null;
 const STREAM_OPERATION_TIMEOUT_MS = 25000;
@@ -468,6 +470,14 @@ function matchTaskIsCurrent(id, generation, sender, signal) {
   return !signal?.aborted && !sender.isDestroyed?.() && generation === matchGenerations.get(id);
 }
 
+function getNavidromeSource() {
+  navidromeSource ||= createNavidromeSource({
+    file: path.join(app.getPath('userData'), 'auth', 'navidrome.bin'),
+    safeStorage
+  });
+  return navidromeSource;
+}
+
 function buildMusicService() {
   if (musicServiceInstance) return musicServiceInstance;
   snifferInstance = createSniffer({
@@ -479,6 +489,7 @@ function buildMusicService() {
   });
   musicServiceInstance = createMusicService({
     qqNative: qqNative(),
+    navidrome: getNavidromeSource(),
     // 各平台独立 persistent partition 的登录 Cookie（用户本人官方页面登录态）
     getCookies: (platform) => {
       const partition = PLATFORM_PARTITIONS[platform];
@@ -690,7 +701,8 @@ async function cacheOnlineAudio(request) {
   const id = String(request?.id || '');
   const key = safeId(id);
   const url = String(request?.url || '');
-  if (!url.startsWith('stream://audio/') || url.length > 32768) return { ok: false, error: '只有已验证的平台音源可以保存为离线缓存' };
+  const privateMedia = id.startsWith('navidrome:') && url === `stream://navidrome/audio/${id.slice('navidrome:'.length)}`;
+  if ((!privateMedia && !url.startsWith('stream://audio/')) || url.length > 32768) return { ok: false, error: '只有已验证的平台音源可以保存为离线缓存' };
   if (audioDownloadJobs.has(id)) return { ok: false, error: '该歌曲正在保存' };
   const directory = path.join(app.getPath('userData'), 'online-audio-cache');
   const target = path.join(directory, `${key}.audio`);
@@ -2216,6 +2228,9 @@ app.whenReady().then(async () => {
   registerMainCapability('net:search', (event, query, options = {}) => networkTasks.run({
     sender: event.sender, operationId: options?.operationId || query?.operationId || '', kind: 'search', timeoutMs: 12000
   }, (signal) => buildMusicService().search(query, { signal })));
+  registerMainCapability('navidrome:status', () => getNavidromeSource().status());
+  registerMainCapability('navidrome:connect', (_event, profile) => getNavidromeSource().connect(profile));
+  registerMainCapability('navidrome:disconnect', () => getNavidromeSource().disconnect());
   registerMainCapability('net:streamAlternates', (event, track, options = {}) => networkTasks.run({
     sender: event.sender, operationId: options?.operationId, timeoutMs: 12000
   }, (signal) => buildMusicService().findStreamAlternates(track, { signal })));
@@ -2610,6 +2625,7 @@ async function cacheCover(trackId, picture) {
 // Referer/User-Agent 与本人账号 Cookie，跟随重定向并按流式转发（不整首入内存）。
 // 远程 401/403 过期时由渲染层 audio error 监听只触发一次音源刷新，防止无限重试。
 async function handleStreamProxy(request) {
+  if (request.url.startsWith('stream://navidrome/')) return getNavidromeSource().proxy(request);
   const prefix = 'stream://audio/';
   const encodedPrefix = 'stream://audio/v2/';
   if (!request.url.startsWith(prefix)) return new Response('bad request', { status: 400 });

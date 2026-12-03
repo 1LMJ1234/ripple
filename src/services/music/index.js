@@ -132,8 +132,21 @@ function createMusicService(ctx) {
     throwIfAborted(signal, '搜索已取消');
     const request = rawRequest && typeof rawRequest === 'object' ? rawRequest : { query: rawRequest, source: 'all' };
     const query = String(request.query || '').trim().slice(0, 200);
-    const source = ['all', ...PLATFORMS].includes(request.source) ? request.source : 'all';
     const result = { netease: [], qq: [], kugou: [], errors: {}, diagnostics: {} };
+    if (request.source === 'navidrome' && ctx.navidrome) {
+      result.navidrome = [];
+      if (!query) return result;
+      try {
+        result.navidrome = await ctx.navidrome.search(query, { signal });
+      } catch (error) {
+        throwIfAborted(signal, '搜索已取消');
+        const failure = toMusicError(error, 'Navidrome 搜索失败').toJSON();
+        result.errors.navidrome = failure.error;
+        result.diagnostics.navidrome = failure;
+      }
+      return result;
+    }
+    const source = ['all', ...PLATFORMS].includes(request.source) ? request.source : 'all';
     if (request.source && !['all', ...PLATFORMS].includes(request.source)) return { ...result, error:'不支持此来源或来源已移除', code:ERROR_CODES.INVALID_INPUT };
     if (!query) return result;
     const cacheKey = `${source}:${query}`;
@@ -217,11 +230,16 @@ function createMusicService(ctx) {
     const operationId = String(options.operationId || '');
     const platform = payload?.platform;
     const id = String(payload?.id || '');
-    if (!PLATFORMS.includes(platform) || !id) {
+    const privateSource = platform === 'navidrome' ? ctx.navidrome : null;
+    if ((!privateSource && !PLATFORMS.includes(platform)) || !id) {
       return { error: '未知平台或缺少歌曲 ID', code: ERROR_CODES.INVALID_INPUT, retryable: false };
     }
     try {
       throwIfAborted(signal, '取流已取消');
+      if (privateSource) {
+        if (options.preflight) return { skipped: true };
+        return await privateSource.stream(payload, { onStage, signal });
+      }
       const provider = providers[platform];
       const cacheKey = JSON.stringify([platform, id, payload?.quality || 'auto']);
       const cached = streamCache.get(cacheKey);
@@ -282,6 +300,15 @@ function createMusicService(ctx) {
     throwIfAborted(signal, '歌词获取已取消');
     const platform = payload?.platform;
     const id = String(payload?.id || '');
+    if (platform === 'navidrome' && ctx.navidrome && id) {
+      try {
+        const result = await ctx.navidrome.lyric(payload, { signal });
+        return result.lrc ? result : { error: '服务器暂无同步歌词' };
+      } catch (error) {
+        throwIfAborted(signal, '歌词获取已取消');
+        return toMusicError(error, 'Navidrome 歌词获取失败').toJSON();
+      }
+    }
     if (!PLATFORMS.includes(platform) || !id) return { error: '缺少歌曲 ID' };
     const cacheKey = `${platform}-${id}`;
     const cached = await lyricCache.get(cacheKey);
@@ -333,14 +360,15 @@ function createMusicService(ctx) {
     const signal = options.signal;
     throwIfAborted(signal, '封面获取已取消');
     const url = String(rawUrl || '');
-    if (!/^https:\/\//.test(url) || !allowedMediaHost(url)) return { error: '封面来源不受支持' };
+    const privateCover = ctx.navidrome?.canOpenCover(url);
+    if (!privateCover && (!/^https:\/\//.test(url) || !allowedMediaHost(url))) return { error: '封面来源不受支持' };
     const key = coverStore.keyFor(url);
     const existing = coverStore.findExisting(key);
     if (existing) return { url: ctx.fileUrlFor(existing) };
     try {
       const identity = signal ? `:isolated-${++isolatedRequest}` : '';
       return await raceWithAbort(dedupe.run(`cover:${key}${identity}`, async () => {
-        const response = await http.request(url, {
+        const response = privateCover ? await ctx.navidrome.openCover(url, { signal }) : await http.request(url, {
           headers: { Referer: refererFor(url) },
           timeoutMs: 9000, signal
         });
