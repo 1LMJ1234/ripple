@@ -9,7 +9,9 @@ exports.run=async({evaluate,click,call,capture,assert,wait,report,root})=>{
  for(const theme of ['light','dark']){
   await evaluate(`Appearance.set(${JSON.stringify(theme)});`);
   for(const [style,label]of [['spotlight','聚光独白'],['duet','双岸回声'],['wave','潮汐字浪']]){
-   await click('#stageDesign');await choose('舞台构图');await choose(label);await evaluate('ListeningStudio.closeMenu();setLyrics(window.qaStageLyrics,"");MusicSpace.seek(2.1);');await wait(600);await capture(theme+'-'+style);
+   await click('#stageDesign');
+   if(await evaluate('ListeningStudio.inspect().menuPath.at(-1)!=="舞台构图"'))await choose('舞台构图');
+   await choose(label);await evaluate('ListeningStudio.closeMenu();setLyrics(window.qaStageLyrics,"");MusicSpace.seek(2.1);');await wait(600);await capture(theme+'-'+style);
    assert(await evaluate(`ListeningStudio.inspect().prefs.stageStyle===${JSON.stringify(style)}&&!ListeningStudio.sceneAllowed()&&state.lyrics.length===20&&window.qaStageLyrics.some(l=>l.text===document.getElementById('performanceLine').textContent)`),'New stage displays real media lyrics '+style+' '+theme,await evaluate('({style:ListeningStudio.inspect().prefs.stageStyle,lines:state.lyrics.length,text:document.getElementById("performanceLine")?.textContent,scene:ListeningStudio.sceneAllowed(),clock:MusicSpace.clock()})'));
    assert(await evaluate('document.querySelectorAll("#cameraWorld .camera-line").length<=5'),'Stage keeps bounded neighboring lines '+style+' '+theme);
    if(style==='wave')assert(await evaluate('!!document.querySelector(".camera-text[data-composition=wave] .lyric-unit")'),'Wave stage uses actual curved glyph layout');
