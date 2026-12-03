@@ -38,7 +38,7 @@ for(let i=0;i<500;i++){const p=P.transitionWeights({prism:Math.sin(i),halo:Math.
 let now=0,reads=0,observed=null,unloaded=null,rafCalls=0;
 const gradient=()=>({addColorStop(){}});
 const context=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{get:(obj,key)=>obj[key]||(()=>{}),set:(obj,key,value)=>(obj[key]=value,true)});
-const canvas={width:300,height:150,hidden:true,setAttribute(){},getContext(){return context;},getBoundingClientRect(){reads++;return{width:900,height:600};}};
+const canvas={width:300,height:150,hidden:true,style:{},setAttribute(){},getContext(){return context;},getBoundingClientRect(){reads++;return{width:900,height:600};}};
 const sandbox={window:{ResonanceField:require('../../../resonance-field'),SpatialOptics:optics,SceneMaterials:require('../../../scene-materials'),UiMotion:{timing:()=>380}},document:{hidden:false,createElement:()=>canvas},ResizeObserver:class{constructor(callback){this.callback=callback;}observe(){observed=this;}disconnect(){observed=null;}},addEventListener:(type,callback)=>{if(type==='unload')unloaded=callback;},performance:{now:()=>now},devicePixelRatio:4,requestAnimationFrame(){rafCalls++;}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../prism-stage.js'),'utf8'),sandbox);
 const browser=sandbox.window.PrismStage;browser.init({prepend(){}});browser.init({prepend(){throw Error('Mounted twice');}});browser.sync(true);
@@ -46,6 +46,9 @@ const initial={style:'prism',time:2,index:1,energy:.7};browser.frame(initial);as
 browser.frame({...initial,paused:true});const frozen=browser.inspect().painted;browser.frame({...initial,paused:true,energy:.01});assert.equal(browser.inspect().painted,frozen);assert.equal(browser.animating(),false);
 browser.frame({...initial,paused:true,depth:.8});
 assert(browser.inspect().painted===frozen+1&&browser.inspect().defocused>0&&browser.inspect().depth===.8);
+browser.frame({...initial,paused:true,depth:.8,glow:0,hue:90});
+assert.equal(canvas.style.filter,'hue-rotate(90deg)');
+assert.equal(browser.inspect().defocused,0);
 assert.equal(browser.animating(),false);
 browser.frame({...initial,style:'halo',paused:true});now=100;browser.frame({...initial,style:'halo',paused:true});const visible={...browser.inspect().weights};now=125;browser.frame({...initial,style:'letterpress',paused:true});assert.deepEqual({...browser.inspect().weights},visible);assert(browser.animating());assert(browser.inspect().primitives<=192);
 now=510;browser.frame({...initial,style:'letterpress',paused:true});assert.equal(browser.animating(),false);assert.deepEqual({...browser.inspect().weights},{letterpress:1});

@@ -35,6 +35,27 @@ exports.run=async({evaluate,click,call,capture,assert,wait,report,root})=>{
  await call('Emulation.setEmulatedMedia',{features:[]});
  await evaluate('for(let i=0;i<12;i++)RoomExperience.transition(()=>MusicSpace.setMode(i%2?"stage":"immersive"));');await wait(800);
  assert(await evaluate('MusicSpace.inspect().mode==="stage"&&!RoomExperience.inspect().transition'),'Rapid full-view changes commit only last route');
+ await evaluate('ListeningStudio.set("stageStyle","pv");');
+ await wait(240);
+ assert(await evaluate('PVStage.inspect().active&&getComputedStyle(document.getElementById("performanceStage")).backgroundImage==="none"'),'PV lyrics share the room background');
+ await evaluate('ListeningStudio.chooseScenicStage("rain_platform");');
+ const slider=await evaluate(`(async()=>{
+   let input;
+   for(let attempt=0;!input&&attempt<80;attempt++){
+     input=document.getElementById('scene-field-brightness');
+     if(!input)await new Promise(r=>setTimeout(r,80));
+   }
+   if(!input)return null;
+   const before=NarrativeScenes.settings.rain_platform.brightness;
+   input.value=before>.8?'0.65':'1.2';
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   const live=NarrativeScenes.settings.rain_platform.brightness;
+   await new Promise(r=>setTimeout(r,260));
+   return {before,live,wanted:input.valueAsNumber,same:input===document.getElementById(input.id),
+     saved:JSON.parse(localStorage.getItem('ripple-narrative-v1'))?.rain_platform?.brightness};
+ })()`);
+ assert(slider&&slider.before!==slider.live&&slider.live===slider.wanted&&slider.live===slider.saved&&slider.same,
+  'Paused scene brightness applies during input and persists without replacing the active slider',slider);
  await evaluate('handlePlaybackCommand("play");ListeningStudio.set("stageStyle","spotlight");');await wait(500);assert(await evaluate('!audio.paused&&state.volume===0'),'Animation and stage work preserves actual music playback');
  report.frames=await evaluate('(async()=>{const samples=[];let before=performance.now();for(let i=0;i<30;i++){await new Promise(requestAnimationFrame);const n=performance.now();samples.push(n-before);before=n;}samples.sort((a,b)=>a-b);return{p95Ms:samples[Math.floor(samples.length*.95)],maxMs:samples.at(-1)};})()');
 };

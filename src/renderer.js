@@ -840,6 +840,11 @@ function reportRecoverableRuntimeFault(kind, rawError) {
   toast('界面遇到临时异常，播放未中断；请重试刚才的操作');
 }
 
+function requestVisualPreview() {
+  state.nextRenderAt = 0;
+  scheduleRenderTick();
+}
+
 function scheduleRenderTick(delay = 0) {
   if(window.CreativeStudio?.renderPaused())return;
   if(document.body.classList.contains('app-booting'))return;
@@ -1240,24 +1245,28 @@ function bindEvents() {
       ensureRainRenderer()?.setVisible(rainEffectAllowed());
     }
     syncRange(event.target);
+    requestVisualPreview();
   });
   $('#response').addEventListener('input', (event) => {
     state.response = Number(event.target.value);
     $('#responseValue').textContent = `${state.response}%`;
     localStorage.setItem('ripple-response', state.response);
     syncRange(event.target);
+    requestVisualPreview();
   });
   $('#glow').addEventListener('input', (event) => {
     state.glow = Number(event.target.value);
     $('#glowValue').textContent = `${state.glow}%`;
     localStorage.setItem('ripple-glow', state.glow);
     syncRange(event.target);
+    requestVisualPreview();
   });
   $('#density').addEventListener('input', (event) => {
     state.density = Number(event.target.value);
     $('#densityValue').textContent = `${state.density}%`;
     localStorage.setItem('ripple-density', state.density);
     syncRange(event.target);
+    requestVisualPreview();
   });
   $('#hue').addEventListener('input', (event) => {
     state.hue = Number(event.target.value);
@@ -1265,6 +1274,7 @@ function bindEvents() {
     localStorage.setItem('ripple-hue', state.hue);
     syncRange(event.target);
     applyHue();
+    requestVisualPreview();
   });
   $$('#materialSwitch button').forEach((button) => button.addEventListener('click', () => applyMaterial(button.dataset.material)));
   $$('#materialLevelSwitch button').forEach((button) => button.addEventListener('click', () => setMaterialLevel(button.dataset.materialLevel)));
@@ -4585,6 +4595,7 @@ function openPanel(tab = state.panelTab) {
   if(opening)panelReturnFocus=document.activeElement;
   if(opening)window.SurfaceSystem?.dismissPopovers();
   noteUserActivity();
+  if (opening && tab === 'visual') renderTunePanel();
   setPanelTab(tab);
   panel.inert = false;
   panel.classList.add('open');
@@ -5159,11 +5170,18 @@ function formatTuneOutput(scope, def, value) {
 function renderTunePanel() {
   const panel = $('#tunePanel');
   if (!panel) return;
-  $('#tuneHint').textContent = `${SCENE_LABELS[state.scene].split(' · ')[1] || ''} + ${ATMOSPHERE_LABELS[state.atmosphere].split(' · ')[0]}`;
+  const studio = window.ListeningStudio;
+  const native = studio?.scenicStage() || window.NarrativeScenes?.supported(state.scene);
+  const sceneVisible = !native && (!studio?.ready || studio.sceneAllowed()) && state.wallpaperLayerMode !== 'wallpaper';
+  const atmosphereVisible = state.wallpaperLayerMode !== 'wallpaper';
   const groups = [
-    { scope: state.scene, title: '场景' },
-    { scope: `atm:${state.atmosphere}`, title: '环境' }
+    ...(sceneVisible ? [{ scope: state.scene, title: '场景' }] : []),
+    ...(atmosphereVisible ? [{ scope: `atm:${state.atmosphere}`, title: '环境' }] : [])
   ];
+  $('#tuneHint').textContent = [
+    sceneVisible && SCENE_LABELS[state.scene].split(' · ')[0],
+    atmosphereVisible && ATMOSPHERE_LABELS[state.atmosphere].split(' · ')[0]
+  ].filter(Boolean).join(' · ');
   const html = groups.map(({ scope, title }) => {
     const defs = TUNE_DEFS[scope];
     if (!defs?.length) return '';
@@ -5171,13 +5189,21 @@ function renderTunePanel() {
       const value = getTune(scope, def.key);
       return `
         <div class="tune-row">
-          <label><span>${def.label}</span><output id="tune-out-${scope.replace(':', '-')}-${def.key}">${formatTuneOutput(scope, def, value)}</output></label>
-          <input type="range" min="${def.min}" max="${def.max}" value="${value}" data-tune-scope="${scope}" data-tune-key="${def.key}" />
+          <label for="tune-${scope.replace(':', '-')}-${def.key}"><span>${def.label}</span><output id="tune-out-${scope.replace(':', '-')}-${def.key}">${formatTuneOutput(scope, def, value)}</output></label>
+          <input id="tune-${scope.replace(':', '-')}-${def.key}" type="range" min="${def.min}" max="${def.max}" value="${value}" data-tune-scope="${scope}" data-tune-key="${def.key}" />
         </div>`;
     }).join('');
     return `<p class="eyebrow" style="margin:4px 2px 0">${title}微调</p>${rows}`;
   }).join('');
   panel.innerHTML = html || '<div class="tune-empty">当前效果没有可调参数</div>';
+  if (!sceneVisible && state.activeView === 'player' && (native || MusicSpace.mode === 'stage')) {
+    const destination = native ? 'visual:.narrative-settings' : 'visual:.visual-basics-setting';
+    const preview = document.createElement('button');
+    preview.type = 'button'; preview.className = 'secondary-button subtle';
+    preview.textContent = native ? '打开当前场景设计' : '打开舞台灯光与粒子';
+    preview.onclick = () => UiLayout.openDestination(destination);
+    panel.append(preview);
+  }
   addTuneControls(panel, groups);
   panel.querySelectorAll('input[type="range"]').forEach((input) => {
     syncRange(input);
@@ -5193,10 +5219,11 @@ function renderTunePanel() {
       const def = (TUNE_DEFS[scope] || []).find((item) => item.key === key);
       if (output && def) output.textContent = formatTuneOutput(scope, def, value);
       syncRange(input);
+      requestVisualPreview();
     });
   });
   // 赛博像素柱追加独立镜头模式：固定观察、电影漂移或自由拖拽。
-  if (state.scene === 'cyber') {
+  if (sceneVisible && state.scene === 'cyber') {
     const camModes = [
       ['orbit', '银河环游'], ['top', '高空'], ['low', '贴地'], ['dolly', '电影'], ['free', '自由']
     ];
@@ -5232,6 +5259,7 @@ function renderTunePanel() {
         $('#cyberColorPickers')?.classList.add('show');
         panel.querySelectorAll('#cyberPaletteSwitch button').forEach((button) =>
           button.classList.toggle('active', button.dataset.cyberPalette === 'custom'));
+        requestVisualPreview();
       });
     });
     panel.querySelectorAll('#cyberCamSwitch button').forEach((button) => {
@@ -5260,6 +5288,7 @@ function addTuneControls(panel, groups) {
     try { localStorage.setItem('ripple-tune', JSON.stringify(next)); }
     catch { return toast('默认值未能保存，请释放存储空间后重试'); }
     state.tune = next; renderTunePanel();
+    requestVisualPreview();
     toast('已恢复当前搭配的默认值', { actionLabel: '撤销', action: () => {
       const restored = { ...state.tune };
       for (const [scope, values] of Object.entries(snapshot)) {
@@ -5268,6 +5297,7 @@ function addTuneControls(panel, groups) {
       try { localStorage.setItem('ripple-tune', JSON.stringify(restored)); }
       catch { return toast('撤销未能保存，请释放存储空间后重试'); }
       state.tune = restored; renderTunePanel();
+      requestVisualPreview();
     } });
   });
   panel.querySelectorAll('[data-tune-scope]').forEach(input => {
@@ -5281,6 +5311,7 @@ function addTuneControls(panel, groups) {
         try { localStorage.setItem('ripple-tune', JSON.stringify(next)); }
         catch { return toast('撤销未能保存，请释放存储空间后重试'); }
         state.tune = next; renderTunePanel();
+        requestVisualPreview();
       } });
     });
   });

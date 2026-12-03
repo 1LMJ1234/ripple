@@ -115,3 +115,39 @@ const rtl=P.compose(dense[3],null,3,'script','fade',safe);
 assert(rtl.glyphs.some(g=>g.text==='سنبقى'&&g.joined));
 assert(rtl.glyphs.filter(g=>!g.space)[0].x>rtl.glyphs.filter(g=>!g.space)[1].x);
 console.log('[PASS] All PV variants pack enlarged and rotated glyphs, fit compact viewports and keep rapid transitions in separate bands');
+
+const longNote={t:0,text:'Stay until morning',words:[
+  {text:'Stay ',startTime:0,endTime:1.5},
+  {text:'until ',startTime:1.5,endTime:2},
+  {text:'morning',startTime:2.2,endTime:3}
+]};
+const scored=P.compose(longNote,{t:5},0,'script','words',safe);
+const sung=scored.glyphs.find(g=>g.text==='Stay');
+assert.equal(scored.glyphs.map(g=>g.text).join(''),longNote.text);
+assert(scored.glyphs.some(g=>g.text==='morning'&&g.hero));
+assert.equal(P.state(sung,.75,'words',true).sync,.5,'Reduced motion still sweeps a genuine word');
+assert.equal(P.state(sung,.75,'words',false).scale,1,'A held note keeps its shape');
+const untimed=P.compose({t:0,text:longNote.text},{t:5},0,'script','words',safe);
+assert(untimed.glyphs.every(g=>P.state(g,.02,'words').alpha===1&&P.state(g,.02,'words').sync===null));
+
+const nextLine={t:5,text:'第二句'};
+const adjacent=[{t:0,text:'上一句'},nextLine,{t:5.15,text:'短句'},{t:8,text:'又回来了'}];
+assert.deepEqual(P.focusFrames(adjacent,5.01).map(frame=>frame.index),[1],'Quick lines settle immediately');
+const handoff=P.focusFrames([{t:0,text:'旧句'},nextLine,{t:7,text:'后来'}],5.027);
+assert(handoff[0].index===0&&handoff[1].index===1&&handoff[0].alpha<handoff[1].alpha);
+assert.deepEqual(P.focusFrames(adjacent,8.025,.65,0),[{index:3,alpha:1,y:0,scale:1}]);
+assert.deepEqual(P.focusFrames([longNote,nextLine],5.02).map(frame=>frame.index),[1],'A silent gap clears the earlier line');
+
+const cues=[longNote,nextLine,{t:9,text:'落幕'}],trailInputs={identity:'generation-a',lines:cues,detail:1,energy:.4};
+const trail=P.createTrails();
+const sample=(time,index,extra)=>trail({...trailInputs,time,index,...extra});
+assert.equal(sample(4.97,0),null);
+const event=sample(5.02,1);
+assert(event.time===5&&event.count<=3);
+assert.deepEqual(sample(5.08,1,{paused:true}),event);
+assert.equal(sample(5.08,1,{seeking:true}),null);
+assert.equal(sample(4.97,0),null,'Backward seeking does not recreate trails');
+assert.equal(sample(5.02,1,{quiet:true}),null);
+assert.equal(sample(5.02,1,{identity:'generation-b'}),null);
+assert.equal(sample(9.05,2,{identity:'generation-b'}),null,'A large clock jump never replays cues');
+console.log('[PASS] Stable whole-word sweep, immediate short lyrics, focal handoff and bounded media-driven trails');

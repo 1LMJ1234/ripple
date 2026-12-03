@@ -262,16 +262,23 @@
    subtitleWords.forEach((span,index)=>ListeningEngine.paintSweep(span,ListeningEngine.sweepProgress(subtitlePlan.ranges[index],s.time)));
   }
  }
- function setParam(k,value){
-  if(!active||!(k in defaults))return;
+ function setParam(k,value,live=false){
+  if(!active||!Object.hasOwn(defaults,k))return;
   if(k==='musicLight')value=clamp(Number(value));
   if(k==='cityTilt')value=clamp(Number(value),53,88);
   if(['citySize','fogSize','platformSize'].includes(k))value=clamp(Number(value),60,155);
   if(k==='cityYaw')value=clamp(Number(value),-180,180);
   if(['cityTilt','cityYaw'].includes(k)&&G){G.reframePending=true;lastManual=performance.now();}
   if(['weather','fog','headlight','sensitivity','brightness','pace'].includes(k))value=clamp(Number(value),0,2);
-  if(!window.ListeningStudio?.editSceneCaption?.(active,k,value)){settings[active][k]=value;saveSceneSettings();}
-  syncControls(true);scheduleRenderTick();
+  if(!window.ListeningStudio?.editSceneCaption?.(active,k,value)){
+   settings[active][k]=value;
+   if(live){
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(saveSceneSettings,180);
+   }else saveSceneSettings();
+  }
+  if(!live)syncControls(true);
+  requestVisualPreview();
  }
 
  function openSceneLyrics(){
@@ -452,6 +459,7 @@
      value=>setParam('subtitleLayout',LyricPresentation.setSubtitleSlot(p.subtitleLayout,index,value))));
   }
   function range(name,label,max=1.5,min=0,step=.05){
+   const sceneId=active;
    const input=document.createElement('input');
    Object.assign(input,{type:'range',name,id:'scene-field-'+name,min:String(min),max:String(max),step:String(step),value:String(p[name])});
    const readout=document.createElement('output');readout.setAttribute('for',input.id);
@@ -462,10 +470,10 @@
    };
    updateReadout();
    input.oninput=()=>{
-    p[name]=Number(input.value);updateReadout();
-    if(['cityTilt','cityYaw'].includes(name)&&G){G.reframePending=true;lastManual=performance.now();}
-    clearTimeout(saveTimer);saveTimer=setTimeout(saveSceneSettings,180);
-    scheduleRenderTick();
+    if(active!==sceneId)return;
+    setParam(name,input.valueAsNumber,true);
+    p[name]=settings[sceneId][name];
+    updateReadout();
    };
    input.onchange=saveSceneSettings;
    field(name,label,input,readout);

@@ -1,11 +1,17 @@
 #pvStageField { position:fixed; inset:var(--ui-header-height,52px) 0 0; width:100%; height:calc(100% - var(--ui-header-height,52px)); z-index:0; pointer-events:none; }
 #pvStageField[hidden],#pvStageCaption[hidden] { display:none; }
-html[data-theme] #performanceStage[data-studio-style="pv"] { background:transparent; }
+html[data-theme] body[data-single-mode="stage"][data-studio-stage="pv"] #playerView::after { display:none; }
+html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="pv"] {
+  background:transparent; border:0; box-shadow:none;
+}
 #performanceStage[data-studio-style="pv"] :is(.stage-record,#performanceDots) { display:none; }
 #pvStageCaption { position:fixed; left:calc(var(--ui-sidebar-width) + 24px); right:24px; bottom:148px; text-align:center; pointer-events:none; font:400 clamp(14px,1.3vw,21px)/1.7 'Segoe UI','Microsoft YaHei',sans-serif; color:var(--text-secondary); }
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) p { margin:0; }
-:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) small { display:block; font-size:.8em; }
-:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]):has(small:not(:empty)) p { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); }
+:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) small { display:block; font-size:.85em; }
+:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) small:empty { display:none; }
+:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"])[data-primary="assistive"] p {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%);
+}
 body[data-studio-stage="pv"].focus-hide #pvStageCaption { bottom:42px; left:24px; }
 #studioMenu [data-direction-preview="pv"] .direction-preview i { font:800 24px/1 'Segoe UI',sans-serif; color:var(--text-primary); }
 #studioMenu [data-direction-preview="pv"] .direction-preview i:nth-child(2) { font-size:12px; rotate:-90deg; color:var(--accent); }

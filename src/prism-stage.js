@@ -10,7 +10,8 @@
   const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
   function normalizeFrame(input={}){
     const quiet=!!input.reduced||!!input.hidden;
-    return{style:STYLES.includes(input.style)?input.style:'prism',width:clamp(input.width,64,4096),height:clamp(input.height,64,3072),time:quiet?0:clamp(input.time,0,864000),index:Math.floor(clamp(input.index,0,500000)),energy:quiet?0:clamp(input.energy,0,1),detail:clamp(input.detail??1,0,1.5),depth:clamp(input.depth,0,1),travel:quiet?0:clamp(input.travel,0,1),reduced:!!input.reduced,paused:!!input.paused,hidden:!!input.hidden,light:!!input.light};
+    return{style:STYLES.includes(input.style)?input.style:'prism',width:clamp(input.width,64,4096),height:clamp(input.height,64,3072),time:quiet?0:clamp(input.time,0,864000),index:Math.floor(clamp(input.index,0,500000)),energy:quiet?0:clamp(input.energy,0,1),detail:clamp(input.detail??1,0,1.5),depth:clamp(input.depth,0,1),travel:quiet?0:clamp(input.travel,0,1),reduced:!!input.reduced,paused:!!input.paused,hidden:!!input.hidden,light:!!input.light,
+      level:clamp(input.level??1,0,1.3),glow:clamp(input.glow??.6,0,1),hue:clamp(input.hue,0,360)};
   }
   function backingSize(width,height,dpr=1){
     width=clamp(width,1,4096);height=clamp(height,1,3072);
@@ -103,7 +104,7 @@
   function shouldPaint(previous,next,force=false){
     if(next.hidden)return false;
     if(force||!previous)return true;
-    return ['style','width','height','time','index','energy','detail','depth','travel','reduced','light'].some(key=>previous[key]!==next[key]);
+    return ['style','width','height','time','index','energy','detail','depth','travel','reduced','light','level','glow','hue'].some(key=>previous[key]!==next[key]);
   }
   function transitionWeights(from,to,elapsed,duration=380){
     to=STYLES.includes(to)?to:'prism';const p=smooth(clamp(elapsed,0,10000)/clamp(duration,1,2000)),weights={};
@@ -146,7 +147,7 @@
 
   function paintGeometry(layout,opacity){
     if(opacity<.002)return;
-    ctx.save();ctx.globalAlpha=opacity;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.save();ctx.globalAlpha=opacity*(.22+.78*Math.min(1,layout.level));ctx.lineCap='round';ctx.lineJoin='round';
     const rig=root.SceneMaterials.stageRig(layout.style);
     const litAt=point=>.62+.56*Math.exp(-((point[0]/layout.width-rig.x)**2+(point[1]/layout.height-rig.y)**2)*4.4);
     for(const p of layout.polygons){
@@ -158,7 +159,7 @@
       ctx.beginPath();p.points.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));
       ctx.closePath();ctx.fillStyle=light;ctx.fill();
     }
-    const blur=z=>optics.defocus(z,layout.focus,layout.depth*6,.105);
+    const blur=z=>optics.defocus(z,layout.focus,layout.depth*6*layout.glow/.6,.105);
     for(const l of layout.lines){
       ctx.beginPath();l.points.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));
       const depth=l.points.reduce((sum,p)=>sum+p[2],0)/l.points.length;
@@ -202,6 +203,7 @@
     if(changed&&!next.reduced){blend={from:{...weights},to:next.style,began:now,duration:root.UiMotion?.timing?.('scene')||380};}else if(next.reduced)blend=null;
     lastActive=next;
     if(!shouldPaint(previous,next,dirty)&&!blend)return;
+    if(previous?.hue!==next.hue)canvas.style.filter=next.hue?'hue-rotate('+next.hue+'deg)':'';
     const start=performance.now(),backing=backingSize(next.width,next.height,devicePixelRatio);
     if(canvas.width!==backing.width||canvas.height!==backing.height){canvas.width=backing.width;canvas.height=backing.height;}
     ctx.setTransform(canvas.width/next.width,0,0,canvas.height/next.height,0,0);ctx.clearRect(0,0,next.width,next.height);
