@@ -10,6 +10,8 @@
       params: [['pace','墨流速度',0,180,65],['ink','墨色浓度',30,160,100],['wet','湿润程度',0,160,100],['diffusion','渗化速度',0,160,80],['space','留白比例',50,75,60],['paper','纸色：暖白 / 夜墨',0,100,0]] },
     { id: 'basalt_ember', name: '焰息熔谷', category: '自然', theme: 'basalt_night', themeName: '夜岩余温', atmosphere: 'cooling_scales', particle: '凝火鳞屑', description: '夜色岩谷 · 熔流与冷壳', words: '火山 熔岩 玄武岩 山谷 冷却壳 凝火鳞屑 火光 电子 摇滚 lava basalt volcanic', accent: '#dea579', second: '#8084a2', bg: '#151521',
       params: [['pace','熔岩速度',0,180,68],['crust','冷却壳比例',0,145,72],['seams','岩缝光度',0,150,75],['heat','热扰动',0,125,65],['scales','碎屑数量',0,160,100]] },
+    { id: 'bamboo_dawn', name: '晨隙竹庭', category: '自然', theme: 'bamboo_mist', themeName: '竹间晨光', atmosphere: 'bamboo_leaves', particle: '竹影游叶', description: '清晨竹林 · 潮湿石径', words: '竹林 竹叶 晨光 石径 林风 民谣 原声 bamboo forest acoustic', accent: '#c2bf85', second: '#759692', bg: '#142b24',
+      params: [['pace','林风速度',0,180,68],['wind','竹枝摆幅',0,160,78],['depth','林深与雾',0,110,68],['beam','穿林光束',0,140,70],['foliage','竹叶密度',55,177,140],['warmth','晨光暖度',0,100,71]] },
     { id: 'tidal', name: '潮汐观测站', category: '海岸建筑', theme: 'tidal', themeName: '银蓝潮界', atmosphere: 'tidal', particle: '掠海雾滴', description: '观测平台 · 远处灯塔', words: '海岸 海浪 观测 灯塔 孤独 tidal ocean sea', accent: '#a2bbc9', second: '#6c83a0', bg: '#08121d',
       params: [['pace','潮汐运动速度',0,180,70],['wave','宽浪起伏',30,180,100],['reflection','海面反射',30,180,100],['platform','平台尺度',65,125,100],['mist','海岸湿雾',0,170,100]] },
     { id: 'reeds', name: '暮光苇原', category: '自然风场', theme: 'reeds', themeName: '烟紫余照', atmosphere: 'reeds', particle: '金穗浮絮', description: '暮色芦苇 · 连续风阵', words: '芦苇 苇原 暮光 夕阳 自然 民谣 reeds wind folk', accent: '#dbc093', second: '#a18cac', bg: '#17101a',
@@ -32,6 +34,7 @@
   }
   const hints = { alpine_frost:'可互动 · 点击山谷，打开一处有限云隙', ink_wash:'可互动 · 点击留白，落下一滴湿墨', tidal:'可互动 · 点击海面触发局部潮纹',
     basalt_ember:'点击熔岩河，光纹沿河道散开',
+    bamboo_dawn:'轻拖小径旁的空白处，竹枝随林风摆动',
     reeds:'可互动 · 点击或拖动空白处，唤起有限风阵' };
   function mount() {
     for (const item of items) {

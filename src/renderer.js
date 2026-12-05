@@ -845,6 +845,30 @@ function requestVisualPreview() {
   scheduleRenderTick();
 }
 
+const FRAME_DELIVERY_TIMEOUT = 230;
+let renderCheckTimer = 0;
+let renderRequestedAt = 0;
+
+function checkPendingRender() {
+  renderCheckTimer = 0;
+  if (!state.renderFrame || document.hidden || window.CreativeStudio?.renderPaused()) return;
+  const now = performance.now();
+  const remaining = FRAME_DELIVERY_TIMEOUT - (now - renderRequestedAt);
+  if (remaining > 0) {
+    renderCheckTimer = window.setTimeout(checkPendingRender, remaining);
+    return;
+  }
+  // Recover a visible scene when a compositor callback stops arriving.
+  cancelAnimationFrame(state.renderFrame);
+  state.renderFrame = 0;
+  try {
+    draw(now, true);
+  } finally {
+    state.nextRenderAt = 0;
+    scheduleRenderTick();
+  }
+}
+
 function scheduleRenderTick(delay = 0) {
   if(window.CreativeStudio?.renderPaused())return;
   if(document.body.classList.contains('app-booting'))return;
@@ -857,7 +881,9 @@ function scheduleRenderTick(delay = 0) {
   const requestFrame = () => {
     state.renderWakeTimer = 0;
     if (document.hidden || state.renderFrame) return;
+    renderRequestedAt = performance.now();
     state.renderFrame = requestAnimationFrame(draw);
+    if (!renderCheckTimer) renderCheckTimer = window.setTimeout(checkPendingRender, FRAME_DELIVERY_TIMEOUT);
   };
   // Wake shortly before the absolute deadline, then let rAF align the actual
   // draw with the display. This avoids polling every 120/144/240 Hz vsync when
@@ -881,8 +907,10 @@ function startRenderLoop() {
 function stopRenderLoop() {
   if (state.renderFrame) cancelAnimationFrame(state.renderFrame);
   if (state.renderWakeTimer) clearTimeout(state.renderWakeTimer);
+  if (renderCheckTimer) clearTimeout(renderCheckTimer);
   state.renderFrame = 0;
   state.renderWakeTimer = 0;
+  renderCheckTimer = 0;
   state.nextRenderAt = 0;
   resetRenderWindow();
   adaptiveSceneQuality.reset();
@@ -1578,12 +1606,14 @@ function bindEvents() {
   $$('#chartChips button').forEach((button) => button.addEventListener('click', () => loadOnlineChart(button.dataset.chart, true)));
   // 赛博像素柱自由视角：拖拽旋转 + 滚轮缩放（仅在 free 模式且未点中交互控件时）
   const stage = $('#playerView');
-  const avoidsSceneInput = target => target.closest('button, input, select, textarea, a, [contenteditable], .cover-wrap, .transport, .mode-header, .suggest-chip, .track-copy, .lyric-container, .lyric-area, #lyrics, #lyricStage, .room-toolbar, #collageViewport, #vinylRoom');
-  let reedDrag = null, reedDragAt = 0;
+  const avoidsSceneInput = target => target.closest('button, input, select, textarea, a, [contenteditable], .cover-wrap, .transport, .mode-header, .suggest-chip, .track-copy, .lyric-container, .lyric-area, #lyrics, #lyricStage, #focusLyric, .room-toolbar, #collageViewport, #vinylRoom');
+  const dragScenes = ['reeds','ink_wash','bamboo_dawn'];
+  let sceneDrag = null, sceneDragAt = 0, suppressBambooClickUntil = 0;
   stage.addEventListener('pointerdown', (event) => {
     if (avoidsSceneInput(event.target)) return;
-    if (['reeds','ink_wash'].includes(state.scene) && event.button === 0) {
-      reedDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (dragScenes.includes(state.scene) && event.button === 0) {
+      if(state.scene==='bamboo_dawn'&&!document.body.classList.contains('bamboo-visible'))return;
+      sceneDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, scene: state.scene, stirred: false };
       if (event.isTrusted) stage.setPointerCapture(event.pointerId);
       return;
     }
@@ -1598,10 +1628,12 @@ function bindEvents() {
     if (event.isTrusted) stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener('pointermove', (event) => {
-    if (reedDrag && event.pointerId === reedDrag.id && ['reeds','ink_wash'].includes(state.scene)) {
-      if (performance.now() - reedDragAt >= 120 && Math.hypot(event.clientX - reedDrag.x, event.clientY - reedDrag.y) >= 6) {
-        reedDragAt = performance.now(); reedDrag.x = event.clientX; reedDrag.y = event.clientY;
-        triggerSceneInteraction(event);
+    if (sceneDrag && event.pointerId === sceneDrag.id && sceneDrag.scene === state.scene) {
+      if (!sceneDrag.stirred && performance.now()-sceneDragAt>=120 && Math.hypot(event.clientX-sceneDrag.x,event.clientY-sceneDrag.y)>=6) {
+        const side = Math.sign(event.clientX-sceneDrag.x) || 1;
+        sceneDragAt=performance.now();sceneDrag.x=event.clientX;sceneDrag.y=event.clientY;
+        const stirred=triggerSceneInteraction(event,side);
+        if(state.scene==='bamboo_dawn'&&stirred)sceneDrag.stirred=true;
       }
       return;
     }
@@ -1613,8 +1645,11 @@ function bindEvents() {
     state.cyberYaw = state.cyberDrag.yaw + (event.clientX - state.cyberDrag.x) * .006;
     state.cyberPitch = Math.max(.12, Math.min(1.35, state.cyberDrag.pitch + (event.clientY - state.cyberDrag.y) * .004));
   });
-  stage.addEventListener('pointerup', () => { state.cyberDrag = null; reedDrag = null; });
-  stage.addEventListener('pointercancel', () => { state.cyberDrag = null; reedDrag = null; });
+  stage.addEventListener('pointerup', () => {
+    if(sceneDrag?.scene==='bamboo_dawn'&&sceneDrag.stirred)suppressBambooClickUntil=performance.now()+100;
+    state.cyberDrag=null;sceneDrag=null;
+  });
+  stage.addEventListener('pointercancel', () => { state.cyberDrag = null; sceneDrag = null; });
   stage.addEventListener('wheel', (event) => {
     if (state.scene !== 'cyber' || state.cyberCam !== 'free') return;
     if (avoidsSceneInput(event.target)) return;
@@ -1630,6 +1665,7 @@ function bindEvents() {
   stage.addEventListener('click', (event) => {
     if (!INTERACTIVE_SCENES[state.scene] || window.ListeningStudio?.scenicStage()) return;
     if (avoidsSceneInput(event.target)) return;
+    if(state.scene==='bamboo_dawn'&&event.detail&&performance.now()<suppressBambooClickUntil)return;
     if (event.target.closest('button, input, .cover-wrap, .transport, .mode-header, .track-copy')) return;
     triggerSceneInteraction(event);
   });
@@ -4939,7 +4975,7 @@ function setScene(scene, updatePanel = true, persist = true) {
   window.SceneRegistry.sync();
   if (persist) localStorage.setItem('ripple-scene', state.scene);
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
-  if (state.scene === 'alpine_frost' || state.scene === 'basalt_ember') window.NextScenes.prepare(state.scene);
+  if (['alpine_frost','basalt_ember','bamboo_dawn'].includes(state.scene)) window.NextScenes.prepare(state.scene);
   if (changed) beginVisualTransition('scene');
   if (changed&&updatePanel) window.ParticleMotes?.traceAt(document.querySelector('.scene.active'));
   if (updatePanel) renderTunePanel();
@@ -5048,6 +5084,7 @@ function recommendedAmbientPresetName() {
   const semantic = semanticMusicSignals();
   const words = [state.tracks[state.current]?.title, state.tracks[state.current]?.artist, ...trackGenres(state.tracks[state.current])].join(' ');
   if (/火山|熔岩|玄武岩|volcanic|lava|basalt/i.test(words)) return 'basalt_ember';
+  if (/竹林|竹庭|竹叶|bamboo/i.test(words)) return 'bamboo_dawn';
   if (/雨|夜行|旅途|rain|travel|chill/i.test(words)) return 'tidal';
   if (/深潜|洞|underwater|deep.?sea|drone/i.test(words)) return 'tidal';
   if (/海|潮|ocean|sea|tidal/i.test(words)) return 'tidal';
@@ -5128,12 +5165,13 @@ function syncInteractionHint() {
   }
 }
 
-function triggerSceneInteraction(event) {
+function triggerSceneInteraction(event, direction) {
   const x = event?.clientX ?? state.viewportWidth * .58;
   const y = event?.clientY ?? state.viewportHeight * .43;
-  if (state.scene === 'basalt_ember') {
-    if (motionAllowed() && window.NextScenes.interact(event?.clientX,event?.clientY,performance.now())) requestVisualPreview();
-    return;
+  if (state.scene === 'basalt_ember' || state.scene === 'bamboo_dawn') {
+    const changed=motionAllowed()&&window.NextScenes.interact(event?.clientX,event?.clientY,performance.now(),direction);
+    if(changed)requestVisualPreview();
+    return changed;
   }
   const motionScale = motionStyleScale();
   if (state.scene === 'cyber') {
@@ -6799,8 +6837,12 @@ function draw(now, force = false) {
   const narrative = window.NarrativeScenes?.supported(narrativeScene);
   const basaltVisible = playerActive && sceneActive && !wallpaperOnly && !narrative
     && state.scene==='basalt_ember' && state.intensity>0;
+  const bambooVisible = playerActive && sceneActive && !wallpaperOnly && !narrative
+    && state.scene==='bamboo_dawn' && state.intensity>0;
   document.body.classList.toggle('basalt-visible',basaltVisible);
+  document.body.classList.toggle('bamboo-visible',bambooVisible);
   if (!basaltVisible) window.NextScenes?.leaveBasalt();
+  if (!bambooVisible) window.NextScenes?.leaveBamboo();
   const atmosphereActive = state.atmosphere !== 'none' && state.intensity > 0;
   const audioReactive = state.playing || state.noiseEnabled;
   const movingWallpaper=state.wallpaperType==='web'&&audioReactive;
@@ -6893,9 +6935,9 @@ function draw(now, force = false) {
   const lyricMediaEnd = (state.playbackEngine?.bufferState?.buffer.duration ?? audio.duration) - lyricOffset / 1000;
   const directorSpace = playerActive && sceneActive && !wallpaperOnly
     ? sceneDirectorFrame(now, lyricSample, lyricMediaEnd, narrative ? narrativeScene : '', force) : 0;
-  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly,basaltVisible);
+  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly,basaltVisible||bambooVisible);
   window.RoomExperience?.stageFrame(lyricSample);
-  if(!wallpaperOnly)drawRoomAtmosphere(now,basaltVisible);
+  if(!wallpaperOnly)drawRoomAtmosphere(now,basaltVisible,bambooVisible);
   window.RecordPlayer3D?.frame(now);
   if (window.RecordPlayer3D?.ready) window.MusicSpace?.positionNeedle();
   if (playerActive && state.lyrics.length && lyricSample.index!==state.lyricIndex) updateLyricsDisplay(lyricTime,lyricSample.index);
@@ -7020,7 +7062,8 @@ function draw(now, force = false) {
   if (intensity > 0) {
     drawPulse(now, intensity);
     const cinematicRendered=drawCinematicScene(now,intensity);
-    const nextRendered = (state.scene==='basalt_ember' ? basaltVisible : window.NextScenes.supported(state.scene))
+    const nextVisible = state.scene==='basalt_ember'?basaltVisible:state.scene==='bamboo_dawn'?bambooVisible:window.NextScenes.supported(state.scene);
+    const nextRendered = nextVisible
       && window.NextScenes.render(ctx,state.scene,nextSceneFrame(now,intensity));
     if(!cinematicRendered && !nextRendered) {
     if (['tidal', 'reeds'].includes(state.scene)) {
@@ -7066,7 +7109,8 @@ function draw(now, force = false) {
     window.SceneMaterials.finish(ctx, state.scene, state.viewportWidth, state.viewportHeight,
       intensity * (.62 + .38 * Math.min(1,state.glow / 100)), paintAir);
   }
-  SceneTransitions.resume(motionAllowed(),!basaltVisible||window.NextScenes.basaltReady(),
+  const ready=(!basaltVisible||window.NextScenes.basaltReady())&&(!bambooVisible||window.NextScenes.bambooReady());
+  SceneTransitions.resume(motionAllowed(),ready,
     [canvas,...(cyberRendered?[cyberCanvas]:architectureRendered?[monolithCanvas]:[])]);
   window.ExperienceTools.frameEnd();
   updateRenderStats(now, expectedFps, !force && Boolean(measuredScene));
@@ -7099,6 +7143,12 @@ function nextSceneFrame(now,intensity) {
     const scope='atm:cooling_scales';
     frame.density=state.atmosphere===scope.slice(4)
       ?frame.scales*getTune(scope,'density')/100*effectiveVisualDensity()/100:0;
+    frame.speed=getTune(scope,'speed')/100;
+    frame.size=getTune(scope,'size')/100;
+  }
+  if (state.scene === 'bamboo_dawn') {
+    const scope='atm:bamboo_leaves';
+    frame.density=state.atmosphere==='bamboo_leaves'?getTune(scope,'density')/100*effectiveVisualDensity()/100:0;
     frame.speed=getTune(scope,'speed')/100;
     frame.size=getTune(scope,'size')/100;
   }
@@ -9436,13 +9486,14 @@ function expansionFrame(now, intensity, scene) {
 
 let roomAtmospherePainted = false;
 let roomAtmospherePaintAt = 0;
-function drawRoomAtmosphere(now,basaltVisible) {
+function drawRoomAtmosphere(now,basaltVisible,bambooVisible) {
   const layer=$('#roomAtmosphere');if(!layer)return;
   const changed = layer.dataset.atmosphere !== state.atmosphere;
   if (changed) layer.dataset.atmosphere=state.atmosphere;
   if (layer.dataset.view !== state.activeView) layer.dataset.view=state.activeView;
   const intensity=.65*Math.max(0,Math.min(1,state.intensity/100));
-  if (state.atmosphere==='none' || intensity===0 || basaltVisible && state.atmosphere==='cooling_scales') {
+  if (state.atmosphere==='none'||intensity===0||basaltVisible&&state.atmosphere==='cooling_scales'
+      ||bambooVisible&&state.atmosphere==='bamboo_leaves') {
     if (roomAtmospherePainted) layer.getContext('2d').clearRect(0,0,layer.width,layer.height);
     roomAtmospherePainted = false;
     roomAtmospherePaintAt = 0;
@@ -9479,7 +9530,7 @@ function drawParticles(now, intensity) {
       size:getTune(scope,'size')/100,response:getTune(scope,'response')/100,tint:THEMES[state.theme].rgb
     });return;
   }
-  if (['frost_needles','ink_granules','cooling_scales'].includes(state.atmosphere)) {
+  if (['frost_needles','ink_granules','cooling_scales','bamboo_leaves'].includes(state.atmosphere)) {
     const frame=nextSceneFrame(now,intensity),scope=`atm:${state.atmosphere}`;
     frame.quality=effects;
     frame.density=getTune(scope,'density')/100*effectiveVisualDensity()/100;

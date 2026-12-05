@@ -254,7 +254,9 @@
           {translate:'0px 0px',scale:'1'}
         ],{duration,easing,fill:'backwards'}));
       }
-      snapshotAnimation.onfinish=()=>{if(snapshot===current){clearSnapshot();if(!running.size)mode='';}};
+      const finish=()=>{if(snapshot===current){clearSnapshot();if(!running.size)mode='';}};
+      snapshotAnimation.onfinish=finish;
+      snapshotDeadline=window.setTimeout?.(finish,duration+150);
       return;
     }
     mode = kind;

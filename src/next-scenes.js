@@ -56,7 +56,7 @@
   }
   const core={height,mesh,inkField,hash};
   if(typeof module==='object'&&module.exports){module.exports=core;return;}
-  const supportedScenes=['alpine_frost','ink_wash','basalt_ember'];
+  const supportedScenes=['alpine_frost','ink_wash','basalt_ember','bamboo_dawn'];
   let gl=null,gpuCanvas=null,program=null,vertexBuffer=null,indexBuffer=null,indexCount=0,level=-1,failed='',lost=false;
   let active=null,last=null,time=0,ink=null,inkCanvas=null,inkImage=null,paper=null,accumulator=0,inkSteps=0,generation=null,interactionBorn=-1;
   const sceneClocks=new Map();
@@ -97,7 +97,7 @@
       float fog=1.-exp(-distance*.006);color=mix(color,vec3(.19,.27,.40),fog);
       color=pow(max(color,vec3(0.)),vec3(1./2.2));outColor=vec4(color,1.);
     }`;
-  function contextLost(event){event.preventDefault();lost=true;program=null;vertexBuffer=indexBuffer=null;last=null;level=-1;root.BasaltScene.release();}
+  function contextLost(event){event.preventDefault();lost=true;program=null;vertexBuffer=indexBuffer=null;last=null;level=-1;root.BasaltScene.release();root.BambooScene.release();}
   function contextRestored(){lost=false;failed='';program=null;level=-1;last=null;}
   function ensureSurface(){
     if(!gpuCanvas){gpuCanvas=document.createElement('canvas');gl=gpuCanvas.getContext('webgl2',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:true});
@@ -106,6 +106,7 @@
   }
   function prepare(scene='alpine_frost'){
     if(scene==='basalt_ember')return root.BasaltScene.prepare(ensureSurface());
+    if(scene==='bamboo_dawn')return root.BambooScene.prepare(ensureSurface());
     if(failed||!ensureSurface())return false;
     if(program)return true;
     const shaders=[];
@@ -229,11 +230,13 @@
     ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
     if(scene==='alpine_frost')alpine(ctx,p);
     else if(scene==='basalt_ember')root.BasaltScene.render(ctx,p,ensureSurface());
+    else if(scene==='bamboo_dawn')root.BambooScene.render(ctx,p,ensureSurface());
     else inkRender(ctx,p,dt);
     ctx.restore();return true;
   }
   function particles(ctx,type,p){
     if(type==='cooling_scales'){root.BasaltScene.renderParticles(ctx,p);return;}
+    if(type==='bamboo_leaves'){root.BambooScene.renderParticles(ctx,p);return;}
     const dt=crystalLast===null?0:clamp((p.now-crystalLast)/1000,0,.05);crystalLast=p.now;
     const speed=clamp(p.speed??1,0,2)*(p.reduced?.2:1)*(p.pace===0?0:1);crystalTime+=dt*speed;
     if(poolTrack!==p.features?.trackId){poolTrack=p.features?.trackId;for(const g of grains){g.age=g.life;g.alpha=0;}}
@@ -266,28 +269,34 @@
       }ctx.restore();
     }
   }
-  function suspend(){last=null;crystalLast=null;accumulator=0;active=null;root.BasaltScene.suspend();}
+  function suspend(){last=null;crystalLast=null;accumulator=0;active=null;root.BasaltScene.suspend();root.BambooScene.suspend();}
   function leaveBasalt(){
     if(active!=='basalt_ember')return;
     active=null;last=null;root.BasaltScene.suspend();
   }
-  function destroy(){root.BasaltScene.destroy();if(gl){if(program)gl.deleteProgram(program);if(vertexBuffer)gl.deleteBuffer(vertexBuffer);if(indexBuffer)gl.deleteBuffer(indexBuffer);}
+  function leaveBamboo(){
+    if(active!=='bamboo_dawn')return;
+    active=null;last=null;root.BambooScene.suspend();
+  }
+  function destroy(){root.BasaltScene.destroy();root.BambooScene.destroy();if(gl){if(program)gl.deleteProgram(program);if(vertexBuffer)gl.deleteBuffer(vertexBuffer);if(indexBuffer)gl.deleteBuffer(indexBuffer);}
     if(gpuCanvas){gpuCanvas.removeEventListener('webglcontextlost',contextLost);gpuCanvas.removeEventListener('webglcontextrestored',contextRestored);gpuCanvas.width=gpuCanvas.height=1;}
     gl?.getExtension('WEBGL_lose_context')?.loseContext();gl=gpuCanvas=program=vertexBuffer=indexBuffer=null;ink=inkCanvas=inkImage=paper=null;if(fallbackPlate)fallbackPlate.width=fallbackPlate.height=1;fallbackPlate=null;fallbackKey='';brushPaths=null;sceneClocks.clear();failed='';lost=false;level=-1;suspend();}
   function inspect(){
-    const basalt=root.BasaltScene.inspect();
-    const valley=active==='basalt_ember',webgl=valley?basalt.mode==='webgl':!!program;
+    const basalt=root.BasaltScene.inspect(),bamboo=root.BambooScene.inspect();
+    const valley=active==='basalt_ember',forest=active==='bamboo_dawn',webgl=valley?basalt.mode==='webgl':forest?bamboo.mode==='webgl':!!program;
     const renderMode=active==='ink_wash'?'Canvas 2D 湿墨密度与沉积近似':valley
       ?(webgl?'WebGL 玄武岩与熔岩河床':'Canvas 2D 投影地形')
-      :(webgl?'WebGL 高度场网格':'Canvas 2D 简化高度场');
-    return {active,time,webgl,lost,renderMode,error:(valley&&(basalt.error||basalt.fallbackReason))||failed||null,
-      contexts:gl?1:0,programs:Number(Boolean(program))+(basalt.programs||0),
-      triangles:valley?basalt.triangles||0:indexCount/3,quality:valley?basalt.quality:level,
+      :forest?(webgl?'WebGL 竹林与石径网格':'Canvas 2D 竹林投影'):(webgl?'WebGL 高度场网格':'Canvas 2D 简化高度场');
+    return {active,time,webgl,lost,renderMode,error:(valley&&(basalt.error||basalt.fallbackReason))||(forest&&bamboo.failure)||failed||null,
+      contexts:gl?1:0,programs:Number(Boolean(program))+(basalt.programs||0)+(bamboo.programs||0),
+      triangles:valley?basalt.triangles||0:forest?bamboo.triangles||0:indexCount/3,quality:valley?basalt.quality:forest?bamboo.tier:level,
       inkResolution:ink?[ink.w,ink.h]:null,inkBytes:ink?.bytes||0,inkSteps,
-      pools:{crystals:crystals.length,grains:grains.length,scales:basalt.pool},basalt,raf:0};
+      pools:{crystals:crystals.length,grains:grains.length,scales:basalt.pool,bambooLeaves:bamboo.pool},basalt,bamboo,raf:0};
   }
-  root.NextScenes={prepare,render,renderParticles:particles,suspend,destroy,leaveBasalt,surface:()=>gpuCanvas,
+  root.NextScenes={prepare,render,renderParticles:particles,suspend,destroy,leaveBasalt,leaveBamboo,surface:()=>gpuCanvas,
     basaltReady:()=>root.BasaltScene.frameReady(),
-    interact:(x,y,now)=>active==='basalt_ember'&&root.BasaltScene.interact(x,y,now),
+    bambooReady:()=>root.BambooScene.frameReady(),
+    interact:(x,y,now,direction)=>active==='basalt_ember'?root.BasaltScene.interact(x,y,now):
+      active==='bamboo_dawn'&&root.BambooScene.interact(x,y,now,direction),
     supported:s=>supportedScenes.includes(s),inspect,...core};
 })(typeof window==='object'?window:globalThis);

@@ -28,11 +28,65 @@ for(const dimensions of [[90,76],[136,112],[188,148]]){const m=scenes.mesh(...di
 const ink=scenes.inkField(48,32);ink.inject(.2,.5,.09,.8);const first=ink.wet().slice();
 for(let i=0;i<400;i++)ink.step({diffusion:100,speed:100,dryRate:.02});assert(ink.wet().every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert(ink.dry.some(v=>v>0));assert(!ink.wet().every((v,i)=>v===first[i]));
 const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../scene-catalog.js'),'utf8'),sandbox);
-const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,29);assert.equal(new Set(items.map(x=>x.id)).size,29);
+const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,30);assert.equal(new Set(items.map(x=>x.id)).size,30);
 assert.deepEqual(items.filter(x=>x.modeOnly).map(x=>x.id).sort(),['city_lights','fogged_car','neon_alley','rain_platform']);
 for(const item of items)assert(fs.existsSync(path.join(__dirname,'../../..',item.preview)),item.preview);
 assert(!items.some(x=>Object.hasOwn(sandbox.window.ExpansionCatalog.retiredScenes,x.id)));
-console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 29-scene registry');
+console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 30-scene registry');
+
+const bamboo=require('../../../bamboo-core');
+assert.equal(registry.build(sandbox.window.ExpansionCatalog.items).find(item=>item.id==='bamboo_dawn').atmosphere,'bamboo_leaves');
+const forestTiers=[];
+for(let q=0;q<3;q++){
+  const job=bamboo.meshJob(q);
+  assert.equal(job.result(),null);
+  while(!job.step(13)){}
+  const {vertices,indices,stats}=job.result();
+  const vertexCount=vertices.length/14;
+  assert(indices.every(index=>index<vertexCount));
+  assert(vertices.every(Number.isFinite));
+  for(let i=0;i<vertices.length;i+=14){
+    assert(Math.abs(Math.hypot(vertices[i+3],vertices[i+4],vertices[i+5])-1)<.002);
+  }
+  assert(stats.nodes>stats.stems*5&&stats.branches>100&&stats.leaves>1000&&stats.grasses>200);
+  if(q>0)assert(stats.stems>forestTiers[q-1].stems);
+  forestTiers.push(stats);
+}
+const bambooModel=bamboo.forest[0];
+assert.equal(bamboo.culm(bambooModel,0)[0],bambooModel.x);
+assert.equal(bamboo.culm(bambooModel,0)[1],bambooModel.y);
+assert(Math.abs(bamboo.culm(bambooModel,bambooModel.h)[0]-bambooModel.x)>.2);
+assert(bamboo.forest.every(t=>Math.abs(t.x-bamboo.path(t.d))>bamboo.pathWidth(t.d)));
+const groundPoint=bamboo.pickGround(.52,.67,1.52);
+assert(groundPoint&&bamboo.pickGround(.52,.18,1.52)===null);
+const forestMotion=(fps)=>{
+  const motion=bamboo.createMotion();
+  const features={playing:true,generation:1,low:.55,mid:.12,high:.04};
+  const options={pace:.68,density:1,quality:2,features};
+  for(let i=0;i<=fps;i++)motion.step({...options,now:i*1000/fps});
+  const {time,phase}=motion.info;
+  assert(motion.visible.length>=20&&motion.visible.length<=bamboo.budgets[2]);
+  assert(motion.stir(groundPoint,-1,1000));
+  assert(!motion.stir(groundPoint,1,1050));
+  motion.step({...options,now:1170});
+  assert(motion.info.gust?.power>.4&&motion.info.gust.dx===-1);
+  const clock=motion.info.time,leaf={...motion.visible[0]},gust={...motion.info.gust};
+  motion.step({...options,pace:0,now:1200});
+  assert.equal(motion.info.time,clock);
+  assert.equal(motion.visible[0].x,leaf.x);
+  assert.equal(motion.visible[0].turn,leaf.turn);
+  assert.deepEqual(motion.info.gust,gust);
+  motion.suspend();
+  motion.step({...options,now:15000});
+  assert.equal(motion.info.time,clock);
+  motion.step({...options,reduced:true,now:15017});
+  assert.equal(motion.info.time,clock);
+  assert.deepEqual([motion.info.low,motion.info.mid,motion.info.high],[0,0,0]);
+  return {time,phase};
+};
+const at30=forestMotion(30),at60=forestMotion(60);
+assert(Math.abs(at30.time-at60.time)<.001&&Math.abs(at30.phase-at60.phase)<.002);
+console.log('[PASS] Bamboo terrain clearance, unit mesh normals, rooted culms, scaled canopy, bounded leaf motion and local gust');
 
 for(const tier of [0,1,2]){
   const job=basalt.meshJob(tier);
