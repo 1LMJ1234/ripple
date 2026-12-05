@@ -2454,6 +2454,7 @@ body.shortcut-open .titlebar { pointer-events: none; }
   transform: translateX(-50%);
 }
 .interaction-hint[hidden] { display: none; }
+body.narrative-active .interaction-hint { display: none; }
 .interaction-hint i { color: var(--accent); font-style: normal; text-shadow: 0 0 10px var(--accent); }
 .interaction-hint:hover { color: var(--text-primary); background: rgba(var(--accent-rgb),.12); }
 .interaction-hint.pulse { animation: interactionNotice 1.8s ease-out 1; }

@@ -1,6 +1,6 @@
 {
   "name": "ripple-music",
-  "version": "8.100.37",
+  "version": "8.100.38",
   "description": "Ripple — 声音可见，光即界面。",
   "main": "src/main.js",
   "author": "Ripple",
@@ -34,7 +34,7 @@
       "package.json"
     ],
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "signAndEditExecutable": true,
       "signExecutable": false,
       "target": [

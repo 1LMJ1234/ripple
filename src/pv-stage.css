@@ -1,9 +1,17 @@
-#pvStageField { position:fixed; inset:var(--ui-header-height,52px) 0 0; width:100%; height:calc(100% - var(--ui-header-height,52px)); z-index:0; pointer-events:none; }
-#pvStageField[hidden],#pvStageCaption[hidden] { display:none; }
+:is(#pvStageField,#pvStageBridge) { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+#pvStageBridge { z-index:1; }
+:is(#pvStageField,#pvStageBridge,#pvStageCaption)[hidden] { display:none; }
 html[data-theme] body[data-single-mode="stage"][data-studio-stage="pv"] #playerView::after { display:none; }
 html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="pv"] {
-  background:transparent; border:0; box-shadow:none;
+  background:transparent; border:0; box-shadow:none; overflow:visible; isolation:auto;
 }
+html[data-theme] #performanceStage[data-studio-style="pv"] .performance-footer {
+  padding:0; background:none; border:0; box-shadow:none; backdrop-filter:none;
+}
+html[data-theme] #performanceStage[data-studio-style="pv"] .performance-footer button:not(:hover,:active,:focus-visible) {
+  background:transparent; border-color:transparent; box-shadow:none;
+}
+html[data-theme] #performanceStage[data-studio-style="pv"] #performanceExit { border-inline-start:0; border-radius:12px; }
 #performanceStage[data-studio-style="pv"] :is(.stage-record,#performanceDots) { display:none; }
 #pvStageCaption { position:fixed; left:calc(var(--ui-sidebar-width) + 24px); right:24px; bottom:148px; text-align:center; pointer-events:none; font:400 clamp(14px,1.3vw,21px)/1.7 'Segoe UI','Microsoft YaHei',sans-serif; color:var(--text-secondary); }
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) p { margin:0; }
@@ -16,6 +24,31 @@ body[data-studio-stage="pv"].focus-hide #pvStageCaption { bottom:42px; left:24px
 #studioMenu [data-direction-preview="pv"] .direction-preview i { font:800 24px/1 'Segoe UI',sans-serif; color:var(--text-primary); }
 #studioMenu [data-direction-preview="pv"] .direction-preview i:nth-child(2) { font-size:12px; rotate:-90deg; color:var(--accent); }
 @media(max-width:900px) { #pvStageCaption { bottom:220px; left:90px; right:20px; } }
+
+body[data-view="player"]:is([data-studio-stage="pv"][data-single-mode="stage"],.narrative-active)
+  #panelBackdrop.open:has(+ #effectPanel:is([data-settings-destination=".visual-basics-setting"],[data-settings-destination=".narrative-settings"],[data-settings-destination="#studioSettings"])) {
+  background:rgba(10,12,11,.075);
+  backdrop-filter:none;
+}
+.pv-tuning { display:grid; gap:12px; margin:4px 0 12px; }
+.pv-tuning .setting-note { margin:0; }
+.pv-tuning label { display:flex; justify-content:space-between; gap:8px; }
+.pv-tuning output { color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.pv-tuning input[type="range"] { width:100%; margin:0; }
+@media(min-width:800px) {
+  body[data-studio-stage="pv"][data-single-mode="stage"]:has(#effectPanel.open .pv-tuning),
+  body[data-studio-stage="pv"][data-single-mode="stage"]:has(#effectPanel.open[data-settings-destination=".visual-basics-setting"]) {
+    --pv-adjust-width:clamp(344px,42vw,var(--ui-sheet-width,560px));
+    --pv-adjust-gutter:calc(var(--pv-adjust-width) + 24px);
+  }
+  html[data-theme] body[data-studio-stage="pv"][data-single-mode="stage"] #effectPanel.open:is([data-settings-destination=".visual-basics-setting"],:has(.pv-tuning)) {
+    width:var(--pv-adjust-width,var(--ui-sheet-width));
+  }
+  html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="pv"] {
+    right:var(--pv-adjust-gutter,clamp(20px,3.05vw,38px));
+  }
+  #pvStageCaption { right:var(--pv-adjust-gutter,24px); }
+}
 
 #studioMenu [data-direction-preview^="pv-"] .direction-preview i { font:600 18px Georgia,'Songti SC','SimSun',serif; }
 #studioMenu [data-direction-preview="pv-script"] .direction-preview i:nth-child(2) { font-size:30px; }

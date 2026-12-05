@@ -145,7 +145,7 @@
  if(G.camera.aspect!==w/h){G.camera.aspect=w/h;G.camera.updateProjectionMatrix();}
  stats.pixelWidth=rw;stats.pixelHeight=rh;
  G.effectsQuality=sceneEffectsLevel();
- G.renderer.toneMappingExposure=clamp(p.brightness,.35,1.8)*(id==='city_lights'?1.40:1);
+ G.renderer.toneMappingExposure=p.exposure*(id==='city_lights'?1.40:1);
  if(id==='fogged_car'){G.fogUniforms.aspect.value=w/h;NarrativeFogGlass.update(G,p,t,s,strokes,dt,measureFogArea(w,h));}
  else if(id==='city_lights'){
   NarrativeMetropolis.update(G,p,dt,s.reduced);
@@ -376,8 +376,8 @@
    neon_alley:['巷口灯牌','调节当前句在巷口灯牌上的大小与点亮方式。']
   }[active];
   const designNote={
-   rain_platform:'末班车站的雨量、景深、光线和机位。灯牌文字在「歌词与舞台」调整。',
-   fogged_car:'调整窗外景色、玻璃表面、水汽和笔尖照明。',
+   rain_platform:'拖动时预览雨量、景深和灯光。灯牌文字在「歌词与舞台」调整。',
+   fogged_car:'拖动时预览车窗水汽和照明。字迹选项在「歌词与舞台」。',
    neon_alley:'调整巷口的灯光、雨量和取景。灯牌文字在「歌词与舞台」调整。',
    city_lights:'曼哈顿中城地理楼体与纽约官方航拍底图。拖动平移，滚轮缩放，Shift + 滚轮调整俯视角。数据：NYC Open Data / TUM（2017 模型）、NYC OTI（2024 航拍）。'
   }[active];
@@ -465,14 +465,15 @@
    const readout=document.createElement('output');readout.setAttribute('for',input.id);
    const suffix=['cityTilt','cityYaw'].includes(name)?'°':['citySize','subtitleSize','fogSize','platformSize','fogSpot'].includes(name)?'%':name==='fogMemory'?' 秒':name==='pace'?'×':'';
    const updateReadout=()=>{
-    readout.value=name==='musicLight'?Math.round(p[name]*100)+'%':p[name]+suffix;
-    input.style.setProperty('--field-progress',clamp((p[name]-min)/(max-min))*100+'%');
+    const value=input.valueAsNumber;
+    readout.value=name==='musicLight'?Math.round(value*100)+'%':value+suffix;
+    input.setAttribute('aria-valuetext',readout.value);
+    input.style.setProperty('--field-progress',clamp((value-min)/(max-min))*100+'%');
    };
    updateReadout();
    input.oninput=()=>{
     if(active!==sceneId)return;
     setParam(name,input.valueAsNumber,true);
-    p[name]=settings[sceneId][name];
     updateReadout();
    };
    input.onchange=saveSceneSettings;
@@ -496,7 +497,7 @@
    hint.textContent='横竖混排与竖写适用于东亚文字，英文沿用横排。';
    group.append(grid,hint);container('fogComposition').append(group);
   }
- if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量');range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);subtitleLayoutFields();select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
+ if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量',2);range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);subtitleLayoutFields();select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
  if(musicLightScenes.includes(active))range('musicLight','随音乐补光',1,0,.05);
  if(focusedName){
    const selector=focused.type==='radio'?'[name="'+focusedName+'"]:checked':'[name="'+focusedName+'"]';
@@ -519,6 +520,9 @@
  }
  c.clearRect(0,0,input.width,input.height);active=id;document.body.classList.toggle('narrative-active',state.activeView==='player');syncControls();const dt=last===null?1/60:clamp((input.now-last)/1000,0,.05);last=input.now;if(!input.reduced&&!input.paused)clock+=dt;
  const p={...settings[id],...window.ListeningStudio?.sceneCaptionPrefs(id),color:input.color,spatialDepth:state.spatialDepth/100};
+ p.exposure=(.24+.76*p.brightness)*(.73+.27*state.intensity/78);
+ p.sceneGlow=state.glow/60;
+ p.weatherDensity=effectiveVisualDensity()/100;
  const fontKey=id==='fogged_car'?'fogFont':id==='city_lights'?'cityFont':'platformFont';
  const fontChoice=String(p[fontKey]||'shared');
  if(fontChoice==='shared'||fontChoice.startsWith('font:')){
@@ -542,7 +546,7 @@
  const section=musicLit?LyricPresentation.lyricSection(cue.tail,cue.next,cue.time,input.mediaDuration):'singing';
  const betweenLyrics=section==='interlude'||section==='outro';
  const lightResponse=NarrativeCore.musicLight(state.visualFeatures,p.musicLight,
-   musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking);
+   musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking,state.response/100);
  const musicLight=lightResponse>0?lightResponse*signalAt(state.analyser):0;
  const lyrics={...cue,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,
    mediaDuration:input.mediaDuration,trackTitle:track?.title,trackArtist:track?.artist,section,betweenLyrics,musicLight,

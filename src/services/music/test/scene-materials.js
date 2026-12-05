@@ -8,7 +8,7 @@ vm.runInNewContext(fs.readFileSync(path.join(root,'scene-catalog.js'),'utf8'), s
 const registry = require('../../../scene-registry').build(sandbox.window.ExpansionCatalog.items);
 const active = registry.map(item => item.id);
 assert.deepEqual(Object.keys(materials.profiles).sort(), active.sort(), 'every active scene has an explicit material');
-assert.equal(active.length,28);
+assert.equal(active.length,29);
 const renderer=fs.readFileSync(path.join(root,'renderer.js'),'utf8');
 const labels=renderer.slice(renderer.indexOf('const SCENE_LABELS = '),renderer.indexOf('const PLATFORM_LABELS'));
 const catalog={window:{SceneRegistry:{labels:Object.fromEntries(registry.map(item=>[item.id,item.name]))}}};

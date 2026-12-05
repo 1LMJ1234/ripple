@@ -1628,7 +1628,7 @@ function bindEvents() {
     toast('自由镜头已复位');
   });
   stage.addEventListener('click', (event) => {
-    if (!INTERACTIVE_SCENES[state.scene]) return;
+    if (!INTERACTIVE_SCENES[state.scene] || window.ListeningStudio?.scenicStage()) return;
     if (avoidsSceneInput(event.target)) return;
     if (event.target.closest('button, input, .cover-wrap, .transport, .mode-header, .track-copy')) return;
     triggerSceneInteraction(event);
@@ -4939,7 +4939,7 @@ function setScene(scene, updatePanel = true, persist = true) {
   window.SceneRegistry.sync();
   if (persist) localStorage.setItem('ripple-scene', state.scene);
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
-  if (state.scene === 'alpine_frost') window.NextScenes.prepare();
+  if (state.scene === 'alpine_frost' || state.scene === 'basalt_ember') window.NextScenes.prepare(state.scene);
   if (changed) beginVisualTransition('scene');
   if (changed&&updatePanel) window.ParticleMotes?.traceAt(document.querySelector('.scene.active'));
   if (updatePanel) renderTunePanel();
@@ -5047,6 +5047,7 @@ function recommendedAmbientPresetName() {
   const { low, mid, high } = currentMusicEnergy();
   const semantic = semanticMusicSignals();
   const words = [state.tracks[state.current]?.title, state.tracks[state.current]?.artist, ...trackGenres(state.tracks[state.current])].join(' ');
+  if (/火山|熔岩|玄武岩|volcanic|lava|basalt/i.test(words)) return 'basalt_ember';
   if (/雨|夜行|旅途|rain|travel|chill/i.test(words)) return 'tidal';
   if (/深潜|洞|underwater|deep.?sea|drone/i.test(words)) return 'tidal';
   if (/海|潮|ocean|sea|tidal/i.test(words)) return 'tidal';
@@ -5128,8 +5129,12 @@ function syncInteractionHint() {
 }
 
 function triggerSceneInteraction(event) {
-  const x = event?.clientX || state.viewportWidth * .58;
-  const y = event?.clientY || state.viewportHeight * .43;
+  const x = event?.clientX ?? state.viewportWidth * .58;
+  const y = event?.clientY ?? state.viewportHeight * .43;
+  if (state.scene === 'basalt_ember') {
+    if (motionAllowed() && window.NextScenes.interact(event?.clientX,event?.clientY,performance.now())) requestVisualPreview();
+    return;
+  }
   const motionScale = motionStyleScale();
   if (state.scene === 'cyber') {
     const localX = (x / Math.max(1, state.viewportWidth) - .5) * 110;
@@ -6792,6 +6797,10 @@ function draw(now, force = false) {
   const scenicStage = window.ListeningStudio?.scenicStage();
   const narrativeScene = scenicStage || state.scene;
   const narrative = window.NarrativeScenes?.supported(narrativeScene);
+  const basaltVisible = playerActive && sceneActive && !wallpaperOnly && !narrative
+    && state.scene==='basalt_ember' && state.intensity>0;
+  document.body.classList.toggle('basalt-visible',basaltVisible);
+  if (!basaltVisible) window.NextScenes?.leaveBasalt();
   const atmosphereActive = state.atmosphere !== 'none' && state.intensity > 0;
   const audioReactive = state.playing || state.noiseEnabled;
   const movingWallpaper=state.wallpaperType==='web'&&audioReactive;
@@ -6884,9 +6893,9 @@ function draw(now, force = false) {
   const lyricMediaEnd = (state.playbackEngine?.bufferState?.buffer.duration ?? audio.duration) - lyricOffset / 1000;
   const directorSpace = playerActive && sceneActive && !wallpaperOnly
     ? sceneDirectorFrame(now, lyricSample, lyricMediaEnd, narrative ? narrativeScene : '', force) : 0;
-  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly);
+  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly,basaltVisible);
   window.RoomExperience?.stageFrame(lyricSample);
-  if(!wallpaperOnly)drawRoomAtmosphere(now);
+  if(!wallpaperOnly)drawRoomAtmosphere(now,basaltVisible);
   window.RecordPlayer3D?.frame(now);
   if (window.RecordPlayer3D?.ready) window.MusicSpace?.positionNeedle();
   if (playerActive && state.lyrics.length && lyricSample.index!==state.lyricIndex) updateLyricsDisplay(lyricTime,lyricSample.index);
@@ -7011,7 +7020,8 @@ function draw(now, force = false) {
   if (intensity > 0) {
     drawPulse(now, intensity);
     const cinematicRendered=drawCinematicScene(now,intensity);
-    const nextRendered = window.NextScenes.supported(state.scene) && window.NextScenes.render(ctx,state.scene,nextSceneFrame(now,intensity));
+    const nextRendered = (state.scene==='basalt_ember' ? basaltVisible : window.NextScenes.supported(state.scene))
+      && window.NextScenes.render(ctx,state.scene,nextSceneFrame(now,intensity));
     if(!cinematicRendered && !nextRendered) {
     if (['tidal', 'reeds'].includes(state.scene)) {
       const frame = expansionFrame(now, intensity, state.scene);
@@ -7056,7 +7066,8 @@ function draw(now, force = false) {
     window.SceneMaterials.finish(ctx, state.scene, state.viewportWidth, state.viewportHeight,
       intensity * (.62 + .38 * Math.min(1,state.glow / 100)), paintAir);
   }
-  SceneTransitions.resume(motionAllowed(),true,[canvas,...(cyberRendered?[cyberCanvas]:architectureRendered?[monolithCanvas]:[])]);
+  SceneTransitions.resume(motionAllowed(),!basaltVisible||window.NextScenes.basaltReady(),
+    [canvas,...(cyberRendered?[cyberCanvas]:architectureRendered?[monolithCanvas]:[])]);
   window.ExperienceTools.frameEnd();
   updateRenderStats(now, expectedFps, !force && Boolean(measuredScene));
 }
@@ -7073,7 +7084,7 @@ function nextSceneFrame(now,intensity) {
     nextSafeKey=layoutKey;nextSafeRects=[];
     const selectors = [];
     if (!state.focusHidden) selectors.push('#cover','.transport');
-    if (state.focusHidden && $('#focusLyric').classList.contains('has-text')) selectors.push('#focusLyric');
+    if ($('#focusLyric').classList.contains('has-text')) selectors.push('#focusLyric');
     if (!state.focusHidden && $('#miniLyric').classList.contains('show')) selectors.push('#miniLyric');
     if (state.lyricStage) selectors.push('#lyricStageBody');
     for(const selector of selectors) {
@@ -7084,6 +7095,13 @@ function nextSceneFrame(now,intensity) {
   const frame={now,width:state.viewportWidth,height:state.viewportHeight,intensity,quality:state.qualityLevel,
     effectsQuality:sceneEffectsLevel(),reduced:!motionAllowed(),features:state.visualFeatures,bursts:state.sceneBursts,safeRects:nextSafeRects};
   for(const def of TUNE_DEFS[state.scene]||[])frame[def.key]=getTune(state.scene,def.key)/100;
+  if (state.scene === 'basalt_ember') {
+    const scope='atm:cooling_scales';
+    frame.density=state.atmosphere===scope.slice(4)
+      ?frame.scales*getTune(scope,'density')/100*effectiveVisualDensity()/100:0;
+    frame.speed=getTune(scope,'speed')/100;
+    frame.size=getTune(scope,'size')/100;
+  }
   document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
   return frame;
 }
@@ -9418,13 +9436,13 @@ function expansionFrame(now, intensity, scene) {
 
 let roomAtmospherePainted = false;
 let roomAtmospherePaintAt = 0;
-function drawRoomAtmosphere(now) {
+function drawRoomAtmosphere(now,basaltVisible) {
   const layer=$('#roomAtmosphere');if(!layer)return;
   const changed = layer.dataset.atmosphere !== state.atmosphere;
   if (changed) layer.dataset.atmosphere=state.atmosphere;
   if (layer.dataset.view !== state.activeView) layer.dataset.view=state.activeView;
   const intensity=.65*Math.max(0,Math.min(1,state.intensity/100));
-  if (state.atmosphere==='none' || intensity===0) {
+  if (state.atmosphere==='none' || intensity===0 || basaltVisible && state.atmosphere==='cooling_scales') {
     if (roomAtmospherePainted) layer.getContext('2d').clearRect(0,0,layer.width,layer.height);
     roomAtmospherePainted = false;
     roomAtmospherePaintAt = 0;
@@ -9461,7 +9479,7 @@ function drawParticles(now, intensity) {
       size:getTune(scope,'size')/100,response:getTune(scope,'response')/100,tint:THEMES[state.theme].rgb
     });return;
   }
-  if (['frost_needles','ink_granules'].includes(state.atmosphere)) {
+  if (['frost_needles','ink_granules','cooling_scales'].includes(state.atmosphere)) {
     const frame=nextSceneFrame(now,intensity),scope=`atm:${state.atmosphere}`;
     frame.quality=effects;
     frame.density=getTune(scope,'density')/100*effectiveVisualDensity()/100;

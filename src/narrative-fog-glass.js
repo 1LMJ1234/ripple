@@ -293,7 +293,7 @@
     G.fogLocation='';
     const u={plate:{value:clear},soft:{value:soft},glow:{value:glow},writing:{value:G.fogMaskTexture},
       water:{value:G.wetTexture},time:{value:0},fog:{value:.9},beam:{value:.7},spot:{value:.043},lamp:{value:new T.Color('#ffcb92')},
-      exposure:{value:1},aspect:{value:1.6},glass:{value:0},moisture:{value:0},drive:{value:0},aquarium:{value:0},windowOnly:{value:0},
+      exposure:{value:1},ambientGlow:{value:1},aspect:{value:1.6},glass:{value:0},moisture:{value:0},drive:{value:0},aquarium:{value:0},windowOnly:{value:0},
       defocus:{value:0},cityTraffic:{value:0},viewOffset:{value:new T.Vector2()},
       readingBounds:{value:new T.Vector4()},readingHold:{value:1},musicLamp:{value:0},chapterGlow:{value:0},fineWeather:{value:1},
       tip:{value:new T.Vector2(.5,.5)},breathCenter:{value:new T.Vector2(.5,.5)},breath:{value:0},written:{value:0}};
@@ -303,7 +303,7 @@
       vertexShader:'varying vec2 uvWindow;void main(){uvWindow=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:`precision highp float;
       varying vec2 uvWindow;uniform sampler2D plate,soft,glow,writing,water;
-      uniform float time,fog,beam,spot,aspect,breath,written,exposure,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic,readingHold,musicLamp,chapterGlow,fineWeather;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
+      uniform float time,fog,beam,spot,aspect,breath,written,exposure,ambientGlow,glass,moisture,drive,aquarium,windowOnly,defocus,cityTraffic,readingHold,musicLamp,chapterGlow,fineWeather;uniform vec2 tip,breathCenter,viewOffset;uniform vec3 lamp;uniform vec4 readingBounds;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1013,.1137,.0973));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
       float noise(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
       float ink(vec2 p){vec4 c=texture2D(writing,p);return c.r*c.a;}
@@ -387,7 +387,7 @@
         float halo=exp(-radius*2.0)*beam*written;
         vec3 fogTint=glass<.5?vec3(.085,.112,.144):glass<1.5?vec3(.070,.132,.142):vec3(.155,.199,.258);
         vec3 scatter=fogTint*(.045+hazePattern*.055)
-          +spread*.92+lamp*halo*(.007+hazePattern*.009);
+          +spread*(.92*ambientGlow)+lamp*halo*(.007+hazePattern*.009)*ambientGlow;
         vec3 mist=mix(blurred*1.45,scatter,density*.55);
         // The cabin reflection grazes the pane while the cooler exterior lights sit behind it.
         float bevel=uv.y+uv.x*.19-.81;
@@ -397,7 +397,7 @@
         float grazing=.46+.54*pow(clamp(length((uv-.5)*vec2(1.24,.93)),0.,1.),1.7);
         float cabinLight=(cabinSoft*.65+cabinEdge*.19)*grazing*(1.+.74*musicLamp+.95*chapterGlow);
         vec3 cabinBounce=vec3(.17,.075,.027)*cabinLight*(.30+.70*density)*(1.-windowOnly);
-        mist+=cabinBounce*(.81+.19*hazePattern);
+        mist+=cabinBounce*(.81+.19*hazePattern)*(.38+.62*ambientGlow);
         vec3 passingLight=vec3(0.);
         if(cityTraffic>.5){
           // Skylight scatters off the unbroken film above the street.
@@ -639,7 +639,7 @@
     const u=G.fogUniforms;u.time.value=s.reduced?0:t;u.fog.value=p.fog;u.beam.value=p.headlight;
     u.spot.value=p.fogSpot/100;u.lamp.value.set(p.color||'#ffcb92').lerp(G.fogWarm??=new G.T.Color('#ffcb92'),.24);
     u.glass.value=p.fogGlass==='dew'?1:p.fogGlass==='snow'?2:0;
-    u.moisture.value=NarrativeCore.clamp(p.weather);
+    u.moisture.value=NarrativeCore.weatherCoverage(p.weather);
     u.drive.value=p.location==='city'?(u.time.value*.025)%1:0;
     u.cityTraffic.value=Number(p.location==='city');
     u.aquarium.value=Number(p.location==='aquarium');
@@ -647,7 +647,8 @@
     u.defocus.value=p.spatialDepth||0;
     const drift=s.reduced?0:u.defocus.value;
     u.viewOffset.value.set(-state.parallaxX*drift*.037,state.parallaxY*drift*.024);
-    u.exposure.value=NarrativeCore.clamp(p.brightness,.35,1.8);
+    u.exposure.value=p.exposure;
+    u.ambientGlow.value=p.sceneGlow;
     u.musicLamp.value=s.musicLight||0;
     u.chapterGlow.value=(s.directorSpace||0)*p.musicLight;
     u.fineWeather.value=Number((G.effectsQuality??state.qualityLevel)>0);
@@ -729,12 +730,13 @@
       }
     }
     const waterTime=p.weather>0&&!s.reduced?Math.floor(t*(p.fogGlass==='rain'?30:24)):0;
-    const wetStamp=waterTime+'|'+p.fogGlass+'|'+p.weather+'|'+s.reduced+'|'+(marks.length?s.key+'|'+areaKey+'|'+Math.floor(penTime*30)+'|'+wipeRuns+'|'+(wipeRuns?Math.floor(t*30):0):'');
+    const rain=u.moisture.value*p.weatherDensity;
+    const wetStamp=waterTime+'|'+p.fogGlass+'|'+rain+'|'+s.reduced+'|'+(marks.length?s.key+'|'+areaKey+'|'+Math.floor(penTime*30)+'|'+wipeRuns+'|'+(wipeRuns?Math.floor(t*30):0):'');
     const lastWetWipe=wipeRuns?wipes.at(-1):null;
     if(wetStamp!==G.wetStamp||lastWetWipe!==G.lastWetWipe){
       G.wetStamp=wetStamp;
       G.lastWetWipe=lastWetWipe;
-      paintWater(G,s.reduced?0:t,p.weather,marks,p.fogGlass,s.reduced);
+      paintWater(G,s.reduced?0:t,rain,marks,p.fogGlass,s.reduced);
       G.waterState.wipeRuns=wipeRuns;
       G.wetUploads=(G.wetUploads||0)+1;
     }

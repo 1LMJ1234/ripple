@@ -30,7 +30,7 @@
       words:'后巷 湿街 夜景 灯牌 neon alley',theme:'platform_night',atmosphere:'none'};
     return [...legacy.map(([id,name,category,description,words,theme,atmosphere,renderer])=>({id,name,category,description,words,theme,atmosphere,renderer})),
       ...[...expansion,city].map(item=>({...item,category:item.category==='城市'?'城市':item.id==='tidal'?'建筑':item.id==='ink_wash'?'水墨':'自然',
-        renderer:item.modeOnly?'narrative':['alpine_frost','ink_wash'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
+        renderer:item.modeOnly?'narrative':['alpine_frost','ink_wash','basalt_ember'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
       .map(item=>({...item,preview:`assets/scene-previews/${item.id}.png`,oldIds:[]}));
   }
   function validate(items,themes,atmospheres,presets,tunes,retired) {

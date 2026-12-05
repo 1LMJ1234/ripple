@@ -1,6 +1,4 @@
 /* Shared control rhythm; preserve the existing IDs and playback ownership. */
-#pvStageBridge { position:fixed; inset:var(--ui-header-height,52px) 0 0; width:100%; height:calc(100% - var(--ui-header-height,52px)); z-index:1; pointer-events:none; }
-#pvStageBridge[hidden] { display:none; }
 html[data-theme] #performanceStage .performance-footer { gap:4px; padding:5px; border-radius:17px; background:var(--ui-menu-fill); box-shadow:inset 0 1px rgba(255,255,255,.12),0 8px 28px rgba(0,0,0,.08); }
 html[data-theme] #performanceStage .performance-footer button { min-height:42px; padding:9px 13px; gap:8px; border-radius:12px; font-weight:500; letter-spacing:.015em; transition:background-color 140ms,box-shadow 140ms,color 140ms; }
 #performanceStage .performance-footer button svg { width:18px; height:18px; display:block; }

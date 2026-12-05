@@ -128,7 +128,7 @@
   G.ambient.intensity=lerp(from.ambient,to.ambient,amount);
   G.sun.color.lerpColors(from.sun,to.sun,amount);
   G.sun.intensity=lerp(from.direct,to.direct,amount);
-  G.cityLightUniforms.night.value=lerp(from.lamps,to.lamps,amount);
+  G.cityLightUniforms.night.value=lerp(from.lamps,to.lamps,amount)*(.55+.45*p.sceneGlow);
   G.cityLightUniforms.lyricTint.value.set(p.color||'#ffc07a');
   if(G.cityGround)G.cityGround.emissiveIntensity=lerp(from.ground,to.ground,amount);
  }

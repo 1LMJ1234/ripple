@@ -129,6 +129,12 @@ assert.equal(P.state(sung,.75,'words',true).sync,.5,'Reduced motion still sweeps
 assert.equal(P.state(sung,.75,'words',false).scale,1,'A held note keeps its shape');
 const untimed=P.compose({t:0,text:longNote.text},{t:5},0,'script','words',safe);
 assert(untimed.glyphs.every(g=>P.state(g,.02,'words').alpha===1&&P.state(g,.02,'words').sync===null));
+const stacked=P.compose(longNote,{t:5},0,'stanzas','words',safe);
+assert.equal(P.state(stacked.glyphs.find(g=>g.text==='Stay'),.75,'words',false).sync,.5);
+const echo=P.compose({t:0,text:'I love you (I love you)'},{t:5},0,'stanzas','words',safe);
+const response=echo.glyphs.filter(g=>g.secondary);
+assert.equal(response.map(g=>g.text).join(''),'(I love you)');
+assert(echo.glyphs.some(g=>g.hero)&&response.every(g=>!g.hero),'A parenthetical echo sits below the main phrase');
 
 const nextLine={t:5,text:'第二句'};
 const adjacent=[{t:0,text:'上一句'},nextLine,{t:5.15,text:'短句'},{t:8,text:'又回来了'}];
@@ -141,13 +147,24 @@ assert.deepEqual(P.focusFrames([longNote,nextLine],5.02).map(frame=>frame.index)
 const cues=[longNote,nextLine,{t:9,text:'落幕'}],trailInputs={identity:'generation-a',lines:cues,detail:1,energy:.4};
 const trail=P.createTrails();
 const sample=(time,index,extra)=>trail({...trailInputs,time,index,...extra});
-assert.equal(sample(4.97,0),null);
+assert.equal(sample(4.80,0),null);
+const anticipation=sample(4.92,0);
+assert(anticipation.birth<4.92&&anticipation.time===5&&anticipation.count<=3);
 const event=sample(5.02,1);
-assert(event.time===5&&event.count<=3);
+assert.deepEqual(event,anticipation,'One trail continues through the lyric boundary');
 assert.deepEqual(sample(5.08,1,{paused:true}),event);
 assert.equal(sample(5.08,1,{seeking:true}),null);
 assert.equal(sample(4.97,0),null,'Backward seeking does not recreate trails');
 assert.equal(sample(5.02,1,{quiet:true}),null);
 assert.equal(sample(5.02,1,{identity:'generation-b'}),null);
 assert.equal(sample(9.05,2,{identity:'generation-b'}),null,'A large clock jump never replays cues');
+for(const fps of [30,60]){
+ const sample=P.createTrails();
+ let first=null;
+ for(let time=4.72;time<5.25;time+=1/fps){
+  const event=sample({...trailInputs,time,index:P.indexAt(cues,time)});
+  first??=event;
+ }
+ assert.deepEqual(first,anticipation,'The trail birth belongs to the media clock');
+}
 console.log('[PASS] Stable whole-word sweep, immediate short lyrics, focal handoff and bounded media-driven trails');

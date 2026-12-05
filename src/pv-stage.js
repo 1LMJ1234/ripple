@@ -117,8 +117,11 @@
     const typicalBand=variant==='script'?164:136;
     const balanced=Math.sqrt(totalAdvance*typicalBand*inline/Math.max(1,block));
     const limit=!stanza&&totalAdvance<=inline*1.24?totalAdvance:clamp(balanced,inline*(stanza?.72:.90),inline*2.15);
-    const rows=lyricRows(glyphs,phrases,limit);
-    const lead=rows.length>1&&index%3===1?rows.length-1:0;
+    const aside=stanza?glyphs.findIndex(g=>g.secondary):-1;
+    const rows=aside>0?[
+      ...lyricRows(glyphs.slice(0,aside),phrases,limit),glyphs.slice(aside)
+    ]:lyricRows(glyphs,phrases,limit);
+    const lead=aside<0&&rows.length>1&&index%3===1?rows.length-1:0;
     const bands=rows.map((row,i)=>{
       const scale=stanza?(i===lead?1.24:.77):1;
       let step=0,reach=0;
@@ -164,7 +167,9 @@
   function compose(line,next,index=0,variant='script',appearance,layout){
     const stanzas=variant==='stanzas';
     const text=String(line?.text||''),shaped=!!layout&&E.textDirection(text)==='rtl';
-    const sweep=layout&&!stanzas&&appearance!=='phrase'?E.sweepPlan(line,next):null;
+    const aside=layout&&text.match(/\s+([（(][^()（）]+[）)])\s*$/u);
+    const asideStart=aside&&text.slice(0,aside.index).trim()?text.indexOf(aside[1],aside.index):Infinity;
+    const sweep=layout&&(!stanzas&&appearance!=='phrase'||readableAppearance(appearance))?E.sweepPlan(line,next):null;
     const ink=!sweep&&(stanzas||shaped||E.isInk(appearance))?E.inkPlan(line,next,stanzas||shaped?'phrase':appearance):null;
     const tokens=(sweep?.tokens||ink?.tokens||E.units(text)).slice(0,160);
     const duration=Math.max(.1,(next?.t??line.t+5)-line.t),rtl=(sweep?.direction||ink?.direction)==='rtl';
@@ -175,16 +180,20 @@
     const times=[];if(!sweep&&!ink&&timed)for(const w of line.words){const units=E.units(w.text);units.forEach((_,i)=>times.push({start:w.startTime+(w.endTime-w.startTime)*i/Math.max(1,units.length),end:w.startTime+(w.endTime-w.startTime)*(i+1)/Math.max(1,units.length)}));}
     let lead=-1,leadScore=-Infinity;
     if(sweep)tokens.forEach((token,i)=>{
+      if(sweep.ranges[i].at>=asideStart)return;
       const length=E.units(token).filter(char=>/[\p{L}\p{N}]/u.test(char)).length;
       const score=Math.min(6,length)-Math.abs(i/Math.max(1,tokens.length-1)-.54);
       if(length&&score>leadScore){lead=i;leadScore=score;}
     });
     const readable=!!sweep&&readableAppearance(appearance);
-    let cursor=0;
+    let cursor=0,offset=0;
     const glyphs=tokens.map((text,i)=>{
       const hero=sweep?i===lead:i>=heroStart&&i<heroStart+heroCount;
       const space=/^\s+$/u.test(text),latin=/^[\x00-\x7f]+$/u.test(text);
-      const size=variant==='script'?(hero?(sweep?112:174):76):variant==='scatter'?(hero?126:88):variant==='flow'||stanzas?96:78;
+      const secondary=offset>=asideStart;
+      offset+=text.length;
+      const base=variant==='script'?(hero?(sweep?112:174):76):variant==='scatter'?(hero?126:88):variant==='flow'||stanzas?96:78;
+      const size=base*(secondary&&!stanzas?.83:1);
       const letters=ink||sweep?E.units(text).length:1,joined=letters>1;
       const advance=space?size*.42:vertical?size*1.06:size*(joined?Math.max(.65,letters*.59):latin?.66:1.06),pos=cursor+advance/2;cursor+=advance;
       const range=sweep?.ranges[i];
@@ -192,7 +201,7 @@
       const start=range?(timed?range.startTime:readable?line.t:entrance):ink?.cues[i].start??times[i]?.start??entrance;
       return {text,hero,size,pos,advance,lineStart:line.t,start,end:range?.endTime??times[i]?.end??null,
         inkDuration:ink?.cues[i].duration,groupStart:ink?.cues[i].groupStart,joined,space,rtl,
-        readable,sweep:readable&&timed&&appearance!=='normal'&&/[\p{L}\p{N}\p{M}]/u.test(text)?range:null};
+        secondary,readable,sweep:readable&&timed&&appearance!=='normal'&&/[\p{L}\p{N}\p{M}]/u.test(text)?range:null};
     });
     const cx=stanzas?0:Math.sin(index*.91)*(variant==='script'?1050:variant==='floating'?280:500),cy=index*(variant==='floating'?230:variant==='script'?980:640);
     const r=tilt*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
@@ -318,16 +327,22 @@
       if(!last||last.identity!==identity||seeking||quiet||time<last.time||time-last.time>.22||detail<=0){
         beat=null;return null;
       }
-      if(!paused&&index>=1&&last.index<index&&previousCue(lines,index)===last.index){
-        const line=lines[index],from=E.cueTail(lines,last.index);
-        const blank=line.t-(from?.words?.at(-1)?.endTime??from?.t??line.t);
-        const hasPause=from?.words?.length?blank>.28:blank>4.2;
-        const spacious=E.cuePacing(line,lines[index+1]).duration>.55;
-        if(spacious&&(hasPause||blank>1.8&&energy>.57)&&(!beat||time-beat.time>1)){
-          beat={time:line.t,index,count:Math.round(clamp(detail*1.45+energy,1,3))};
+      if(!paused&&last.index>=0){
+        const next=last.index+1;
+        const line=lines[next],from=E.cueTail(lines,last.index);
+        const end=from?.words?.at(-1)?.endTime;
+        if(line&&line.t>lines[last.index].t&&E.cuePacing(line,lines[next+1]).duration>.55){
+          const gap=line.t-(end??from.t);
+          // Only a known vocal gap can give the light a head start.
+          const lead=Number.isFinite(end)&&gap>.32?Math.min(.15,gap*.26):0;
+          const birth=line.t-lead;
+          const crossed=last.time<birth&&time>=birth&&index<=next;
+          if(crossed&&(lead||gap>4.2&&energy>.28)&&(!beat||line.t-beat.time>1)){
+            beat={time:line.t,birth,index:next,count:Math.round(clamp(detail*1.45+energy,1,3))};
+          }
         }
       }
-      return beat&&time-beat.time<=.29?beat:null;
+      return beat&&time-beat.time<=.19?beat:null;
     };
   }
   const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,createTrails};
@@ -387,7 +402,7 @@
     const shot=document.createElement('canvas');shot.width=canvas.width;shot.height=canvas.height;const x=shot.getContext('2d');x.drawImage(canvas,0,0);
     if(bridgeFade&&!bridge.hidden){x.globalAlpha=Number(getComputedStyle(bridge).opacity);x.drawImage(bridge,0,0,shot.width,shot.height);}
     clearBridge();bridge.width=shot.width;bridge.height=shot.height;bridge.getContext('2d').drawImage(shot,0,0);shot.width=shot.height=1;bridge.hidden=false;bridgeCopies++;
-    const a=bridge.animate([{opacity:1},{opacity:0}],{duration:320,easing:'cubic-bezier(.22,1,.36,1)'});bridgeFade=a;a.finished.then(()=>{if(bridgeFade===a)clearBridge();}).catch(()=>{});
+    const a=bridge.animate([{opacity:.64},{opacity:0}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'});bridgeFade=a;a.finished.then(()=>{if(bridgeFade===a)clearBridge();}).catch(()=>{});
   }
   function release(entry){for(const c of [...Object.values(entry.images),...entry.soft.values()])c.width=c.height=1;textureBytes-=entry.bytes;}
   function clearSprites(){for(const entry of sprites.values())release(entry);sprites.clear();textureBytes=0;}
@@ -448,18 +463,23 @@
     }
     ctx.drawImage(backing,0,0,w,h);
     const clock=time*motion,shade=light?50:59,tone=variant==='flow'?208:variant==='floating'?25:37;
-    const lx=w*(.75+Math.sin(clock*.19)*.055*depth),ly=h*(.23+Math.cos(clock*.16)*.04*depth);
-    const bloom=Math.min(.38,.09+glow*(.095+energy*.08)*level),r=Math.max(w,h)*.59;
-    const lightPool=ctx.createRadialGradient(lx,ly,0,lx,ly,r);
-    lightPool.addColorStop(0,'hsla('+(tone+hue)+',58%,'+shade+'%,'+bloom+')');
-    lightPool.addColorStop(.42,'hsla('+(tone+hue)+',43%,'+shade+'%,'+(bloom*.35)+')');
+    const lx=w*(.75+Math.sin(clock*.16)*.04*depth),ly=h*(.27+Math.cos(clock*.14)*.04*depth);
+    const bloom=Math.min(.34,.045+glow*(.21+energy*.15)*level),r=Math.max(w,h)*.45;
+    ctx.save();
+    ctx.translate(lx,ly);
+    ctx.rotate(-.29);
+    ctx.scale(1,.62+depth*.14);
+    const lightPool=ctx.createRadialGradient(0,0,0,0,0,r);
+    lightPool.addColorStop(0,'hsla('+(tone+hue)+',57%,'+shade+'%,'+bloom+')');
+    lightPool.addColorStop(.4,'hsla('+(tone+hue)+',42%,'+shade+'%,'+(bloom*.40)+')');
     lightPool.addColorStop(1,'hsla('+(tone+hue)+',40%,'+shade+'%,0)');
-    ctx.fillStyle=lightPool;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=lightPool;ctx.fillRect(-r,-r,r*2,r*2);
+    ctx.restore();
     const bounce=ctx.createRadialGradient(w*.29,h*.74,0,w*.29,h*.74,w*.46);
     bounce.addColorStop(0,'hsla('+(212+hue)+',28%,'+shade+'%,'+(.065+depth*.06)+')');
     bounce.addColorStop(1,'hsla('+(212+hue)+',28%,'+shade+'%,0)');
     ctx.fillStyle=bounce;ctx.fillRect(0,0,w,h);
-    const count=Math.min(38,Math.round(23*detail));
+    const count=p.reduced?0:Math.min(38,Math.round(23*detail));
     for(let i=0;i<count;i++){
       const dot=root.ResonanceField.flow(i,clock*.66),x=dot.x*w,y=dot.y*h;
       const center=Math.hypot((x/w-.56)*1.6,(y/h-.47)*1.1);
@@ -477,7 +497,8 @@
   }
   function paintTrails(event,time,area,light,hue,glow){
     if(!event||!area.width||!area.height||!glow)return 0;
-    const age=clamp((time-event.time)/.29),opacity=smooth(age*7)*(1-smooth((age-.24)/.76));
+    const age=clamp((time-event.birth)/(event.time+.19-event.birth));
+    const opacity=smooth(age*7)*(1-smooth((time-event.time+.025)/.175));
     if(opacity<=0)return 0;
     for(let i=0;i<event.count;i++){
       const seed=event.index*31+i*7,side=i%2?-1:1;
@@ -530,9 +551,10 @@
       lyricTypeface=font;clearSprites();measurements.clear();layouts.clear();dirty=true;
     }
     if(identity!==lastKey){layouts.clear();lastKey=identity;dirty=true;}
-    const presentation=[variant,p.light,p.fontScale,p.impact,p.pace,p.strength,p.appearance,p.detail,fit].join('|');
+    // Continuous controls must show their new frame immediately.
+    const presentation=[variant,p.light,p.appearance,fit].join('|');
     const changingTrack=lastTrack!==null&&lastTrack!==track;
-    if(quiet||p.seeking&&!changingTrack)clearBridge();
+    if(quiet||p.seeking&&!changingTrack||stats.key&&p.light!==stats.light)clearBridge();
     else if(changingTrack&&hadLyrics||presentationKey&&presentation!==presentationKey)captureBridge(false);
     lastTrack=track;hadLyrics=p.lines.length>0;
     if(presentation!==presentationKey){presentationKey=presentation;dirty=true;}
@@ -542,13 +564,13 @@
       lockedCue=cueIndex;
       lastSeek=p.seek;
     }else if(lockedCue!==cueIndex)lockedCue=-2;
-    const sweepLive=fit&&cueIndex>=0&&variant!=='stanzas'&&readableAppearance(p.appearance)&&p.appearance!=='normal'
+    const sweepLive=fit&&cueIndex>=0&&readableAppearance(p.appearance)&&p.appearance!=='normal'
       &&E.sweepPlan(p.lines[cueIndex],p.lines[cueIndex+1]).timed;
     const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
     const tuning={level,glow,detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
       hue:p.hue||0,depth:clamp(p.depth??.65),energy:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
-    const key=[quiet&&!sweepLive?cueIndex:time,w,h,p.light,p.reduced,p.strength,p.pace,p.appearance,p.fontScale,p.impact,p.section,rest,
-      tuning.level,tuning.glow,tuning.detail,tuning.hue,tuning.depth,p.response,p.seek].join('|');
+    const key=[quiet&&!sweepLive?cueIndex:time,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
+      p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
     if(!dirty&&!warmPending&&stats.key===key)return;
     if(!dirty&&!p.paused&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
     const d=Math.min(1.5,Math.sqrt(1600000/(w*h))),cw=Math.round(w*d),ch=Math.round(h*d);
@@ -560,16 +582,23 @@
     const pose=camera(lines,time,get,quiet,p.pace,p.strength),index=Math.max(0,pose.index),impact=clamp(p.impact,.6,1.4);
     const currentGlyphs=get(index).glyphs;let focusAt=0;while(focusAt+1<currentGlyphs.length&&currentGlyphs[focusAt+1].start<=time)focusAt++;
     for(const g of currentGlyphs.slice(Math.max(0,focusAt-5),focusAt+7)){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
-    const zoom=ratio*clamp(p.fontScale,.85,1.4)*(1+(impact-1)*.52),angle=-pose.angle*Math.PI/180;
+    const zoom=ratio*clamp(p.fontScale,.85,1.4)*1.18,angle=-pose.angle*Math.PI/180;
+    const amplitude=.84+(impact-.6)*.2;
     const room=Math.min(area.height*.17,48);
     const readingArea={...area,y:area.y+room,height:area.height-2*room};
     const focus=fit?focusFrames(lines,time,p.pace,lockedCue===cueIndex?0:tuning.motion):null;
     const shots=fit?focus.flatMap(frame=>{
       if(!area.width||!area.height)return [];
       const c=get(frame.index),t={from:frame.index,to:frame.index,mix:0,x:c.cx,angle:c.angle*.20*tuning.motion};
-      return safeShots(t,get,readingArea,zoom*frame.scale).map(shot=>({...shot,y:shot.y+frame.y,alpha:frame.alpha}));
+      return safeShots(t,get,readingArea,zoom*frame.scale).map(shot=>{
+        // Reserve some width even when the measured text fills the reading area.
+        const range=Math.min(15,Math.max(0,(readingArea.width-shot.width*amplitude)/2));
+        const drift=clamp((pose.x-c.cx)*readingArea.width*.000035*tuning.motion*(1-rest),-range,range);
+        return {...shot,x:shot.x+drift,y:shot.y+frame.y,zoom:shot.zoom*amplitude,
+          width:shot.width*amplitude,height:shot.height*amplitude,alpha:frame.alpha};
+      });
     }):null;
-    const fallback={x:w*.55,y:h*.45,zoom:zoom*pose.scale,angle,cos:Math.cos(angle),sin:Math.sin(angle),worldX:pose.x,worldY:pose.y};
+    const fallback={x:w*.55,y:h*.45,zoom:zoom*pose.scale*amplitude,angle,cos:Math.cos(angle),sin:Math.sin(angle),worldX:pose.x,worldY:pose.y};
     const dust=backdrop(w,h,{...p,variant},pose,tuning);
     const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
       paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
@@ -602,7 +631,7 @@
         const dx=gx-shot.worldX,dy=gy-shot.worldY,sx=shot.x+(dx*shot.cos-dy*shot.sin)*shot.zoom,sy=shot.y+(dx*shot.sin+dy*shot.cos)*shot.zoom,screenSize=Math.max(g.size,g.advance)*shot.zoom*2;
         if(sx<-screenSize||sx>w+screenSize||sy<-screenSize||sy>h+screenSize)continue;
         const f=state(g,time,p.appearance,quiet,c.timed),entrance=['characters','mist','rise','fade','veil','phrase'].includes(p.appearance)?f.alpha:variant==='script'||variant==='floating'?.3+.7*f.alpha:.03+.97*f.alpha;
-        const opacity=(weight.before*.28+weight.after*.075+weight.active*entrance)*(variant==='stanzas'&&!g.hero?.80:1)*textStrength;
+        const opacity=(weight.before*.28+weight.after*.075+weight.active*entrance)*(g.secondary||variant==='stanzas'&&!g.hero?.80:1)*textStrength;
         if(opacity<.01)continue;
         const liveText=g.readable||g.joined||g.rx>g.size*.83||g.ry>g.size*.83;
         const texture=liveText?null:sprite(g.text,p.light,variant,weight.active>.25),size=g.size*(1+(f.scale-1)*weight.active)*(floating?1+.5*ghost:1),box=size*160/96,kind=variant==='script'&&g.hero?'hero':'body';

@@ -957,7 +957,7 @@
         c.fillStyle=gradient;c.fillRect(0,0,2,192);scene.sky.needsUpdate=true;
       }
     }
-    const slope=Math.tan(camera.fov*Math.PI/360),wetAir=clamp(p.weather);
+    const slope=Math.tan(camera.fov*Math.PI/360),wetAir=NarrativeCore.weatherCoverage(p.weather);
     scene.post.uniforms.viewSlope.value.set(slope*camera.aspect,slope);
     scene.post.uniforms.mistDensity.value=scene.street?.014+.048*wetAir:.018+.065*wetAir;
     const trainX=s.reduced?-14:stationTime*5.2%126-40;
@@ -972,7 +972,7 @@
       scene.trainBeam.material.uniforms.strength.value=wetAir*.043*trainLight;
     }
     const effects=G.effectsQuality??state.qualityLevel;
-    scene.trackWetness.value=clamp(p.weather*1.4);
+    scene.trackWetness.value=wetAir<=.65?wetAir*1.4:.91+(wetAir-.65)*(.09/.35);
     scene.musicLight=s.musicLight||0;
     if(scene.lampMist){
       scene.lampMist.visible=p.weather>.02&&state.qualityLevel>0;
@@ -987,7 +987,7 @@
       const buffer=scene.mirror.getRenderTarget();
       if(scene.mirror.visible&&buffer.width!==mirrorSize)buffer.setSize(mirrorSize,mirrorSize/2);
     }
-    updateRain(scene.rain,t,p.weather,!s.reduced,effects,trainLight?trainNose:Infinity,trainLight);
+    updateRain(scene.rain,t,wetAir*p.weatherDensity,!s.reduced,effects,trainLight?trainNose:Infinity,trainLight);
     const stageTitle=scene.street?'霓虹后巷':'末班雨站';
     const sectionLabel=s.betweenLyrics?(s.section==='outro'?'尾奏':'间奏'):'';
     const vocal=sectionLabel?null:s.line;
@@ -1071,7 +1071,7 @@
     }
     scene.post.uniforms.amount.value=p.platformFocus;
     scene.post.uniforms.aperture.value=p.spatialDepth||0;
-    scene.post.uniforms.bloom.value=p.platformBloom*.64;
+    scene.post.uniforms.bloom.value=p.platformBloom*.64*p.sceneGlow;
     scene.post.uniforms.focus.value=-scene.signView.copy(scene.sign.position).applyMatrix4(camera.matrixWorldInverse).z;
     if(scene.mirror?.visible){
       const {progress,handoff,power}=scene.panel.uniforms;
@@ -1081,7 +1081,7 @@
         quality:state.qualityLevel,
         // Reproject immediately on a new camera, lyric, light or target size.
         sceneKey:[camera.aspect,camera.fov,mirrorSize,p.platformView,p.autoCamera,p.platformLight,
-          p.brightness,p.color,p.weather,s.reduced,scene.boardRevision,scene.surfaces.loaded].join('|'),
+          p.exposure,p.color,wetAir,p.weatherDensity,s.reduced,scene.boardRevision,scene.surfaces.loaded].join('|'),
         // Treat the sub-visible tail of the audio envelope as settled.
         motionKey:[x.toFixed(3),y.toFixed(3),z.toFixed(3),mix.toFixed(4),
           t,scene.train.visible?trainX:0,progress.value,handoff.value,power.value.toFixed(3),scene.musicLight.toFixed(3)].join('|'),

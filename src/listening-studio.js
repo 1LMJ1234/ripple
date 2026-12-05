@@ -113,10 +113,10 @@
   const supportsBackdrop=id=>['standard','immersive','lyrics','vinyl','collage'].includes(id) ||
     id==='stage'&&(LyricLayoutStage.has(stageStyle())||!independent()&&!scenicStage());
   const backdropStyle=id=>modeLyrics(id).backdrop||'cover';
-  function backgroundFrame({time,index},now,wallpaperOnly){
+  function backgroundFrame({time,index},now,wallpaperOnly,sceneOwnsBackground){
     const id=state.lyricStage?'lyrics':mode(), choice=backdropStyle(id);
     const native=id==='immersive'&&sceneAllowed()&&NarrativeCore.ids.includes(state.scene);
-    if (!ready||document.hidden||id!=='lyrics'&&(wallpaperOnly||native)||choice==='off'||!supportsBackdrop(id)) {
+    if (!ready||document.hidden||id!=='lyrics'&&(wallpaperOnly||native||sceneOwnsBackground)||choice==='off'||!supportsBackdrop(id)) {
       LyricBackdrop.frame(null);
       return;
     }
@@ -698,11 +698,11 @@
       ]:[]),
       page('舞台构图',()=>StageCatalog.list(stageGroup).filter(s=>s.group!=='scenic').map(s=>({...action(s.label,()=>set('stageStyle',s.id),stageStyle()===s.id,s.detail),preview:{type:'layout',value:s.id}})),'按光影、文字与对话筛选 · 保留原有舞台'),
       ...(stageStyle()==='folio_paint'?[page('字印入场路径',()=>[['auto','轮换'],['left','左侧滑入'],['right','右侧滑入'],['up','上方落下'],['down','下方升起'],['swing','回摆'],['stamp','盖印']].map(([value,label])=>action(label,()=>setModeLyric('paint',value),(chosen.paint||'auto')===value)),'由歌曲时间推进，倒拖时复现同一姿态')]:[]),
-      ...(['aurora','prism','halo','letterpress','pv'].includes(stageStyle())?[page('舞台粒子细节',()=>[[0,'关闭'],[.6,'轻盈'],[1,'细腻'],[1.5,'丰富']].map(([v,l])=>action(l,()=>set('stageParticle',v),(prefs.stageParticle??1)===v,'独立于背景粒子；暂停时停驻，减少动态时静止')),'微光、光丝与折射细节，沿连续风场运动')]:[]),
+      ...(['aurora','prism','halo','letterpress'].includes(stageStyle())?[page('舞台粒子细节',()=>[[0,'关闭'],[.6,'轻盈'],[1,'细腻'],[1.5,'丰富']].map(([v,l])=>action(l,()=>set('stageParticle',v),(prefs.stageParticle??1)===v,'独立于背景粒子；暂停时停驻，减少动态时静止')),'微光、光丝与折射细节，沿连续风场运动')]:[]),
       ...(!scenicStage()&&!LyricLayoutStage.has(stageStyle())&&!['chat','poem','pv'].includes(stageStyle())?[page('切句运镜',()=>[['follow','连续跟随','在相邻歌词之间平滑移动'],['dolly','纵深推拉','先拉远再靠近下一句 · 电影纵深'],['sweep','横向掠镜','侧向掠过 · 随歌词轻轻回转'],['arc','弧线环游','沿弧形绕行 · 空间转向'],['focus','焦点交接','先后景深交替 · 清晰焦点交给下一句'],['auto','自动编舞','按句长、标点与句序组合镜头']].map(([v,l,d])=>({...action(l,()=>set('cameraShot',v),prefs.cameraShot===v,d),preview:{type:'shot',value:v}})),'选择切句路径，构图保持独立')]:[]),
       ...(!folio&&!scenicStage()&&!['chat','pv','prism','halo','letterpress'].includes(stageStyle())?[page('歌曲氛围',()=>[action('手动设计',()=>set('stageMood','manual'),prefs.stageMood==='manual','保留你选择的舞台颜色'),action('跟随歌词意象',()=>set('stageMood','lyrics'),prefs.stageMood==='lyrics','本地分析歌词意象 · 当前：'+songMood.label+'；不发送歌词')])]:[]),
       ...(stageStyle()==='aurora'&&prefs.stageMood!=='lyrics'?[page('舞台配色',()=>[['cover','跟随封面'],['boreal','青绿与玫紫'],['sunset','落日与海蓝'],['iris','鸢尾与琥珀']].map(([v,l])=>action(l,()=>set('auroraPalette',v),prefs.auroraPalette===v,'颜色缓慢交融，保留文字的清晰区域')))]:[]),
-      ...(stageStyle()==='pv'?[page('PV 风格',()=>[['stanzas','叠句排版','按词组断行 · 大小字和随唱光尘'],['script','金轨大字','横竖交错 · 大小字与金色轨迹'],['floating','浮字远景','淡化旧句 · 衬线字与前后景'],['scatter','散字心象','散字错落 · 金色逐字聚焦'],['flow','流光字幕','字间流动 · 彩色高光与几何远景']].map(([v,l,h])=>({...action(l,()=>set('pvStyle',v),prefs.pvStyle===v,h),preview:{type:'layout',value:'pv-'+v}})),'选择文字构图与镜头风格'),page('PV 表现',()=>[[.65,'轻盈'],[1,'影片原型'],[1.35,'大字冲击']].map(([v,l])=>action(l,()=>set('pvImpact',v),prefs.pvImpact===v,'普通 LRC 按入场节奏排演；有真实逐词时间时同步'))),page('镜头节奏',()=>[[.35,'利落'],[.65,'自然'],[1.1,'绵长']].map(([v,l])=>action(l,()=>set('cameraPace',v),(prefs.cameraPace??.65)===v))),page('镜头幅度',()=>[[0,'静止'],[.65,'影片追镜'],[1.3,'舒展']].map(([v,l])=>action(l,()=>set('cameraStrength',v),(prefs.cameraStrength??.65)===v)))]:[]),
+      ...(stageStyle()==='pv'?[page('PV 风格',()=>[['stanzas','叠句排版','按词组断行 · 大小字和随唱光尘'],['script','金轨大字','横竖交错 · 大小字与金色轨迹'],['floating','浮字远景','淡化旧句 · 衬线字与前后景'],['scatter','散字心象','散字错落 · 金色逐字聚焦'],['flow','流光字幕','字间流动 · 彩色高光与几何远景']].map(([v,l,h])=>({...action(l,()=>set('pvStyle',v),prefs.pvStyle===v,h),preview:{type:'layout',value:'pv-'+v}})),'选择文字构图与镜头风格')]:[]),
       ...(stageStyle()==='aurora'?[page('演出强度',()=>[[.4,'舒缓'],[1.15,'现场'],[1.7,'爆发']].map(([v,l])=>action(l,()=>set('stageImpact',v),prefs.stageImpact===v,'调节空间流速与镜头运动；重音响应使用真实歌曲信号')))]:[]),
       ...(!folio&&!scenicStage()&&!['chat','poem','pv'].includes(stageStyle())?[page('镜头节奏',()=>[[.35,'利落'],[.65,'自然'],[1.1,'绵长']].map(([v,l])=>action(l,()=>set('cameraPace',v),(prefs.cameraPace??.65)===v,'随歌曲时间推进，短句自动缩短过渡'))),page('镜头幅度',()=>[[0,'静止'],[.65,'舒缓'],[1.3,'舒展']].map(([v,l])=>action(l,()=>set('cameraStrength',v),(prefs.cameraStrength??.65)===v)))]:[])
     ]);
@@ -831,6 +831,43 @@
       words:[{text:'风穿过空廊，',startTime:13.3,endTime:14.2},{text:'回声落进留白。',startTime:14.55,endTime:15.5}]}
   ];
   function clearStagePreview(){stagePreview?.destroy();stagePreview=null;}
+  function createPvControls(){
+    const controls=document.createElement('div');
+    controls.className='pv-tuning';
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-label','PV 实时微调');
+    const hint=document.createElement('p');
+    hint.className='setting-note';
+    hint.textContent='字幅与粒子即时预览。镜头节奏在换句时呈现。';
+    controls.append(hint);
+    const fields=[
+      ['pvImpact','歌词字幅',60,140,100],
+      ['cameraPace','镜头节奏',20,120,65],
+      ['cameraStrength','镜头幅度',0,130,65],
+      ['stageParticle','舞台粒子密度',0,150,100]
+    ];
+    for(const [key,label,min,max,fallback] of fields){
+      const row=document.createElement('div'),id='pv-control-'+key;
+      row.innerHTML='<label for="'+id+'"><span>'+label+'</span><output for="'+id+'"></output></label>';
+      const output=row.querySelector('output'),input=document.createElement('input');
+      Object.assign(input,{id,type:'range',min,max,step:5,value:Math.round((prefs[key]??fallback/100)*100)});
+      const update=()=>{
+        output.value=input.value+'%';
+        if(input.getAttribute('aria-valuetext')!==output.value)input.setAttribute('aria-valuetext',output.value);
+        syncRange(input);
+      };
+      input.oninput=()=>{
+        prefs[key]=input.valueAsNumber/100;
+        update();
+        requestVisualPreview();
+      };
+      input.onchange=persist;
+      update();
+      row.append(input);
+      controls.append(row);
+    }
+    return controls;
+  }
   function createStagePreview(){
     const card=document.createElement('section');
     card.className='studio-stage-preview';
@@ -967,6 +1004,7 @@
       return;
     }
     if(isFont)return;
+    if(path==='舞台镜头'&&stageStyle()==='pv')panel.append(createPvControls());
     if(path==='排演预览'){
       stagePreview=createStagePreview();
       panel.append(stagePreview.card);
