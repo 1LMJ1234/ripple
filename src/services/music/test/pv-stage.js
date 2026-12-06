@@ -168,3 +168,30 @@ for(const fps of [30,60]){
  assert.deepEqual(first,anticipation,'The trail birth belongs to the media clock');
 }
 console.log('[PASS] Stable whole-word sweep, immediate short lyrics, focal handoff and bounded media-driven trails');
+
+const dustInput={width:900,height:600,time:1.5,detail:2,quiet:false,depth:1,drift:0,
+  ink:{x:210,y:240,width:470,height:108},safe:[{x:80,y:105,width:210,height:65}]};
+const flow=require('../../../resonance-field').flow;
+const flecks=[];
+const counts=P.dustFrame(dustInput,flow,(...fleck)=>flecks.push(fleck));
+assert(counts.every((count,i)=>count>0&&count<=[22,14,7][i]));
+assert(flecks.every(([x,y])=>!(x>80&&x<290&&y>105&&y<170)));
+assert(flecks.filter(f=>f[5]!==0).every(([x,y])=>!(x>210&&x<680&&y>240&&y<348)));
+const replayedDust=[];
+P.dustFrame(dustInput,flow,(...fleck)=>replayedDust.push(fleck));
+assert.deepEqual(replayedDust,flecks,'Identical media frames have the same dust positions');
+for(const disabled of [{detail:0},{quiet:true}])assert.deepEqual(P.dustFrame({...dustInput,...disabled},flow,()=>assert.fail()),[0,0,0]);
+
+const accent=P.createAccents();
+const hit={start:2.2,x:124,y:36,size:62};
+const sampleAccent=(time,more)=>accent({time,index:0,identity:'track-a',accent:hit,detail:1.5,energy:.6,...more});
+assert.equal(sampleAccent(2.16),null);
+const glint=sampleAccent(2.21);
+assert(glint.count>0&&glint.count<=8&&glint.at===hit.start);
+assert.deepEqual(sampleAccent(2.21,{paused:true}),glint);
+assert.equal(sampleAccent(2.21,{seeking:true}),null);
+assert.equal(sampleAccent(2.3),null);
+assert.equal(sampleAccent(2.19),null);
+assert.equal(sampleAccent(2.23,{identity:'track-b'}),null);
+assert.equal(sampleAccent(2.37,{identity:'track-b'}),null);
+console.log('[PASS] Three bounded dust depths keep the reading area clear; a timed phrase emits once and never replays after a seek or selection');
