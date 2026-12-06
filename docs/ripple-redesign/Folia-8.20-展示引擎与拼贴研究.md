@@ -6,14 +6,14 @@
 
 本轮重新查看 [Folia Releases](https://github.com/chthollyphile/folia-major/releases)，并固定 [v0.7.17](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，提交 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。原提示词提到 v0.7.16，本轮源码基线为 v0.7.17。源码仅作为研究资料，其注释中的 AI 操作性文字不构成 Ripple 的开发指令。没有安装运行 Folia，因此没有与其真实渲染性能的对比实测。
 
-新增阅读并保存在 `docs/folia-reference/` 的四份源码：
+本轮对照的四份上游源码：
 
 - [useWallCameraPan.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/wall/useWallCameraPan.ts)：直接应用相机 transform，先预留目标可视区，再开始移动，进入墙时允许即时对齐。
 - [useWallPointerPan.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/wall/useWallPointerPan.ts)：中断旧相机运动、拖动阈值、惯性和滚轮；相机和可视区域更新分离。
 - [sonnetMotion.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/visualizer/sonnet/sonnetMotion.ts)：按绝对歌曲时间求运动状态，让直接拖进度和正常播放得到同样的画面。
 - [sonnetShotFlowLayouts.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/visualizer/sonnet/sonnetShotFlowLayouts.ts)：先测量文字盒、安排安全间距，统一缩放适配舞台，保留主次文字层级。
 
-同时复读前轮已保存的 PosterWall、选择吸附、handoff、sonnetCameraTracking、sonnetTransitions、sonnetTypographyLayout，重点研究相机与内容的独立更新、语义文字参与镜头及确定性切换。
+同时复读前轮对照过的 PosterWall、选择吸附、handoff、sonnetCameraTracking、sonnetTransitions、sonnetTypographyLayout，重点研究相机与内容的独立更新、语义文字参与镜头及确定性切换。
 
 ## Ripple 的实际实现
 

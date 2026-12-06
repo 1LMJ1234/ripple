@@ -16,7 +16,7 @@
     const skipped = ids.length - snapshot.length;
     state.tracks = state.tracks.filter((track) => !set.has(track.id));
     state.current = currentId ? state.tracks.findIndex((track) => track.id === currentId) : -1;
-    state.playQueue = state.playQueue.filter((id) => !set.has(id));
+    state.playQueue = state.playQueue.filter((slot) => !set.has(typeof slot === 'string' ? slot : slot?.trackId));
     persistLibrary();
     renderTrackList();
     document.getElementById('libraryCount').textContent = state.tracks.length;
