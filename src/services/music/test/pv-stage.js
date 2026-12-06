@@ -184,7 +184,7 @@ for(const disabled of [{detail:0},{quiet:true}])assert.deepEqual(P.dustFrame({..
 
 const accent=P.createAccents();
 const hit={start:2.2,x:124,y:36,size:62};
-const sampleAccent=(time,more)=>accent({time,index:0,identity:'track-a',accent:hit,detail:1.5,energy:.6,...more});
+const sampleAccent=(time,more)=>accent({time,identity:'track-a',voices:[{index:0,accent:hit}],detail:1.5,energy:.6,...more});
 assert.equal(sampleAccent(2.16),null);
 const glint=sampleAccent(2.21);
 assert(glint.count>0&&glint.count<=8&&glint.at===hit.start);
@@ -194,6 +194,12 @@ assert.equal(sampleAccent(2.3),null);
 assert.equal(sampleAccent(2.19),null);
 assert.equal(sampleAccent(2.23,{identity:'track-b'}),null);
 assert.equal(sampleAccent(2.37,{identity:'track-b'}),null);
+const ensembleAccent=P.createAccents();
+const accentInput={identity:'ensemble',voices:[{index:0,accent:hit},{index:1,accent:{...hit,start:2.24}}],detail:1.5,energy:.6};
+assert.equal(ensembleAccent({...accentInput,time:2.16}),null);
+assert.equal(ensembleAccent({...accentInput,time:2.22}).index,0);
+assert.equal(ensembleAccent({...accentInput,time:2.25}).index,0,'Overlapping accents share a single particle budget');
+assert.equal(ensembleAccent({...accentInput,time:2.26,voices:accentInput.voices.slice(1)}),null,'Ending a voice retires its accent');
 console.log('[PASS] Three bounded dust depths keep the reading area clear; a timed phrase emits once and never replays after a seek or selection');
 
 const harmony=[
@@ -220,3 +226,28 @@ assert.equal(mixedTrails({...frame,time:7.80}),null);
 assert.equal(mixedTrails({...frame,time:7.91}),null);
 assert.equal(mixedTrails({...frame,time:8.03,index:2}),null);
 console.log('[PASS] Simultaneous originals retain distinct reading areas and timing, and only an authored common rest anticipates the next cue');
+
+const staggered=[
+  {t:1,text:'Hold the light',words:[{text:'Hold the light',startTime:1,endTime:3.4}]},
+  {t:1.8,text:'另一束光',words:[{text:'另一束光',startTime:1.9,endTime:4.4}]},
+  {t:6,text:'Now the room is still'}
+];
+const before=P.focusFrames(staggered,1.50);
+const approach=P.focusFrames(staggered,1.71);
+assert.equal(before[0].split,0);
+assert(approach[0].split>0&&approach[0].split<1);
+assert.deepEqual(approach.map(frame=>frame.index),[0],'Repositioning never reveals the future voice');
+assert.deepEqual(P.focusFrames(staggered,1.80001).map(({index,lane})=>[index,lane]),[[0,0],[1,1]]);
+const exit=P.focusFrames(staggered,3.48);
+assert(exit[0].alpha>0&&exit[0].alpha<1&&exit[1].split===1);
+const returning=P.focusFrames(staggered,3.70);
+assert.equal(returning[0].index,1);
+assert(returning[0].split>0&&returning[0].split<1);
+assert.equal(P.focusFrames(staggered,3.90)[0].split,0);
+assert.deepEqual(P.focusFrames(staggered,3.48,.65,1,true).map(frame=>frame.index),[1],'A seek into the fade reads only the currently singing voice');
+assert.deepEqual(P.focusFrames(staggered,3.48,.65,0).map(frame=>frame.index),[1],'Reduced motion resolves the same voice without the fade');
+assert.equal(P.authoredTail(staggered,1),staggered[1]);
+const reverseEnd=[{...staggered[0],words:[{...staggered[0].words[0],endTime:4.9}]},staggered[1],staggered[2]];
+assert.equal(P.authoredTail(reverseEnd,1),reverseEnd[0]);
+assert.equal(P.focusFrames(reverseEnd,4.7)[0].index,0);
+console.log('[PASS] Staggered voices enter in their own lanes, follow both authored endings and settle continuously during playback');

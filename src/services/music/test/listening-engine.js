@@ -1,5 +1,23 @@
 'use strict';
 const assert=require('node:assert/strict'),E=require('../../../listening-engine'),G=require('../../../record-geometry');
+const voiced=(t,end,text)=>({t,text,words:[{text,startTime:t,endTime:end}]});
+const carrying=[voiced(1,4.6,'Sustain'),voiced(2,2.7,'Answer'),voiced(3,5,'回声'),voiced(6,8,'Ending')];
+assert.strictEqual(E.vocalOverlaps(carrying),E.vocalOverlaps(carrying));
+assert.deepEqual(E.vocalIndices(carrying,0,1.98),[0]);
+assert.deepEqual(E.vocalIndices(carrying,1,2.42),[0,1]);
+assert.deepEqual(E.vocalIndices(carrying,1,2.7),[0]);
+assert.deepEqual(E.vocalIndices(carrying,2,3.5),[0,2]);
+assert.deepEqual(E.vocalIndices(carrying,2,4.75),[2]);
+assert.deepEqual(E.vocalIndices(carrying,3,6),[3]);
+const noPair=[voiced(1,2.08,'First'),voiced(2,3.2,'Second'),{t:3,text:'Line timing'},
+  {...voiced(3.1,4.1,'Invalid text'),words:[{text:'Other',startTime:3.1,endTime:4.1}]}];
+assert.equal(E.vocalOverlaps(noPair).pairs.size,0,'A tiny timing overlap, inferred timing, and mismatched words do not create voices');
+const spokenPause=[{t:1,text:'Wait here',words:[{text:'Wait',startTime:1,endTime:1.4},{text:'here',startTime:3,endTime:4}]},
+  voiced(1.5,2.8,'One voice during the pause')];
+assert.equal(E.vocalOverlaps(spokenPause).pairs.size,0,'Words sung entirely during another line’s pause stay solo');
+const equalOnset=[voiced(1,5,'Sustain'),voiced(2,4,'Answer'),voiced(2,4.1,'回应')];
+assert.deepEqual(E.vocalIndices(equalOnset,2,2.2),[1,2]);
+assert.deepEqual(E.vocalIndices([],0,2.5),[]);
 const rects=G.layout(5000,-1,1440),field=E.spatialIndex(rects);
 for(const b of [{x:0,y:0,width:1440,height:900},{x:130,y:5700,width:700,height:720},{x:-200,y:-50,width:900,height:720}]){
  const expected=rects.map((r,i)=>({r,i})).filter(({r})=>r.x+r.width>=b.x&&r.x<=b.x+b.width&&r.y+r.height>=b.y&&r.y<=b.y+b.height).map(q=>q.i).sort((a,b)=>a-b);

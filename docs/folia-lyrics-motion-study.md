@@ -159,6 +159,12 @@ Folia 的花火为段落空档安排独立镜头，绘光的入场和退场长�
 
 下一句开始时，当前两条同时交接。只有两条都有真实的结束时间，才用较晚的句尾计算人声留白和短尾光。歌词跳播后立刻按目标时间呈现，减少动态时继续显示真实扫亮。
 
+## 14. PV 的错时合唱
+
+8.100.43 根据不同原文的实际词段识别错时合唱，需要至少 180 毫秒的重叠唱词。句中停顿不计入重叠时长。先起的一条会在第二条入场前移出位置，随后各自扫亮。一条唱完后淡出，另一条继续按原时间唱完并逐步回到中间。两条都有明确的时间时，用较晚的一条判断段落留白。
+
+PV 自动适配在宽窗分两栏、窄窗分上下两行，翻译区预留双行空间。局部细光跟随触发它的声部，两个声部共用同一粒子上限。「合唱信笺」也按这组时序提升或放下声部。跳播直接呈现目标时刻的唱词，减少动态时使用稳定构图和真实扫亮。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts

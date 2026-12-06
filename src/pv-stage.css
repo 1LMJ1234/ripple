@@ -18,6 +18,7 @@ html[data-theme] #performanceStage[data-studio-style="pv"] #performanceExit { bo
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) p { margin:0; }
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) small { display:block; font-size:.85em; }
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) small:empty { display:none; }
+#pvStageCaption[data-overlapping-translation][data-primary="assistive"] { min-block-size:2.89em; }
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"])[data-primary="assistive"] p {
   position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%);
 }

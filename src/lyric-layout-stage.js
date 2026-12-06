@@ -241,10 +241,11 @@
       const engine = root.ListeningEngine;
       const framed = id === 'folio_frames';
       const ensemble = id === 'folio_ensemble';
+      const singers = ensemble ? engine.vocalIndices(lines,index,time) : [];
       if (framed && (previousLines!==lines || previousFrame?.revision!==revision || previousFrame?.id!==id)) chapterMap = chapters(lines);
       const chapter = framed ? chapterMap[index] : null;
       const rest = framed ? restLabels[config.section] || '' : '';
-      const stamp = [id, index, revision, track?.id, translation, companions, size, emptyText, artwork, family, weight, rest].join('|');
+      const stamp = [id, index, singers.join(','), revision, track?.id, translation, companions, size, emptyText, artwork, family, weight, rest].join('|');
       const delta = time - previousFrame?.time;
       const canTransition = !rest && !quiet && !seeking && previousLines === lines && previousFrame?.id === id
         && previousFrame.track === track?.id && previousFrame.seek === seek && previousFrame.revision === revision
@@ -304,17 +305,20 @@
           body.append(group);
           return group;
         }) : null;
-        const peer = ensemble ? engine.cuePeers(lines,index,1)[0] : undefined;
+        const singer = singers.at(-1) ?? index;
+        const peer = singers.length>1 ? singers[0] : undefined;
         const duet = peer!==undefined && document.createElement('div');
         if (duet) duet.className = 'folio-duet';
         const restPreview = rest ? (chapter?.after ?? (index<0&&lines[0]?engine.indexAt(lines,lines[0].t):-1)) : -1;
-        const rows = rest
+        let rows = rest
           ? (restPreview>=0 ? [{index:restPreview,role:'after'}] : [])
-          : framed ? chapterRows(chapter,index)
-            : plan(id,index,lines.length)
-              .filter(row=>!ensemble || row.index===index || row.index===peer || lines[row.index].t!==lines[index]?.t)
-              .map(row=>row.index===peer ? {...row,role:'co-current'} : row);
-        if (duet && !rows.some(row=>row.index===peer)) rows.unshift({index:peer,role:'co-current'});
+          : framed ? chapterRows(chapter,index) : plan(id,index,lines.length);
+        if (ensemble) {
+          rows=rows.filter(row=>singers.includes(row.index)||lines[row.index].t!==lines[index]?.t);
+          for(const voice of singers)if(!rows.some(row=>row.index===voice))rows.push({index:voice});
+          rows.sort((a,b)=>a.index-b.index);
+          rows=rows.map(row=>({...row,role:row.index===singer?'current':row.index===peer?'co-current':'before'}));
+        }
         const hasNext = rows.some(row => row.index === index + 1);
         for (const row of rows) {
           const block = document.createElement('article');
@@ -343,7 +347,7 @@
             if (primary) {
               active = lyric;
               block.setAttribute('aria-current', 'true');
-            } else block.setAttribute('aria-label','同起原文');
+            } else block.setAttribute('aria-label',line.t===lines[index].t?'同起原文':'重叠声部');
             lyric.dir = engine.textDirection(line.text);
             cues.push({node:lyric,line});
             const companionsRows = LyricPresentation.companionRows(companions,line,lines[index+1],translation,hasNext||concurrent);
@@ -365,6 +369,8 @@
           if (row.role === 'after' && !upcoming) upcoming = block;
           if (duet && (primary || concurrent)) {
             if (!duet.parentNode) body.append(duet);
+            const lane=engine.vocalOverlaps(lines).lanes.get(row.index);
+            if(lane!==undefined)block.style.order=String(lane);
             duet.append(block);
             continue;
           }
@@ -424,7 +430,10 @@
         const composed = id === 'folio_loop' || id === 'folio_scatter';
         const kind = entrance || mode.motion;
         const safeKind = composed && active.dir === 'rtl' && kind !== 'words' && !engine.isInk(kind) ? 'phrase' : kind;
-        for (const cue of cues) decorate(cue.node,cue.line,time,lines[index+1],safeKind,id);
+        for (const cue of cues) {
+          const nextIndex=ensemble?engine.indexAt(lines,cue.line.t)+1:index+1;
+          decorate(cue.node,cue.line,time,lines[nextIndex],safeKind,id);
+        }
         composeGeometry(id, activeBody, active);
         if (id === 'folio_loop' && upcoming) {
           const lead = Math.min(.42, (lines[index + 1].t - lines[index].t) * .42);

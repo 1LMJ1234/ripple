@@ -6,6 +6,7 @@
   const cameraEase=n=>{n=clamp(n);return n*n*n*(n*(n*6-15)+10);};
   const unitCache=new Map();
   const inkCache=new WeakMap();
+  const overlapCache=new WeakMap();
   const wordSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'word'}):null;
   const glyphSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   const rtlLetter=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
@@ -109,6 +110,69 @@
       timed.push({at:offsets[at],end:offsets[cursor-1]+1,startTime:word.startTime,endTime:word.endTime});
     }
     return isGap(compact.slice(cursor))?timed:[];
+  }
+  function wordsOverlap(first,second,from,minimum){
+    let a=0,b=0,edge=from,duration=0;
+    while(a<first.length&&b<second.length){
+      const left=first[a],right=second[b];
+      const start=Math.max(left.startTime,right.startTime,edge),end=Math.min(left.endTime,right.endTime);
+      if(end>start){
+        duration+=end-start;
+        if(duration>=minimum)return true;
+        edge=end;
+      }
+      if(left.endTime<=right.endTime)a++;
+      else b++;
+    }
+    return false;
+  }
+  function vocalOverlaps(lines){
+    if(overlapCache.has(lines))return overlapCache.get(lines);
+    const pairs=new Map(),lanes=new Map(),minimum=.18;
+    let previous=[];
+    for(let first=0;first<lines.length;){
+      const time=lines[first]?.t;
+      let index=first;
+      while(index+1<lines.length&&lines[index+1]?.t===time)index++;
+      first=index+1;
+      if(!Number.isFinite(time))continue;
+      const line=lines[index];
+      previous=previous.filter(voice=>voice.end-time>=minimum);
+      // Equal-start groups use their own original voices. Never borrow a third.
+      if(cuePeers(lines,index,1).length){previous=[];continue;}
+      const text=line.text?.trim();
+      if(!text)continue;
+      const words=timedOffsets(line.text,line.words);
+      if(!words.length)continue;
+      const start=Math.max(line.t,words[0].startTime),end=words.at(-1).endTime;
+      if(end-start<minimum)continue;
+      const peer=previous.filter(voice=>voice.text!==text&&
+        Math.min(end,voice.end)-Math.max(start,voice.start)>=minimum&&
+        wordsOverlap(voice.words,words,Math.max(start,voice.start),minimum))
+        .reduce((latest,voice)=>!latest||voice.index>latest.index?voice:latest,null);
+      if(peer){
+        const lane=lanes.get(peer.index)??0;
+        lanes.set(peer.index,lane);
+        lanes.set(index,1-lane);
+        pairs.set(index,{peer:peer.index,until:Math.min(peer.end,end),survivor:peer.end>end?peer.index:index});
+      }
+      // Keep the two longest still-singing candidates across quick interjections.
+      if(!previous.some(voice=>voice.text===text&&voice.end>end)){
+        previous=previous.filter(voice=>voice.text!==text);
+        previous.push({index,start,end,text,words});
+        previous.sort((a,b)=>b.end-a.end||b.index-a.index);
+        previous.length=Math.min(previous.length,2);
+      }
+    }
+    const plan={pairs,lanes};
+    overlapCache.set(lines,plan);
+    return plan;
+  }
+  function vocalIndices(lines,index,time){
+    if(!lines[index])return [];
+    const pair=vocalOverlaps(lines).pairs.get(index);
+    if(pair)return time<pair.until?[pair.peer,index]:[pair.survivor];
+    return [...cuePeers(lines,index,1),index];
   }
   function cuePacing(line,next){
     const start=Number.isFinite(line?.t)?line.t:0;
@@ -421,5 +485,5 @@
     }
     return messages;
   }
-  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
+  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,vocalOverlaps,vocalIndices,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

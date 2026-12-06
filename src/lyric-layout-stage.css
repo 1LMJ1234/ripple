@@ -109,10 +109,13 @@ span.folio-avatar { background:radial-gradient(circle, var(--accent) 0 13%, tran
 .folio-duet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(10px,2.2cqw,26px); align-items:start; }
 [data-layout="folio_ensemble"] .folio-duet > .folio-row {
   box-sizing:border-box; inline-size:100%; max-inline-size:none; margin:0;
-  border-radius:6px 16px 16px; padding:clamp(11px,2.4cqw,26px);
-  background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 11%,var(--bg-raised)),var(--bg-raised) 78%);
+  padding:clamp(11px,2.4cqw,26px);
+  border-color:transparent;
+  box-shadow:none;
+  background:
+    radial-gradient(ellipse closest-side at 38% 42%,color-mix(in srgb,var(--accent) 13%,transparent),transparent),
+    radial-gradient(ellipse closest-side at 46% 54%,color-mix(in srgb,var(--bg-raised) 74%,transparent),transparent);
 }
-[data-layout="folio_ensemble"] .folio-duet > .folio-row[data-role="current"] { border-radius:16px 6px 16px 16px; }
 [data-layout="folio_ensemble"] .folio-duet .folio-line { font-size:clamp(17px,calc(3.15cqw * var(--folio-size)),42px); }
 
 [data-layout="folio_scatter"] .folio-row { inline-size: 100%; text-align: center; }
