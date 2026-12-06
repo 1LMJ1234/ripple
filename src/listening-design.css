@@ -9,6 +9,7 @@ html[data-theme] body.listening-collage[data-playback-view][data-view="player"] 
 body.listening-collage .room-toolbar { left:24px; top:18px; right:370px; }
 body.listening-collage .room-toolbar>#roomBack { color:var(--text-primary); padding:10px 14px; border-radius:14px; background:var(--listening-glass); backdrop-filter:blur(14px); }
 body.listening-collage #playerView #collageViewport { position:fixed; inset:52px 0 0; border:0; mask-image:none; overflow:hidden; touch-action:none; z-index:2; }
+body.listening-collage #collageEmpty { padding-bottom:132px; }
 body.listening-collage #collageViewport::after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.24)); }
 #collageWorld { transition:none!important; will-change:transform; }
 .queue-poster,.browse-poster { transform-origin:center; transition:transform 300ms cubic-bezier(.18,.85,.25,1),box-shadow 240ms; }
