@@ -4,15 +4,15 @@
   let entries=[],rects=[],selected='',selectedInstance='',camera={x:32,y:32},drag=null,preview=null,raf=0,signature='',lastAction=null,cancelNeedle=()=>{};
   let autoFollow=localStorage.getItem('ripple-collage-follow')!=='0', followSuspended=false, initialized=false;
   const nodes=new Map(), keyByTrack=new Map();
-  let hoverTimer=0, outcome=(localStorage.getItem('ripple-collage-outcome')==='single'?'immersive':localStorage.getItem('ripple-collage-outcome'))||'stay',wallRaf=0,wallPaint={x:Infinity,y:Infinity},pointer=null,hoverKey='',hoverBlocked=null;
-  let pointerFrame=0,pointerSample=null,hoverFrame=0;
+  let hoverTimer=0, outcome=(localStorage.getItem('ripple-collage-outcome')==='single'?'immersive':localStorage.getItem('ripple-collage-outcome'))||'stay',wallFrame=null,wallPaint={x:Infinity,y:Infinity},pointer=null,hoverKey='',hoverBlocked=null;
+  let pointerFrame=null,pointerSample=null,hoverFrame=null;
   let cameraTarget=null,velocity={x:0,y:0},lastPan=0,worldBottom=0,field=null,fieldWidth=0,fieldHeight=0,needleFrame=null,needleFrameAt=0;
   const entryByKey=new Map();
   let atmosphere={mode:'off',strength:16,spread:60};
   try{const saved=JSON.parse(localStorage.getItem('ripple-collage-atmosphere-v1')||'{}');atmosphere={mode:saved?.mode==='center'?'center':'off',strength:[8,16,24].includes(saved?.strength)?saved.strength:16,spread:[40,60,80].includes(saved?.spread)?saved.spread:60};}catch{}
-  let atmosphereStamp='',blurSize={width:0,height:0},blurFocus=null,blurTarget=null,blurRaf=0,blurTime=0,blurCamera={...camera},blurFollows=false,blurPaint='',blurTransform='',blurPointer=null;
-  let blurImage=null,artRaf=0,blurPosters=[],blurBackdrop='#e5dfd2';
-  function stopBlur(){cancelAnimationFrame(blurRaf);blurRaf=0;blurTime=0;}
+  let atmosphereStamp='',blurSize={width:0,height:0},blurFocus=null,blurTarget=null,blurRequest=null,blurTime=0,blurCamera={...camera},blurFollows=false,blurPaint='',blurTransform='',blurPointer=null;
+  let blurImage=null,artFrame=null,blurPosters=[],blurBackdrop='#e5dfd2';
+  function stopBlur(){blurRequest?.();blurRequest=null;blurTime=0;}
   function invalidateBlur(){
     blurImage?.invalidate();
     blurPaint='';
@@ -20,7 +20,7 @@
   function coverLoaded(){
     if(!blurImage)return;
     invalidateBlur();
-    if(!artRaf)artRaf=requestAnimationFrame(()=>{artRaf=0;paintBlur();});
+    if(!artFrame)artFrame=UiMotion.requestFrame(()=>{artFrame=null;paintBlur();});
   }
   function syncBlurMaterial(){
     if(!blurImage)return;
@@ -44,13 +44,13 @@
     layer.style.setProperty('--collage-focus-radius',blurFocus.radius.toFixed(1)+'px');
   }
   function blurFrame(now){
-    blurRaf=0;if(!visible()||view!=='collage'||atmosphere.mode!=='center'){stopBlur();return;}
-    const dt=Math.min(40,now-(blurTime||now-16));blurTime=now;
-    const a=motionAllowed()?1-Math.exp(-dt/110):1;
+    blurRequest=null;if(!visible()||view!=='collage'||atmosphere.mode!=='center'){stopBlur();return;}
+    const dt=Math.max(0,Math.min(80,now-(blurTime||now-16)));blurTime=now;
+    const a=motionAllowed()?1-Math.exp(-dt/50):1;
     for(const key of ['x','y','radius'])blurFocus[key]+=(blurTarget[key]-blurFocus[key])*a;
     const remaining=Math.max(...['x','y','radius'].map(key=>Math.abs(blurTarget[key]-blurFocus[key])));
-    if(remaining<.12)blurFocus={...blurTarget};
-    paintBlur();if(remaining>=.12)blurRaf=requestAnimationFrame(blurFrame);else blurTime=0;
+    if(remaining<.5)blurFocus={...blurTarget};
+    paintBlur();if(remaining>=.5)blurRequest=UiMotion.requestFrame(blurFrame);else blurTime=0;
   }
   function placeBlur(){
     const layer=$('#collageCenterBlur');if(!layer||layer.hidden)return;
@@ -71,10 +71,10 @@
     blurTarget={x:follows?r.x+r.width/2+camera.x:w/2,y:follows?r.y+r.height/2+camera.y:h/2,radius};
     if(!blurFocus||!motionAllowed())blurFocus={...blurTarget};
     paintBlur();
-    if(!blurRaf&&visible()&&Math.max(...['x','y','radius'].map(key=>Math.abs(blurTarget[key]-blurFocus[key])))>=.12)blurRaf=requestAnimationFrame(blurFrame);
+    if(!blurRequest&&visible()&&Math.max(...['x','y','radius'].map(key=>Math.abs(blurTarget[key]-blurFocus[key])))>=.5)blurRequest=UiMotion.requestFrame(blurFrame);
   }
   function flushWallPointer(present=true){
-    pointerFrame=0;
+    pointerFrame=null;
     const sample=pointerSample;pointerSample=null;
     if(!sample||view!=='collage'||!visible())return;
     const box=$('#collageViewport').getBoundingClientRect();
@@ -88,10 +88,10 @@
   function queueWallPointer(e,hover=false){
     if(!hover&&atmosphere.mode!=='center')return;
     pointerSample={x:e.clientX,y:e.clientY,time:e.timeStamp,hover};
-    if(!pointerFrame)pointerFrame=requestAnimationFrame(()=>flushWallPointer());
+    if(!pointerFrame)pointerFrame=UiMotion.requestFrame(()=>flushWallPointer());
   }
   function cancelWallPointer(){
-    cancelAnimationFrame(pointerFrame);pointerFrame=0;pointerSample=null;
+    pointerFrame?.();pointerFrame=null;pointerSample=null;
   }
   function releaseBlur(){
     cancelWallPointer();
@@ -113,7 +113,7 @@
     const stamp=[enabled,atmosphere.mode,atmosphere.strength,atmosphere.spread,w,h].join('|');if(stamp===atmosphereStamp)return;atmosphereStamp=stamp;
     layer.hidden=!enabled;viewport.dataset.blur=atmosphere.mode;
     if(layer.hidden){
-      stopBlur();cancelAnimationFrame(artRaf);artRaf=0;
+      stopBlur();artFrame?.();artFrame=null;
       blurImage?.dispose();blurImage=null;
       blurPointer=null;blurFocus=null;blurTarget=null;blurFollows=false;blurPaint='';
       return;
@@ -135,7 +135,7 @@
   const normalize=s=>String(s||'').normalize('NFKC').toLocaleLowerCase();
   function filter(value){
     const next=String(value||'').trim();if(next===query)return;
-    blockHover();cancelAnimationFrame(wallRaf);wallRaf=0;cameraTarget=null;velocity={x:0,y:0};
+    blockHover();stopPan();
     if(!query&&next)queryHome={camera:{...camera},selected,selectedInstance};
     query=next;selected='';selectedInstance='';signature=null;refresh();
     if(!query&&queryHome){camera={...queryHome.camera};selected=queryHome.selected;selectedInstance=queryHome.selectedInstance;queryHome=null;renderWall();}
@@ -149,23 +149,30 @@
   const entryFor=r=>entries[r.index%entries.length];
   const instanceFor=r=>entryFor(r).queueEntryId+'@'+r.tile+(r.index>=entries.length?':fill-'+r.index:'');
   function moveWall(){
-    if(drag?.moved&&pointerSample){cancelAnimationFrame(pointerFrame);flushWallPointer(false);}
+    if(drag?.moved&&pointerSample){pointerFrame?.();flushWallPointer(false);}
     const world=$('#collageWorld');world.style.transform=`translate3d(${camera.x}px,${camera.y}px,0)`;
     if(Math.hypot(camera.x-wallPaint.x,camera.y-wallPaint.y)>64){wallPaint={...camera};renderWall();}
     else placeBlur();
   }
+  function stopPan(){
+    wallFrame?.();wallFrame=null;lastPan=0;cameraTarget=null;velocity={x:0,y:0};
+  }
   function panFrame(now){
-    wallRaf=0;if(!visible()||view!=='collage'){cameraTarget=null;velocity={x:0,y:0};return;}
-    const dt=Math.min(32,now-(lastPan||now-16));lastPan=now;
+    wallFrame=null;if(!visible()||view!=='collage'){stopPan();return;}
+    if(!drag&&!motionAllowed()){
+      if(cameraTarget)camera={...cameraTarget};
+      stopPan();moveWall();renderWall();return;
+    }
+    const dt=Math.max(0,Math.min(32,now-(lastPan||now-16)));lastPan=now;
     if(cameraTarget){const a=drag?.moved?1:1-Math.exp(-dt/70);camera.x+=(cameraTarget.x-camera.x)*a;camera.y+=(cameraTarget.y-camera.y)*a;if(Math.hypot(cameraTarget.x-camera.x,cameraTarget.y-camera.y)<.35){camera={...cameraTarget};cameraTarget=null;}}
     else if(!drag&&Math.hypot(velocity.x,velocity.y)>.15){camera.x+=velocity.x*dt/16;camera.y+=velocity.y*dt/16;const decay=Math.exp(-dt/125);velocity.x*=decay;velocity.y*=decay;}
     moveWall();
-    if(cameraTarget||Math.hypot(velocity.x,velocity.y)>.15)wallRaf=requestAnimationFrame(panFrame);else{renderWall();lastPan=0;}
+    if(cameraTarget||Math.hypot(velocity.x,velocity.y)>.15)wallFrame=UiMotion.requestFrame(panFrame);else{renderWall();lastPan=0;}
   }
-  function panTo(point,immediate=false){cameraTarget=point;velocity={x:0,y:0};if(immediate||!motionAllowed()){camera={...point};cameraTarget=null;moveWall();renderWall();}else if(!wallRaf)wallRaf=requestAnimationFrame(panFrame);}
+  function panTo(point,immediate=false){cameraTarget=point;velocity={x:0,y:0};if(immediate||!motionAllowed()){stopPan();camera={...point};moveWall();renderWall();}else if(!wallFrame)wallFrame=UiMotion.requestFrame(panFrame);}
   function cancelHover(){
-    clearTimeout(hoverTimer);cancelAnimationFrame(hoverFrame);
-    hoverTimer=0;hoverFrame=0;hoverKey='';
+    clearTimeout(hoverTimer);hoverFrame?.();
+    hoverTimer=0;hoverFrame=null;hoverKey='';
   }
   function blockHover(){
     cancelHover();
@@ -193,12 +200,12 @@
     if(hit)hoverTimer=setTimeout(()=>{
       hoverTimer=0;
       const preview=()=>{
-        hoverFrame=0;
+        hoverFrame=null;
         const hovered=nodes.get(hit);
         if(hovered&&!drag&&hoverKey===hit&&view==='collage'&&visible())select(hovered.dataset.entry,hit);
       };
       // A new pointer sample can arrive just before the dwell timer expires.
-      if(pointerFrame)hoverFrame=requestAnimationFrame(preview);else preview();
+      if(pointerFrame)hoverFrame=UiMotion.requestFrame(preview);else preview();
     },Math.max(0,140-(performance.now()-p.time)));
   }
   const current=()=>state.tracks[state.current];
@@ -327,7 +334,7 @@
     RecordRoom.leave();
     view=next==='collage'?'collage':'single';document.body.dataset.playbackView=view;
     syncAtmosphere();
-    blockHover();if(view!=='collage'){cancelAnimationFrame(wallRaf);wallRaf=0;cameraTarget=null;velocity={x:0,y:0};}
+    blockHover();if(view!=='collage')stopPan();
     $('#collageViewport').hidden=view!=='collage';$('#collageSearchBar').hidden=view!=='collage';$('#collageTools').hidden=view!=='collage';
     $('#collageHeading').hidden=view!=='collage';
     document.body.classList.remove('active');document.body.removeAttribute('aria-pressed');
@@ -439,7 +446,7 @@
       const now=performance.now(),dt=Math.max(8,now-drag.lastTime);
       velocity={x:Math.max(-28,Math.min(28,(e.clientX-drag.lastX)*16/dt)),y:Math.max(-28,Math.min(28,(e.clientY-drag.lastY)*16/dt))};
       drag.lastX=e.clientX;drag.lastY=e.clientY;drag.lastTime=now;cameraTarget={x:drag.cx+dx,y:drag.cy+dy};
-      if(!wallRaf)wallRaf=requestAnimationFrame(panFrame);
+      if(!wallFrame)wallFrame=UiMotion.requestFrame(panFrame);
       queueWallPointer(e);
     });
     collage.addEventListener('pointerup',e=>{
@@ -448,7 +455,7 @@
       if(!motionAllowed()||performance.now()-drag.lastTime>80)velocity={x:0,y:0};
       drag=null;blockHover();
       if(e.pointerType==='touch')releaseBlur();
-      if(!wallRaf&&Math.hypot(velocity.x,velocity.y)>.15)wallRaf=requestAnimationFrame(panFrame);
+      if(!wallFrame&&Math.hypot(velocity.x,velocity.y)>.15)wallFrame=UiMotion.requestFrame(panFrame);
     });
     collage.addEventListener('click',e=>{
       if(!suppressDragClick||!e.detail)return;
@@ -474,7 +481,7 @@
     const originalSelect=selectTrack;selectTrack=function(...args){const prior=current();if(state.tracks[args[0]]?.id!==prior?.id)cancelNeedle();const result=originalSelect(...args);if(current()?.id!==prior?.id){RecordRoom.animateSelection(prior,current(),window.__rippleLoadingRecord);}refresh();if(current()?.id!==prior?.id&&view==='collage'&&autoFollow&&!followSuspended&&!query)focusCurrent();return result;};
     const originalQueue=persistPlayQueue;persistPlayQueue=function(...args){const result=originalQueue(...args);refresh();return result;};
     audio.addEventListener('play',()=>{if(!raf)raf=requestAnimationFrame(tick);});for(const event of ['pause','seeked','loadedmetadata','timeupdate'])audio.addEventListener(event,frame);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){syncAtmosphere();cancelNeedle();cancelAnimationFrame(raf);raf=0;cancelAnimationFrame(wallRaf);wallRaf=0;cameraTarget=null;velocity={x:0,y:0};drag=null;blockHover();}else refresh();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){syncAtmosphere();cancelNeedle();cancelAnimationFrame(raf);raf=0;stopPan();drag=null;blockHover();}else refresh();});
     collage.addEventListener('wheel',e=>{e.preventDefault();followSuspended=true;blockHover();const base=cameraTarget||camera,unit=e.deltaMode===1?16:e.deltaMode===2?collage.clientHeight:1;panTo({x:base.x-e.deltaX*unit,y:base.y-e.deltaY*unit});queueWallPointer(e);},{passive:false});
     new ResizeObserver(()=>{fieldWidth=0;needleFrame=null;refresh();frame();}).observe($('#playerView'));
     const originalView=switchView;switchView=function(...args){if(args[0]!=='player'){cancelNeedle();RecordRoom.leave();}const result=originalView(...args);refresh();return result;};
@@ -482,5 +489,5 @@
   }
   window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,frame,positionNeedle,
     get view(){return view;},get mode(){return mode;},get style(){return style;},
-    inspect:()=>({view,mode,style,entries:entries.length,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf,blurImage:blurImage?.inspect()||null,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,preview,raf,wallRaf,hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
+    inspect:()=>({view,mode,style,entries:entries.length,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf:Number(Boolean(blurRequest)),blurImage:blurImage?.inspect()||null,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,preview,raf,wallRaf:Number(Boolean(wallFrame)),hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
 })();

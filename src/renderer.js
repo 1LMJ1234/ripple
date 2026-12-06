@@ -3844,6 +3844,7 @@ async function refreshOnlineTrackStream(track, options = {}) {
 function setPlaying(playing) {
   const changed=state.playing!==playing;
   state.playing = playing;
+  if (!playing) clearPlayerLyricHandoff();
   document.body.classList.toggle('is-playing', playing);
   resetRenderWindow();
   adaptiveSceneQuality.reset();
@@ -12009,12 +12010,15 @@ function clearPlayerLyricHandoff() {
 
 function beginPlayerLyricHandoff(previous, line, next, time) {
   clearPlayerLyricHandoff();
-  if (!previous?.text || !line?.text || !state.playing || audio.seeking || !motionAllowed()
+  if (!previous?.text || !line?.text || previous.text === line.text || !state.playing || state.draggingSeek || audio.seeking || !motionAllowed()
     || time - line.t > .18 || state.activeView !== 'player' || state.lyricStage
     || document.body.classList.contains('narrative-active')) return;
   const mode = MusicSpace.mode;
-  const host = mode === 'standard' ? $('#miniLyric') : mode === 'immersive' ? $('#focusLyric') : null;
-  if (!host?.getClientRects().length || MusicSpace.view !== 'single') return;
+  if (MusicSpace.view !== 'single' || !['standard','immersive'].includes(mode)) return;
+  const visible = node => node?.getClientRects().length && getComputedStyle(node).visibility === 'visible';
+  const mini = mode === 'standard' ? $('#miniLyric') : null;
+  const host = visible(mini) ? mini : $('#focusLyric');
+  if (!visible(host)) return;
   const style = ListeningStudio.handoffStyle();
   const timing = LyricPresentation.handoffTiming(line.t, next?.t ?? line.t + 5, previous.t, style);
   if (!timing.enter) return;
@@ -12036,7 +12040,7 @@ function beginPlayerLyricHandoff(previous, line, next, time) {
   host.append(ghost);
   playerLyricHandoff = { host, ghost, timing, start: line.t, mode, style, direction: ListeningEngine.textDirection(line.text) === 'rtl' ? -1 : 1 };
   if (style === 'glide' && timing.enter >= .14) {
-    const target = mode === 'immersive' ? $('#focusLyricMain') : host.querySelector('.studio-line');
+    const target = host === mini ? host.querySelector('.studio-line') : $('#focusLyricMain');
     window.ParticleMotes?.lyricHandoff(target, playerLyricHandoff.direction, state.visualFeatures?.onsetConfidence);
   }
   paintPlayerLyricHandoff(time);
@@ -12045,8 +12049,8 @@ function beginPlayerLyricHandoff(previous, line, next, time) {
 function paintPlayerLyricHandoff(time = MusicSpace.clock() - ListeningTools.offset() / 1000) {
   if (!playerLyricHandoff) return;
   const { host, ghost, timing, start, mode, style, direction } = playerLyricHandoff;
-  const frame = motionAllowed() && !document.hidden && !audio.seeking && state.activeView === 'player' && !state.lyricStage
-    && !document.body.classList.contains('narrative-active') && MusicSpace.mode === mode && ListeningStudio.handoffStyle() === style
+  const frame = motionAllowed() && !document.hidden && state.playing && !state.draggingSeek && !audio.seeking && state.activeView === 'player' && !state.lyricStage
+    && !document.body.classList.contains('narrative-active') && MusicSpace.view === 'single' && MusicSpace.mode === mode && ListeningStudio.handoffStyle() === style
     ? LyricPresentation.handoffFrame(timing, time - start, direction) : null;
   if (frame) LyricPresentation.paintHandoff(host, ghost, frame);
   else clearPlayerLyricHandoff();

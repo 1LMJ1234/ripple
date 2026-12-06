@@ -49,6 +49,10 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
     report.ok=true;return;
   }
   await importAudio();report.audio={fixtures:'Real local WAV imports; synthetic calibration signals, not commercial recordings',gain:0};
+  if(mode==='motion'){
+    await require('./qa-motion-feedback')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
+    report.ok=true;return;
+  }
   if(mode==='bamboo'){
     await require('./qa-bamboo')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,click,seek,root,out});
     report.ok=true;return;

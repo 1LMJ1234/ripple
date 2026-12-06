@@ -121,6 +121,7 @@ const handoff = P.handoffTiming(4, 6, 2, 'glide');
 const first = P.handoffFrame(handoff, .02);
 const later = P.handoffFrame(handoff, .12);
 assert(first.inX>later.inX && first.outOpacity>later.outOpacity && first.inOpacity<later.inOpacity);
+assert(first.inOpacity>=.78 && first.outOpacity<.44 && first.outX<0, 'The new lyric takes focus immediately while the previous cue leaves the reading axis');
 assert.equal(first.inX,-P.handoffFrame(handoff,.02,-1).inX);
 assert.equal(P.handoffFrame(handoff,.33),null);
 assert.equal(P.handoffTiming(1,1.08,0).enter,0);

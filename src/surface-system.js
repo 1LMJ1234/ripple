@@ -6,11 +6,11 @@
     '#trackDetailOverlay.show','#shortcutOverlay.show','#queueDrawer.open','#effectPanel.open'
   ];
   function install(){
-    let pending=0,menuPending=0,target=null,point=null,press=null,reflected=null,dismissing=false;
+    let pending=null,menuPending=null,target=null,point=null,press=null,reflected=null,dismissing=false;
     let illuminated=null,lightTarget=null,lightingKey='',lightingRig=null,released=null;
     const glint=document.createElement('control-glint');
     const film=document.createElement('control-film');
-    let rebound=null;
+    let rebound=null,filmShift='';
     glint.append(film);
     glint.className='control-glint';
     glint.setAttribute('aria-hidden','true');
@@ -85,10 +85,15 @@
         node.append(glint);illuminated=node;
         labelUpdates.observe(node,{childList:true});
       }
-      const percent=(value,size)=>Math.round(Math.max(0,Math.min(1,value/size))*100)+'%';
-      const localX=percent(x-box.left,box.width),localY=percent(y-box.top,box.height);
-      if(glint.style.getPropertyValue('--contact-x')!==localX)glint.style.setProperty('--contact-x',localX);
-      if(glint.style.getPropertyValue('--contact-y')!==localY)glint.style.setProperty('--contact-y',localY);
+      const fraction=(value,size)=>Math.max(0,Math.min(1,value/size));
+      const localX=fraction(x-box.left,box.width),localY=fraction(y-box.top,box.height);
+      const rimX=Math.round(localX*100)+'%',rimY=Math.round(localY*100)+'%';
+      if(glint.style.getPropertyValue('--contact-x')!==rimX)glint.style.setProperty('--contact-x',rimX);
+      if(glint.style.getPropertyValue('--contact-y')!==rimY)glint.style.setProperty('--contact-y',rimY);
+      // Keep the painted film centred on the pointer in the control's own box,
+      // even while a page transition is scaling that box on screen.
+      const shift=`${((localX-.5)*glint.clientWidth).toFixed(1)}px ${((localY-.5)*glint.clientHeight).toFixed(1)}px`;
+      if(filmShift!==shift){filmShift=shift;film.style.translate=shift;}
       glint.dataset.state=phase;
     }
     function lift(node,x,y,hover,direction){
@@ -113,7 +118,7 @@
       if(!press||(event&&press.id!==event.pointerId))return;
       const {node,id,direction}=press;press=null;
       delete node.dataset.surfacePress;
-      cancelAnimationFrame(pending);pending=0;
+      cancelPointerFrame();
       released=null;
       const accepted=!quiet()&&event?.type==='pointerup'&&controlAt(document.elementFromPoint(event.clientX,event.clientY))===node;
       if(accepted){
@@ -143,7 +148,7 @@
         details.open=false;
       }
     },true);
-    const followAnchors=()=>{if(menuPending||!menus.some(m=>m.details.open))return;menuPending=requestAnimationFrame(()=>{menuPending=0;menus.forEach(m=>m.position());});};
+    const followAnchors=()=>{if(menuPending||!menus.some(m=>m.details.open))return;menuPending=UiMotion.requestFrame(()=>{menuPending=null;menus.forEach(m=>m.position());});};
     window.addEventListener('resize',followAnchors,{passive:true});
     document.addEventListener('scroll',followAnchors,{capture:true,passive:true});
     document.addEventListener('keydown',event=>{
@@ -172,8 +177,9 @@
     }).observe(document.body,{attributes:true,attributeFilter:[...route,'data-scene','data-studio-stage','class']});
     syncLighting();
     const surfaces='.titlebar-tools,.sidebar,.effect-panel,.queue-drawer,.transport,.mini-player,.deck-console,.performance-footer,.narrative-toolbar,[data-optical-popup]:popover-open,.room-submenu-body';
+    function cancelPointerFrame(){pending?.();pending=null;}
     function stopReflection(detach=false){
-      cancelAnimationFrame(pending);pending=0;target=null;
+      cancelPointerFrame();target=null;
       reflected?.classList.remove('liquid-engaged');reflected=null;
       lightTarget=null;clearGlint(detach===true);
     }
@@ -183,7 +189,7 @@
       const node=controlAt(event.target);
       if(!node||quiet())return;
       release();
-      cancelAnimationFrame(pending);pending=0;
+      cancelPointerFrame();
       rebound?.cancel();
       const {clientX:x,clientY:y,pointerId:id}=event;
       press={node,id,startX:x,startY:y,direction:null};
@@ -211,8 +217,8 @@
       if(!node&&!contact){if(target||reflected||illuminated)stopReflection();return;}
       target=node;lightTarget=contact;point={x:event.clientX,y:event.clientY};
       if(pending)return;
-      pending=requestAnimationFrame(()=>{
-        pending=0;
+      pending=UiMotion.requestFrame(()=>{
+        pending=null;
         if(quiet()){stopReflection(true);return;}
         if(lightTarget)shine(lightTarget,point.x,point.y,lightTarget===press?.node?'press':'hover');
         else clearGlint();
@@ -279,7 +285,7 @@
       const rect=node.getBoundingClientRect();
       if(rect.width>0&&rect.height>0)ParticleMotes.interact(node,rect.x+rect.width/2,rect.y+rect.height/2,null,'selection');
     },true);
-    function reset(){release();released=null;stopReflection(true);cancelAnimationFrame(menuPending);menuPending=0;}
+    function reset(){release();released=null;stopReflection(true);menuPending?.();menuPending=null;}
     document.documentElement.addEventListener('pointerleave',()=>{
       if(press?.id==='keyboard')return;
       if(press)markPress(false);

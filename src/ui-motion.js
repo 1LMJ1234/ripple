@@ -5,6 +5,39 @@
   function motionProfile(style='fluid'){
     return motionProfiles[Object.hasOwn(motionProfiles,style)?style:'fluid'];
   }
+  function createFrameBatch({next, cancel, later, cancelLater, now, reportError}, deadline = 80) {
+    let pending = null;
+    function release(batch) {
+      pending = null;
+      cancel(batch.frame);
+      if (batch.timer) cancelLater(batch.timer);
+    }
+    function paint(batch, time) {
+      if (pending !== batch) return;
+      release(batch);
+      for (const job of batch.jobs) {
+        batch.jobs.delete(job);
+        try { job.callback(time); }
+        catch (error) { reportError(error); }
+      }
+    }
+    return function request(callback) {
+      if (!pending) {
+        const batch = pending = { jobs: new Set(), frame: 0, timer: 0 };
+        batch.frame = next(time => paint(batch, time));
+        // Use one deadline for all pending input and transition work. A display
+        // callback that never arrives must not retain the previous input state.
+        batch.timer = later(() => paint(batch, now()), deadline);
+      }
+      const batch = pending;
+      const job = { callback };
+      batch.jobs.add(job);
+      return () => {
+        batch.jobs.delete(job);
+        if (pending === batch && !batch.jobs.size) release(batch);
+      };
+    };
+  }
   // Counter the container's FLIP scale so controls and text keep their shape.
   function counterScaleFrames(x, y, steps = 12) {
     const sx = Math.max(.1, Number.isFinite(x) ? x : 1), sy = Math.max(.1, Number.isFinite(y) ? y : 1);
@@ -103,12 +136,17 @@
     });
     return {frames,velocity,point};
   }
-  if (typeof module === 'object' && module.exports) { module.exports = { createAnimator, createMarkerMotion,counterScaleFrames,motionProfile,artworkPath }; return; }
+  if (typeof module === 'object' && module.exports) { module.exports = { createAnimator, createFrameBatch, createMarkerMotion,counterScaleFrames,motionProfile,artworkPath }; return; }
   const profile=()=>motionProfile(state.motionStyle),timing=kind=>profile()[kind]||profile().page;
   function applyProfile(){const p=profile();for(const key of ['hover','menu','exit','page','lyric','mode','artwork','scene'])document.documentElement.style.setProperty('--motion-'+key,p[key]+'ms');document.documentElement.style.setProperty('--motion-ease',p.easing);document.documentElement.style.setProperty('--spring',p.easing);document.documentElement.style.setProperty('--ui-ease-flow',p.easing);}
+  const requestFrame = createFrameBatch({
+    next: callback => requestAnimationFrame(callback), cancel: id => cancelAnimationFrame(id),
+    later: (callback, delay) => root.setTimeout?.(callback, delay), cancelLater: id => root.clearTimeout?.(id),
+    now: () => performance.now(), reportError: error => root.reportError(error)
+  });
   const animator = createAnimator(undefined,()=>profile().easing);
   const moveMarker=createMarkerMotion(animator);
-  let indicator, navigation, installed = false, artwork=null, ghostFrame = 0, categoryFrame = 0, spaceCommit=false;
+  let indicator, navigation, installed = false, artwork=null, ghostFrame = null, categoryFrame = null, spaceCommit=false;
   const muted = new Set();
   const segments = [];
   const allowed = () => typeof motionAllowed === 'function' && motionAllowed() && document.visibilityState === 'visible';
@@ -127,7 +165,7 @@
     node.classList.add('motion-artwork-muted');muted.add(node);
   }
   function clearArtwork() {
-    cancelAnimationFrame(ghostFrame); ghostFrame = 0;
+    ghostFrame?.(); ghostFrame = null;
     const moving=artwork;artwork=null;
     if(moving){
       root.clearTimeout?.(moving.deadline);
@@ -173,7 +211,7 @@
     const opacity=displayed?Number(getComputedStyle(previous.copy).opacity):1;
     const copy=displayed?previous.copy:artworkCopy(source);
     if(displayed){
-      cancelAnimationFrame(ghostFrame);ghostFrame=0;
+      ghostFrame?.();ghostFrame=null;
       root.clearTimeout?.(previous.deadline);
       artwork=null;animator.cancel(copy);previous.stopTrail?.();previous.release?.();previous.resolve?.();unmuteArtwork();
     }else{
@@ -186,14 +224,14 @@
   function moveArtwork(snapshot, reference, duration=timing('artwork'),immediate=false) {
     if(!snapshot)return Promise.resolve();
     if(snapshot.completion)return snapshot.completion;
-    cancelAnimationFrame(ghostFrame);ghostFrame=0;
+    ghostFrame?.();ghostFrame=null;
     return snapshot.completion=new Promise(resolve=>{
       snapshot.resolve=resolve;
       // Cleanup must also run when a compositor flight never dispatches finish.
       snapshot.deadline=root.setTimeout?.(()=>{if(artwork===snapshot)clearArtwork();},duration+80);
       const start=()=>{
         if(artwork!==snapshot){resolve();return;}
-        ghostFrame=0;
+        ghostFrame=null;
         if(!allowed()||state.tracks[state.current]?.id!==snapshot.trackId){clearArtwork();return;}
         const destination=artworkSurface(reference);
         const {from,copy,radius,velocity,opacity}=snapshot;
@@ -219,7 +257,7 @@
           ()=>snapshot.animation.effect?.getComputedTiming().progress??0
         );
       };
-      if(immediate)start();else ghostFrame=requestAnimationFrame(start);
+      if(immediate)start();else ghostFrame=requestFrame(start);
     });
   }
   const spaceControls='#play,#previous,#next,#likeButton,#seek,#queueButton,#listeningToolsButton,#playbackRate,#volumeMute';
@@ -388,11 +426,11 @@
     return new Map(animator.entries().map(node => { const style = getComputedStyle(node); return [node, { opacity: style.opacity, translate: style.translate }]; }));
   }
   function category(previous, next, snapshots) {
-    cancelAnimationFrame(categoryFrame); categoryFrame = 0; animator.clear('category');
+    categoryFrame?.(); categoryFrame = null; animator.clear('category');
     updateSegments();
     if (previous === next || !allowed() || !document.querySelector('#effectPanel.open')) return;
-    categoryFrame = requestAnimationFrame(() => {
-      categoryFrame = 0;
+    categoryFrame = requestFrame(() => {
+      categoryFrame = null;
       if (!allowed() || state.panelTab !== next || !document.querySelector('#effectPanel.open')) return;
       const ceiling = document.querySelector('.panel-navigation').getBoundingClientRect().bottom;
       for (const node of document.querySelectorAll('#effectPanel > [data-panel-section]:not(.panel-section-hidden)')) {
@@ -491,7 +529,7 @@
     const active = navigation.querySelector('.nav-item.active'); if (!active) return;
     moveMarker(indicator,{x:active.offsetLeft,y:active.offsetTop,width:active.offsetWidth,height:active.offsetHeight},timing('page'),immediate||!allowed());
   }
-  function cancel() { animator.clear(); cancelAnimationFrame(categoryFrame); categoryFrame = 0; clearArtwork(); }
+  function cancel() { animator.clear(); categoryFrame?.(); categoryFrame = null; clearArtwork(); }
   /* 全应用唯一的 View Transition 入口。
      之前 listening-design 与 room-experience 各自调用 document.startViewTransition，
      同一次切换里可能同时存在两个快照（旧快照还没结束就被新快照顶掉，表现为闪一下）。
@@ -525,6 +563,6 @@
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { if (!allowed()) cancel(); updateIndicator(true); });
     new MutationObserver(() => { if (!allowed()) cancel(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
-  root.UiMotion = { motionProfile,timing,applyProfile,counterScaleFrames, install, preparePage, page, prepareCategory, category, content, rows, prepareQueue, queueRows, focusText, prepareMode, mode, updateIndicator, captureArtwork, moveArtwork, prepareSpace, commitSpace, finishSpace, cancelSpace, captureTrack, finishTrack, playbackIcon, cancel, viewTransition, transitioning,
+  root.UiMotion = { motionProfile,timing,applyProfile,counterScaleFrames, requestFrame, install, preparePage, page, prepareCategory, category, content, rows, prepareQueue, queueRows, focusText, prepareMode, mode, updateIndicator, captureArtwork, moveArtwork, prepareSpace, commitSpace, finishSpace, cancelSpace, captureTrack, finishTrack, playbackIcon, cancel, viewTransition, transitioning,
     status: () => ({ ...animator.status(), artwork: !!artwork, space: animator.entries('space').length, outgoing: document.querySelectorAll('.motion-outgoing').length, pending: Number(!!categoryFrame) + Number(!!ghostFrame), transition: Boolean(viewTask) }) };
 })(typeof window !== 'undefined' ? window : globalThis);

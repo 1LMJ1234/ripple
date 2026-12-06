@@ -1,6 +1,6 @@
 {
   "name": "ripple-music",
-  "version": "8.100.39",
+  "version": "8.100.40",
   "description": "Ripple — 声音可见，光即界面。",
   "main": "src/main.js",
   "author": "Ripple",

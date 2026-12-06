@@ -201,8 +201,11 @@ html[data-theme] body :is(button.primary-button,button.secondary-button,button.s
   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite:exclude;
 }
 .control-glint > control-film {
-  background:radial-gradient(ellipse 58px 39px at var(--contact-x,50%) var(--contact-y,50%),color-mix(in srgb,var(--contact-tint) 30%,transparent),color-mix(in srgb,var(--contact-tint) 11%,transparent) 43%,transparent 95%);
-  transform-origin:var(--contact-x,50%) var(--contact-y,50%);
+  inset:-56px -74px;
+  border-radius:0;
+  background:radial-gradient(ellipse 58px 39px,color-mix(in srgb,var(--contact-tint) 30%,transparent),color-mix(in srgb,var(--contact-tint) 11%,transparent) 43%,transparent 95%);
+  transform-origin:center;
+  will-change:translate,opacity,transform;
   transition-property:opacity,transform;
 }
 .control-glint[data-state="hover"] > control-film { opacity:var(--contact-hover-opacity); }
@@ -217,7 +220,7 @@ body.mat-liquid .control-glint::before {
     radial-gradient(ellipse 34px 24px at calc(100% - var(--contact-x,50%)) calc(100% - var(--contact-y,50%)),color-mix(in srgb,var(--room-bounce) 53%,transparent),transparent);
 }
 body.mat-frosted .control-glint > control-film {
-  background:radial-gradient(ellipse 72px 55px at var(--contact-x,50%) var(--contact-y,50%),color-mix(in srgb,var(--contact-tint) 23%,transparent),transparent 95%);
+  background:radial-gradient(ellipse 72px 55px,color-mix(in srgb,var(--contact-tint) 23%,transparent),transparent 95%);
 }
 .control-glint[data-state="hover"]::before { opacity:calc(.34 * var(--ui-light-strength,1)); }
 .control-glint[data-state="press"]::before { opacity:calc(.76 * var(--ui-light-strength,1)); }

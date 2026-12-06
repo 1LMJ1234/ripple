@@ -5,13 +5,15 @@
   let snapshot=null,snapshotAnimation=null,snapshotAt=0,snapshotDirection=1;
   let snapshotDeadline=0;
   let incomingScene=[];
-  let atmosphereSnapshot=null,atmosphereAnimation=null;
-  let stageCopy=null,stageAnimations=[],stagePending=null,lastStageCue='';
+  let atmosphereSnapshot=null,atmosphereAnimation=null,atmosphereDeadline=0;
+  let stageCopy=null,stageAnimations=[],stagePending=null,stageDeadline=0,lastStageCue='';
   const stageRenderers=new Map();
   const stageSurface=':is(.folio-stage,.bound-book,#chatStage,#pvStageCaption,.performance-poem):not([hidden])';
   function clearStage(keep){
+    window.clearTimeout?.(stageDeadline);
+    stageDeadline=0;
     if(stagePending){
-      cancelAnimationFrame(stagePending.frame);
+      stagePending.cancelFrame?.();
       stagePending.hold?.cancel();
       stagePending=null;
     }
@@ -98,43 +100,48 @@
     const incoming=stage.querySelector(stageSurface);
     const hold=incoming?.animate?.([{opacity:0},{opacity:0}],{duration:1,fill:'both'});
     hold?.pause();
-    const pending=stagePending={hold,frame:0};
+    const pending=stagePending={hold,cancelFrame:null};
     const deadline=performance.now()+750;
     function present(now){
       if(stagePending!==pending)return;
       if(stage.hidden||document.hidden){cancelStage();return;}
       if(now<deadline&&!ready()){
-        pending.frame=requestAnimationFrame(present);
+        pending.cancelFrame=window.UiMotion.requestFrame(present);
         return;
       }
       pending.hold?.cancel();
       stagePending=null;
       animateStage(stage);
     }
-    pending.frame=requestAnimationFrame(present);
+    pending.cancelFrame=window.UiMotion.requestFrame(present);
   }
   function animateStage(stage){
     const incoming=stage.querySelector(stageSurface);
     const duration=window.UiMotion?.timing('mode')||280;
-    const easing='cubic-bezier(.36,0,.28,1)';
+    const easing='cubic-bezier(.28,.28,.22,1)';
+    const travel=window.UiMotion?.motionProfile?.(typeof state==='undefined'?undefined:state.motionStyle).travel??8;
     if(incoming){
       const opacity=Number(getComputedStyle(incoming).opacity);
       const frames=stageCopy?[
-        {opacity:0,translate:'0 7px',filter:'blur(1.25px)'},
-        {opacity:.65*opacity,translate:'0 2px',filter:'blur(.35px)',offset:.44},
-        {opacity,translate:'0 0',filter:'blur(0px)'}
-      ]:[{opacity:opacity*.68,translate:'0 7px'},{opacity,translate:'0 0'}];
+        {opacity:0,translate:`0 ${travel}px`},
+        {opacity:.81*opacity,translate:`0 ${travel*.25}px`,offset:.34},
+        {opacity,translate:'0 0'}
+      ]:[{opacity:opacity*.76,translate:`0 ${travel*.7}px`},{opacity,translate:'0 0'}];
       stageAnimations.push(incoming.animate(frames,{duration,easing,fill:'backwards'}));
     }
     if(stageCopy)stageAnimations.push(stageCopy.animate([
-      {opacity:1,translate:'0 0',filter:'blur(0px)'},
-      {opacity:.72,translate:'0 -2px',filter:'blur(.45px)',offset:.43},
-      {opacity:0,translate:'0 -6px',filter:'blur(1.25px)'}
+      {opacity:1,translate:'0 0'},
+      {opacity:.43,translate:`0 ${-travel*.3}px`,offset:.34},
+      {opacity:0,translate:`0 ${-travel*.8}px`}
     ],{duration,easing,fill:'backwards'}));
     const batch=stageAnimations;
-    Promise.allSettled(batch.map(animation=>animation.finished)).then(()=>{if(batch===stageAnimations)cancelStage();});
+    const finish=()=>{if(batch===stageAnimations)cancelStage();};
+    stageDeadline=window.setTimeout?.(finish,duration+100);
+    Promise.allSettled(batch.map(animation=>animation.finished)).then(finish);
   }
   function clearAtmosphere(){
+    window.clearTimeout?.(atmosphereDeadline);
+    atmosphereDeadline=0;
     if(atmosphereAnimation){atmosphereAnimation.onfinish=null;atmosphereAnimation.cancel();atmosphereAnimation=null;}
     if(atmosphereSnapshot){atmosphereSnapshot.remove();atmosphereSnapshot.width=1;atmosphereSnapshot.height=1;atmosphereSnapshot=null;}
   }
@@ -163,8 +170,11 @@
     if(!enabled){clearAtmosphere();return;}
     if(!atmosphereSnapshot||atmosphereAnimation)return;
     const current=atmosphereSnapshot,opacity=Number(current.style.opacity)||0;
-    atmosphereAnimation=current.animate([{opacity},{opacity:0}],{duration:window.UiMotion?.timing('scene')||380,easing:'cubic-bezier(.22,.72,.22,1)'});
-    atmosphereAnimation.onfinish=()=>{if(atmosphereSnapshot===current)clearAtmosphere();};
+    const duration=window.UiMotion?.timing('scene')||380;
+    atmosphereAnimation=current.animate([{opacity},{opacity:0}],{duration,easing:'cubic-bezier(.22,.72,.22,1)'});
+    const finish=()=>{if(atmosphereSnapshot===current)clearAtmosphere();};
+    atmosphereAnimation.onfinish=finish;
+    atmosphereDeadline=window.setTimeout?.(finish,duration+100);
   }
   function stopIncomingScene(){
     for(const animation of incomingScene)animation.cancel();

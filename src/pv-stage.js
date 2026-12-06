@@ -348,6 +348,7 @@
   const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,createTrails};
   if(typeof module!=='undefined'){module.exports=api;return;}
   let canvas,ctx,stage,caption,transport,actions,measureCtx,bridge,bridgeFade,backing,backingKey='',active=false,fade=null,dirty=true,observer,painted=0,lastPaint=-Infinity,lastKey='',costMs=0,stats={},cacheLight=null;
+  let bridgeDeadline=0,fadeDeadline=0;
   let lastTrack=null,hadLyrics=false,lastSeek=null,lockedCue=-2;
   const sampleTrails=createTrails();
   let viewport=null,layoutReads=0,textureBytes=0,rasterizedTotal=0,rasterizedFrame=0,baseBuilds=0,bridgeCopies=0,warmPending=false,presentationKey='';
@@ -393,27 +394,56 @@
     backing=document.createElement('canvas');
     observer=new ResizeObserver(()=>{viewport=null;dirty=true;if(active)scheduleRenderTick();});
     for(const node of [canvas,stage,caption,transport,actions])observer.observe(node);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearBridge();});
-    addEventListener('unload',()=>{observer?.disconnect();fade?.cancel();clearBridge();clearSprites();layouts.clear();backing.width=backing.height=1;},{once:true});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){clearBridge();settleFade();}});
+    addEventListener('unload',()=>{observer?.disconnect();settleFade();clearBridge();clearSprites();layouts.clear();backing.width=backing.height=1;},{once:true});
   }
-  function clearBridge(){bridgeFade?.cancel();bridgeFade=null;if(bridge&&!bridge.hidden){bridge.hidden=true;bridge.width=bridge.height=1;}}
+  function clearBridge(){
+    clearTimeout(bridgeDeadline);bridgeDeadline=0;
+    bridgeFade?.cancel();bridgeFade=null;
+    if(bridge&&!bridge.hidden){bridge.hidden=true;bridge.width=bridge.height=1;}
+  }
+  function settleFade(){
+    clearTimeout(fadeDeadline);fadeDeadline=0;
+    fade?.cancel();fade=null;
+    if(canvas)canvas.hidden=!active;
+  }
   function captureBridge(reduced){
     if(reduced||!canvas.width||!stats.key)return clearBridge();
-    const shot=document.createElement('canvas');shot.width=canvas.width;shot.height=canvas.height;const x=shot.getContext('2d');x.drawImage(canvas,0,0);
-    if(bridgeFade&&!bridge.hidden){x.globalAlpha=Number(getComputedStyle(bridge).opacity);x.drawImage(bridge,0,0,shot.width,shot.height);}
-    clearBridge();bridge.width=shot.width;bridge.height=shot.height;bridge.getContext('2d').drawImage(shot,0,0);shot.width=shot.height=1;bridge.hidden=false;bridgeCopies++;
-    const a=bridge.animate([{opacity:.64},{opacity:0}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'});bridgeFade=a;a.finished.then(()=>{if(bridgeFade===a)clearBridge();}).catch(()=>{});
+    let image=canvas;
+    if(bridgeFade&&!bridge.hidden){
+      image=document.createElement('canvas');image.width=canvas.width;image.height=canvas.height;
+      const composite=image.getContext('2d');composite.drawImage(canvas,0,0);
+      composite.globalAlpha=Number(getComputedStyle(bridge).opacity);
+      composite.drawImage(bridge,0,0,image.width,image.height);
+    }
+    clearBridge();bridge.width=image.width;bridge.height=image.height;
+    bridge.getContext('2d').drawImage(image,0,0);bridge.hidden=false;bridgeCopies++;
+    if(image!==canvas)image.width=image.height=1;
+    const duration=root.UiMotion?.timing('lyric')??230;
+    const animation=bridge.animate([{opacity:.64},{opacity:0}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});
+    bridgeFade=animation;
+    const finish=()=>{if(bridgeFade===animation)clearBridge();};
+    bridgeDeadline=setTimeout(finish,duration+100);
+    animation.finished.then(finish,finish);
   }
   function release(entry){for(const c of [...Object.values(entry.images),...entry.soft.values()])c.width=c.height=1;textureBytes-=entry.bytes;}
   function clearSprites(){for(const entry of sprites.values())release(entry);sprites.clear();textureBytes=0;}
   function trim(){while(textureBytes>MAX_TEXTURE_BYTES||sprites.size>80){const key=sprites.keys().next().value;release(sprites.get(key));sprites.delete(key);}}
   function sync(on,reduced=false){
-    on=!!on;if(on===active)return;active=on;if(!canvas)return;
+    on=!!on;
+    if(on===active){if(reduced&&fade)settleFade();if(reduced&&bridgeFade)clearBridge();return;}
+    active=on;if(!canvas)return;
     viewport=null;
-    const opacity=canvas.hidden?0:Number(getComputedStyle(canvas).opacity);fade?.cancel();fade=null;canvas.hidden=false;canvas.style.opacity=on?'1':'0';
-    if(reduced){canvas.hidden=!on;}else{
-      const a=canvas.animate([{opacity},{opacity:on?1:0}],{duration:420,easing:'cubic-bezier(.22,1,.36,1)'});fade=a;
-      a.finished.then(()=>{if(fade===a){fade=null;canvas.hidden=!active;}}).catch(()=>{});
+    const opacity=canvas.hidden?0:Number(getComputedStyle(canvas).opacity);
+    settleFade();canvas.style.opacity=on?'1':'0';
+    if(!reduced){
+      canvas.hidden=false;
+      const duration=root.UiMotion?.timing('mode')??360;
+      const animation=canvas.animate([{opacity},{opacity:on?1:0}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});
+      fade=animation;
+      const finish=()=>{if(fade===animation)settleFade();};
+      fadeDeadline=setTimeout(finish,duration+100);
+      animation.finished.then(finish,finish);
     }
     dirty=true;lastPaint=-Infinity;warmPending=on;
     if(!on){layouts.clear();measurements.clear();clearSprites();clearBridge();backing.width=backing.height=1;backingKey='';lastKey='';presentationKey='';lastTrack=null;hadLyrics=false;lastSeek=null;lockedCue=-2;stats={};}

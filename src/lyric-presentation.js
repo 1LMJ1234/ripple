@@ -204,14 +204,15 @@
     const arrival = enter * enter * (3 - 2 * enter);
     const departure = exit * exit * (3 - 2 * exit);
     const distance = timing.distance * direction;
+    const leaving = -distance * (.32 + .68 * departure);
     return {
-      inOpacity: .48 + .52 * arrival,
+      inOpacity: .78 + .22 * arrival,
       inX: timing.axis === 'x' ? distance * (1 - arrival) : 0,
       inY: timing.axis === 'y' ? distance * (1 - arrival) : 0,
-      light: Math.sin(Math.PI * enter) ** 1.35,
-      outOpacity: .86 * (1 - departure),
-      outX: timing.axis === 'x' ? -distance * departure : 0,
-      outY: timing.axis === 'y' ? -distance * departure : 0
+      light: .82 * Math.sin(Math.PI * enter) ** 1.35,
+      outOpacity: .44 * (1 - departure) ** 2,
+      outX: timing.axis === 'x' ? leaving : 0,
+      outY: timing.axis === 'y' ? leaving : 0
     };
   }
 

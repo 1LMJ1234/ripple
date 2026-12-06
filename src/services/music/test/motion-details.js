@@ -1,6 +1,41 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const {createAnimator,createMarkerMotion,motionProfile}=require('../../../ui-motion');
+const {createAnimator,createFrameBatch,createMarkerMotion,motionProfile}=require('../../../ui-motion');
+
+const callbacks=new Map(),deadlines=new Map(),delivered=[],errors=[];
+let ticket=0,clock=0;
+const request=createFrameBatch({
+  next(fn){callbacks.set(++ticket,fn);return ticket;},cancel:id=>callbacks.delete(id),
+  later(fn,delay){deadlines.set(++ticket,{fn,delay});return ticket;},cancelLater:id=>deadlines.delete(id),
+  now:()=>clock,reportError:error=>errors.push(error.message)
+});
+const cancelFirst=request(time=>delivered.push(['cancelled',time]));
+const missingFrame=[...callbacks.values()][0];
+request(time=>{
+  delivered.push(['first',time]);
+  cancelDuringPaint();
+  request(at=>delivered.push(['next batch',at]));
+  throw Error('isolated');
+});
+const cancelDuringPaint=request(time=>delivered.push(['removed during paint',time]));
+request(time=>delivered.push(['last',time]));
+assert.equal(callbacks.size,1);
+assert.equal(deadlines.size,1);
+cancelFirst();
+const deadline=[...deadlines.values()][0];
+clock=deadline.delay;
+deadline.fn();
+assert.deepEqual(delivered,[['first',80],['last',80]]);
+assert.deepEqual(errors,['isolated']);
+missingFrame(87);
+assert.equal(delivered.length,2,'A delayed compositor callback cannot run the released batch a second time');
+[...callbacks.values()][0](96);
+assert.deepEqual(delivered.at(-1),['next batch',96]);
+assert.equal(callbacks.size,0);
+assert.equal(deadlines.size,0);
+request(()=>assert.fail('a cancelled-only batch must stay idle'))();
+assert.equal(callbacks.size,0);
+assert.equal(deadlines.size,0);
 
 // A marker travels from its visible rectangle, including a scaled parent.
 const animations=[];
