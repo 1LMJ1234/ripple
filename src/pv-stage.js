@@ -641,7 +641,7 @@
       ctx.drawImage(texture,-width*.5,-height*.5,width,height);ctx.restore();
     }
     function backdrop(w,h,p,pose,tuning,area,ink,safe){
-      const {light,variant,time}=p,{motion,glow,detail,hue,depth,energy,level}=tuning;
+      const {light,variant,time}=p,{motion,glow,detail,hue,depth,energy,level,lamp}=tuning;
       const key=[canvas.width,canvas.height,light].join('|');
       if(key!==backingKey){
         backing.width=canvas.width;backing.height=canvas.height;
@@ -656,10 +656,10 @@
       const clock=p.reduced?0:time,tone=variant==='flow'?218:variant==='floating'?29:39;
       const textures=lamps(tone,hue,light),drift=clamp(pose.x*.005,-16,16)*motion;
       const keyX=w*(.77+Math.sin(clock*.17)*.032*depth)-drift,keyY=h*(.22+Math.cos(clock*.13)*.036*depth);
-      const keyAlpha=clamp(.08+glow*(.23+energy*.11)*level,0,light?.29:.49);
+      const keyAlpha=clamp(lamp*clamp(.08+glow*(.23+energy*.11)*level,0,light?.29:.49),0,light?.39:.64);
       // Wash, return light and smaller reflected light fall off independently.
       // The gradients already contain the feather, even on the smallest window.
-      wash(textures[1],w*.32,h*.70,w*1.26,h*.97,.22,(light?.11:.22)+depth*.08);
+      wash(textures[1],w*.32,h*.70,w*1.26,h*.97,.22,lamp*((light?.11:.22)+depth*.08));
       wash(textures[0],keyX,keyY,w*.94,h*.99,-.41,keyAlpha);
       wash(textures[0],area.x+area.width*.57,area.y+area.height*.56,w*.88,h*.45,-.28,keyAlpha*(.25+depth*.3));
       wash(textures[1],w*.73,h*.91,w*.76,h*.42,-.08,keyAlpha*.42);
@@ -795,12 +795,12 @@
       const sweepLive=fit&&cueIndex>=0&&readableAppearance(p.appearance)&&p.appearance!=='normal'
         &&voices.some(i=>E.sweepPlan(p.lines[i],p.lines[nextCue(p.lines,i)]).timed);
       const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
-      const tuning={level,glow,detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
+      const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
         hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
       const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
-        p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
+        p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.lamp,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
       if(!dirty&&!warmPending&&stats.key===key)return;
-      if(!dirty&&!p.paused&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
+      if(!dirty&&!p.paused&&!p.interactive&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
       const d=Math.min(1.5,Math.sqrt(1600000/(w*h))),cw=Math.round(w*d),ch=Math.round(h*d);
       if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;dirty=true;}
       ctx.setTransform(d,0,0,d,0,0);rasterizedFrame=0;warmPending=false;

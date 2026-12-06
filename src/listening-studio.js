@@ -434,12 +434,13 @@
     return {response,energy,level:state.intensity/78,glow:state.glow/100,density:effectiveVisualDensity()/100,
       hue:state.hue,depth:state.spatialDepth/100};
   }
-  function pvPresentation(){
+  function pvPresentation(draft={}){
     const options=modeLyrics('stage','pv');
-    return {...stageLighting(),light:Appearance.resolved==='light',detail:prefs.stageParticle??1,
-      strength:prefs.cameraStrength??.65,pace:prefs.cameraPace??.65,impact:prefs.pvImpact,
+    return {...stageLighting(),light:Appearance.resolved==='light',detail:draft.stageParticle??prefs.stageParticle??1,
+      strength:draft.cameraStrength??prefs.cameraStrength??.65,pace:draft.cameraPace??prefs.cameraPace??.65,
+      impact:draft.pvImpact??prefs.pvImpact??1,lamp:draft.pvLamp??(Number.isFinite(prefs.pvLamp)?prefs.pvLamp:1),
       fontScale:(options.size??prefs.fontSize)/100,fontFamily:LYRIC_FONTS[options.font]?.family||LYRIC_FONTS[state.lyricFont]?.family,
-      variant:prefs.pvStyle,appearance:appearance('stage','pv'),fitLyrics:prefs.pvFitLyrics};
+      variant:draft.pvStyle??prefs.pvStyle,appearance:appearance('stage','pv'),fitLyrics:prefs.pvFitLyrics};
   }
   function stageFrame(sample){
     if(!ready)return;
@@ -926,6 +927,26 @@
   const rehearsalPv=[rehearsalFrames[0],{t:1.15,text:'我循着光听见你',trans:'I hear you through the light.',romanization:'wǒ xún zhe guāng tīng jiàn nǐ',
     words:[{text:'我循着光',startTime:1.15,endTime:1.85},{text:'听见你',startTime:1.92,endTime:2.5}]},...rehearsalFrames.slice(1)];
   function clearStagePreview(){stagePreview?.destroy();stagePreview=null;}
+  const pvFields=[
+    {key:'pvLamp',label:'舞台光照',min:0,max:150,fallback:100},
+    {key:'stageParticle',label:'微尘密度',min:0,max:150,fallback:100},
+    {key:'pvImpact',label:'歌词字幅',min:60,max:140,fallback:100},
+    {key:'cameraStrength',label:'镜头幅度',min:0,max:130,fallback:65},
+    {key:'cameraPace',label:'镜头节奏',min:20,max:120,fallback:65}
+  ];
+  function syncPvRange(input,output){
+    output.value=input.value+'%';
+    if(input.getAttribute('aria-valuetext')!==output.value)input.setAttribute('aria-valuetext',output.value);
+    syncRange(input);
+  }
+  function setPvRange(input,output,field,values){
+    input.min=field.min;
+    input.max=field.max;
+    input.step=5;
+    input.value=Math.round((values[field.key]??field.fallback/100)*100);
+    input.setAttribute('aria-label',field.label);
+    syncPvRange(input,output);
+  }
   function createPvControls(){
     const controls=document.createElement('div');
     controls.className='pv-tuning';
@@ -933,31 +954,21 @@
     controls.setAttribute('aria-label','PV 实时微调');
     const hint=document.createElement('p');
     hint.className='setting-note';
-    hint.textContent='字幅、微尘和尾光即时预览。镜头节奏在换句时呈现。';
+    hint.textContent='光照、字幅与微尘随拖动更新。播放时可观察镜头在换句间的变化。';
     controls.append(hint);
-    const fields=[
-      ['pvImpact','歌词字幅',60,140,100],
-      ['cameraPace','镜头节奏',20,120,65],
-      ['cameraStrength','镜头幅度',0,130,65],
-      ['stageParticle','舞台粒子密度',0,150,100]
-    ];
-    for(const [key,label,min,max,fallback] of fields){
+    for(const field of pvFields){
+      const {key,label}=field;
       const row=document.createElement('div'),id='pv-control-'+key;
       row.innerHTML='<label for="'+id+'"><span>'+label+'</span><output for="'+id+'"></output></label>';
       const output=row.querySelector('output'),input=document.createElement('input');
-      Object.assign(input,{id,type:'range',min,max,step:5,value:Math.round((prefs[key]??fallback/100)*100)});
-      const update=()=>{
-        output.value=input.value+'%';
-        if(input.getAttribute('aria-valuetext')!==output.value)input.setAttribute('aria-valuetext',output.value);
-        syncRange(input);
-      };
+      Object.assign(input,{id,type:'range'});
+      setPvRange(input,output,field,prefs);
       input.oninput=()=>{
         prefs[key]=input.valueAsNumber/100;
-        update();
+        syncPvRange(input,output);
         requestVisualPreview();
       };
       input.onchange=persist;
-      update();
       row.append(input);
       controls.append(row);
     }
@@ -972,38 +983,66 @@
       +'<div class="studio-preview-switches"><div class="studio-preview-sources" role="group" aria-label="预览来源">'
       +'<button type="button" data-preview-source="sample">样本</button><button type="button" data-preview-source="live">当前曲</button></div>'
       +'<div class="studio-preview-cues" role="group" aria-label="样本片段" hidden>'
-      +'<button type="button" data-preview-cue="1.65">错时合唱</button><button type="button" data-preview-cue="9.4">间奏</button></div></div>'
+      +'<button type="button" data-preview-cue="1.65">错时合唱</button><button type="button" data-preview-cue="9.4">间奏</button>'
+      +'<button type="button" data-preview-action="shot" hidden>试换句</button></div></div>'
       +'<div class="studio-preview-view"></div>'
+      +'<div class="studio-preview-tuning" id="rehearsalPvTuning" hidden>'
+      +'<select aria-label="选择微调项目"></select><input type="range" id="rehearsalPvRange"><output for="rehearsalPvRange"></output></div>'
       +'<div class="studio-preview-controls"><input type="range" min="0" max="7.8" step=".01" value="0" aria-label="样本进度">'
-      +'<button type="button" data-preview-action="play">播放样本</button><button type="button" data-preview-action="apply">应用到舞台</button></div>';
+      +'<button type="button" data-preview-action="play">播放样本</button>'
+      +'<button type="button" data-preview-action="tune" aria-controls="rehearsalPvTuning" aria-expanded="false">微调</button>'
+      +'<button type="button" data-preview-action="compare" aria-pressed="false">对照已保存</button>'
+      +'<button type="button" data-preview-action="apply">应用到舞台</button></div>';
     const choice=card.querySelector('select'),view=card.querySelector('.studio-preview-view'),variants=card.querySelector('.studio-preview-pv-options');
     const variant=variants.querySelector('select'),cues=card.querySelector('.studio-preview-cues');
     const sourceButtons=[...card.querySelectorAll('[data-preview-source]')];
-    const seek=card.querySelector('input'),play=card.querySelector('[data-preview-action=play]'),apply=card.querySelector('[data-preview-action=apply]');
+    const seek=card.querySelector('input[aria-label="样本进度"]');
+    const play=card.querySelector('[data-preview-action=play]'),apply=card.querySelector('[data-preview-action=apply]');
+    const adjust=card.querySelector('[data-preview-action=tune]'),compare=card.querySelector('[data-preview-action=compare]');
+    const shot=card.querySelector('[data-preview-action=shot]');
+    const tuning=card.querySelector('.studio-preview-tuning'),fieldChoice=tuning.querySelector('select');
+    const range=tuning.querySelector('input'),level=tuning.querySelector('output');
     choice.add(new Option(StageCatalog.find('pv').label,'pv'));
     for(const {id,label} of StageCatalog.list('folio'))choice.add(new Option(label,id));
     for(const [id,label] of pvVariants)variant.add(new Option(label,id));
+    for(const field of pvFields)fieldChoice.add(new Option(field.label,field.key));
     variant.value=pvVariants.some(([id])=>id===prefs.pvStyle)?prefs.pvStyle:'script';
     choice.value=stageStyle()==='pv'||LyricLayoutStage.has(stageStyle())?stageStyle():'folio_glow';
     const layout=LyricLayoutStage.create();
     const duration=()=>['pv','folio_frames'].includes(choice.value)?20:7.8;
     let source='sample',time=.55,start=0,last=0,animation=0,revision=0,playing=false,pv=null,pvCaption=null,repaint=null;
+    let draft={},adjusting=false,comparing=false,tuningFrame=false;
+    const tuningField=()=>pvFields[fieldChoice.selectedIndex];
+    const draftChanged=()=>variant.value!==prefs.pvStyle||Object.keys(draft).length>0;
+    function syncAdjustment(){
+      range.disabled=comparing;
+      setPvRange(range,level,tuningField(),comparing?prefs:{...prefs,...draft});
+    }
     seek.value=String(time);
     function syncControls(){
+      const isPv=choice.value==='pv',editing=isPv&&adjusting,changed=isPv&&draftChanged();
       seek.max=String(duration());
       syncRange(seek);
       for(const button of sourceButtons)button.setAttribute('aria-pressed',String(button.dataset.previewSource===source));
-      play.hidden=seek.hidden=source==='live';
-      variants.hidden=choice.value!=='pv';
-      cues.hidden=variants.hidden||source==='live';
+      play.hidden=source==='live';
+      seek.hidden=play.hidden||editing;
+      variants.hidden=adjust.hidden=!isPv;
+      cues.hidden=!isPv||play.hidden;
+      tuning.hidden=!editing;
+      shot.hidden=!editing||!tuningField().key.startsWith('camera');
+      card.toggleAttribute('data-adjusting',editing);
+      adjust.setAttribute('aria-expanded',String(editing));
+      compare.hidden=!changed;
+      compare.setAttribute('aria-pressed',String(comparing));
       play.textContent=playing?'暂停样本':time>=duration()?'重播样本':'播放样本';
-      apply.disabled=stageStyle()===choice.value&&(variants.hidden||variant.value===prefs.pvStyle);
+      apply.disabled=stageStyle()===choice.value&&!changed;
     }
     function requestDraw(){
       if(!repaint)repaint=UiMotion.requestFrame(()=>{repaint=null;draw();});
     }
     function disposePv(){
       repaint?.();repaint=null;
+      tuningFrame=false;
       pv?.destroy();pv=null;
       pvCaption?.remove();pvCaption=null;
       delete view.dataset.pvPreview;
@@ -1018,15 +1057,16 @@
         pv.sync(true,true);
       }
       const {lines,index,time,section,restWeight}=cue;
-      const presentation=pvPresentation();
+      const presentation=pvPresentation(comparing?undefined:{...draft,pvStyle:variant.value});
       view.dataset.pvPreview=presentation.light?'light':'dark';
       const playback={paused:live?audio.paused:!playing,seeking:live&&(audio.seeking||!!preview),
         generation:live?state.trackSelectionGeneration:0};
       const voices=ListeningEngine.vocalIndices(lines,index,time);
       paintPvCaptions(pvCaption,cue,voices,{...playback,layout:stageCompanions('pv'),translate:!live||prefs.translation&&state.lyricTrans});
-      pv.render({...presentation,...playback,variant:variant.value,time,lines,revision:cue.revision,seek:cue.seek,
+      pv.render({...presentation,...playback,interactive:tuningFrame,time,lines,revision:cue.revision,seek:cue.seek,
         reduced:cue.quiet,ambientTime:live?clock:time,section,rest:restWeight,track:live?state.tracks[state.current]?.id:'sample',
         emptyText:live?'当前歌曲暂无歌词':'',fps:30});
+      tuningFrame=false;
       if(pv.animating())requestDraw();
     }
     function draw(sample){
@@ -1071,15 +1111,15 @@
       if(time<duration())animation=requestAnimationFrame(tick);
       else stopSample();
     }
-    play.onclick=()=>{
-      if(playing){stopSample();return;}
+    function playSample(){
       if(time>=duration()){time=0;revision++;}
       start=performance.now()-time*1000;
       last=0;
       playing=true;
       syncControls();
       animation=requestAnimationFrame(tick);
-    };
+    }
+    play.onclick=()=>playing?stopSample():playSample();
     function jump(target){
       time=target;
       seek.value=String(time);
@@ -1089,7 +1129,8 @@
       syncControls();
     }
     seek.oninput=()=>jump(Number(seek.value));
-    for(const button of cues.children)button.onclick=()=>jump(Number(button.dataset.previewCue));
+    for(const button of cues.querySelectorAll('[data-preview-cue]'))button.onclick=()=>jump(Number(button.dataset.previewCue));
+    shot.onclick=()=>{jump(5.12);if(!playing)playSample();};
     for(const button of sourceButtons)button.onclick=()=>{
       if(source===button.dataset.previewSource)return;
       stopSample();
@@ -1104,15 +1145,41 @@
       time=Math.min(time,duration());
       seek.value=String(time);
       if(playing)start=performance.now()-time*1000;
+      comparing=false;
+      syncAdjustment();
       layout.hide();disposePv();syncControls();draw();
     };
-    variant.onchange=()=>{syncControls();draw();};
+    adjust.onclick=()=>{
+      adjusting=!adjusting;
+      syncAdjustment();syncControls();
+    };
+    fieldChoice.onchange=()=>{syncAdjustment();syncControls();};
+    range.oninput=()=>{
+      const field=tuningField(),value=range.valueAsNumber/100;
+      if(value===(prefs[field.key]??field.fallback/100))delete draft[field.key];
+      else draft[field.key]=value;
+      syncPvRange(range,level);syncControls();
+      tuningFrame=true;requestDraw();
+    };
+    variant.onchange=()=>{
+      comparing=false;
+      syncAdjustment();syncControls();draw();
+    };
+    compare.onclick=()=>{
+      comparing=!comparing;
+      syncAdjustment();syncControls();
+      tuningFrame=true;requestDraw();
+    };
     apply.onclick=()=>{
-      if(choice.value==='pv')prefs.pvStyle=variant.value;
+      if(choice.value==='pv'){
+        Object.assign(prefs,draft,{pvStyle:variant.value});
+        draft={};comparing=false;
+        syncAdjustment();
+      }
       set('stageStyle',choice.value);
       syncControls();
     };
-    syncControls();
+    syncAdjustment();syncControls();
     return {card,draw,follow:sample=>{if(source==='live')draw(sample);},suspend:()=>{stopSample();repaint?.();repaint=null;pv?.suspend();},
       inspect:()=>({source,time,playing,pv:pv?.inspect()||null}),
       destroy:()=>{stopSample();disposePv();layout.destroy();card.remove();}};

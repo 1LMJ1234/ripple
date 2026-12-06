@@ -24,11 +24,17 @@ html[data-theme] :is(button,summary,input,select,[tabindex]):focus-visible { out
   min-height:34px; padding:5px 12px; border:1px solid var(--border-subtle); border-radius:10px;
   background:var(--surface-base); color:var(--text-primary); font-size:12px;
 }
-.studio-preview-sources button[aria-pressed="true"],.studio-preview-controls button[data-preview-action="apply"]:not(:disabled) {
+.studio-preview-sources button[aria-pressed="true"],.studio-preview-controls button:is([aria-pressed="true"],[aria-expanded="true"],[data-preview-action="apply"]:not(:disabled)) {
   background:color-mix(in srgb,var(--accent) 13%,var(--surface-base));
   border-color:color-mix(in srgb,var(--accent) 38%,var(--border-subtle));
 }
 .studio-preview-controls input { flex:1 1 110px; min-width:0; }
+.studio-preview-tuning {
+  display:grid; grid-template-columns:minmax(88px,1.05fr) minmax(58px,1.45fr) 4ch; gap:9px; align-items:center;
+  padding:6px 8px; border-radius:12px; color:var(--text-secondary); background:color-mix(in srgb,var(--accent) 6%,var(--surface-base));
+}
+.studio-preview-tuning input { width:100%; margin:0; }
+.studio-preview-tuning output { text-align:end; font-size:11px; font-variant-numeric:tabular-nums; }
 .studio-stage-preview [hidden] { display:none; }
 .studio-preview-view {
   position:relative; isolation:isolate; min-height:244px; overflow:hidden; border:1px solid var(--border-subtle); border-radius:16px;
@@ -51,7 +57,9 @@ html[data-theme] :is(button,summary,input,select,[tabindex]):focus-visible { out
   html[data-theme] body #effectPanel:has(.studio-stage-preview) #studioSectionTabs button { padding-inline:3px; font-size:11px; }
   .studio-stage-preview { gap:8px; }
   .studio-preview-view[data-pv-preview] { min-height:clamp(160px,calc(100vh - 425px),248px); }
+  .studio-stage-preview[data-adjusting] .studio-preview-view[data-pv-preview] { min-height:clamp(152px,calc(100vh - 465px),225px); }
   .studio-preview-switches button { padding-inline:9px; }
+  .studio-stage-preview[data-adjusting] .studio-preview-controls button { padding-inline:8px; }
 }
 .studio-preview-view .folio-lines { font-family:var(--folio-family,var(--lyric-font-family,system-ui)); }
 .studio-preview-view .folio-row[data-role="current"] .folio-line { font-weight:var(--folio-weight,700); }
