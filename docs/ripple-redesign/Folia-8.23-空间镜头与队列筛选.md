@@ -10,7 +10,7 @@
 - [useBravaisCollectionFilter.ts](https://github.com/chthollyphile/folia-major/blob/a3574a784cb20972ac85edfd71449b1eb848ea7f/src/library/suites/bravais/useBravaisCollectionFilter.ts)：浏览过滤与集合本身分离，组合期间保留已提交查询。
 - [sonnetShotFlowLayouts.ts](https://github.com/chthollyphile/folia-major/blob/a3574a784cb20972ac85edfd71449b1eb848ea7f/src/components/visualizer/sonnet/sonnetShotFlowLayouts.ts)：不同构图保持各自身份，文字时间顺序与阅读顺序一致，实际尺寸受安全区域约束。
 
-本地参考文件位于 `docs/folia-reference/`，键盘与筛选参考保留 `823-` 前缀，分镜布局使用去重后的 `sonnetShotFlowLayouts.ts`。未把 Folia 的 React/Pixi 渲染器或完整分镜系统移植到 Ripple；在原有媒体时钟和持久节点相机上扩展。
+键盘与筛选参考保留 `823-` 前缀，分镜布局使用去重后的 `sonnetShotFlowLayouts.ts`。未把 Folia 的 React/Pixi 渲染器或完整分镜系统移植到 Ripple；在原有媒体时钟和持久节点相机上扩展。
 
 ## 实施顺序
 
