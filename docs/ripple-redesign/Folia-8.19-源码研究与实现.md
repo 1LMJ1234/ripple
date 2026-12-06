@@ -1,6 +1,6 @@
 # Folia 源码研究与 Ripple 8.19
 
-本轮参考固定版本 [Folia v0.7.17](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，对应提交 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。原提示词的 v0.7.16 是此前基线，本轮明确使用后续版本。通过 GitHub tree/blob API 读取指定版本文件，研究快照在 `docs/folia-reference/`，不打进应用。
+本轮参考固定版本 [Folia v0.7.17](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，对应提交 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。原提示词的 v0.7.16 是此前基线，本轮明确使用后续版本。通过 GitHub tree/blob API 读取指定版本文件。对照只留在这些笔记里，Folia 源码不进入本仓库，也不打进应用。
 
 ## 实际研读内容
 

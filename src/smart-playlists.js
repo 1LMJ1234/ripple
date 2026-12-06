@@ -44,7 +44,7 @@
   function playRule(rule, { switchToPlayer }) {
     const rows = Core.select(state.tracks, rule);
     if (!rows.length) return toast('没有匹配这个条件的歌曲');
-    replacePlayQueue(rows.map((track) => track.id));
+    replacePlayQueue((switchToPlayer ? rows.slice(1) : rows).map((track) => track.id));
     if (switchToPlayer) {
       switchView('player');
       selectTrack(state.tracks.indexOf(rows[0]), true);
