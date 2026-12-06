@@ -12,7 +12,7 @@ const context = {
 context.window = context;
 vm.createContext(context);
 vm.runInContext(source, context);
-const { identifyQueue, instanceIdFor, sameInstance } = context.MusicSpace;
+const { identifyQueue, instanceIdFor, sameInstance, emptyWallMode } = context.MusicSpace;
 
 const first = identifyQueue(['song-a', 'song-a', 'song-b']);
 assert.equal(first.entries.length, 3);
@@ -105,5 +105,27 @@ assert.match(drawerPlay, /slot\.queueEntryId !== entryId/);
 const headToggle = drawerPlay.indexOf('entryId === playingHead');
 const restart = drawerPlay.indexOf('startFromBeginning:');
 assert.ok(headToggle >= 0 && restart > headToggle, 'the playing head toggles before another same-song slot restarts');
+
+assert.equal(emptyWallMode(0, 0, ''), 'gallery', 'an empty queue shows the record-gallery wall');
+assert.equal(emptyWallMode(0, 0, '夜'), 'gallery', 'typing into an empty queue is not a failed search');
+assert.equal(emptyWallMode(3, 0, '夜'), 'search', 'a queue with no matches keeps the search empty state');
+assert.equal(emptyWallMode(3, 2, '夜'), 'wall', 'matching slots stay on the collage');
+assert.equal(emptyWallMode(1, 1, ''), 'wall', 'one waiting slot still uses the collage');
+const waitingFn = source.slice(source.indexOf('function countWaiting'), source.indexOf('function emptyWallMode'));
+assert.match(waitingFn, /waiting\+=1/);
+assert.doesNotMatch(waitingFn, /new Set\(state\.playQueue\)/);
+assert.doesNotMatch(waitingFn, /trackId\s*\+\s*'#'/);
+assert.match(refresh, /const all=waiting\?projection\(\):\[\]/);
+assert.match(source, /墙面还在等唱片/);
+assert.match(source, /id="collageEmptyAction"/);
+assert.doesNotMatch(source, /QUEUE IS EMPTY/);
+assert.doesNotMatch(source, /Play anything and the queue will spread/);
+assert.equal(source.includes('docs/folia-reference'), false);
+const house = fs.readFileSync(require('path').join(__dirname, '../../../record-house.css'), 'utf8');
+assert.match(house, /#collageEmpty \.gallery-sleeve/);
+assert.match(house, /var\(--paper-rgb\)/);
+assert.match(house, /Georgia,'Songti SC'/);
+assert.doesNotMatch(house, /QUEUE IS EMPTY/);
+assert.match(fs.readFileSync(require('path').join(__dirname, '../../../../package.json'), 'utf8'), /!\*\*\/folia-reference\/\*\*/);
 
 console.log('[PASS] Queue identity keeps repeated entries apart from visual instances');
