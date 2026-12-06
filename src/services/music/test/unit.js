@@ -446,7 +446,7 @@ function testWorldClassExperiencePass() {
   assert.match(html, /id="toggleComfort"/);
   assert.match(html, /id="dropOverlay"/);
   assert.match(renderer, /playQueue:/);
-  assert.match(renderer, /function dequeueNextTrackIndex/);
+  assert.match(renderer, /function dequeueNextSlot/);
   assert.match(renderer, /function syncSceneCuration/);
   assert.match(renderer, /function syncComfortMotion/);
   assert.match(renderer, /function trapOverlayFocus/);

@@ -28,7 +28,7 @@
   function artworkSurface(){
     const {view,mode}=route();
     if(state.activeView!=='player')return {node:$('.view.active .browse-poster.current img')||$('#miniPlayerCover')};
-    if(view==='collage')return {node:$('.queue-poster.expanded.current .poster-art')||$('.queue-poster.current .poster-art')};
+    if(view==='collage')return {node:$('.queue-poster.expanded.current .poster-art')||$('.queue-poster[aria-current="true"] .poster-art')};
     if(mode==='vinyl')return vinylArtwork();
     if(mode==='lyrics')return {node:$('#readingRecordArt')};
     if(mode==='stage'){
@@ -66,7 +66,6 @@
       else{closePlayQueue();if(!keepScenePicker)closePanel();resetParallax();}
       if(target==='collage'){
         if(before.view!=='collage')MusicSpace.setView('collage');
-        MusicSpace.focusCurrent(true);
       }else{
         if(before.view!=='single')MusicSpace.setView('single');
         if(before.mode!==target||!inPlayer)MusicSpace.setMode(target);

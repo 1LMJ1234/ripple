@@ -114,8 +114,9 @@ async function scheduling() {
 
 async function revisedQueueScheduling() {
   class FakeAudio {
-    constructor() { this.currentTime = 0; this.duration = 10; this.paused = false; this.readyState = 4; this.loads = 0; }
-    addEventListener() {} removeEventListener() {}
+    constructor() { this.currentTime = 0; this.duration = 10; this.paused = false; this.ended = false; this.readyState = 4; this.loads = 0; this.listeners = new Map(); }
+    addEventListener(name, callback) { this.listeners.set(name, callback); }
+    removeEventListener(name) { this.listeners.delete(name); }
     pause() { this.paused = true; }
     play() { this.paused = false; return Promise.resolve(); }
     removeAttribute(name) { delete this[name]; }
@@ -202,8 +203,17 @@ async function revisedQueueScheduling() {
       const { engine, model } = setup(); engine.settings.crossfadeSeconds = 2; await engine.prepareNext();
       await engine.startFade(2); const loads = engine.secondary.loads;
       await engine.prepareNext(); assert.equal(engine.secondary.loads, loads, 'queue edits preserving the next song do not restart its active fade');
-      assert.equal(engine.finishFade(), true); assert.equal(model.committed, 'b');
+      engine.audio.ended = true; engine.audio.paused = true;
+      engine.audio.listeners.get('pause')();
+      assert.equal(engine.handlesEnd(), true); assert.equal(model.committed, 'b', 'natural pause before ended preserves the crossfade');
       assert.equal(engine.pendingPromotion.track.id, 'b'); assert.equal(engine.secondary.loads, loads, 'handoff persistence cannot replace the fading audio with the following song');
+    }
+    {
+      const { engine, model } = setup(); engine.settings.crossfadeSeconds = 2; await engine.prepareNext();
+      await engine.startFade(2);
+      model.allowed = false; engine.audio.paused = true; engine.audio.ended = true;
+      engine.audio.listeners.get('pause')();
+      assert.equal(engine.fade, null); assert.equal(engine.handlesEnd(), false, 'an explicit stop at the boundary still cancels the fade');
     }
   } finally { for (const engine of engines) engine.destroy(); global.Audio = savedAudio; }
 }

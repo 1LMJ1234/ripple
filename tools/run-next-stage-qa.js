@@ -53,6 +53,10 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
     await require('./qa-motion-feedback')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
     report.ok=true;return;
   }
+  if(mode==='collage-camera'){
+    await require('./qa-collage-camera')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click,key});
+    report.ok=true;return;
+  }
   if(mode==='pv-light'){
     await require('./qa-pv-light')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,out});
     report.ok=true;return;
