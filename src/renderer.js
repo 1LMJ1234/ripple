@@ -2960,11 +2960,20 @@ function renderPlayQueue({opening = false} = {}) {
     row.querySelector('.queue-row-play').addEventListener('click', () => {
       const index = state.tracks.findIndex((track) => track.id === trackId);
       if (index < 0) return;
+      const playingHead = window.MusicSpace?.inspect?.().playingEntryId || '';
+      if (!history && entryId === playingHead && trackId === state.tracks[state.current]?.id) {
+        const playing = audio.paused;
+        setPlaybackIntent(playing);
+        if (playing) void playAudio();
+        else audio.pause();
+        closePlayQueue();
+        return;
+      }
       if (!history) {
         state.playQueue = state.playQueue.filter((slot) => slot.queueEntryId !== entryId);
         persistPlayQueue();
       }
-      goToTrack(index, true, 1);
+      goToTrack(index, true, 1, { startFromBeginning: !history && index === state.current });
       closePlayQueue();
     });
     row.querySelector('.queue-row-remove')?.addEventListener('click', () => {

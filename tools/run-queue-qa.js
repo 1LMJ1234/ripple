@@ -85,8 +85,15 @@ async function previewSlot(slotExpression) {
     return null;
   })()`);
   assert(point, 'a waiting queue slot has an interactive wall instance');
+  await evaluate('window.__hoverBefore=MusicSpace.inspect();true');
   await connection.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
-  await waitFor(`MusicSpace.inspect().selectedInstance===${JSON.stringify(point.instance)}`, 'Cover hover did not preview the expected slot');
+  await waitFor(`(() => {
+    const wall=MusicSpace.inspect(), before=__hoverBefore;
+    return wall.hoverInstance===${JSON.stringify(point.instance)}
+      && wall.selectedInstance===before.selectedInstance
+      && wall.activatedEntry===before.activatedEntry
+      && wall.activatedInstance===before.activatedInstance;
+  })()`, 'Cover hover did not preview the expected slot');
   const selector = `.queue-poster[data-instance="${point.instance}"]`;
   await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus({preventScroll:true});true`);
   return selector;
@@ -147,8 +154,16 @@ async function verifyRepeatedSlots() {
   await waitFor("MusicSpace.view==='collage'&&!UiMotion.status().space&&audio.readyState>=2", 'Collage and its audio did not become ready');
   await evaluate('audio.currentTime=Math.min(1.5,audio.duration*.6);true');
   const firstPoster = await previewSlot('__wallBefore[0]');
-  assert(await evaluate(`MusicSpace.inspect().activatedEntry==='' && state.trackSelectionGeneration===__wallGeneration
-    && __sameQueue(state.playQueue,__wallBefore)`), '140 ms wall hover only previews the waiting slot');
+  await evaluate('window.__hoverTime=audio.currentTime;true');
+  assert(await evaluate(`MusicSpace.inspect().activatedEntry==='' && MusicSpace.inspect().selectedInstance==='' && MusicSpace.inspect().hoverInstance!==''
+    && state.trackSelectionGeneration===__wallGeneration && __sameQueue(state.playQueue,__wallBefore)`), '140 ms wall hover only previews the waiting slot');
+  await enter();
+  assert(await evaluate(`(() => {
+    const wall=MusicSpace.inspect();
+    return wall.activatedEntry===__wallBefore[0].queueEntryId && wall.selected===__wallBefore[0].queueEntryId
+      && wall.hoverInstance==='' && state.trackSelectionGeneration===__wallGeneration
+      && __sameQueue(state.playQueue,__wallBefore) && !audio.paused && Math.abs(audio.currentTime-__hoverTime)<0.5;
+  })()`), 'Enter after hover confirms expansion without playing');
   await click(`${firstPoster} [data-poster-play]`);
   assert(await evaluate(`(() => {
     const wall=MusicSpace.inspect(), played=__wallBefore[0];

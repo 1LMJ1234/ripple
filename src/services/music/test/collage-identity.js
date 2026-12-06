@@ -62,6 +62,31 @@ assert.match(refresh, /if\(holdWall\|\|!initialized\)return/);
 assert.match(source.slice(source.indexOf('function placeActivation'), source.indexOf('function sameInstance')), /activatedInstance=instance/);
 assert.match(source.slice(source.indexOf('function seek'), source.indexOf('function escape')), /audio\.currentTime=/);
 
+const hover = source.slice(source.indexOf('function hoverAt'), source.indexOf('const current='));
+assert.match(hover, /140/);
+assert.match(hover, /previewWall\(/);
+assert.doesNotMatch(hover, /select\(/);
+assert.doesNotMatch(hover, /commit\(/);
+assert.doesNotMatch(hover, /playEntry\(/);
+assert.doesNotMatch(hover, /selectedInstance\s*=/);
+assert.doesNotMatch(hover, /activatedEntry\s*=/);
+assert.doesNotMatch(hover, /activatedInstance\s*=/);
+assert.doesNotMatch(hover, /selected\s*=/);
+const previewWall = source.slice(source.indexOf('function previewWall'), source.indexOf('function commit'));
+assert.match(previewWall, /hoverEntry=nextEntry/);
+assert.match(previewWall, /hoverInstance=nextInstance/);
+assert.doesNotMatch(previewWall, /selectedInstance\s*=/);
+assert.doesNotMatch(previewWall, /activatedEntry\s*=/);
+assert.doesNotMatch(previewWall, /activatedInstance\s*=/);
+assert.doesNotMatch(previewWall, /playEntry\(/);
+const enter = source.slice(source.indexOf("event.key==='Enter'&&event.target===card"), source.indexOf("event.key==='Escape'"));
+assert.match(enter, /if\(event\.shiftKey\|\|sameInstance\(card\.dataset\.entry,card\.dataset\.instance,activatedEntry,activatedInstance\)\)playEntry\(entry,card\);else commit\(card\.dataset\.entry,card\.dataset\.instance\)/);
+assert.doesNotMatch(enter, /selectedInstance/);
+const posterClick = source.slice(source.indexOf("card.addEventListener('click'"), source.indexOf("card.addEventListener('keydown'"));
+assert.match(posterClick, /closest\('\[data-poster-play\]'\)/);
+assert.match(posterClick, /if\(event\.shiftKey\|\|sameInstance\(entry\.queueEntryId,card\.dataset\.instance,activatedEntry,activatedInstance\)\)playEntry\(entry,card\);\s*else commit\(entry\.queueEntryId,card\.dataset\.instance\)/);
+assert.doesNotMatch(posterClick, /select\(/);
+
 const room = fs.readFileSync(require('path').join(__dirname, '../../../room-experience.js'), 'utf8');
 const roomHover = room.slice(room.indexOf("card.addEventListener('pointermove'"), room.indexOf("card.addEventListener('click'"));
 assert.match(roomHover, /select\(g,card\.dataset\.key,card\.dataset\.instance\);\},140\)/);
@@ -71,5 +96,14 @@ const renderer = fs.readFileSync(require('path').join(__dirname, '../../../rende
 assert.equal(renderer.includes('[...new Set(state.playQueue)]'), false, 'saving the queue does not collapse slots by track id');
 assert.equal(renderer.includes('playQueue.filter((id) => id !== track.id)'), false, 'play next does not delete earlier copies of the song');
 assert.equal(renderer.includes("toast('这首歌正在播放')"), false, 'queueing the playing song does not refuse');
+const drawerPlay = renderer.slice(renderer.indexOf("row.querySelector('.queue-row-play').addEventListener('click'"), renderer.indexOf("row.querySelector('.queue-row-remove')"));
+assert.match(drawerPlay, /entryId === playingHead && trackId === state\.tracks\[state\.current\]\?\.id/);
+assert.match(drawerPlay, /audio\.pause\(\)/);
+assert.match(drawerPlay, /playAudio\(\)/);
+assert.match(drawerPlay, /startFromBeginning:\s*!history && index === state\.current/);
+assert.match(drawerPlay, /slot\.queueEntryId !== entryId/);
+const headToggle = drawerPlay.indexOf('entryId === playingHead');
+const restart = drawerPlay.indexOf('startFromBeginning:');
+assert.ok(headToggle >= 0 && restart > headToggle, 'the playing head toggles before another same-song slot restarts');
 
 console.log('[PASS] Queue identity keeps repeated entries apart from visual instances');
