@@ -3,8 +3,9 @@
   'use strict';
   let gesture = null;
   let returnPoint = null;
-  let previewFrame = 0;
+  let previewFrame = null;
   let previewRequest = null;
+  let previewLyric = null;
   let currentRow = null;
   let searchComposing = false;
   const cueRows = new Map();
@@ -14,6 +15,15 @@
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
   const hasDuration = () => !!track() && Number.isFinite(audio.duration) && audio.duration > 0;
   const current = () => state.playbackEngine?.clock() ?? audio.currentTime;
+  const ownsSource = session => session.generation === state.trackSelectionGeneration && session.source === audio.currentSrc;
+  const textStageVisible = () => state.activeView === 'player' && MusicSpace.view === 'single' && MusicSpace.mode === 'stage'
+    && !state.lyricStage && !$('#performanceStage').hidden && !ListeningStudio.scenicStage();
+
+  function lyricPreview(offset = ListeningTools.offset()) {
+    if (!gesture || !ownsSource(gesture) || !hasDuration() || document.hidden || !textStageVisible()) return null;
+    const time = gesture.fraction * audio.duration - offset / 1000;
+    return { time, offset, index: lyricIndexAt(time), preview: true };
+  }
 
   function jump(time, remember = true) {
     if (!hasDuration() || !Number.isFinite(time)) return false;
@@ -34,6 +44,7 @@
   function positionChanged(time = current()) {
     const available = hasDuration();
     $('#currentTime').disabled = !available;
+    if (available && gesture) markLivePosition(time);
     if (!menu() || menu().hidden) return;
     const index = lineAt(time);
     const line = state.lyrics[index];
@@ -122,10 +133,10 @@
     focusListItem(rows[index]);
   }
 
-  function preview(input, time, fraction) {
+  function requestPreview(input, fraction, pointerX) {
     if (!hasDuration() || !menu().hidden || document.hidden) return;
-    previewRequest = { input, time, fraction };
-    if (!previewFrame) previewFrame = requestAnimationFrame(paintPreview);
+    previewRequest = { input, fraction, pointerX };
+    if (!previewFrame) previewFrame = UiMotion.requestFrame(paintPreview);
   }
 
   function sliderGeometry(input) {
@@ -135,38 +146,87 @@
     return { left: rect.left + inset, width: rect.width - inset * 2, top: rect.top };
   }
 
+  function paintPreviewLyric(node, time) {
+    const lyricTime = time - ListeningTools.offset() / 1000;
+    const index = lyricIndexAt(lyricTime);
+    const voice = ListeningEngine.vocalIndices(state.lyrics, index, lyricTime).at(-1) ?? index;
+    const line = state.lyrics[voice];
+    const next = line && state.lyrics[lyricIndexAt(line.t) + 1];
+    const text = line?.text || (state.lyrics.length && index < 0 ? '前奏' : '');
+    if (!previewLyric || previewLyric.line !== line || previewLyric.next !== next || previewLyric.text !== text) {
+      const plan = line?.words?.length ? ListeningEngine.sweepPlan(line, next) : null;
+      const timed = plan?.timed;
+      LyricPresentation.tagLanguage(node, text);
+      node.toggleAttribute('data-timed', Boolean(timed));
+      let spans = [];
+      if (timed) {
+        spans = ListeningEngine.mountInk(node, plan, 'seek-preview-word', (span, token) => {
+          span.dataset.sweepDir = ListeningEngine.textDirection(token);
+        });
+      } else node.textContent = text;
+      previewLyric = { line, next, text, plan, spans };
+    }
+    for (const [index, span] of previewLyric.spans.entries()) {
+      const progress = ListeningEngine.sweepProgress(previewLyric.plan.ranges[index], lyricTime);
+      ListeningEngine.paintSweep(span, progress);
+    }
+    node.hidden = !text;
+  }
+
   function paintPreview() {
-    previewFrame = 0;
-    const { input, time, fraction } = previewRequest;
+    previewFrame = null;
+    const request = previewRequest;
     previewRequest = null;
-    if (!hasDuration() || !menu().hidden || document.hidden || !input.getClientRects().length) return;
-    const card = $('#seekPreview');
+    if (!request || !hasDuration() || !menu().hidden || document.hidden) return;
+    const { input, pointerX } = request;
     const rect = sliderGeometry(input);
-    const caption = state.lyrics[lineAt(time)]?.text || '';
+    if (rect.width <= 0) return;
+    const fraction = request.fraction ?? Math.max(0, Math.min(1, (pointerX - rect.left) / rect.width));
+    const time = audio.duration * fraction;
+    const card = $('#seekPreview');
+    const caption = card.lastElementChild;
+    const held = gesture?.input === input;
+    const stageBadge = held && textStageVisible();
     const stamp = formatTime(time);
     if (card.firstElementChild.textContent !== stamp) card.firstElementChild.textContent = stamp;
-    if (card.lastElementChild.textContent !== caption) card.lastElementChild.textContent = caption;
-    card.lastElementChild.hidden = !caption;
+    if (stageBadge) caption.hidden = true;
+    else paintPreviewLyric(caption, time);
+    card.toggleAttribute('data-held', held);
+    card.toggleAttribute('data-stage-badge', stageBadge);
+    card.toggleAttribute('data-compact', caption.hidden);
+    card.style.setProperty('--seek-preview-center', rect.left + fraction * rect.width + 'px');
+    card.style.top = (stageBadge ? rect.top + 7 : Math.max(118, rect.top - 11)) + 'px';
     card.hidden = false;
-    const width = card.offsetWidth;
-    card.style.left = Math.max(12, Math.min(innerWidth - width - 12, rect.left + fraction * rect.width - width / 2)) + 'px';
-    card.style.top = Math.max(56, rect.top - card.offsetHeight - 11) + 'px';
   }
 
   function hidePreview() {
-    cancelAnimationFrame(previewFrame);
-    previewFrame = 0;
+    previewFrame?.();
+    previewFrame = null;
     previewRequest = null;
     $('#seekPreview').hidden = true;
   }
 
+  function markLivePosition(time = current()) {
+    const mark = Math.max(0, Math.min(100, time / audio.duration * 100)).toFixed(2) + '%';
+    if (gesture.input.style.getPropertyValue('--seek-live') !== mark) gesture.input.style.setProperty('--seek-live', mark);
+  }
+
+  function repaintStage() {
+    if (!textStageVisible()) return;
+    scheduleRenderTick();
+  }
+
   function finish(cancel = false) {
     if (!gesture) return;
-    if (cancel) cancelled.add(gesture.input);
+    const { input } = gesture;
+    if (cancel) cancelled.add(input);
     gesture = null;
     state.draggingSeek = false;
+    input.removeAttribute('data-seek-hold');
+    input.style.removeProperty('--seek-live');
     hidePreview();
     updateProgress();
+    repaintStage();
   }
 
   function bindRange(input, label) {
@@ -175,29 +235,39 @@
       if (event.button !== 0 || !event.isPrimary || !hasDuration()) return;
       finish(true);
       cancelled.delete(input);
-      gesture = { input, id: event.pointerId, generation: state.trackSelectionGeneration, source: audio.currentSrc };
+      gesture = { input, id: event.pointerId, generation: state.trackSelectionGeneration, source: audio.currentSrc, fraction: fraction() };
       state.draggingSeek = true;
+      input.setAttribute('data-seek-hold', '');
+      markLivePosition();
       label.textContent = formatTime(fraction() * audio.duration);
+      requestPreview(input, fraction());
+      repaintStage();
     });
     input.addEventListener('pointermove', event => {
-      if (gesture || event.pointerType === 'touch' || input.disabled) return;
-      const rect = sliderGeometry(input);
-      if (!rect.width) return;
-      const progress = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-      preview(input, audio.duration * progress, progress);
+      if (gesture || event.buttons || event.pointerType === 'touch' || input.disabled) return;
+      requestPreview(input, null, event.clientX);
     }, { passive: true });
     input.addEventListener('pointerleave', () => { if (!gesture) hidePreview(); });
     input.addEventListener('input', () => {
-      if (!hasDuration() || cancelled.has(input)) return;
-      const time = audio.duration * fraction();
-      label.textContent = formatTime(time);
-      input.setAttribute('aria-valuetext', formatTime(time));
+      if (!hasDuration()) return;
+      if (cancelled.has(input)) {
+        input.value = Math.round(current() / audio.duration * Number(input.max));
+        syncRange(input);
+        return;
+      }
+      const progress = fraction(), time = audio.duration * progress;
+      const stamp = formatTime(time);
+      label.textContent = stamp;
+      input.setAttribute('aria-valuetext', stamp);
       syncRange(input);
-      if (gesture?.input === input) preview(input, time, fraction());
+      if (gesture?.input === input && ownsSource(gesture)) {
+        gesture.fraction = progress;
+        requestPreview(input, progress);
+        repaintStage();
+      }
     });
     input.addEventListener('change', () => {
-      if (cancelled.has(input) || gesture && (gesture.input !== input
-        || gesture.generation !== state.trackSelectionGeneration || gesture.source !== audio.currentSrc)) {
+      if (cancelled.has(input) || gesture && (gesture.input !== input || !ownsSource(gesture))) {
         if (gesture?.input === input) finish(true);
         else updateProgress();
         return;
@@ -210,7 +280,7 @@
     input.addEventListener('keydown', event => {
       if (event.key !== 'Escape' && !gesture) cancelled.delete(input);
     });
-    input.addEventListener('blur', hidePreview);
+    input.addEventListener('blur', () => { if (gesture?.input === input) finish(true); else hidePreview(); });
     const time = formatTime(audio.currentTime);
     input.setAttribute('aria-valuetext', time);
   }
@@ -221,7 +291,9 @@
     card.className = 'seek-preview';
     card.hidden = true;
     card.setAttribute('aria-hidden', 'true');
-    card.append(document.createElement('time'), document.createElement('p'));
+    const caption = document.createElement('p');
+    caption.dir = 'auto';
+    card.append(document.createElement('time'), caption);
     document.body.append(card);
     bindRange($('#seek'), $('#currentTime'));
     bindRange($('#miniSeek'), $('#miniCurrentTime'));
@@ -297,18 +369,20 @@
     window.addEventListener('blur', () => { finish(true); hidePreview(); });
     window.addEventListener('resize', hidePreview);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { finish(true); hidePreview(); } });
+    audio.addEventListener('seeking', () => { if (gesture) finish(true); });
     audio.addEventListener('loadedmetadata', () => { positionChanged(); contentChanged(); });
     audio.addEventListener('emptied', () => { finish(true); positionChanged(); });
   }
 
   window.PlaybackTimeline = {
-    init, positionChanged, contentChanged,
+    init, positionChanged, contentChanged, lyricPreview,
     isPreviewing: input => gesture?.input === input,
     selectionChanged() {
       returnPoint = null;
       finish(true);
       menu().hidden = true;
       hidePreview();
+      previewLyric = null;
       $('#currentTime').disabled = true;
     }
   };

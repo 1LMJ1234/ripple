@@ -76,6 +76,7 @@
   const decorationCache=new WeakMap();
   let stagePreview=null,folioStage=LyricLayoutStage.create(),folioOptions=null;
   let pvCaptionInventory=null,pvCaptionSample=null,pvCaptionHandoff=null;
+  let transportPreviewing=false;
   const directionMixer=StageDirection.retarget();
   let cameraTrack=-1,cameraHasLyrics=false,cameraOutgoing=null,cameraEntrance=null,cameraSeek=false,moodRevision=-1,songMood=StageDirection.mood([]);
   let readingDecoration=null,echo=null,readingSeek=false,chatScroll=null,chatFollow=true,chatDrag=null,stageGroup='all';
@@ -133,7 +134,14 @@
   }
   const sceneSettings=()=>scenicStage()||(mode()==='immersive'&&document.body.classList.contains('narrative-active')&&state.scene===$('#sceneLyricOptions')?.dataset.scene?state.scene:null);
   function sceneAllowed(){if(window.CreativeStudio?.sceneRequested())return true;const m=mode();if(scenicStage())return true;if(m==='stage'&&independent())return false;return prefs.scenePolicy==='all'||prefs.scenePolicy==='immersive'&&m==='immersive'||prefs.scenePolicy==='custom'&&prefs.sceneModes[m]===true;}
-  function animating(){if(state.lyricStage&&follow&&(readingScroll||echo&&!echo.settled))return true;if(state.activeView==='player'&&mode()==='stage'&&stageStyle()==='pv')return PVStage.animating()||!audio.paused&&!reduced();return !!chatScroll||AuroraStage.animating()||PrismStage.animating()||state.activeView==='player'&&mode()==='stage'&&directionMixer.active||!audio.paused&&state.activeView==='player'&&(mode()==='stage'||appearance()!=='normal');}
+  function animating(){
+    if(state.lyricStage&&follow&&(readingScroll||echo&&!echo.settled))return true;
+    const onStage=state.activeView==='player'&&mode()==='stage';
+    if(onStage&&state.draggingSeek)return true;
+    if(onStage&&stageStyle()==='pv')return PVStage.animating()||!audio.paused&&!reduced();
+    return !!chatScroll||AuroraStage.animating()||PrismStage.animating()||onStage&&directionMixer.active
+      ||!audio.paused&&state.activeView==='player'&&(onStage||appearance()!=='normal');
+  }
   function set(name,value,fromSong=false){
     if(name==='stageStyle'&&!StageCatalog.find(value))return;
     const stage=$('#performanceStage');
@@ -424,7 +432,9 @@
   }
   function stageFrame(sample){
     if(!ready)return;
-    if($('#performanceStage').hidden||state.activeView!=='player'){
+    const stage=$('#performanceStage');
+    if(stage.hidden||state.activeView!=='player'){
+      if(transportPreviewing){transportPreviewing=false;stage.removeAttribute('data-seek-preview');}
       if(cameraTrack!==-1)resetCamera();
       BookStage.hide();
       SceneTransitions.cancelStage();
@@ -432,7 +442,16 @@
     }
     if(syncSongStage())return;
     const offset=sample?.offset??ListeningTools.offset();
-    const time=sample?.time??MusicSpace.clock()-offset/1000,index=sample?.index??lyricIndexAt(time),line=state.lyrics[index],next=state.lyrics[index+1],track=state.tracks[state.current],style=stageStyle(),stage=$('#performanceStage');
+    const ambientTime=sample?.time??MusicSpace.clock()-offset/1000;
+    const preview=PlaybackTimeline.lyricPreview(offset);
+    const seeking=audio.seeking||Boolean(preview)||transportPreviewing;
+    if(Boolean(preview)!==transportPreviewing){
+      transportPreviewing=Boolean(preview);
+      stage.toggleAttribute('data-seek-preview',transportPreviewing);
+      if(transportPreviewing)SceneTransitions.cancelStage();
+    }
+    const time=preview?.time??ambientTime,index=preview?.index??sample?.index??lyricIndexAt(time);
+    const line=state.lyrics[index],next=state.lyrics[index+1],track=state.tracks[state.current],style=stageStyle();
     const pv=style==='pv';
     const ensemble=pv||style==='folio_ensemble';
     const tail=ensemble?PVStage.authoredTail(state.lyrics,index):ListeningEngine.cueTail(state.lyrics,index);
@@ -444,7 +463,7 @@
     const pvVoices=pv?voiceIndices.map(i=>state.lyrics[i]):null;
     const pvText=pvVoices?.map(voice=>voice.text).join('\n');
     const cue={index,lines:state.lyrics,revision:lyricRevision,track,time,section,restWeight,quiet:reduced(),
-      seeking:audio.seeking,seek:lyricSeekRevision,emptyText:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]};
+      seeking,seek:lyricSeekRevision,emptyText:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]};
     SceneTransitions.updateStageCue(`${state.trackSelectionGeneration}:${lyricRevision}:${lyricSeekRevision}:${index}:${section}:${voiceIndices.join(',')}`,
       sectionLabel||pvText?{text:sectionLabel||pvText}:line,cue);
     if(stage.dataset.lyricSection!==section)stage.dataset.lyricSection=section;
@@ -454,7 +473,7 @@
       const paper = modeLyrics('stage');
       BookStage.render(stage,{style,index,time,track,orientation:paper.orientation==='vertical'?'vertical':'horizontal',lines:state.lyrics,revision:lyricRevision,seek:lyricSeekRevision,
         generation:state.trackSelectionGeneration,offset,scale:fontSize()/100,
-        translation:prefs.translation&&state.lyricTrans,typeface:modeFont('stage'),weight:fontWeight('stage'),quiet:reduced()||audio.seeking,
+        translation:prefs.translation&&state.lyricTrans,typeface:modeFont('stage'),weight:fontWeight('stage'),quiet:reduced()||seeking,
         focus:style!=='bound_book'&&paper.paperFocus!==false,spotlight:paper.spotlight!==false,
         turn:paper.turn!==false,empty:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]});
       return;
@@ -479,21 +498,21 @@
       return;
     }
     if(style!=='chat')chatScroll=null;
-    if(style==='chat'){chatFrame(index,time);return;}
+    if(style==='chat'){chatFrame(index,time,seeking);return;}
     if(pv){
       paintPvCaptions(cue,sectionLabel,next,voiceIndices,pvVoices,pvText);
-      PVStage.render({...stageLighting(),time,track:track?.id||'',generation:state.trackSelectionGeneration,
+      PVStage.render({...stageLighting(),time,ambientTime,track:track?.id||'',generation:state.trackSelectionGeneration,
         revision:lyricRevision,seek:lyricSeekRevision,lines:state.lyrics,emptyText:cue.emptyText,hidden:document.hidden,
-        paused:audio.paused,seeking:cameraSeek||audio.seeking,reduced:reduced(),light:Appearance.resolved==='light',
+        paused:audio.paused,seeking:cameraSeek||seeking,reduced:reduced(),light:Appearance.resolved==='light',
         detail:prefs.stageParticle??1,strength:prefs.cameraStrength??.65,pace:prefs.cameraPace??.65,
         fontScale:fontSize()/100,fontFamily:modeFont()||LYRIC_FONTS[state.lyricFont]?.family,impact:prefs.pvImpact,
         variant:prefs.pvStyle,appearance:appearance(),section,rest:restWeight,fitLyrics:prefs.pvFitLyrics,fps:targetRenderFps()});
       cameraSeek=false;
       return;
     }
-    cameraFrame(index,time,stage);
+    cameraFrame(index,time,stage,seeking);
     if(['prism','halo','letterpress','aurora'].includes(style)){
-      const lighting=stageLighting(),environment={...lighting,detail:(prefs.stageParticle??1)*lighting.density,time,index,
+      const lighting=stageLighting(),environment={...lighting,detail:(prefs.stageParticle??1)*lighting.density,time:ambientTime,index,
         reduced:reduced(),paused:audio.paused,hidden:document.hidden,light:Appearance.resolved==='light',style};
       if(style==='aurora'){
         AuroraStage.render({...environment,now:performance.now(),palette:prefs.stageMood==='lyrics'?songMood.palette:prefs.auroraPalette,
@@ -502,7 +521,7 @@
           image:$('#stageRecordArt'),stage,timed:$('#performanceLine')?.dataset.timing==='逐词同步'});
       }else PrismStage.frame({...environment,travel:cameraPose?.travel||0});
     }
-    stage.style.setProperty('--stage-pan',(reduced()?0:Math.sin(time*.19)*8)+'%');stage.style.setProperty('--stage-turn',(reduced()?0:Math.sin(time*.13)*12)+'deg');stage.style.setProperty('--stage-bloom',String(reduced()?.2:Math.max(.15,Math.min(1,state.visualFeatures?.fastEnergy||0))));
+    stage.style.setProperty('--stage-pan',(reduced()?0:Math.sin(ambientTime*.19)*8)+'%');stage.style.setProperty('--stage-turn',(reduced()?0:Math.sin(ambientTime*.13)*12)+'deg');stage.style.setProperty('--stage-bloom',String(reduced()?.2:Math.max(.15,Math.min(1,state.visualFeatures?.fastEnergy||0))));
     stage.classList.toggle('stage-paused',audio.paused||reduced());
     const progress=line?Math.max(0,Math.min(1,(time-line.t)/Math.max(.001,ListeningEngine.cuePacing(line,next).duration))):0;
     $('#performanceDots').querySelectorAll('i').forEach((n,i)=>n.classList.toggle('filled',progress>(i+1)/6));
@@ -545,11 +564,11 @@
     cameraOutgoing={copy,animation};
     animation.onfinish=()=>{if(cameraOutgoing?.animation===animation){copy.remove();cameraOutgoing=null;}};
   }
-  function cameraFrame(index,time,stage){
+  function cameraFrame(index,time,stage,snapping=false){
     const world=$('#cameraWorld'),width=stage.clientWidth,height=Math.max(80,stage.clientHeight-138),style=stageStyle(),strength=prefs.cameraStrength??.65,now=performance.now(),quiet=reduced();
     const track=state.trackSelectionGeneration,hadCamera=cameraTrack!==-1,trackChanged=hadCamera&&cameraTrack!==track;
     const identity=track+'|'+lyricRevision,fresh=sceneKey!==identity,hasLyrics=state.lyrics.length>0;
-    const still=quiet||strength===0,seek=!trackChanged&&(audio.seeking||cameraSeek);
+    const still=quiet||strength===0,seek=!trackChanged&&(snapping||cameraSeek);
     cameraTrack=track;
     cameraSeek=false;
     if(still||seek)clearCameraTransition();
@@ -666,15 +685,15 @@
     cameraPose={...pose,x,y,nodes:stageNodes.size,movement,zoom,transform,retargeting:directionMixer.active};
   }
   function pauseChatFollow(){chatScroll=null;chatFollow=false;$('#chatFollow').hidden=false;}
-  function chatFrame(index,time){
-    const host=$('#chatMessages'),messages=ListeningEngine.chat(state.lyrics,index,time,reduced()),track=state.tracks[state.current],art=RecordArt.artwork(track||{}),stamp=JSON.stringify(messages.map(m=>[m.index,m.text,m.typing]))+'|'+art;
+  function chatFrame(index,time,snapping=false){
+    const host=$('#chatMessages'),messages=ListeningEngine.chat(state.lyrics,index,time,reduced()||snapping),track=state.tracks[state.current],art=RecordArt.artwork(track||{}),stamp=JSON.stringify(messages.map(m=>[m.index,m.text,m.typing]))+'|'+art;
     let changed=false;
     if(chatKey!==stamp){chatKey=stamp;changed=true;const keep=new Set(messages.map(m=>String(m.index)));for(const n of [...host.children])if(!keep.has(n.dataset.line))n.remove();
       for(const m of messages){let n=host.querySelector('[data-line="'+m.index+'"]');if(!n){n=document.createElement('div');n.dataset.line=m.index;n.innerHTML='<img alt=""><div><small></small><p></p><span></span></div>';host.append(n);}n.className='chat-message '+(m.own?'own':'peer')+(m.index===index?' current':'')+(m.typing?' typing':'');const avatar=n.querySelector('img');avatar.hidden=m.own;if(avatar.dataset.art!==art){avatar.dataset.art=art;avatar.src=art;avatar.alt=track?.artist||'歌手';}n.querySelector('small').textContent=m.own?'我':track?.artist||'音乐';const p=n.querySelector('p');if(p.dataset.text!==m.text||p.dataset.typing!==String(m.typing)){p.dataset.text=m.text;p.dataset.typing=String(m.typing);p.textContent=m.text;delete p.dataset.effectStamp;if(m.typing){const caret=document.createElement('i');caret.className='typing-caret';caret.setAttribute('aria-label','正在输入');p.append(caret);}}n.querySelector('div>span').textContent=m.typing?'正在输入…':m.own?'已发送':'已送达';}
       $('#chatPrelude').hidden=messages.length>0;
     }
     const f=messages.at(-1);if(f){const n=host.lastElementChild;n.style.setProperty('--arrival',f.arrival);host.style.setProperty('--chat-focus',f.arrival);if(f.delivered&&state.lyrics[index])decorate(n.querySelector('p'),state.lyrics[index],time,state.lyrics[index+1]);if(changed&&chatFollow){const to=Math.max(0,host.scrollHeight-host.clientHeight);if(Math.abs(to-(chatScroll?.to??host.scrollTop))>1)chatScroll={from:host.scrollTop,to,began:performance.now()};}}
-    if(chatScroll){const p=reduced()?1:Math.min(1,(performance.now()-chatScroll.began)/UiMotion.timing('artwork'));host.scrollTop=chatScroll.from+(chatScroll.to-chatScroll.from)*(1-Math.pow(1-p,3));if(p>=1)chatScroll=null;}
+    if(chatScroll){const p=reduced()||snapping?1:Math.min(1,(performance.now()-chatScroll.began)/UiMotion.timing('artwork'));host.scrollTop=chatScroll.from+(chatScroll.to-chatScroll.from)*(1-Math.pow(1-p,3));if(p>=1)chatScroll=null;}
     $('#chatFollow').hidden=chatFollow;
   }
   const labels={echo:'回声',ripple:'水波接字',reading:'阅读',poetry:'诗页',performance:'演出',compact:'紧凑',centered:'居中',manuscript:'手稿',fan:'扇形',editorial:'杂志',parallel:'双语对照',folio:'编号诗笺',cascade:'交错叙事',panorama:'横移长镜',constellation:'星轨漫游',normal:'普通出现',highlight:'高光出现',characters:'逐字入场',words:'逐词入场 / 同步',fade:'柔和浮现',rise:'浮升入场',mist:'雾散入场',kinetic:'镜头字幕',poem:'静谧诗页',cinema:'纸上镜头',orbit:'环绕镜头',ribbon:'流动诗带',horizon:'远景留白',dusk:'暮色帷幕',chat:'聊天框舞台'};

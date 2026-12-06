@@ -69,6 +69,10 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
     await require('./qa-pv-captions')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click});
     report.ok=true;return;
   }
+  if(mode==='held-seek'){
+    await require('./qa-held-seek')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
+    report.ok=true;return;
+  }
   if(mode==='bamboo'){
     await require('./qa-bamboo')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,click,seek,root,out});
     report.ok=true;return;

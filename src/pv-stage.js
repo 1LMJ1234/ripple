@@ -785,7 +785,7 @@
     const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
     const tuning={level,glow,detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
       hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
-    const key=[quiet&&!sweepLive?cueKey:time,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
+    const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
       p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
     if(!dirty&&!warmPending&&stats.key===key)return;
     if(!dirty&&!p.paused&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
@@ -846,7 +846,7 @@
       const x=Math.min(box.x,rect.x),y=Math.min(box.y,rect.y);
       return {x,y,width:Math.max(box.x+box.width,rect.x+rect.width)-x,height:Math.max(box.y+box.height,rect.y+rect.height)-y};
     },null);
-    const atmosphere=backdrop(w,h,{...p,variant},pose,tuning,area,ink,safe);
+    const atmosphere=backdrop(w,h,{...p,time:p.ambientTime??time,variant},pose,tuning,area,ink,safe);
     const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
       paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
     const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);

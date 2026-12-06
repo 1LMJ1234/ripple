@@ -171,6 +171,12 @@ PV 自动适配在宽窗分两栏、窄窗分上下两行，翻译区预留双�
 
 字幕带按歌曲可用的语言预留高度，在进入合唱或遇到缺译文的一句时稳定主词位置。顺播换句使用短暂淡入与小幅移动，时间跟随播放头。快速短句收起预告，拖动与减少动态即时显示目标字幕。
 
+## 16. 拖动时预览唱词
+
+8.100.45 让文字舞台在拖动主进度条时按滑块位置绘制歌词，逐词高亮仍使用原词时间。真实媒体时钟继续负责声音、灯光节奏和全局播放状态。舞台用贴近滑块的小时间标提示这段预览，轨道上的细刻线对应实际播放点。
+
+浮动歌词卡按帧跟随指针，主进度条与迷你播放器共用同一时间映射。松手提交一次跳转，Esc 和指针取消回到实际位置。重新选曲后，原来那首的拖动目标随之清理。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts
