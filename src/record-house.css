@@ -156,10 +156,13 @@ body[data-playback-view="single"].focus-hide .room-toolbar { opacity:0; visibili
 #collageEmpty .gallery-copy { margin:0; font-size:13px; line-height:1.7; color:var(--text-secondary); }
 #collageEmpty .gallery-now { margin:8px 0 0; font-size:12px; line-height:1.6; color:var(--text-secondary); }
 #collageEmpty .gallery-now[hidden] { display:none; }
-#collageEmpty button {
-  margin-top:16px; min-height:40px; padding:8px 16px; border:1px solid var(--border-subtle);
+#collageEmpty .gallery-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }
+#collageEmpty .gallery-actions button {
+  margin:0; min-height:40px; padding:8px 16px; border:1px solid var(--border-subtle);
   border-radius:10px; background:var(--bg-raised); color:var(--text-primary);
 }
+#collageEmpty .gallery-actions button[hidden] { display:none; }
+#collageEmpty #collageEmptyAction { background:var(--accent); color:var(--on-accent); border-color:transparent; }
 @media(max-width:900px) {
   #collageEmpty { gap:16px; padding-inline:16px; }
   #collageEmpty .gallery-wait { height:112px; }

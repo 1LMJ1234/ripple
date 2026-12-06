@@ -391,11 +391,14 @@
     if(empty.dataset.stamp!==stamp){
       empty.dataset.stamp=stamp;empty.dataset.empty=mode;
       const searching=mode==='search';
-      empty.querySelector('strong').textContent=searching?'没有匹配的唱片':'墙面还在等唱片。';
+      empty.querySelector('strong').textContent=searching?'没有匹配的唱片':'队列还没有唱片';
       empty.querySelector('.gallery-copy').textContent=searching?'试试歌曲、歌手或专辑名；Esc 清除筛选。':'从音乐库播放一首，或把下一首加进队列。封面会在这面墙上铺开。';
       const nowLine=empty.querySelector('.gallery-now');
       if(nowLine){nowLine.hidden=!playing;nowLine.textContent=playing?'正在听的这首还在播放栏里。':'';}
-      const action=$('#collageEmptyAction');if(action)action.textContent=searching?'清除筛选':'去音乐库';
+      const library=$('#collageEmptyAction'),queueButton=$('#collageEmptyQueue'),clearButton=$('#collageEmptyClear');
+      if(library)library.hidden=searching;
+      if(queueButton)queueButton.hidden=searching;
+      if(clearButton)clearButton.hidden=!searching;
     }
     const status=$('#collageSearchStatus');if(status)status.textContent=query?`0 / ${unfilteredCount} 首`:`${unfilteredCount} 首 · 直接输入筛选`;
     $('#collageCount').textContent='当前歌曲与待播队列 · 0 项';
@@ -550,12 +553,11 @@
     for(const button of toolbar.querySelectorAll('[data-playback-view]')){
       button.onclick=()=>ListeningDesign.go(button.dataset.playbackView==='collage'?'collage':'immersive');
     }
-    const collage=document.createElement('section');collage.id='collageViewport';collage.hidden=true;collage.setAttribute('aria-label','当前播放队列拼贴');collage.innerHTML='<div id="collageWorld"><canvas id="collageCenterBlur" aria-hidden="true" hidden></canvas></div><div id="collageEmpty" hidden data-empty="gallery"><div class="gallery-wait" aria-hidden="true"><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span></div><div class="gallery-invite" role="status"><small>THE RECORD WALL</small><strong>墙面还在等唱片。</strong><p class="gallery-copy">从音乐库播放一首，或把下一首加进队列。封面会在这面墙上铺开。</p><p class="gallery-now" hidden>正在听的这首还在播放栏里。</p><button type="button" id="collageEmptyAction">去音乐库</button></div></div>';
+    const collage=document.createElement('section');collage.id='collageViewport';collage.hidden=true;collage.setAttribute('aria-label','当前播放队列拼贴');collage.innerHTML='<div id="collageWorld"><canvas id="collageCenterBlur" aria-hidden="true" hidden></canvas></div><div id="collageEmpty" hidden data-empty="gallery"><div class="gallery-wait" aria-hidden="true"><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span></div><div class="gallery-invite" role="status"><small>THE RECORD WALL</small><strong>队列还没有唱片</strong><p class="gallery-copy">从音乐库播放一首，或把下一首加进队列。封面会在这面墙上铺开。</p><p class="gallery-now" hidden>正在听的这首还在播放栏里。</p><div class="gallery-actions"><button type="button" id="collageEmptyAction">去音乐库</button><button type="button" id="collageEmptyQueue">管理队列</button><button type="button" id="collageEmptyClear" hidden>清除筛选</button></div></div></div>';
     $('#playerView').append(collage);
-    $('#collageEmptyAction').onclick=()=>{
-      if($('#collageEmpty').dataset.empty==='search'){clearTimeout(queryTimer);const input=$('#collageSearch');if(input)input.value='';filter('');input?.focus();return;}
-      switchView('library');
-    };
+    $('#collageEmptyAction').onclick=()=>switchView('library');
+    $('#collageEmptyQueue').onclick=()=>openPlayQueue();
+    $('#collageEmptyClear').onclick=()=>{clearTimeout(queryTimer);const input=$('#collageSearch');if(input)input.value='';filter('');input?.focus();};
     const blurMaterialObserver=new MutationObserver(syncBlurMaterial);
     blurMaterialObserver.observe(document.body,{attributes:true,attributeFilter:['data-glass-budget']});
     blurMaterialObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
