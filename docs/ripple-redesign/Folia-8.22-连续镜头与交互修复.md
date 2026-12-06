@@ -4,7 +4,7 @@
 
 ## 参考范围
 
-复查 [Folia v0.7.17 Releases](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，源码基线 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。本地参考文件位于 `docs/folia-reference/`。
+复查 [Folia v0.7.17 Releases](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，源码基线 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。
 
 | 阅读的源码 | 本轮理解与实际采用 |
 |---|---|
