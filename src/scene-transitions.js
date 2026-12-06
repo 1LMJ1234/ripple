@@ -91,7 +91,8 @@
       if(!current)continue;
       current.textContent=line?.text||'';
       for(const other of layer.querySelectorAll('.folio-row:not([aria-current="true"]),.folio-companions,.camera-translation'))other.hidden=true;
-      if(layer.dataset.clonedStage==='pvStageCaption')layer.querySelector('small').hidden=true;
+      const companions=layer.querySelector('.pv-companions');
+      if(companions)companions.hidden=true;
     }
   }
   function startStage(stage,enabled,ready=()=>true){

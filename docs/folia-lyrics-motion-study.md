@@ -165,6 +165,12 @@ Folia 的花火为段落空档安排独立镜头，绘光的入场和退场长�
 
 PV 自动适配在宽窗分两栏、窄窗分上下两行，翻译区预留双行空间。局部细光跟随触发它的声部，两个声部共用同一粒子上限。「合唱信笺」也按这组时序提升或放下声部。跳播直接呈现目标时刻的唱词，减少动态时使用稳定构图和真实扫亮。
 
+## 15. PV 的副歌词组合
+
+8.100.44 把现有的副歌词选项接入 PV。原文使用舞台的逐词时间，译文和罗马音分别读取各自的歌词字段。下一句在独立附行提示，合唱横排时每条附行对准对应声部。窄窗把同类附行上下排，设置面板打开时字幕和原文一起让出空间。
+
+字幕带按歌曲可用的语言预留高度，在进入合唱或遇到缺译文的一句时稳定主词位置。顺播换句使用短暂淡入与小幅移动，时间跟随播放头。快速短句收起预告，拖动与减少动态即时显示目标字幕。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts

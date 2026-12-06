@@ -180,6 +180,26 @@
     return subtitleRows(layout, text).map(role => ({role, text:text[role]}));
   }
 
+  function stageCaptionRows(layout, voices, next, translation = true) {
+    const normalize = text => text.trim().normalize('NFC').replace(/\s+/gu, ' ');
+    const seen = new Set(voices.map(line => normalize(line.text || '')));
+    const rows = new Map();
+    // Read both voices before the shared preview, so it cannot hide a real companion.
+    for (const [voice, line] of voices.entries()) {
+      for (const {role, text} of companionRows(layout, line, null, translation)) {
+        const key = normalize(text);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!rows.has(role)) rows.set(role, []);
+        rows.get(role).push({voice, text:text.trim()});
+      }
+    }
+    const preview = voices.length && companionRows(layout, null, next).find(row => row.role === 'next');
+    if (preview && !seen.has(normalize(preview.text))) rows.set('next', [{voice:0, text:preview.text.trim()}]);
+    const order = Object.hasOwn(layouts,layout) ? layouts[layout] : [];
+    return order.flatMap(role => rows.has(role) ? [{role, cells:rows.get(role)}] : []);
+  }
+
   function handoffTiming(start, end, previousStart, style = 'overlap') {
     const duration = end - start;
     const previousDuration = start - previousStart;
@@ -247,7 +267,7 @@
     return fontLoads.get(family);
   }
 
-  const api = { fontStack, fontVersion, language, tagLanguage, hasSceneSubtitleLayout, subtitleSlotChoices, customSubtitleRoles, resizeSubtitleSlots, setSubtitleSlot, lyricSection, lyricRestWeight, subtitleRows, companionRows, companionLayouts, sceneSubtitleLayouts, desktopLargeChoices, desktopSmallChoices, desktopGroupProfile, desktopGroups, handoffTiming, handoffFrame, paintHandoff };
+  const api = { fontStack, fontVersion, language, tagLanguage, hasSceneSubtitleLayout, subtitleSlotChoices, customSubtitleRoles, resizeSubtitleSlots, setSubtitleSlot, lyricSection, lyricRestWeight, subtitleRows, companionRows, stageCaptionRows, companionLayouts, sceneSubtitleLayouts, desktopLargeChoices, desktopSmallChoices, desktopGroupProfile, desktopGroups, handoffTiming, handoffFrame, paintHandoff };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LyricPresentation = api;
 })(typeof window === 'undefined' ? globalThis : window);
