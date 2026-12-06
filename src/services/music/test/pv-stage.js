@@ -195,3 +195,28 @@ assert.equal(sampleAccent(2.19),null);
 assert.equal(sampleAccent(2.23,{identity:'track-b'}),null);
 assert.equal(sampleAccent(2.37,{identity:'track-b'}),null);
 console.log('[PASS] Three bounded dust depths keep the reading area clear; a timed phrase emits once and never replays after a seek or selection');
+
+const harmony=[
+  {t:1,text:'Sing with me',words:[{text:'Sing with me',startTime:1.2,endTime:2.2}]},
+  {t:1,text:'我也听见',words:[{text:'我也听见',startTime:1.35,endTime:2.8}]},
+  {t:1,text:'我也听见'},
+  {t:5,text:'A new line'},
+  {t:5.14,text:'Short answer'}
+];
+assert.deepEqual(P.cueVoices(harmony,2),[0,2]);
+assert.equal(P.authoredTail(harmony,2),harmony[1]);
+assert.deepEqual(P.focusFrames(harmony,.99),[]);
+assert.deepEqual(P.focusFrames(harmony,1.025).map(frame=>frame.index),[0,2]);
+assert.deepEqual(P.focusFrames(harmony,5.02).map(frame=>frame.index),[3]);
+const duetWide=P.cueSlots([0,2],{x:60,y:80,width:860,height:290});
+const duetNarrow=P.cueSlots([0,2],{x:60,y:80,width:570,height:195});
+assert(duetWide[0].area.x+duetWide[0].area.width<duetWide[1].area.x);
+assert(duetNarrow[0].area.y+duetNarrow[0].area.height<duetNarrow[1].area.y);
+
+const mixed=[harmony[0],{t:1,text:'No word timing here'},{t:8,text:'Next'}];
+assert.equal(P.authoredTail(mixed,1),null,'An untimed voice cannot certify a common rest');
+const mixedTrails=P.createTrails(),frame={index:1,lines:mixed,identity:'duet-seek',detail:1.4,energy:1};
+assert.equal(mixedTrails({...frame,time:7.80}),null);
+assert.equal(mixedTrails({...frame,time:7.91}),null);
+assert.equal(mixedTrails({...frame,time:8.03,index:2}),null);
+console.log('[PASS] Simultaneous originals retain distinct reading areas and timing, and only an authored common rest anticipates the next cue');

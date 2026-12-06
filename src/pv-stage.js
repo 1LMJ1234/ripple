@@ -173,7 +173,7 @@
     const ink=!sweep&&(stanzas||shaped||E.isInk(appearance))?E.inkPlan(line,next,stanzas||shaped?'phrase':appearance):null;
     const tokens=(sweep?.tokens||ink?.tokens||E.units(text)).slice(0,160);
     const duration=Math.max(.1,(next?.t??line.t+5)-line.t),rtl=(sweep?.direction||ink?.direction)==='rtl';
-    const vertical=!rtl&&variant==='script'&&index%4===1&&(layout?!/\p{Script=Latin}{2}/u.test(text):appearance!=='phrase'||!tokens.some(token=>/[A-Za-z]{2}/.test(token)));
+    const vertical=!layout?.horizontal&&!rtl&&variant==='script'&&index%4===1&&(layout?!/\p{Script=Latin}{2}/u.test(text):appearance!=='phrase'||!tokens.some(token=>/[A-Za-z]{2}/.test(token)));
     const tilt=variant==='script'?(index%4===2?-8:index%4===3?7:0):variant==='scatter'?Math.sin(index)*7:0;
     const heroStart=Math.max(0,Math.floor(tokens.length*.46)-1),heroCount=Math.min(3,Math.max(1,Math.ceil(tokens.length*.15)));
     const timed=sweep?.timed??ink?.timed??!!(line.words?.length&&line.words.every(w=>Number.isFinite(w.startTime)&&Number.isFinite(w.endTime)&&w.endTime>=w.startTime)&&line.words.map(w=>w.text).join('')===text);
@@ -304,20 +304,64 @@
     while(previous>=0&&lines[previous].t===lines[index].t)previous--;
     return previous;
   }
+  function cueVoices(lines,index){
+    return lines[index]?[...E.cuePeers(lines,index,1),index]:[];
+  }
+  function duetColumns(area){
+    const height=area.height-2*Math.min(area.height*.17,48);
+    return area.width>=665&&area.width>=height*1.65;
+  }
+  function cueSlots(voices,area){
+    const sideBySide=duetColumns(area);
+    const margin=voices.length>1&&!sideBySide?0.085:0.17;
+    const room=Math.min(area.height*margin,48);
+    const readingArea={...area,y:area.y+room,height:area.height-2*room};
+    if(voices.length<2)return voices.map(index=>({index,area:readingArea}));
+    const {x,y,width:availableWidth,height:availableHeight}=readingArea;
+    const gap=sideBySide?Math.min(32,availableWidth*.034):Math.min(24,availableHeight*.10);
+    const width=sideBySide?(availableWidth-gap)/2:availableWidth,height=sideBySide?availableHeight:(availableHeight-gap)/2;
+    return voices.map((index,i)=>({index,area:{x:x+(sideBySide?i*(width+gap):0),
+      y:y+(sideBySide?0:i*(height+gap)),width,height}}));
+  }
+  function nextCue(lines,index){
+    return indexAt(lines,lines[index].t)+1;
+  }
+  function authoredTail(lines,index){
+    const cue=lines[index];if(!cue)return null;
+    if(lines[index-1]?.t!==cue.t){
+      const end=cue.words?.at(-1)?.endTime;
+      return Number.isFinite(end)&&end>=cue.t?cue:null;
+    }
+    const voices=new Map();
+    for(let i=index;i>=0&&lines[i].t===cue.t;i--){
+      const line=lines[i],text=line.text?.trim();if(!text)continue;
+      const end=line.words?.at(-1)?.endTime,known=voices.get(text);
+      if(Number.isFinite(end)&&end>=cue.t){
+        if(!known||end>known.words.at(-1).endTime)voices.set(text,line);
+      }else if(!voices.has(text))voices.set(text,null);
+    }
+    let tail=null;
+    for(const line of voices.values()){
+      if(!line)return null;
+      if(!tail||line.words.at(-1).endTime>tail.words.at(-1).endTime)tail=line;
+    }
+    return tail;
+  }
   function focusFrames(lines,time,pace=.65,motion=1){
     const index=indexAt(lines,time);
     if(index<0)return [];
+    const voices=cueVoices(lines,index);
     const line=lines[index],age=time-line.t,span=E.cuePacing(line,lines[index+1]).duration;
     const incoming=Math.min(clamp(pace,.2,1.2)*.32,span*.44);
-    if(!motion||span<.24||age>=incoming)return [{index,alpha:1,y:0,scale:1}];
+    if(!motion||span<.24||age>=incoming)return voices.map(index=>({index,alpha:1,y:0,scale:1}));
     const progress=smooth(age/incoming),previous=previousCue(lines,index);
-    const lead={index,alpha:.82+.18*progress,y:(1-progress)*10*motion,scale:1};
-    if(previous<0||E.cuePacing(lines[previous],line).duration<.3)return [lead];
-    const priorEnd=E.cueTail(lines,previous)?.words?.at(-1)?.endTime;
+    const lead=voices.map(index=>({index,alpha:.82+.18*progress,y:(1-progress)*10*motion,scale:1}));
+    if(voices.length>1||previous<0||cueVoices(lines,previous).length>1||E.cuePacing(lines[previous],line).duration<.3)return lead;
+    const priorEnd=authoredTail(lines,previous)?.words?.at(-1)?.endTime;
     const fade=Math.min(incoming,.13);
-    if(age>=fade||Number.isFinite(priorEnd)&&line.t-priorEnd>.55)return [lead];
+    if(age>=fade||Number.isFinite(priorEnd)&&line.t-priorEnd>.55)return lead;
     const exit=smooth(age/fade);
-    return [{index:previous,alpha:(1-exit)*.26,y:-(20+18*exit)*motion,scale:1-.035*exit},lead];
+    return [{index:previous,alpha:(1-exit)*.26,y:-(20+18*exit)*motion,scale:1-.035*exit},...lead];
   }
   function createTrails(){
     let previous=null,beat=null;
@@ -327,11 +371,11 @@
       if(!last||last.identity!==identity||seeking||quiet||time<last.time||time-last.time>.22||detail<=0){
         beat=null;return null;
       }
-      if(!paused&&last.index>=0){
-        const next=last.index+1;
-        const line=lines[next],from=E.cueTail(lines,last.index);
-        const end=from?.words?.at(-1)?.endTime;
-        if(line&&line.t>lines[last.index].t&&E.cuePacing(line,lines[next+1]).duration>.55){
+      if(!paused&&last.index>=0&&lines[last.index+1]){
+        const from=lines[last.index],next=indexAt(lines,lines[last.index+1].t);
+        const line=lines[next],end=authoredTail(lines,last.index)?.words?.at(-1).endTime;
+        const credible=Number.isFinite(end)||cueVoices(lines,last.index).length===1;
+        if(credible&&line.t>from.t&&E.cuePacing(line,lines[next+1]).duration>.55){
           const gap=line.t-(end??from.t);
           // Only a known vocal gap can give the light a head start.
           const lead=Number.isFinite(end)&&gap>.32?Math.min(.15,gap*.26):0;
@@ -390,7 +434,7 @@
       return event;
     };
   }
-  const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,createTrails,createAccents,dustFrame};
+  const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,createTrails,createAccents,dustFrame};
   if(typeof module!=='undefined'){module.exports=api;return;}
   let canvas,ctx,stage,caption,transport,actions,measureCtx,bridge,bridgeFade,backing,backingKey='',active=false,fade=null,dirty=true,observer,painted=0,lastPaint=-Infinity,lastKey='',costMs=0,stats={},cacheLight=null;
   let bridgeDeadline=0,fadeDeadline=0;
@@ -682,7 +726,8 @@
     const variant=['script','floating','scatter','flow','stanzas'].includes(p.variant)?p.variant:'script';
     const ratio=Math.min(w/1600,h/900),fitWidth=Math.max(1,Math.round(area.width/ratio)),fitHeight=Math.max(1,Math.round(area.height/ratio));
     const track=[p.track,p.generation].join('|');
-    const identity=[track,p.revision,variant,E.isInk(p.appearance)?p.appearance:'standard',fit,fit&&fitWidth,fit&&fitHeight].join('|');
+    const identity=[track,p.revision,variant,E.isInk(p.appearance)?p.appearance:'standard',fit,fit&&fitWidth,fit&&fitHeight,
+      fit&&duetColumns(area)].join('|');
     const font=p.fontFamily||editorialFont;
     const fontIdentity=font+'|'+LyricPresentation.fontVersion(font);
     if(fontIdentity!==loadedTypeface){
@@ -703,8 +748,9 @@
       lockedCue=cueIndex;
       lastSeek=p.seek;
     }else if(lockedCue!==cueIndex)lockedCue=-2;
+    const voices=cueVoices(p.lines,cueIndex);
     const sweepLive=fit&&cueIndex>=0&&readableAppearance(p.appearance)&&p.appearance!=='normal'
-      &&E.sweepPlan(p.lines[cueIndex],p.lines[cueIndex+1]).timed;
+      &&voices.some(i=>E.sweepPlan(p.lines[i],p.lines[nextCue(p.lines,i)]).timed);
     const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
     const tuning={level,glow,detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
       hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
@@ -716,31 +762,52 @@
     if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;dirty=true;}
     ctx.setTransform(d,0,0,d,0,0);rasterizedFrame=0;warmPending=false;
     const lines=p.lines.length?p.lines:[{t:0,text:p.emptyText||'让声音，带你向前'}];
-    const layout=fit?{width:fitWidth,height:fitHeight,measure:(text,size)=>measureInk(text,size,variant)}:null;
-    const get=i=>{i=clamp(i,0,lines.length-1);if(!layouts.has(i))layouts.set(i,compose(lines[i],lines[i+1],i,variant,p.appearance,layout));return layouts.get(i);};
+    const groups=new Map();
+    const slotsFor=i=>{
+      const final=nextCue(lines,i)-1;
+      if(!groups.has(final))groups.set(final,cueSlots(cueVoices(lines,final),area));
+      return groups.get(final);
+    };
+    const measure=(text,size)=>measureInk(text,size,variant);
+    const get=i=>{
+      i=clamp(i,0,lines.length-1);
+      if(!layouts.has(i)){
+        const slots=fit?slotsFor(i):null;
+        const duet=slots?.length>1,rect=duet?slots[0].area:null;
+        const layout=fit?{width:duet?Math.max(1,Math.round(rect.width/ratio)):fitWidth,
+          height:duet?Math.max(1,Math.round(rect.height/ratio)):fitHeight,measure,horizontal:duet}:null;
+        layouts.set(i,compose(lines[i],lines[nextCue(lines,i)],i,variant,p.appearance,layout));
+      }
+      return layouts.get(i);
+    };
     const pose=camera(lines,time,get,fixedCamera,p.pace,p.strength),index=Math.max(0,pose.index),impact=clamp(p.impact,.6,1.4);
     const current=get(index),currentGlyphs=current.glyphs;
     let focusAt=0;while(focusAt+1<currentGlyphs.length&&currentGlyphs[focusAt+1].start<=time)focusAt++;
     for(const g of currentGlyphs.slice(Math.max(0,focusAt-5),focusAt+7)){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
     const zoom=ratio*clamp(p.fontScale,.85,1.4)*1.18,angle=-pose.angle*Math.PI/180;
     const amplitude=.84+(impact-.6)*.2;
-    const room=Math.min(area.height*.17,48);
-    const readingArea={...area,y:area.y+room,height:area.height-2*room};
     const focus=fit?focusFrames(lines,time,p.pace,lockedCue===cueIndex?0:tuning.motion):null;
     const shots=fit?focus.flatMap(frame=>{
       if(!area.width||!area.height)return [];
       const c=get(frame.index),t={from:frame.index,to:frame.index,mix:0,x:c.cx,angle:c.angle*.20*tuning.motion};
-      return safeShots(t,get,readingArea,zoom*frame.scale).map(shot=>{
+      const slot=slotsFor(frame.index).find(slot=>slot.index===frame.index)?.area??area;
+      return safeShots(t,get,slot,zoom*frame.scale).map(shot=>{
         // Reserve some width even when the measured text fills the reading area.
-        const range=Math.min(15,Math.max(0,(readingArea.width-shot.width*amplitude)/2));
-        const drift=clamp((pose.x-c.cx)*readingArea.width*.000035*tuning.motion*(1-rest),-range,range);
+        const range=Math.min(15,Math.max(0,(slot.width-shot.width*amplitude)/2));
+        const drift=clamp((pose.x-c.cx)*area.width*.000035*tuning.motion*(1-rest),-range,range);
         return {...shot,x:shot.x+drift,y:shot.y+frame.y,zoom:shot.zoom*amplitude,
           width:shot.width*amplitude,height:shot.height*amplitude,alpha:frame.alpha};
       });
     }):null;
     const fallback={x:w*.55,y:h*.45,zoom:zoom*pose.scale*amplitude,angle,cos:Math.cos(angle),sin:Math.sin(angle),worldX:pose.x,worldY:pose.y};
     const leadShot=shots?.find(shot=>shot.index===cueIndex);
-    const ink=leadShot?{x:leadShot.x-leadShot.width/2,y:leadShot.y-leadShot.height/2,width:leadShot.width,height:leadShot.height}:null;
+    const activeShots=shots?.filter(shot=>voices.includes(shot.index))??[];
+    const ink=activeShots.length?activeShots.reduce((box,shot)=>{
+      const left=shot.x-shot.width/2,top=shot.y-shot.height/2;
+      const x=Math.min(box?.x??left,left),y=Math.min(box?.y??top,top);
+      return {x,y,width:Math.max(box?box.x+box.width:left,shot.x+shot.width/2)-x,
+        height:Math.max(box?box.y+box.height:top,shot.y+shot.height/2)-y};
+    },null):null;
     const atmosphere=backdrop(w,h,{...p,variant},pose,tuning,area,ink,safe);
     const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
       paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
@@ -750,9 +817,11 @@
     const accentEvent=sampleAccents({time,index:cueIndex,identity:identity+'|'+p.seek,accent,paused:p.paused,
       reduced:quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
     const glints=paintAccents(accentEvent,leadShot,time,ink,area,glow*(1-rest*.75),p.light);
-    let visible=0,hero=0,particles=0,tracked=null,wordProgress=null;const keep=new Set();
-    for(let i=Math.max(0,index-2);i<=Math.min(lines.length-1,index+2);i++){
-      const shot=shots?shots.find(view=>view.index===i):fallback;if(!shot)continue;
+    let visible=0,hero=0,particles=0,tracked=null,wordProgress=null;const keep=new Set(),voiceProgress=[];
+    const first=Math.max(0,index-2),last=Math.min(lines.length-1,index+2);
+    const paintList=shots??Array.from({length:last-first+1},(_,i)=>({...fallback,index:first+i}));
+    for(const shot of paintList){
+      const i=shot.index;
       ctx.save();ctx.translate(shot.x,shot.y);ctx.scale(shot.zoom,shot.zoom);ctx.rotate(shot.angle);ctx.translate(-shot.worldX,-shot.worldY);
       keep.add(i);const c=get(i),weight=shots?{active:shot.alpha,before:0,after:0}:presence(i,pose),ghost=1-weight.active;
       if(variant==='stanzas'&&weight.active>.01){
@@ -785,7 +854,10 @@
         ctx.save();ctx.translate(gx,gy+f.y*weight.active);ctx.rotate(g.angle*Math.PI/180);ctx.globalAlpha=opacity;
         if(g.readable){
           paintReadableGlyph(g,f,p,variant,glow*weight.active);
-          if(i===index&&f.sync>0&&f.sync<1)wordProgress={text:g.text,progress:f.sync};
+          if(f.sync>0&&f.sync<1){
+            if(i===index)wordProgress={text:g.text,progress:f.sync};
+            if(voices.includes(i))voiceProgress.push({index:i,text:g.text,progress:f.sync});
+          }
         }else if(texture){
           if(!fit&&variant!=='floating'&&ghost>.01){ctx.globalAlpha=opacity*ghost*.65;ctx.drawImage(texture.images.outline,-box,-box,box*2,box*2);}
           ctx.globalAlpha=opacity;paintTexture(texture,kind,box,f.blur*weight.active);
@@ -803,11 +875,11 @@
     keep.add(index);keep.add(pose.from);keep.add(pose.to);
     for(const i of layouts.keys())if(!keep.has(i))layouts.delete(i);
     // Warm the next jacket of text within the same shared frame, never another RAF.
-    if(!quiet&&!p.paused&&sprites.size<60)for(const g of get(Math.min(lines.length-1,index+1)).glyphs){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
+    if(!quiet&&!p.paused&&sprites.size<60)for(const g of get(Math.min(lines.length-1,nextCue(lines,index))).glyphs){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
     dirty=false;lastPaint=began;painted++;costMs=performance.now()-began;
     stats={key,variant,appearance:p.appearance,font,section:p.section,rest,particles:particles+glints,dust:atmosphere.dust,
       dustLayers:atmosphere.layers,keyAlpha:atmosphere.keyAlpha,trails,glints,
-      tuning,wordProgress,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,
+      tuning,wordProgress,voiceProgress,voices,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,
       layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};
   }
   Object.assign(api,{mount,sync,render,animating:()=>active&&warmPending,inspect:()=>({active,painted,...stats,costMs,sprites:sprites.size,textureBytes,layoutReads,rasterizedFrame,rasterizedTotal,baseBuilds,backingBytes:backing?.width*backing?.height*4||0,bridgeCopies,warmPending,transitioning:!!bridgeFade,ownRaf:false})});root.PVStage=api;

@@ -153,6 +153,12 @@ Folia 的花火为段落空档安排独立镜头，绘光的入场和退场长�
 
 固定镜头、粒子密度和减少动态分别控制构图、装饰和动感。暂停保留当前亮字进度，切歌与跳播清理之前的事件。
 
+## 13. PV 的合唱与短句交接
+
+8.100.42 把同一时刻的两条不同原文放入独立的阅读区域。自动适配开启时，宽窗并排，窄窗上下叠放。两条原文分别保留自己的词时间和亮色进度，翻译顺序跟随原文。重复的歌词记录只占一个位置。
+
+下一句开始时，当前两条同时交接。只有两条都有真实的结束时间，才用较晚的句尾计算人声留白和短尾光。歌词跳播后立刻按目标时间呈现，减少动态时继续显示真实扫亮。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts
