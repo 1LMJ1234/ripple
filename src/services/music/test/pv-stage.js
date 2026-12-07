@@ -169,6 +169,18 @@ for(const fps of [30,60]){
 }
 console.log('[PASS] Stable whole-word sweep, immediate short lyrics, focal handoff and bounded media-driven trails');
 
+const washCues=[
+  {t:1,text:'Light',words:[{text:'Light',startTime:1,endTime:1.6}]},
+  {t:3,text:'Echo',words:[{text:'Echo',startTime:3,endTime:3.8}]},
+  {t:5,text:'Stay'},{t:5.18,text:'Here'}
+];
+assert.equal(P.cueWash(washCues,2.7),0,'No light anticipation outside the authored lead');
+assert(P.cueWash(washCues,2.94)>0,'Known gap begins the next cue wash before its onset');
+assert(Math.abs(P.cueWash(washCues,3-.0001)-P.cueWash(washCues,3+.0001))<.002,'Light is continuous across a cue boundary');
+assert.equal(P.cueWash(washCues,3.7),0,'The cue wash returns to the steady light level');
+assert.equal(P.cueWash(washCues,5.08),0,'A rapid line does not flash');
+assert.equal(P.cueWash([{t:1,text:'Light'},{t:3,text:'Echo'}],2.94),0,'Line-level timing alone does not anticipate the next cue');
+
 const dustInput={width:900,height:600,time:1.5,detail:2,quiet:false,depth:1,drift:0,
   ink:{x:210,y:240,width:470,height:108},safe:[{x:80,y:105,width:210,height:65}]};
 const flow=require('../../../resonance-field').flow;

@@ -388,6 +388,26 @@
     const exit=smooth(age/fade);
     return [{index:previous,alpha:(1-exit)*.26,y:-(20+18*exit)*motion,scale:1-.035*exit},...lead];
   }
+  function cueWash(lines,time){
+    const current=indexAt(lines,time);
+    const upcoming=current<0?0:nextCue(lines,current);
+    const pairs=E.vocalOverlaps(lines).pairs;
+    function washAt(index){
+      const line=lines[index];
+      if(!line||pairs.has(index))return 0;
+      const next=lines[nextCue(lines,index)];
+      const span=next?next.t-line.t:.7;
+      if(span<.54)return 0;
+      const end=authoredTail(lines,previousCue(lines,index))?.words?.at(-1)?.endTime;
+      const gap=line.t-end,lead=gap>.35?Math.min(.18,gap*.23):0;
+      const age=time-line.t+lead,rise=.17+lead,fall=Math.min(.44,span-.17);
+      if(age<0||age>=rise+fall)return 0;
+      return age<rise?smooth(age/rise):1-smooth((age-rise)/fall);
+    }
+    const next=lines[upcoming];
+    const voice=pairs.get(current)?.peer??current;
+    return Math.max(washAt(voice),next?washAt(indexAt(lines,next.t)):0);
+  }
   function createTrails(){
     let previous=null,beat=null;
     return ({time,index,lines,identity,paused,quiet,seeking,detail,energy})=>{
@@ -466,12 +486,12 @@
       return event;
     };
   }
-  const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,createTrails,createAccents,dustFrame};
+  const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,cueWash,createTrails,createAccents,dustFrame};
   if(typeof module!=='undefined'){module.exports=api;return;}
   function createRenderer({requestDraw,preview=false}){
     let canvas,ctx,stage,caption,transport,actions,measureCtx,bridge,bridgeFade,backing,backingKey='',active=false,fade=null,dirty=true,observer,painted=0,lastPaint=-Infinity,lastKey='',costMs=0,stats={},cacheLight=null;
     let bridgeDeadline=0,fadeDeadline=0;
-    let lastTrack=null,hadLyrics=false,lastSeek=null,lockedCue='';
+    let lastTrack=null,hadLyrics=false,lastSeek=null,lockedCue='',ambientPoseX=0;
     let sampleTrails=createTrails(),sampleAccents=createAccents();
     let lampTextures=null,lampKey='';
     let viewport=null,layoutReads=0,textureBytes=0,rasterizedTotal=0,rasterizedFrame=0,baseBuilds=0,bridgeCopies=0,warmPending=false,presentationKey='';
@@ -583,7 +603,7 @@
         animation.finished.then(finish,finish);
       }
       dirty=true;lastPaint=-Infinity;warmPending=on;
-      if(!on){layouts.clear();measurements.clear();clearSprites();releaseLamps();clearBridge();clearCueEffects();backing.width=backing.height=1;backingKey='';lastKey='';presentationKey='';lastTrack=null;hadLyrics=false;lastSeek=null;lockedCue='';stats={};}
+      if(!on){layouts.clear();measurements.clear();clearSprites();releaseLamps();clearBridge();clearCueEffects();backing.width=backing.height=1;backingKey='';lastKey='';presentationKey='';lastTrack=null;hadLyrics=false;lastSeek=null;lockedCue='';ambientPoseX=0;stats={};}
     }
     function sprite(text,light,variant,create=true){
       const found=sprites.get(text);if(found){sprites.delete(text);sprites.set(text,found);return found;}
@@ -645,8 +665,8 @@
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=opacity;
       ctx.drawImage(texture,-width*.5,-height*.5,width,height);ctx.restore();
     }
-    function backdrop(w,h,p,pose,tuning,area,ink,safe){
-      const {light,variant,time}=p,{motion,glow,detail,hue,depth,energy,level,lamp}=tuning;
+    function backdrop(w,h,p,tuning,area,ink,safe){
+      const {light,variant,time}=p,{motion,glow,detail,hue,depth,energy,level,lamp,lampRest,arrival}=tuning;
       const key=[canvas.width,canvas.height,light].join('|');
       if(key!==backingKey){
         backing.width=canvas.width;backing.height=canvas.height;
@@ -659,15 +679,20 @@
       }
       ctx.drawImage(backing,0,0,w,h);
       const clock=p.reduced?0:time,tone=variant==='flow'?218:variant==='floating'?29:39;
-      const textures=lamps(tone,hue,light),drift=clamp(pose.x*.005,-16,16)*motion;
+      const textures=lamps(tone,hue,light),drift=clamp(ambientPoseX*.005,-16,16)*motion;
       const keyX=w*(.77+Math.sin(clock*.17)*.032*depth)-drift,keyY=h*(.22+Math.cos(clock*.13)*.036*depth);
-      const keyAlpha=clamp(lamp*clamp(.08+glow*(.23+energy*.11)*level,0,light?.29:.49),0,light?.39:.64);
+      const breath=1-lampRest*.28;
+      const keyAlpha=clamp(lamp*breath*clamp(.08+glow*(.23+energy*.11)*level,0,light?.29:.49),0,light?.39:.64);
       // Wash, return light and smaller reflected light fall off independently.
       // The gradients already contain the feather, even on the smallest window.
       wash(textures[1],w*.32,h*.70,w*1.26,h*.97,.22,lamp*((light?.11:.22)+depth*.08));
       wash(textures[0],keyX,keyY,w*.94,h*.99,-.41,keyAlpha);
       wash(textures[0],area.x+area.width*.57,area.y+area.height*.56,w*.88,h*.45,-.28,keyAlpha*(.25+depth*.3));
       wash(textures[1],w*.73,h*.91,w*.76,h*.42,-.08,keyAlpha*.42);
+      if(arrival>0&&lamp>0&&glow>0){
+        const alpha=arrival*glow*Math.min(1,lamp)*Math.min(1,level)*(light?.15:.23);
+        wash(textures[0],area.x+area.width*.64-drift,area.y+area.height*.50,w*.78,h*.62,-.3,alpha);
+      }
       ctx.save();
       const layers=dustFrame({width:w,height:h,time:clock,detail,quiet:p.reduced,depth,drift,ink,safe},root.ResonanceField.flow,
         (x,y,radius,opacity,tier)=>{
@@ -768,6 +793,7 @@
       const began=performance.now();viewport??=measureViewport();
       const {width:w,height:h,area,safe}=viewport;if(w<1||h<1)return;
       const time=p.time,quiet=p.reduced,fixedCamera=quiet||p.strength===0,fit=p.fitLyrics!==false;
+      const ambientTime=p.ambientTime??time;
       const rest=quiet?Number(['prelude','interlude','outro','instrumental'].includes(p.section)):clamp(p.rest||0);
       const textStrength=1-(quiet?.32:.68)*rest;
       const variant=['script','floating','scatter','flow','stanzas'].includes(p.variant)?p.variant:'script';
@@ -800,10 +826,15 @@
       const sweepLive=fit&&cueIndex>=0&&readableAppearance(p.appearance)&&p.appearance!=='normal'
         &&voices.some(i=>E.sweepPlan(p.lines[i],p.lines[nextCue(p.lines,i)]).timed);
       const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
-      const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),detail:p.effectsOff?0:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
+      const ambientRest=clamp(p.ambientRest??p.rest??0);
+      const lampRest=quiet?0:ambientRest;
+      const settledSeek=!p.ambientPreview&&(p.seeking||lockedCue===cueKey);
+      const arrival=quiet||p.effectsOff||settledSeek?0:cueWash(p.lines,ambientTime);
+      const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),lampRest,arrival,detail:p.effectsOff?0:clamp((p.detail??1)*(p.density??1)*(1-lampRest*.35),0,2.4),
         hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
       const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
-        p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.lamp,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
+        p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.lamp,lampRest,arrival,p.ambientPreview,
+        tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
       if(!dirty&&!warmPending&&stats.key===key)return;
       if(!dirty&&!p.paused&&!p.interactive&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
       const d=Math.min(1.5,Math.sqrt(1600000/(w*h))),cw=Math.round(w*d),ch=Math.round(h*d);
@@ -832,6 +863,7 @@
         return layouts.get(i);
       };
       const pose=camera(lines,time,get,fixedCamera,p.pace,p.strength),index=Math.max(0,pose.index),impact=clamp(p.impact,.6,1.4);
+      if(!p.ambientPreview)ambientPoseX=pose.x;
       const current=get(index),currentGlyphs=current.glyphs;
       let focusAt=0;while(focusAt+1<currentGlyphs.length&&currentGlyphs[focusAt+1].start<=time)focusAt++;
       for(const g of currentGlyphs.slice(Math.max(0,focusAt-5),focusAt+7)){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
@@ -863,7 +895,7 @@
         const x=Math.min(box.x,rect.x),y=Math.min(box.y,rect.y);
         return {x,y,width:Math.max(box.x+box.width,rect.x+rect.width)-x,height:Math.max(box.y+box.height,rect.y+rect.height)-y};
       },null);
-      const atmosphere=backdrop(w,h,{...p,time:p.ambientTime??time,variant},pose,tuning,area,protectedRects,safe);
+      const atmosphere=backdrop(w,h,{...p,time:ambientTime,variant},tuning,area,protectedRects,safe);
       const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);

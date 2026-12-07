@@ -22,6 +22,9 @@ html[data-theme] #performanceStage[data-studio-style="pv"] #performanceExit { bo
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"]) p {
   margin:0; white-space:pre-line; unicode-bidi:plaintext; overflow-wrap:anywhere;
 }
+:is(#pvStageCaption,[data-cloned-stage="pvStageCaption"],.pv-rehearsal-caption)[data-rest-reserve] p {
+  position:absolute; inset:0; display:grid; place-items:center;
+}
 .pv-companions {
   display:grid; align-content:center; font-size:.88em; line-height:1.5;
   min-block-size:calc(var(--pv-caption-rows,0) * 1.5em);
