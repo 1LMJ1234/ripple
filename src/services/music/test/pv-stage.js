@@ -180,7 +180,13 @@ assert(flecks.filter(f=>f[5]!==0).every(([x,y])=>!(x>210&&x<680&&y>240&&y<348)))
 const replayedDust=[];
 P.dustFrame(dustInput,flow,(...fleck)=>replayedDust.push(fleck));
 assert.deepEqual(replayedDust,flecks,'Identical media frames have the same dust positions');
-for(const disabled of [{detail:0},{quiet:true}])assert.deepEqual(P.dustFrame({...dustInput,...disabled},flow,()=>assert.fail()),[0,0,0]);
+assert.deepEqual(P.dustFrame({...dustInput,detail:0},flow,()=>assert.fail()),[0,0,0]);
+const quietDust=[];
+P.dustFrame({...dustInput,quiet:true},flow,(...fleck)=>quietDust.push(fleck));
+const laterQuietDust=[];
+P.dustFrame({...dustInput,quiet:true,time:21,drift:24},flow,(...fleck)=>laterQuietDust.push(fleck));
+assert(quietDust.length>0&&quietDust.length<flecks.length,'Reduced motion keeps a lighter static layer');
+assert.deepEqual(laterQuietDust,quietDust,'Quiet dust ignores media time and camera movement');
 
 const accent=P.createAccents();
 const hit={start:2.2,x:124,y:36,size:62};

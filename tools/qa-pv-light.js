@@ -64,7 +64,7 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
   await capture('04-PV-paper-light');
   await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await seek(1.9);
-  assert(await until(`${pv}.dust===0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.wordProgress.progress>${frozen.position}`),
-    'reduced motion keeps the timed reading and stops decorative motion');
+  assert(await until(`${pv}.dust>0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.tuning.motion===0&&${pv}.wordProgress.progress>${frozen.position}`),
+    'reduced motion keeps the timed reading and static dust');
   assert(await identity()===original,'the whole PV light interaction keeps the same media selection and queue');
 };

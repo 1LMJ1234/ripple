@@ -95,7 +95,7 @@ module.exports=async ({evaluate,call,assert,capture,wait,report,seek})=>{
   await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await evaluate(`ListeningStudio.set('stageStyle','pv')`);
   await seek(2.44);
-  assert(await visible("p.voices?.join()==='0,1'&&p.voiceProgress?.length===2&&p.dust===0&&p.glints===0"),
-    'reduced motion keeps both sweeps and removes decorative particles');
+  assert(await visible("p.voices?.join()==='0,1'&&p.voiceProgress?.length===2&&p.tuning.motion===0&&p.glints===0"),
+    'reduced motion keeps both sweeps and stops moving accents');
   assert(await stateKey()===original,'voice layouts, seeks, and styling keep the selected media and queue');
 };

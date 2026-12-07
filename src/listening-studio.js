@@ -436,7 +436,8 @@
   }
   function pvPresentation(draft={}){
     const options=modeLyrics('stage','pv');
-    return {...stageLighting(),light:Appearance.resolved==='light',detail:draft.stageParticle??prefs.stageParticle??1,
+    return {...stageLighting(),light:Appearance.resolved==='light',effectsOff:state.intensity<=0,
+      detail:draft.stageParticle??prefs.stageParticle??1,
       strength:draft.cameraStrength??prefs.cameraStrength??.65,pace:draft.cameraPace??prefs.cameraPace??.65,
       impact:draft.pvImpact??prefs.pvImpact??1,lamp:draft.pvLamp??(Number.isFinite(prefs.pvLamp)?prefs.pvLamp:1),
       fontScale:(options.size??prefs.fontSize)/100,fontFamily:LYRIC_FONTS[options.font]?.family||LYRIC_FONTS[state.lyricFont]?.family,
@@ -954,7 +955,7 @@
     controls.setAttribute('aria-label','PV 实时微调');
     const hint=document.createElement('p');
     hint.className='setting-note';
-    hint.textContent='光照、字幅与微尘随拖动更新。播放时可观察镜头在换句间的变化。';
+    hint.textContent='舒适动效保留静止微尘。微尘密度设为 0% 可关闭粒子。';
     controls.append(hint);
     for(const field of pvFields){
       const {key,label}=field;

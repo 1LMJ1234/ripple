@@ -98,7 +98,7 @@ module.exports=async({evaluate,call,assert,capture,wait,report,click,seek})=>{
   await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await seek(1.62);
   await until(`${pv}.wordProgress?.progress>${paused}`,'Quiet mode froze a real timed word after seek');
-  assert(await evaluate(`${pv}.dust===0&&${pv}.trails===0&&!${pv}.transitioning`),'reduced motion keeps reading and removes moving effects');
+  assert(await evaluate(`${pv}.tuning.motion===0&&${pv}.trails===0&&!${pv}.transitioning`),'reduced motion keeps reading and removes moving effects');
   await call('Emulation.setEmulatedMedia',{features:[]});
   await evaluate('Appearance.set("dark");');
 

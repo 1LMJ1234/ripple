@@ -63,7 +63,7 @@ module.exports=async ({evaluate,call,assert,capture,wait,report,seek})=>{
   await seek(1.76);
   const start=await until(`PVStage.inspect().voiceProgress?.find(v=>v.index===0)?.progress`);
   await evaluate('setPlaybackIntent(true);playAudio()');
-  assert(await until(`PVStage.inspect().voiceProgress?.some(v=>v.index===0&&v.progress>${start+.13})&&PVStage.inspect().dust===0&&PVStage.inspect().glints===0`),
+  assert(await until(`PVStage.inspect().voiceProgress?.some(v=>v.index===0&&v.progress>${start+.13})&&PVStage.inspect().tuning.motion===0&&PVStage.inspect().glints===0`),
     'a timed peer keeps sweeping in reduced motion even when the lead has line-only timing');
   await evaluate('setPlaybackIntent(false);audio.pause();');
   await capture('02-PV-duet-reduced-motion');

@@ -415,26 +415,29 @@
     };
   }
   const dustLayers=Object.freeze([
-    {count:22,speed:.29,parallax:.24,radius:2.7,alpha:.17,texture:1},
-    {count:14,speed:.51,parallax:.52,radius:1.2,alpha:.32,texture:2},
-    {count:7,speed:.82,parallax:1,radius:3.8,alpha:.19,texture:0}
+    {count:22,speed:.29,parallax:.24,radius:2.7,alpha:.25,texture:1},
+    {count:14,speed:.51,parallax:.52,radius:1.65,alpha:.49,texture:2},
+    {count:7,speed:.82,parallax:1,radius:3.8,alpha:.28,texture:0}
   ]);
   function clearance(x,y,rect,falloff=24){
     if(!rect)return 1;
     return smooth(Math.max(rect.x-x,x-rect.x-rect.width,rect.y-y,y-rect.y-rect.height)/falloff);
   }
   function dustFrame({width,height,time,detail,quiet,depth,drift,ink,safe},flow,visit){
-    if(quiet||detail<=0)return [0,0,0];
-    const point={},counts=[0,0,0];
+    if(!(detail>0))return [0,0,0];
+    const point={},counts=[0,0,0],readingAreas=Array.isArray(ink)?ink:ink?[ink]:[];
+    const density=clamp(detail*.72)*(quiet?.48:1);
+    const clock=quiet?0:time,parallax=quiet?0:drift;
     for(const [layer,tier] of dustLayers.entries()){
-      const count=Math.min(tier.count,Math.round(tier.count*clamp(detail*.72)));
-      for(let i=0;i<count;i++){
+      const coverage=tier.count*density;
+      for(let i=0;i<Math.ceil(coverage);i++){
         const index=i+layer*41;
-        flow(index,time*tier.speed,point);
-        const x=width*point.x+drift*tier.parallax*depth,y=height*point.y+(layer-1)*5*depth;
+        flow(index,clock*tier.speed,point);
+        const x=width*point.x+parallax*tier.parallax*depth,y=height*point.y+(layer-1)*5*depth;
         const outside=smooth(Math.min(x,width-x,y,height-y)/28);
-        const reading=tier.parallax>.3?clearance(x,y,ink,35):.25+.75*clearance(x,y,ink,36);
-        let opacity=outside*reading*point.twinkle*tier.alpha;
+        const distance=readingAreas.reduce((weight,rect)=>Math.min(weight,clearance(x,y,rect,35)),1);
+        const reading=tier.parallax>.3?distance:.25+.75*distance;
+        let opacity=outside*reading*point.twinkle*tier.alpha*clamp(coverage-i)*(quiet?.72:1);
         for(const rect of safe)opacity*=clearance(x,y,rect,22);
         if(opacity<.009)continue;
         counts[layer]++;
@@ -620,16 +623,18 @@
     function lamps(tone,hue,light){
       const key=[tone,hue,light].join('|');
       if(key===lampKey)return lampTextures;
-      lampTextures??=Array.from({length:3},()=>document.createElement('canvas'));
+      lampTextures??=Array.from({length:5},()=>document.createElement('canvas'));
       const colors=[[tone+hue,62,light?57:52],[212+hue,43,light?54:42],[tone+hue+7,58,light?36:76]];
       for(const [i,texture] of lampTextures.entries()){
-        const size=i===2?48:128,r=size/2;
+        const dust=i>=2,size=dust?32:128,r=size/2;
         texture.width=texture.height=size;
         const paint=texture.getContext('2d');
         const radial=paint.createRadialGradient(r,r,0,r,r,r);
-        const [h,s,l]=colors[i];
-        for(const [stop,alpha] of [[0,1],[.22,.75],[.51,.27],[.77,.042],[1,0]]){
-          radial.addColorStop(stop,`hsla(${h},${s}%,${l}%,${alpha})`);
+        const [h,s,l]=colors[dust?i-2:i];
+        const brightness=dust?(light?30:87):l;
+        const stops=dust?[[0,1],[.25,.9],[.45,.52],[.72,.13],[1,0]]:[[0,1],[.22,.75],[.51,.27],[.77,.042],[1,0]];
+        for(const [stop,alpha] of stops){
+          radial.addColorStop(stop,`hsla(${h},${s}%,${brightness}%,${alpha})`);
         }
         paint.fillStyle=radial;paint.fillRect(0,0,size,size);
       }
@@ -667,7 +672,7 @@
       const layers=dustFrame({width:w,height:h,time:clock,detail,quiet:p.reduced,depth,drift,ink,safe},root.ResonanceField.flow,
         (x,y,radius,opacity,tier)=>{
           ctx.globalAlpha=opacity*(.72+glow*.35);
-          ctx.drawImage(textures[tier],x-radius,y-radius,radius*2,radius*2);
+          ctx.drawImage(textures[tier+2],x-radius,y-radius,radius*2,radius*2);
         });
       ctx.restore();
       return {dust:layers.reduce((count,layer)=>count+layer,0),layers,keyAlpha};
@@ -795,7 +800,7 @@
       const sweepLive=fit&&cueIndex>=0&&readableAppearance(p.appearance)&&p.appearance!=='normal'
         &&voices.some(i=>E.sweepPlan(p.lines[i],p.lines[nextCue(p.lines,i)]).timed);
       const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
-      const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),detail:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
+      const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),detail:p.effectsOff?0:clamp((p.detail??1)*(p.density??1)*(1-rest*.35),0,2.4),
         hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
       const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
         p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.lamp,tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
@@ -858,7 +863,7 @@
         const x=Math.min(box.x,rect.x),y=Math.min(box.y,rect.y);
         return {x,y,width:Math.max(box.x+box.width,rect.x+rect.width)-x,height:Math.max(box.y+box.height,rect.y+rect.height)-y};
       },null);
-      const atmosphere=backdrop(w,h,{...p,time:p.ambientTime??time,variant},pose,tuning,area,ink,safe);
+      const atmosphere=backdrop(w,h,{...p,time:p.ambientTime??time,variant},pose,tuning,area,protectedRects,safe);
       const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);
