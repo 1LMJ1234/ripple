@@ -80,6 +80,7 @@
   const directionMixer=StageDirection.retarget();
   let cameraTrack=-1,cameraHasLyrics=false,cameraOutgoing=null,cameraEntrance=null,cameraSeek=false,moodRevision=-1,songMood=StageDirection.mood([]);
   let readingDecoration=null,echo=null,readingSeek=false,chatScroll=null,chatFollow=true,chatDrag=null,stageGroup='all';
+  let readingFind=null;
   const isBookStyle=id=>['bound_book','lyric_book','lyric_paper'].includes(id);
   const book=()=>isBookStyle(stageStyle());
   const isScenicStyle=id=>StageCatalog.find(id)?.group==='scenic';
@@ -223,12 +224,131 @@
     if(panel){if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;}
     menuPath=[];
   }
-  function lyricsChanged(){chatFollow=true;chatScroll=null;lastLine=-2;echo=null;readingScroll=null;stageKey='';chatKey='';effectKey='';lyricRevision++;follow=true;document.querySelectorAll('[data-effect-stamp]').forEach(n=>delete n.dataset.effectStamp);}
-  function resume(){follow=true;lastLine=-2;sync();readingFrame(true);}
+  function lyricsChanged(){chatFollow=true;chatScroll=null;lastLine=-2;echo=null;readingScroll=null;stageKey='';chatKey='';effectKey='';lyricRevision++;follow=!readingFind?.opened;readingFind?.lyricsChanged();document.querySelectorAll('[data-effect-stamp]').forEach(n=>delete n.dataset.effectStamp);}
+  function resume(){readingFind?.close({focus:false,restore:false});follow=true;lastLine=-2;sync();readingFrame(true);}
   function pauseFollow(){follow=false;readingScroll=null;sync();}
   function readingTarget(body, lines, cue, anchor = .5) {
     const center = lines.offsetTop + cue.offsetTop + cue.offsetHeight / 2;
     return Math.max(0, Math.min(body.scrollHeight - body.clientHeight, center - body.clientHeight * anchor));
+  }
+  function createReadingFind(){
+    const body=$('#lyricStageBody'),lines=$('#lyricLines'),panel=$('#lyricFind'),input=$('#lyricFindInput');
+    const openButton=$('#lyricFindOpen'),previousButton=$('#lyricFindPrevious'),nextButton=$('#lyricFindNext'),playButton=$('#lyricFindPlay');
+    const status=$('#lyricFindStatus'),matchText=$('#lyricFindMatch');
+    const fields=[['text','原文'],['trans','译文'],['romanization','罗马音']];
+    const fold=text=>LibrarySearch.fold(text).normalize('NFKD').replace(/\p{M}/gu,'');
+    let source=null,generation=-1,indexed=[],hits=[],selection=-1,highlighted=null,wasFollowing=true,lastQuery='';
+    function clearHighlight(){
+      highlighted?.removeAttribute('data-find-current');
+      highlighted=null;
+    }
+    function showHit(animate=false){
+      const hit=hits[selection],row=hit&&lines.children[hit.index];
+      clearHighlight();
+      const selected=Boolean(row);
+      const controls=hits.length>1;
+      previousButton.disabled=nextButton.disabled=!controls;
+      playButton.disabled=!selected;
+      matchText.hidden=!selected;
+      if(!selected){
+        status.textContent=lastQuery?'没有匹配的歌词':source?.length?'':'暂无歌词';
+        matchText.textContent='';
+        return;
+      }
+      const target=Math.max(0,source[hit.index].t+ListeningTools.offset()/1000);
+      status.textContent=`${selection+1} / ${hits.length} · ${formatTime(target)} · ${hit.label}`;
+      matchText.textContent=hit.text;
+      highlighted=row;
+      row.dataset.findCurrent='';
+      const anchor=Math.min(.82,.5+(panel.offsetHeight+10)/(2*Math.max(1,body.clientHeight)));
+      body.scrollTo({top:readingTarget(body,lines,row,anchor),behavior:animate&&!reduced()?'smooth':'instant'});
+    }
+    function refresh(){
+      if(panel.hidden||!state.lyricStage)return;
+      if(generation!==state.trackSelectionGeneration){
+        if(generation!==-1)input.value='';
+        generation=state.trackSelectionGeneration;
+      }
+      const query=fold(input.value);
+      if(source===state.lyrics&&query===lastQuery)return;
+      if(source!==state.lyrics){
+        source=state.lyrics;
+        indexed=source.map(line=>fields.map(([field,label])=>({label,text:line[field],searchable:fold(line[field])})));
+      }
+      const previous=lastQuery===query?hits[selection]?.index:undefined;
+      lastQuery=query;
+      hits=[];
+      if(query)for(const [index,entries] of indexed.entries()){
+        const match=entries.find(entry=>entry.searchable.includes(query));
+        if(match)hits.push({index,label:match.label,text:match.text});
+      }
+      const found=hits.findIndex(hit=>hit.index>=(previous??state.lyricIndex));
+      selection=hits.length?Math.max(0,found):-1;
+      showHit();
+    }
+    function move(direction){
+      if(hits.length<2)return;
+      selection=(selection+direction+hits.length)%hits.length;
+      showHit(true);
+    }
+    function open(){
+      if(!state.lyricStage)return;
+      if(panel.hidden){
+        wasFollowing=follow;
+        panel.hidden=false;
+        openButton.setAttribute('aria-expanded','true');
+        pauseFollow();
+        refresh();
+      }
+      input.focus({preventScroll:true});
+      input.select();
+    }
+    function close({focus=true,restore=true}={}){
+      if(panel.hidden)return;
+      const searchHeight=panel.offsetHeight;
+      clearHighlight();
+      input.value='';
+      source=null;indexed=[];hits=[];selection=-1;generation=-1;lastQuery='';
+      panel.hidden=true;
+      openButton.setAttribute('aria-expanded','false');
+      if(restore&&wasFollowing){
+        if(state.lyricStage)resume();
+        else follow=true;
+      }
+      else if(restore&&state.lyricStage)body.scrollTop=Math.max(0,body.scrollTop-searchHeight);
+      if(focus&&state.lyricStage)openButton.focus({preventScroll:true});
+    }
+    function play(){
+      if(generation!==state.trackSelectionGeneration||source!==state.lyrics){refresh();return;}
+      const hit=hits[selection];
+      const track=currentTrackId();
+      if(!hit||!track)return;
+      const startSeconds=Math.max(0,source[hit.index].t+ListeningTools.offset()/1000);
+      if(!ListeningTools.canSeek(startSeconds)){
+        toast('当前音源暂时不能定位歌词');
+        return;
+      }
+      if(window.SegmentBookmarks.play({trackId:track,startSeconds},true)){
+        window.ParticleMotes?.lyricCue(highlighted?.querySelector('.studio-line'));
+        close({restore:false});
+        resume();
+      }
+    }
+    openButton.onclick=()=>panel.hidden?open():close();
+    previousButton.onclick=()=>move(-1);
+    nextButton.onclick=()=>move(1);
+    playButton.onclick=play;
+    $('#lyricFindClose').onclick=()=>close();
+    input.addEventListener('input',event=>{if(!event.isComposing)refresh();});
+    input.addEventListener('compositionend',refresh);
+    input.addEventListener('keydown',event=>{
+      if(event.isComposing||event.keyCode===229||event.key!=='Enter')return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.ctrlKey||event.metaKey)play();
+      else move(event.shiftKey?-1:1);
+    });
+    return {open,close,get opened(){return !panel.hidden;},lyricsChanged:()=>{if(!panel.hidden)queueMicrotask(refresh);}};
   }
   function readingFrame(force=false,sample){
     if(!state.lyricStage){readingScroll=null;lastLayout='';return;}
@@ -1304,10 +1424,22 @@
       if(e.key==='Tab'&&menuKind==='spaces'){trapOverlayFocus(e,panel);return true;}
       if(menuKind==='spaces')return true;
     }
+    const ctrl=e.ctrlKey||e.metaKey;
+    if(state.activeView==='player'&&!$('#effectPanel')?.classList.contains('open')){
+      if(state.lyricStage&&readingFind?.opened&&e.key==='Escape'){
+        e.preventDefault();readingFind.close();return true;
+      }
+      if(ctrl&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&(state.lyricStage||mode()==='stage')){
+        e.preventDefault();
+        if(state.lyricStage)readingFind?.open();
+        else void ListeningDesign.readLyrics(true);
+        return true;
+      }
+    }
     if(editable||e.target?.closest?.('.room-submenu[open],dialog[open]'))return false;
     if(e.target?.closest?.('.queue-poster,.browse-poster')&&['Enter','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return true;
     if($('#effectPanel')?.classList.contains('open')||$('#queueDrawer')?.classList.contains('open')||$('#commandCenter')?.classList.contains('show')||$('#shortcutOverlay')?.classList.contains('show'))return false;
-    const alt=e.altKey,ctrl=e.ctrlKey||e.metaKey;
+    const alt=e.altKey;
     if(alt&&/^[1-6]$/.test(e.key)){e.preventDefault();void ListeningDesign.go(['standard','immersive','lyrics','stage','vinyl','collage'][Number(e.key)-1]);return true;}
     if(mode()==='collage'&&!alt&&!ctrl&&(e.key==='/'||e.key.length===1&&/[^\s]/u.test(e.key)&&!['+','=','-','_','?'].includes(e.key))){e.preventDefault();MusicSpace.find(e.key==='/'?'':e.key);return true;}
     if(ctrl&&e.key===','){e.preventDefault();openMenu();return true;}
@@ -1345,6 +1477,7 @@
     spaceButton.onclick=()=>panel.matches(':popover-open')?closeMenu():openMenu('spaces');
     panel.addEventListener('toggle',()=>spaceButton.setAttribute('aria-expanded',String(panel.matches(':popover-open'))));
     $('#readingStyleMenu').onclick=()=>openMenu('歌词排布');
+    readingFind=createReadingFind();
     const followButton=document.createElement('button');followButton.id='readingFollow';followButton.type='button';followButton.className='glass';followButton.onclick=resume;$('#lyricStage').append(followButton);
     const designButton=document.createElement('button');designButton.id='stageDesign';designButton.textContent='舞台设计';designButton.onclick=()=>book()?openMenu('书页排版',true):openMenu('舞台镜头');$('.performance-footer').prepend(designButton);
     const chat=document.createElement('section');chat.id='chatStage';chat.hidden=true;chat.setAttribute('aria-label','聊天歌词舞台');chat.innerHTML='<div class="chat-header"><span class="chat-online"></span><strong>与旋律对话</strong><small>歌词消息 · 跟随歌曲进度</small><button id="chatFollow" type="button" hidden>回到最新</button></div><div id="chatMessages"></div><p id="chatPrelude">前奏里，等待第一条消息。</p>';$('#performanceStage').append(chat);
@@ -1383,7 +1516,7 @@
     const sidebar=document.createElement('div');sidebar.className='studio-sidebar';sidebar.innerHTML='<small>聆听设计</small><button type="button" aria-label="歌词与舞台设置" title="歌词与舞台设置"><span class="studio-sidebar-label">歌词与舞台</span><span class="studio-sidebar-icon">♫</span></button><button type="button" aria-label="场景与氛围设置" title="场景与氛围设置"><span class="studio-sidebar-label">场景与氛围</span><span class="studio-sidebar-icon">✧</span></button>';$('aside.sidebar')?.append(sidebar);if(!sidebar.isConnected)$('.sidebar')?.append(sidebar);sidebar.children[1].onclick=()=>openMenu(sceneSettings()?'场景歌词':'歌词排布');sidebar.children[2].id='studioAtmosphereButton';sidebar.children[2].onclick=openAtmosphere;
     document.addEventListener('visibilitychange',()=>{if(document.hidden){stagePreview?.suspend();chatScroll=null;chatDrag=null;readingScroll=null;lastLayout='';}});
     const body=$('#lyricStageBody');body.tabIndex=0;body.setAttribute('aria-label','滚动浏览歌词');
-    body.addEventListener('wheel',pauseFollow,{passive:true});body.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('button'))return;scrollDrag={id:e.pointerId,y:e.clientY,top:body.scrollTop,moved:false};});
+    body.addEventListener('wheel',pauseFollow,{passive:true});body.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('button,#lyricFind'))return;scrollDrag={id:e.pointerId,y:e.clientY,top:body.scrollTop,moved:false};});
     body.addEventListener('pointermove',e=>{if(!scrollDrag||e.pointerId!==scrollDrag.id)return;const dy=e.clientY-scrollDrag.y;if(Math.abs(dy)>7){if(!scrollDrag.moved)pauseFollow();scrollDrag.moved=true;body.setPointerCapture(e.pointerId);body.scrollTop=scrollDrag.top-dy;}});
     body.addEventListener('click',e=>{if(scrollDrag?.moved){e.preventDefault();e.stopImmediatePropagation();}},true);
     body.addEventListener('pointerup',()=>{const d=scrollDrag;setTimeout(()=>{if(scrollDrag===d)scrollDrag=null;},0);});body.addEventListener('pointercancel',()=>scrollDrag=null);
@@ -1399,12 +1532,14 @@
     const originalClose=closePanel;closePanel=function(...args){clearStagePreview();if(panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;menuPath=[];return originalClose(...args);};
     const oldSync=ListeningDesign.sync;ListeningDesign.sync=function(...args){const r=oldSync(...args);sync();return r;};
     const oldView=switchView;switchView=function(...args){leave();const result=oldView(...args);sync();return result;};
-    const shortcuts=$('#shortcutOverlay');if(shortcuts){const block=document.createElement('p');block.className='studio-shortcut-note';block.textContent='聆听快捷键：Alt+1…6 切换空间；Ctrl+, 聆听设置；↑↓ 音量；←→ 切歌。歌词阅读中 ↑↓ / PageUp / PageDown 滚动；封面墙中方向键选歌；队列墙直接输入筛选，空格播放 / 暂停，Esc 清除筛选。输入框与滑块优先使用自身按键。';shortcuts.append(block);}
+    const shortcuts=$('#shortcutOverlay');if(shortcuts){const block=document.createElement('p');block.className='studio-shortcut-note';block.textContent='聆听快捷键：Alt+1…6 切换空间；Ctrl+, 聆听设置；↑↓ 音量；←→ 切歌。歌词舞台与阅读中 Ctrl+F 查找歌词；歌词阅读中 ↑↓ / PageUp / PageDown 滚动；封面墙中方向键选歌；队列墙直接输入筛选，空格播放 / 暂停，Esc 清除筛选。输入框与滑块优先使用自身按键。';shortcuts.append(block);}
     sync();frame();
   }
   function refreshSceneSettings(){
     if(ready&&menuKind==='settings'&&!panel.hidden)renderMenu();
     else syncNavigation();
   }
-  window.ListeningStudio={init,sync,frame,backgroundFrame,stageFrame,sceneAllowed,animating,keyboard,leave,lyricsChanged,openMenu,closeMenu,resume,pauseFollow,set,chooseScenicStage,scenicStage,selectedScenicStage,sharedAppearance,handoffStyle,syncNavigation,refreshSceneSettings,decorate,sceneCaptionPrefs,editSceneCaption,get ready(){return ready;},inspect:()=>({ready,mode:mode(),sceneAllowed:sceneAllowed(),prefs:{...JSON.parse(JSON.stringify(prefs)),stageStyle:stageStyle()},follow,readingScrolling:!!readingScroll,stageKey,camera:cameraPose,chatScrolling:!!chatScroll,chatFollow,menuPath:[...menuPath],menuOpen:panel&&!panel.hidden,rehearsal:stagePreview?.inspect()||null})};
+  window.ListeningStudio={init,sync,frame,backgroundFrame,stageFrame,sceneAllowed,animating,keyboard,leave,lyricsChanged,
+    openLyricFind:()=>readingFind?.open(),closeLyricFind:()=>readingFind?.close({focus:false}),
+    openMenu,closeMenu,resume,pauseFollow,set,chooseScenicStage,scenicStage,selectedScenicStage,sharedAppearance,handoffStyle,syncNavigation,refreshSceneSettings,decorate,sceneCaptionPrefs,editSceneCaption,get ready(){return ready;},inspect:()=>({ready,mode:mode(),sceneAllowed:sceneAllowed(),prefs:{...JSON.parse(JSON.stringify(prefs)),stageStyle:stageStyle()},follow,readingScrolling:!!readingScroll,stageKey,camera:cameraPose,chatScrolling:!!chatScroll,chatFollow,menuPath:[...menuPath],menuOpen:panel&&!panel.hidden,rehearsal:stagePreview?.inspect()||null})};
 })();

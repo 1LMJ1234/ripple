@@ -43,7 +43,7 @@
     generation++;
     journey=null;UiMotion.cancelSpace(preserveArtwork);
   }
-  function go(target,{keepScenePicker=false}={}){
+  function go(target,{keepScenePicker=false,findLyrics=false}={}){
     if(!spaces.includes(target))return Promise.resolve();
     const before=route(),inPlayer=state.activeView==='player';
     const previous=before.view==='collage'?'collage':before.mode;
@@ -72,6 +72,9 @@
       }
       document.querySelectorAll('.room-submenu[open]').forEach(n=>n.open=false);
       sync();window.ListeningStudio?.sync();
+      if(target==='lyrics'&&findLyrics)requestAnimationFrame(()=>{
+        if(serial===generation)window.ListeningStudio?.openLyricFind();
+      });
       state.nextRenderAt=0;scheduleRenderTick();
       return UiMotion.finishSpace(snapshot,artworkSurface,direction);
     });
@@ -79,6 +82,7 @@
     return journey;
   }
   function back(){if(route().mode==='lyrics'&&readingReturn){const previous=readingReturn;readingReturn=null;return go(previous.mode);}const previous=returnRoute||{view:'single',mode:'immersive'};returnRoute=null;return go(previous.view==='collage'?'collage':previous.mode);}
+  function readLyrics(findLyrics=false){readingReturn=route();return go('lyrics',{findLyrics});}
   function move(n,parent){if(!n||!parent)return;if(!homes.has(n)){const anchor=document.createComment('original playback control');n.before(anchor);homes.set(n,anchor);}parent.append(n);}
   function deck(on){
     if(on===deckMounted)return;deckMounted=on;
@@ -106,7 +110,7 @@
     if(ready)return;ready=true;
     $('.room-toolbar').insertAdjacentHTML('beforeend','<button type="button" id="spaceMenu" aria-haspopup="dialog" aria-controls="studioMenu" aria-expanded="false"><span id="spaceMenuLabel">音乐空间</span><i class="button-chevron" aria-hidden="true"></i></button>');
     const stage=$('#performanceStage');stage.insertAdjacentHTML('beforeend','<aside class="stage-record"><img id="stageRecordArt" alt="正在演出的歌曲封面"><div><small>ON STAGE</small><strong id="stageRecordTitle"></strong><span id="stageRecordArtist"></span></div></aside><small id="stageSection"></small>');
-    $('#performanceExit').onclick=back;$('#performanceRead').onclick=()=>{readingReturn=route();return go('lyrics');};
+    $('#performanceExit').onclick=back;$('#performanceRead').onclick=()=>readLyrics();
     const reading=document.createElement('aside');reading.id='readingRecord';reading.innerHTML='<div class="reading-sleeve"><img id="readingRecordArt" alt="歌词所属歌曲的封面"></div><small>THE LYRIC ROOM</small><h2 id="readingRecordTitle"></h2><p id="readingRecordArtist"></p>';
     reading.insertAdjacentHTML('beforeend','<button type="button" id="readingStyleMenu" class="secondary-button" aria-haspopup="dialog" aria-controls="effectPanel">歌词设计</button>');
     $('#lyricStage').append(reading);
@@ -143,5 +147,5 @@
     for(const id of ['stageRecordArt','readingRecordArt'])$('#'+id).onerror=()=>{const t=current();if(t?.coverUrl)$('#'+id).src=RecordArt.artwork({...t,coverUrl:''});};
     window.ListeningStudio?.init();sync();
   }
-  window.ListeningDesign={init,sync,go,back,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
+  window.ListeningDesign={init,sync,go,back,readLyrics,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
 })();

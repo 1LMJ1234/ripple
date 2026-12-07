@@ -643,9 +643,20 @@
           <strong id="lyricStageTitle">—</strong>
           <span id="lyricStageArtist">—</span>
         </div>
-        <div class="lyric-stage-actions"><button class="secondary-button subtle" id="lyricEditorOpen" type="button">手打歌词</button><button class="secondary-button subtle" id="lyricStageTools" type="button">校准歌词</button><button class="icon-button glass" id="closeLyricStage" aria-label="关闭歌词舞台">×</button></div>
+        <div class="lyric-stage-actions"><button class="secondary-button subtle" id="lyricFindOpen" type="button" aria-controls="lyricFind" aria-expanded="false" aria-keyshortcuts="Control+F Meta+F">查找歌词</button><button class="secondary-button subtle" id="lyricEditorOpen" type="button">手打歌词</button><button class="secondary-button subtle" id="lyricStageTools" type="button">校准歌词</button><button class="icon-button glass" id="closeLyricStage" aria-label="关闭歌词舞台">×</button></div>
       </header>
       <div class="lyric-stage-body" id="lyricStageBody">
+        <div id="lyricFind" role="search" aria-label="查找歌词" hidden>
+          <input id="lyricFindInput" type="search" aria-label="在原文、译文和罗马音中查找" placeholder="查找原文、译文或罗马音" maxlength="200" autocomplete="off">
+          <div id="lyricFindControls">
+            <span id="lyricFindStatus" role="status"></span>
+            <button type="button" id="lyricFindPrevious" aria-label="上一处匹配" title="上一处匹配 (Shift+Enter)">↑</button>
+            <button type="button" id="lyricFindNext" aria-label="下一处匹配" title="下一处匹配 (Enter)">↓</button>
+            <button type="button" id="lyricFindPlay" aria-keyshortcuts="Control+Enter Meta+Enter" title="从此播放 (Ctrl+Enter)">从此播放</button>
+            <button type="button" id="lyricFindClose" aria-label="关闭歌词查找" title="关闭查找 (Esc)">×</button>
+          </div>
+          <p id="lyricFindMatch" dir="auto" hidden></p>
+        </div>
         <div class="lyric-lines" id="lyricLines"></div>
         <div class="lyric-stage-empty" id="lyricStageEmpty">
           <span>♪</span>

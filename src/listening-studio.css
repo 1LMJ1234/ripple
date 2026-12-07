@@ -86,6 +86,35 @@ body.listening-reading #studioMenu { left:6%; top:auto; bottom:calc(var(--ui-tra
 .studio-sidebar button { display:flex; justify-content:space-between; align-items:center; min-height:40px; border-radius:10px; border:1px solid transparent; background:rgba(var(--paper-rgb),.18); color:var(--text-secondary); font-size:11px; padding:8px 10px; }
 .studio-sidebar button:hover { color:var(--text-primary); background:var(--state-hover); }
 html[data-theme] #lyricStage .lyric-stage-body { container-type:size; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:var(--border-subtle) transparent; -webkit-mask:none; mask:none; padding-block:20px; }
+#lyricFind {
+  position:sticky; inset-block-start:0; z-index:7; display:grid; gap:7px;
+  padding:9px 10px; border:1px solid var(--border-subtle); border-radius:14px;
+  background:var(--bg-raised); color:var(--text-primary); box-shadow:var(--surface-shadow);
+}
+#lyricFind[hidden],#lyricFindMatch[hidden] { display:none; }
+#lyricFindInput {
+  min-inline-size:0; inline-size:100%; min-block-size:36px; box-sizing:border-box; padding:6px 10px;
+  border:1px solid var(--border-subtle); border-radius:9px; background:var(--surface-base); color:var(--text-primary); font:inherit; font-size:13px;
+}
+#lyricFindInput::placeholder { color:var(--text-secondary); }
+#lyricFindControls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:5px; }
+#lyricFindStatus { margin-inline-end:auto; color:var(--text-secondary); font:12px/1.4 'Segoe UI','Microsoft YaHei',sans-serif; font-variant-numeric:tabular-nums; }
+#lyricFindControls button {
+  min-inline-size:30px; min-block-size:31px; padding:4px 8px; border:1px solid var(--border-subtle); border-radius:8px;
+  background:var(--surface-base); color:var(--text-primary); font:inherit; font-size:11px;
+}
+#lyricFindControls button:hover { background:var(--state-hover); }
+#lyricFindControls button:disabled { opacity:.46; }
+#lyricFindControls #lyricFindPlay:not(:disabled) { background:color-mix(in srgb,var(--surface-base),var(--accent) 14%); border-color:color-mix(in srgb,var(--border-subtle),var(--accent) 38%); }
+#lyricFindMatch {
+  margin:0; padding-inline:3px; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box;
+  -webkit-box-orient:vertical; -webkit-line-clamp:2; font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;
+}
+html[data-theme] #lyricStage #lyricLines .lyric-line[data-find-current] {
+  opacity:1; outline:1px solid color-mix(in srgb,var(--accent) 68%,var(--border-subtle)); outline-offset:-1px;
+  border-radius:11px; background:color-mix(in srgb,var(--surface-base),var(--accent) 12%);
+}
+#lyricFindOpen { white-space:nowrap; }
 html[data-theme] #lyricStage .lyric-lines { position:relative; transform:none!important; transition:none; will-change:auto; padding-block:50cqb; }
 html[data-theme] #lyricStage .lyric-line { position:relative; font-size:calc(clamp(18px,1.7vw,28px)*var(--reading-size,1)); line-height:calc(1.75*var(--reading-space,1)); filter:none; transition:color 200ms,opacity 200ms; cursor:pointer; }
 #lyricStage .lyric-actions { position:absolute; right:0; bottom:0; margin:0; z-index:2; }

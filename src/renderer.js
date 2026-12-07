@@ -11967,6 +11967,7 @@ function toggleLyricStage(force) {
     updateLyricsDisplay();
     requestAnimationFrame(() => $('#closeLyricStage')?.focus());
   } else {
+    window.ListeningStudio?.closeLyricFind();
     const returnFocus = state.lyricStageReturnFocus;
     state.lyricStageReturnFocus = null;
     requestAnimationFrame(() => returnFocus?.isConnected && returnFocus.focus?.());
