@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
-  // 本地自建歌单：纯逻辑核心。存储上限 50 个歌单 × 每个 1000 首；条目保留标题快照防止原曲移除后空白。
-  const LIMITS = { playlists: 50, items: 1000, id: 60, name: 40, trackId: 300, title: 160, artist: 120, album: 120 };
+  // A playlist can hold the current song plus all 5,000 waiting slots.
+  const LIMITS = { playlists: 50, items: 5001, id: 60, name: 40, trackId: 300, title: 160, artist: 120, album: 120 };
 
   const cleanText = (value, max) => String(value ?? '').replace(/[\n\r]/g, ' ').trim().slice(0, max);
   const clampIndex = (value, length) => (Number.isInteger(value) && value >= 0 && value < length ? value : -1);
@@ -26,12 +26,10 @@
     const id = cleanText(playlist.id, LIMITS.id);
     if (!id) return null;
     const createdAt = Number.isFinite(Number(playlist.createdAt)) ? Number(playlist.createdAt) : 0;
-    const seen = new Set();
     const items = [];
     for (const item of Array.isArray(playlist.items) ? playlist.items : []) {
       const clean = cleanItem(item);
-      if (!clean || seen.has(clean.id)) continue;
-      seen.add(clean.id);
+      if (!clean) continue;
       items.push(clean);
       if (items.length >= LIMITS.items) break;
     }
@@ -56,10 +54,11 @@
     return `lp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  function create(lists, name, now = Date.now()) {
+  function create(lists, name, now = Date.now(), items = []) {
     const base = normalize(lists);
     if (base.playlists.length >= LIMITS.playlists) return { lists: base, playlist: null };
-    const playlist = { id: makeId(), name: cleanText(name, LIMITS.name) || '未命名歌单', createdAt: now, items: [] };
+    const playlist = cleanPlaylist({ id: makeId(), name, createdAt: now, items });
+    for (const item of playlist.items) item.addedAt = now;
     base.playlists.push(playlist);
     return { lists: base, playlist };
   }

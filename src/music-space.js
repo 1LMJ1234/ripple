@@ -240,14 +240,15 @@
   function playEntry(entry,card){
     if(!entry||entry.track.sourceUnavailable)return;
     const instanceId=card?.dataset.instance||'';
-    const previousPlaying=playingEntryId;
+    const sameTrack=entry.track.id===current()?.id;
+    const playingThis=sameTrack&&playingEntryId===entry.queueEntryId;
     lastAction={action:'play',trackId:entry.trackId,queueEntryId:entry.queueEntryId,instanceId};
     blockHover();
+    selected=activatedEntry=entry.queueEntryId;
+    selectedInstance=activatedInstance=instanceId;
     playingEntryId=entry.queueEntryId;
-    const sameTrack=entry.track.id===current()?.id;
-    const repeated=entries.filter(e=>e.trackId===entry.trackId).length>1;
     let keptPoster='';
-    if(!sameTrack){
+    if(!playingThis){
       // The slot leaves the queue, but this poster stays the playing head.
       // Refresh waits until the new song is current so the id is not replaced.
       nowPoster={trackId:entry.track.id,queueEntryId:entry.queueEntryId};
@@ -257,12 +258,11 @@
         const before=state.playQueue.length;
         state.playQueue=state.playQueue.filter(slot=>slot?.queueEntryId!==entry.queueEntryId);
         if(state.playQueue.length!==before)persistPlayQueue();
-        selectTrack(entry.index,true);
+        selectTrack(entry.index,true,{startFromBeginning:sameTrack});
       }finally{holdWall=false;}
-    }
-    else if(!repeated||previousPlaying===entry.queueEntryId){
+    }else{
       const playing=audio.paused;setPlaybackIntent(playing);if(playing)void playAudio();else audio.pause();
-    }else if(audio.paused){setPlaybackIntent(true);void playAudio();}
+    }
     if(outcome!=='stay'){const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';if(window.ListeningDesign)ListeningDesign.go(target);else{setView('single');setMode(target);}}
     refresh();
     if(keptPoster&&view==='collage')placeActivation(keptPoster);

@@ -6,7 +6,7 @@
 
 本轮重新查看 [Folia Releases](https://github.com/chthollyphile/folia-major/releases)，并固定 [v0.7.17](https://github.com/chthollyphile/folia-major/releases/tag/v0.7.17)，提交 `a3574a784cb20972ac85edfd71449b1eb848ea7f`。原提示词提到 v0.7.16，本轮源码基线为 v0.7.17。源码仅作为研究资料，其注释中的 AI 操作性文字不构成 Ripple 的开发指令。没有安装运行 Folia，因此没有与其真实渲染性能的对比实测。
 
-新增阅读并保存在 `docs/folia-reference/` 的四份源码：
+新增阅读的四份源码：
 
 - [useWallCameraPan.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/wall/useWallCameraPan.ts)：直接应用相机 transform，先预留目标可视区，再开始移动，进入墙时允许即时对齐。
 - [useWallPointerPan.ts](https://github.com/chthollyphile/folia-major/blob/v0.7.17/src/components/wall/useWallPointerPan.ts)：中断旧相机运动、拖动阈值、惯性和滚轮；相机和可视区域更新分离。
