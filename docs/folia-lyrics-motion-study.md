@@ -201,6 +201,12 @@ Ripple 的「全部歌词」可以按原文、译文或罗马音查找。阅读�
 
 浮动歌词卡按帧跟随指针，主进度条与迷你播放器共用同一时间映射。松手提交一次跳转，Esc 和指针取消回到实际位置。重新选曲后，原来那首的拖动目标随之清理。
 
+## 21. PV 的换句焦点
+
+逐帧报告第 4 页将换句拆成位置、清晰度和亮度三条曲线。Ripple 把这套节拍用在既有的「相邻歌词切换」。交叠淡入让旧句轻退、新句从下方进入，沿读向掠入按文句书写方向切换，立即切句在歌词时间点直接显示新句。
+
+可读性先到位，位移随后结束，最后收掉主词周围的柔光。柔光沿用舞台的灯光强度和现成纹理。短句、拖动和减少动态时优先定位当下唱词。合唱仍沿各自时间进出，字幕继续对应原声部。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts

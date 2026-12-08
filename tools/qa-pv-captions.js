@@ -105,5 +105,54 @@ module.exports=async ({evaluate,call,assert,capture,wait,report,seek,click})=>{
   const chained=await geometry(),axis=narrow?1:0,coordinate=narrow?'y':'x';
   assert(chained.shots[0][coordinate]>chained.shots[1][coordinate]&&chained.slots[0].cells[0][axis]>chained.slots[0].cells[1][axis],
     'captions stay with their original lanes even when the sustained voice is on the far side');
+
+  const phrases=[
+    {t:0,text:'Paper holds the dusk',trans:'纸面留住暮色',
+      words:[{text:'Paper holds the dusk',startTime:0,endTime:1.94}]},
+    {t:2,text:'Light returns',trans:'光回来了',
+      words:[{text:'Light ',startTime:2,endTime:2.72},{text:'returns',startTime:2.84,endTime:4.66}]},
+    {t:5,text:'The room is still',trans:'房间静了下来'}
+  ];
+  const chooseHandoff=async label=>{
+    await click('#stageDesign');
+    await click('[data-menu-key="category-歌词出现"]');
+    await click(option('相邻歌词切换'));
+    await click(option(label));
+    await evaluate('closePanel()');
+    await wait(240);
+  };
+  const startHandoff=async()=>{
+    await evaluate('setPlaybackIntent(false);audio.pause()');
+    await seek(1.66);
+    await evaluate('setPlaybackIntent(true);playAudio()');
+  };
+  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await evaluate('ListeningStudio.set("cameraPace",.88);ListeningStudio.set("cameraStrength",.9);setLyrics('+JSON.stringify(phrases)+',"")');
+  await chooseHandoff('交叠淡入');
+  await startHandoff();
+  const sampleHandoff=condition=>until('(()=>{const p=PVStage.inspect(),shot=p.shots?.find(s=>s.index===1);if(!shot)return null;'+
+    'const dx=shot.x-p.area.x-p.area.width/2,dy=shot.y-p.area.y-p.area.height/2;return ('+condition+')?{dx,dy,light:p.focusLight,shots:p.shots,time:audio.currentTime}:null;})()');
+  audit.overlap=await sampleHandoff("p.handoff==='overlap'&&dy>3&&p.shots.some(s=>s.index===0&&s.alpha<shot.alpha)");
+  assert(audit.overlap,'the PV menu applies a vertical overlap to the main text');
+  audit.afterglow=await sampleHandoff("p.handoff==='overlap'&&Math.abs(dy)<.5&&shot.alpha===1&&p.focusLight>.006");
+  assert(audit.afterglow&&audit.afterglow.time>audit.overlap.time,'the local light continues briefly after the main line settles');
+  await evaluate('setPlaybackIntent(false);audio.pause()');
+  const freeze='JSON.stringify([audio.currentTime,PVStage.inspect().shots,PVStage.inspect().focusLight])';
+  await wait(70);
+  const held=await evaluate(freeze);
+  await wait(140);
+  assert(await evaluate(freeze)===held,'pausing holds the focus light and layout at the same media time');
+  await capture('03-PV-lyric-focus-light');
+
+  await chooseHandoff('沿读向掠入');
+  await startHandoff();
+  audit.glide=await sampleHandoff("p.handoff==='glide'&&dx>4&&Math.abs(dy)<.5&&p.shots.some(s=>s.index===0&&s.x<shot.x)");
+  assert(audit.glide,'the same lyric cue slides horizontally when the reading-direction handoff is selected');
+  await chooseHandoff('立即切句');
+  await startHandoff();
+  audit.cut=await sampleHandoff("p.handoff==='cut'&&p.shots.length===1&&shot.alpha===1&&Math.abs(dy)<.5&&p.focusLight===0&&p.wordProgress?.progress>0");
+  assert(audit.cut&&await evaluate(band+".style.opacity===''"),'cut mode resolves the full caption and lyric immediately while the timed word sweep continues');
+  await evaluate('setPlaybackIntent(false);audio.pause()');
+
   assert(await selection()===original,'caption settings and seeking preserve the selected media and queue slots');
 };

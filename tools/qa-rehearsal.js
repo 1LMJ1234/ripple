@@ -13,7 +13,7 @@ module.exports=async ({evaluate,call,assert,report,wait,capture,click,seek})=>{
   const choose=(label,value)=>evaluate(`(()=>{const select=document.querySelector('select[aria-label="'+${JSON.stringify(label)}+'"]');
     select.value=${JSON.stringify(value)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await evaluate(`(async()=>{await EntryMotion.finished;await ListeningDesign.go('stage');
-    ListeningStudio.set('stageStyle','pv');ListeningStudio.set('pvStyle','script');
+    ListeningStudio.set('stageStyle','pv');ListeningStudio.set('pvStyle','script');ListeningStudio.set('lyricHandoff','glide');
     ListeningStudio.set('pvFitLyrics',true);state.lyricTrans=true;
     setLyrics([{t:.25,text:'灯火越过这一页',trans:'The light crosses this page.',words:[
       {text:'灯火越过',startTime:.25,endTime:.85},{text:'这一页',startTime:1.1,endTime:2.2}]},
@@ -28,6 +28,8 @@ module.exports=async ({evaluate,call,assert,report,wait,capture,click,seek})=>{
   await seek(.56);
   assert(await until('ListeningStudio.inspect().rehearsal?.pv?.painted>0 && $("#pvStageField").width>$(".pv-rehearsal-field").width'),
     'the compact PV box and the main stage have separate raster surfaces');
+  assert(await until("ListeningStudio.inspect().rehearsal?.pv?.handoff==='glide' && PVStage.inspect().handoff==='glide'"),
+    'the audition and live PV renderers share the selected lyric handoff');
   const snapshot=()=>evaluate('JSON.stringify([state.trackSelectionGeneration,audio.src,audio.currentTime,state.playQueue])');
   const original=await snapshot();
   await click('[data-preview-cue="1.65"]');

@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const E=typeof module!=='undefined'?require('./listening-engine'):root.ListeningEngine;
+  const typography=typeof module!=='undefined'?require('./lyric-presentation'):root.LyricPresentation;
   const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(n)?n:a));
   const smooth=n=>{n=clamp(n);return n*n*(3-2*n);};
   const mix=(a,b,p)=>a+(b-a)*p;
@@ -239,20 +240,28 @@
     const factor=({floating:.2,scatter:.38,flow:.55,stanzas:.085})[composition.variant]??1;
     return{x:mix(composition.cx,curve('x'),factor),y:mix(composition.cy,curve('y'),factor),scale:composition.variant==='script'?curve('scale'):.95,angle:composition.angle*.38};
   }
-  function camera(lines,time,get,quiet=false,pace=.65,strength=.65){
+  function camera(lines,time,get,quiet=false,pace=.65,strength=.65,handoff='overlap'){
     const i=indexAt(lines,time),index=Math.max(0,i),current=get(index);
     if(!current)return{x:0,y:0,scale:1,angle:0,index:-1,from:0,to:0,mix:0};
     const still=quiet||strength===0;if(still)return{...lineFocus(current,time,true),index:i,from:index,to:index,mix:0};
     let boundary=index;
     const previous=n=>{let k=n-1;while(k>=0&&lines[k].t===lines[n].t)k--;return k;};
     const following=n=>{let k=n+1;while(k+1<lines.length&&lines[k+1].t===lines[k].t)k++;return k;};
-    const window=n=>{const before=previous(n),after=following(n);return Math.min(clamp(pace,.2,1.2)*.65,before>=0?(lines[n].t-lines[before].t)*.22:0,after<lines.length?(lines[after].t-lines[n].t)*.22:1);};
+    const window=n=>{
+      if(handoff==='cut')return 0;
+      const before=previous(n),after=following(n);
+      return Math.min(clamp(pace,.2,1.2)*.65,before>=0?(lines[n].t-lines[before].t)*.22:0,after<lines.length?(lines[after].t-lines[n].t)*.22:1);
+    };
     const after=following(index);if(after<lines.length&&time>=lines[after].t-window(after))boundary=after;
     const before=previous(boundary),w=window(boundary);
     let pose=lineFocus(current,time),from=index,to=index,p=0;
     if(before>=0&&w>0&&time<=lines[boundary].t+w&&time>=lines[boundary].t-w){
       const a=lineFocus(get(before),time),b=lineFocus(get(boundary),time);p=smooth((time-lines[boundary].t+w)/(2*w));from=before;to=boundary;
       pose={x:mix(a.x,b.x,p),y:mix(a.y,b.y,p),angle:mix(a.angle,b.angle,p),scale:mix(a.scale,b.scale,p)*(1-Math.sin(Math.PI*p)**2*.36)};
+      if(handoff==='glide'){
+        const direction=E.textDirection(lines[boundary].text)==='rtl'?-1:1;
+        pose.x-=direction*Math.sin(Math.PI*p)**2*120*clamp(strength,0,1.3);
+      }
     }
     const amp=clamp(strength,0,1.3);pose.angle*=amp;
     pose.x+=Math.sin(time*.71)*9*amp;pose.y+=Math.sin(time*.53)*7*amp;
@@ -349,44 +358,55 @@
     }
     return tail;
   }
-  function overlapFrames(lines,index,time,motion,settled){
+  function overlapFrames(lines,index,time,motion){
     const {pairs,lanes}=E.vocalOverlaps(lines);
     if(!pairs.size)return null;
     const pair=pairs.get(index),next=nextCue(lines,index),start=lines[next]?.t;
     const upcoming=lines[next]&&pairs.get(nextCue(lines,next)-1);
-    const open=motion?smooth((time-(start-.24))/.24):1;
+    const open=motion?smooth((time-(start-.24))/.24):0;
     const shot=(index,split,alpha=1)=>({index,split,lane:lanes.get(index),alpha,y:0,scale:1});
     if(!pair)return upcoming?.peer===index?[shot(index,open)]:null;
     if(time<pair.until){
-      const alpha=motion&&!settled?.82+.18*smooth((time-lines[index].t)/.16):1;
+      const alpha=motion?.82+.18*smooth((time-lines[index].t)/.16):1;
       return [shot(pair.peer,1),shot(index,1,alpha)];
     }
     const age=time-pair.until,fade=.16;
-    const close=motion?1-smooth((age-fade)/.28):1;
+    const close=motion?1-smooth((age-fade)/.28):0;
     const split=upcoming?.peer===pair.survivor?Math.max(open,close):close;
     const kept=shot(pair.survivor,split);
-    if(!motion||settled||age>=fade)return [kept];
+    if(!motion||age>=fade)return [kept];
     const retired=pair.survivor===index?pair.peer:index;
     return [shot(retired,1,1-smooth(age/fade)),kept];
   }
-  function focusFrames(lines,time,pace=.65,motion=1,settled=false){
+  function focusFrames(lines,time,pace=.65,motion=1,settled=false,handoff='overlap'){
     const index=indexAt(lines,time);
     if(index<0)return [];
-    const overlap=overlapFrames(lines,index,time,motion,settled);
+    const movement=settled||handoff==='cut'?0:motion;
+    const overlap=overlapFrames(lines,index,time,movement);
     if(overlap)return overlap;
     const voices=cueVoices(lines,index);
     const line=lines[index],age=time-line.t,span=E.cuePacing(line,lines[index+1]).duration;
-    const incoming=Math.min(clamp(pace,.2,1.2)*.32,span*.44);
-    if(!motion||settled||span<.24||age>=incoming)return voices.map(index=>({index,alpha:1,y:0,scale:1}));
-    const progress=smooth(age/incoming),previous=previousCue(lines,index);
-    const lead=voices.map(index=>({index,alpha:.82+.18*progress,y:(1-progress)*10*motion,scale:1}));
-    if(voices.length>1||previous<0||cueVoices(lines,previous).length>1||E.vocalOverlaps(lines).pairs.has(previous)
+    if(!movement||span<.24)return voices.map(index=>({index,alpha:1,y:0,scale:1}));
+    const previous=previousCue(lines,index);
+    const timing=typography.handoffTiming(line.t,line.t+span,lines[previous]?.t??line.t-.75,handoff);
+    const enter=Math.min(timing.enter,clamp(pace,.2,1.2)*.32,span*.44);
+    if(!enter)return voices.map(index=>({index,alpha:1,y:0,scale:1}));
+    const exit=Math.min(timing.exit,enter,.14);
+    const direction=timing.axis==='x'&&E.textDirection(line.text)==='rtl'?-1:1;
+    const frame=typography.handoffFrame({...timing,enter,exit},age,direction);
+    // The letters become readable first. The light can linger after they settle.
+    const clarityTime=enter*.54,lightEnd=Math.min(enter+.145,span*.64);
+    const light=span>=.55?smooth(age/clarityTime)*(1-smooth((age-clarityTime)/(lightEnd-clarityTime))):0;
+    if(!frame&&!light)return voices.map(index=>({index,alpha:1,y:0,scale:1}));
+    const travel=movement*(timing.axis==='x'?2.1:1.6);
+    const lead=voices.map(index=>({index,alpha:.84+.16*smooth(age/clarityTime),scale:1,light,
+      x:(frame?.inX??0)*travel,y:(frame?.inY??0)*travel}));
+    if(!frame?.outOpacity||voices.length>1||previous<0||cueVoices(lines,previous).length>1||E.vocalOverlaps(lines).pairs.has(previous)
       ||E.cuePacing(lines[previous],line).duration<.3)return lead;
     const priorEnd=authoredTail(lines,previous)?.words?.at(-1)?.endTime;
-    const fade=Math.min(incoming,.13);
-    if(age>=fade||Number.isFinite(priorEnd)&&line.t-priorEnd>.55)return lead;
-    const exit=smooth(age/fade);
-    return [{index:previous,alpha:(1-exit)*.26,y:-(20+18*exit)*motion,scale:1-.035*exit},...lead];
+    if(Number.isFinite(priorEnd)&&line.t-priorEnd>.55)return lead;
+    return [{index:previous,alpha:frame.outOpacity*.54,x:frame.outX*travel,y:frame.outY*travel*1.65,
+      scale:1-.035*smooth(age/exit)},...lead];
   }
   function cueWash(lines,time){
     const current=indexAt(lines,time);
@@ -793,6 +813,7 @@
       const began=performance.now();viewport??=measureViewport();
       const {width:w,height:h,area,safe}=viewport;if(w<1||h<1)return;
       const time=p.time,quiet=p.reduced,fixedCamera=quiet||p.strength===0,fit=p.fitLyrics!==false;
+      const handoff=p.handoff||'overlap';
       const ambientTime=p.ambientTime??time;
       const rest=quiet?Number(['prelude','interlude','outro','instrumental'].includes(p.section)):clamp(p.rest||0);
       const textStrength=1-(quiet?.32:.68)*rest;
@@ -833,7 +854,7 @@
       const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),lampRest,arrival,detail:p.effectsOff?0:clamp((p.detail??1)*(p.density??1)*(1-lampRest*.35),0,2.4),
         hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
       const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
-        p.appearance,p.fontScale,p.impact,p.section,rest,tuning.level,tuning.glow,tuning.lamp,lampRest,arrival,p.ambientPreview,
+        p.appearance,p.fontScale,p.impact,handoff,p.section,rest,tuning.level,tuning.glow,tuning.lamp,lampRest,arrival,p.ambientPreview,
         tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
       if(!dirty&&!warmPending&&stats.key===key)return;
       if(!dirty&&!p.paused&&!p.interactive&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
@@ -862,14 +883,15 @@
         }
         return layouts.get(i);
       };
-      const pose=camera(lines,time,get,fixedCamera,p.pace,p.strength),index=Math.max(0,pose.index),impact=clamp(p.impact,.6,1.4);
+      const cameraHandoff=fit&&handoff==='glide'?'overlap':handoff;
+      const pose=camera(lines,time,get,fixedCamera,p.pace,p.strength,cameraHandoff),index=Math.max(0,pose.index),impact=clamp(p.impact,.6,1.4);
       if(!p.ambientPreview)ambientPoseX=pose.x;
       const current=get(index),currentGlyphs=current.glyphs;
       let focusAt=0;while(focusAt+1<currentGlyphs.length&&currentGlyphs[focusAt+1].start<=time)focusAt++;
       for(const g of currentGlyphs.slice(Math.max(0,focusAt-5),focusAt+7)){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
       const zoom=ratio*clamp(p.fontScale,.85,1.4)*1.18,angle=-pose.angle*Math.PI/180;
       const amplitude=.84+(impact-.6)*.2;
-      const focus=fit?focusFrames(lines,time,p.pace,tuning.motion,lockedCue===cueKey):null;
+      const focus=fit?focusFrames(lines,time,p.pace,tuning.motion,lockedCue===cueKey,handoff):null;
       const shots=fit?focus.flatMap(frame=>{
         if(!area.width||!area.height)return [];
         const c=get(frame.index),t={from:frame.index,to:frame.index,mix:0,x:c.cx,angle:c.angle*.20*tuning.motion};
@@ -881,10 +903,12 @@
         }
         return safeShots(t,get,slot,zoom*frame.scale).map(shot=>{
           // Reserve some width even when the measured text fills the reading area.
-          const range=Math.min(15,Math.max(0,(slot.width-shot.width*amplitude)/2));
+          const slackX=Math.max(0,(slot.width-shot.width*amplitude)/2);
+          const slackY=Math.max(0,(slot.height-shot.height*amplitude)/2);
+          const range=Math.min(15,slackX);
           const drift=clamp((pose.x-c.cx)*area.width*.000035*tuning.motion*(1-rest),-range,range);
-          return {...shot,x:shot.x+drift,y:shot.y+frame.y,zoom:shot.zoom*amplitude,
-            width:shot.width*amplitude,height:shot.height*amplitude,alpha:frame.alpha};
+          return {...shot,x:shot.x+clamp(drift+(frame.x??0),-slackX,slackX),y:shot.y+clamp(frame.y,-slackY,slackY),
+            zoom:shot.zoom*amplitude,width:shot.width*amplitude,height:shot.height*amplitude,alpha:frame.alpha,light:frame.light??0};
         });
       }):null;
       const fallback={x:w*.55,y:h*.45,zoom:zoom*pose.scale*amplitude,angle,cos:Math.cos(angle),sin:Math.sin(angle),worldX:pose.x,worldY:pose.y};
@@ -896,6 +920,14 @@
         return {x,y,width:Math.max(box.x+box.width,rect.x+rect.width)-x,height:Math.max(box.y+box.height,rect.y+rect.height)-y};
       },null);
       const atmosphere=backdrop(w,h,{...p,time:ambientTime,variant},tuning,area,protectedRects,safe);
+      let focusLight=0;
+      for(const shot of activeShots){
+        const alpha=shot.light*tuning.lamp*glow*(1-rest)*(p.light?.16:.30);
+        if(alpha<=.004)continue;
+        wash(lampTextures[0],shot.x,shot.y,Math.min(area.width*.88,Math.max(160,shot.width*1.74)),
+          Math.min(area.height*.94,Math.max(86,shot.height*2.5)),-.16,alpha);
+        focusLight=Math.max(focusLight,alpha);
+      }
       const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);
@@ -970,7 +1002,7 @@
       if(!quiet&&!p.paused&&sprites.size<60)for(const g of get(Math.min(lines.length-1,nextCue(lines,index))).glyphs){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
       dirty=false;lastPaint=began;painted++;costMs=performance.now()-began;
       stats={key,variant,appearance:p.appearance,font,section:p.section,rest,particles:particles+glints,dust:atmosphere.dust,
-        dustLayers:atmosphere.layers,keyAlpha:atmosphere.keyAlpha,trails,glints,accentVoice:glints?accentEvent.index:null,
+        dustLayers:atmosphere.layers,keyAlpha:atmosphere.keyAlpha,focusLight,handoff,trails,glints,accentVoice:glints?accentEvent.index:null,
         tuning,wordProgress,voiceProgress,voices,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,
         layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};
     }

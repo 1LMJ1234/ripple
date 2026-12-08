@@ -513,7 +513,8 @@
     const primary=caption.querySelector('p'),band=caption.querySelector('.pv-companions');
     const previous=pvCaptionFrames.get(caption);
     let handoff=previous?.handoff;
-    const key=[generation,revision,index,voiceIndices.join(','),sectionLabel,layout,translate,prefs.pvFitLyrics].join('|');
+    const style=handoffStyle();
+    const key=[generation,revision,index,voiceIndices.join(','),sectionLabel,layout,translate,prefs.pvFitLyrics,style].join('|');
     if(caption.dataset.key!==key){
       caption.dataset.key=key;
       primary.textContent=sectionLabel||voices.map(voice=>voice.text).join('\n');
@@ -547,7 +548,7 @@
       const natural=rows.length&&line&&!paused&&!quiet&&!seeking&&previous?.generation===generation&&previous.revision===revision&&previous.seek===seek
         &&previous.layout===layout&&previous.index<index&&lines[previous.index+1]?.t===line.t&&time>=previous.time&&time-previous.time<.22;
       const lastStart=fromRest&&line?line.t-.75:lines[previous?.index]?.t;
-      handoff=natural?LyricPresentation.handoffTiming(line.t,next?.t??line.t+4,lastStart,handoffStyle()):null;
+      handoff=natural?LyricPresentation.handoffTiming(line.t,next?.t??line.t+4,lastStart,style):null;
     }
     const age=line?time-line.t:Infinity;
     if(quiet||seeking||previous?.seek!==seek||age>=handoff?.enter)handoff=null;
@@ -571,7 +572,7 @@
       strength:draft.cameraStrength??prefs.cameraStrength??.65,pace:draft.cameraPace??prefs.cameraPace??.65,
       impact:draft.pvImpact??prefs.pvImpact??1,lamp:draft.pvLamp??(Number.isFinite(prefs.pvLamp)?prefs.pvLamp:1),
       fontScale:(options.size??prefs.fontSize)/100,fontFamily:LYRIC_FONTS[options.font]?.family||LYRIC_FONTS[state.lyricFont]?.family,
-      variant:draft.pvStyle??prefs.pvStyle,appearance:appearance('stage','pv'),fitLyrics:prefs.pvFitLyrics};
+      variant:draft.pvStyle??prefs.pvStyle,appearance:appearance('stage','pv'),fitLyrics:prefs.pvFitLyrics,handoff:handoffStyle()};
   }
   function stageFrame(sample){
     if(!ready)return;
@@ -910,9 +911,9 @@
     const appear=page('歌词出现',()=>[
       action(folio?'使用版式默认':'跟随共用样式',()=>setModeLyric('appearance',undefined),!chosen.appearance,folio?'恢复当前版式的入场方式':'跟随下方设定的共用动效'),
       ...['veil','phrase',...lyricProfile(id)[2]].map(v=>action(entranceLabel(v),()=>setModeLyric('appearance',v),chosen.appearance===v,entranceDetails[v])),
-      ...(['standard','immersive'].includes(id)?[page('相邻歌词切换',()=>[
+      ...(['standard','immersive'].includes(id)||id==='stage'&&stageStyle()==='pv'?[page('相邻歌词切换',()=>[
         ['overlap','交叠淡入'],['glide','沿读向掠入'],['cut','立即切句']
-      ].map(([value,label])=>action(label,()=>{set('lyricHandoff',value);syncDesktopLyrics(true);},handoffStyle()===value)), '主播放器与桌面舞台、丝带共用')]:[]),
+      ].map(([value,label])=>action(label,()=>{set('lyricHandoff',value);syncDesktopLyrics(true);},handoffStyle()===value)), id==='stage'?'主歌词与底部字幕同步切换':'主播放器与桌面舞台、丝带共用')]:[]),
       page('共用入场样式',()=>['veil','phrase','words','fade','rise','normal'].map(v=>action(entranceLabel(v),()=>{prefs.appearanceScope='all';set('globalAppearance',v);syncDesktopLyrics(true);},sharedAppearance()===v,entranceDetails[v])), '当前 · '+entranceLabel(sharedAppearance()))
     ]);
     const stage=page('舞台镜头',()=>[

@@ -144,6 +144,27 @@ assert(handoff[0].index===0&&handoff[1].index===1&&handoff[0].alpha<handoff[1].a
 assert.deepEqual(P.focusFrames(adjacent,8.025,.65,0),[{index:3,alpha:1,y:0,scale:1}]);
 assert.deepEqual(P.focusFrames([longNote,nextLine],5.02).map(frame=>frame.index),[1],'A silent gap clears the earlier line');
 
+const phrasing=[{t:0,text:'Paper holds the dusk'}, {t:2,text:'Light returns'}, {t:5,text:'The room is still'}];
+const overlapEntry=P.focusFrames(phrasing,2.045,.88,1,false,'overlap');
+const glideEntry=P.focusFrames(phrasing,2.045,.88,1,false,'glide');
+assert(overlapEntry[0].y<0&&overlapEntry[1].y>0&&overlapEntry[1].x===0);
+assert(glideEntry[0].x<0&&glideEntry[1].x>0&&glideEntry[1].y===0);
+const rtlPhrasing=[phrasing[0],{t:2,text:'يعود النور'},phrasing[2]];
+assert(P.focusFrames(rtlPhrasing,2.045,.88,1,false,'glide').at(-1).x<0,'The glide follows the reading direction');
+const clear=P.focusFrames(phrasing,2.18,.88,1,false,'glide').at(-1);
+assert(clear.alpha===1&&clear.x>0,'The full line becomes readable before the slide completes');
+const afterglow=P.focusFrames(phrasing,2.32,.88,1,false,'glide').at(-1);
+assert(afterglow.alpha===1&&afterglow.x===0&&afterglow.light>0,'Focus light outlasts the movement on an authored cue frame');
+const settled=[{index:1,alpha:1,y:0,scale:1}];
+assert.deepEqual(P.focusFrames(phrasing,2.045,.88,1,false,'cut'),settled);
+assert.deepEqual(P.focusFrames(phrasing,2.045,.88,1,true,'glide'),settled);
+assert.deepEqual(P.focusFrames(phrasing,2.6,.88,1,false,'glide'),settled);
+const phraseGeometry=i=>P.compose(phrasing[i],phrasing[i+1],i);
+const cutPose=P.camera(phrasing,2.045,phraseGeometry,false,.88,1,'cut');
+assert.equal(cutPose.from,cutPose.to,'Cut mode skips the legacy camera handoff as well');
+assert(P.camera(phrasing,2.045,phraseGeometry,false,.88,1,'glide').x
+  <P.camera(phrasing,2.045,phraseGeometry,false,.88,1,'overlap').x-20,'The full-field camera also follows the reading direction');
+
 const cues=[longNote,nextLine,{t:9,text:'落幕'}],trailInputs={identity:'generation-a',lines:cues,detail:1,energy:.4};
 const trail=P.createTrails();
 const sample=(time,index,extra)=>trail({...trailInputs,time,index,...extra});
@@ -264,6 +285,9 @@ assert(returning[0].split>0&&returning[0].split<1);
 assert.equal(P.focusFrames(staggered,3.90)[0].split,0);
 assert.deepEqual(P.focusFrames(staggered,3.48,.65,1,true).map(frame=>frame.index),[1],'A seek into the fade reads only the currently singing voice');
 assert.deepEqual(P.focusFrames(staggered,3.48,.65,0).map(frame=>frame.index),[1],'Reduced motion resolves the same voice without the fade');
+assert.equal(P.focusFrames(staggered,1.71,.65,1,false,'cut')[0].split,0,'Cut mode reserves no future duet lane');
+assert.deepEqual(P.focusFrames(staggered,1.81,.65,1,false,'cut').map(frame=>frame.index),[0,1],'Cut mode keeps both sounding voices');
+assert.equal(P.focusFrames(staggered,3.48,.65,1,false,'cut')[0].split,0,'Cut mode centers the survivor immediately');
 assert.equal(P.authoredTail(staggered,1),staggered[1]);
 const reverseEnd=[{...staggered[0],words:[{...staggered[0].words[0],endTime:4.9}]},staggered[1],staggered[2]];
 assert.equal(P.authoredTail(reverseEnd,1),reverseEnd[0]);
