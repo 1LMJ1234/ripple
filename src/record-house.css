@@ -117,7 +117,57 @@ body[data-playback-view="single"].focus-hide .room-toolbar { opacity:0; visibili
 .queue-poster.expanded h3 { white-space:normal; font-size:22px; }
 .poster-details button { min-height:40px; margin:12px 6px 0 0; padding:8px 12px; border-radius:8px; border:1px solid var(--border-subtle); background:var(--bg-raised); }
 .poster-lyric { line-height:1.6; min-height:34px; }
-#collageEmpty { padding:50px 24px; text-align:center; color:var(--text-secondary); }
+#collageEmpty {
+  position:absolute; inset:0; z-index:3; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:28px; padding:24px 24px 36px;
+  pointer-events:none; color:var(--text-secondary);
+}
+#collageEmpty[hidden] { display:none !important; }
+#collageEmpty .gallery-wait { position:relative; width:min(460px,78vw); height:clamp(132px,22vh,200px); flex:none; }
+#collageEmpty .gallery-sleeve {
+  position:absolute; top:8px; width:clamp(96px,18vw,148px); aspect-ratio:1;
+  border-radius:12px; background:var(--bg-raised); border:1px solid var(--border-subtle);
+  box-shadow:var(--surface-shadow);
+}
+#collageEmpty .gallery-sleeve::before {
+  content:""; position:absolute; inset:10% -14% 10% 22%; border-radius:50%;
+  background:repeating-radial-gradient(circle,#131b17 0 2px,#354037 3px,#131b17 4px);
+}
+#collageEmpty .gallery-sleeve::after {
+  content:""; position:absolute; inset:0 auto 0 0; width:78%; border-radius:8px;
+  background:linear-gradient(165deg,rgba(var(--accent-rgb),.22),transparent 46%),var(--bg-surface);
+  box-shadow:inset 0 0 0 1px var(--border-subtle);
+}
+#collageEmpty .gallery-sleeve:nth-child(1) { left:8%; transform:rotate(-8deg); }
+#collageEmpty .gallery-sleeve:nth-child(2) {
+  left:50%; top:0; z-index:1; width:clamp(112px,20vw,168px); transform:translateX(-50%) rotate(1.5deg);
+}
+#collageEmpty .gallery-sleeve:nth-child(3) { right:8%; top:14px; transform:rotate(8deg); }
+#collageEmpty .gallery-invite {
+  pointer-events:auto; width:min(440px,calc(100% - 48px)); padding:22px 28px 20px;
+  text-align:center; border-radius:18px; color:var(--text-primary);
+  background:rgba(var(--paper-rgb),.9); border:1px solid var(--border-subtle); box-shadow:var(--elev-1);
+}
+#collageEmpty .gallery-invite small { display:block; font-size:10px; letter-spacing:3px; color:var(--accent); }
+#collageEmpty .gallery-invite strong {
+  display:block; margin:10px 0 8px; color:var(--text-primary);
+  font:500 clamp(22px,3vw,30px)/1.35 Georgia,'Songti SC',serif;
+}
+#collageEmpty .gallery-copy { margin:0; font-size:13px; line-height:1.7; color:var(--text-secondary); }
+#collageEmpty .gallery-now { margin:8px 0 0; font-size:12px; line-height:1.6; color:var(--text-secondary); }
+#collageEmpty .gallery-now[hidden] { display:none; }
+#collageEmpty .gallery-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:16px; }
+#collageEmpty .gallery-actions button {
+  margin:0; min-height:40px; padding:8px 16px; border:1px solid var(--border-subtle);
+  border-radius:10px; background:var(--bg-raised); color:var(--text-primary);
+}
+#collageEmpty .gallery-actions button[hidden] { display:none; }
+#collageEmpty #collageEmptyAction { background:var(--accent); color:var(--on-accent); border-color:transparent; }
+@media(max-width:900px) {
+  #collageEmpty { gap:16px; padding-inline:16px; }
+  #collageEmpty .gallery-wait { height:112px; }
+  #collageEmpty .gallery-invite { padding:16px 16px 14px; }
+}
 #collageTools { position:absolute; bottom:118px; left:24px; right:24px; z-index:4; display:flex; align-items:center; gap:12px; }
 #collageTools small { margin-right:auto; }
 #collageTools label { display:flex; align-items:center; gap:6px; font-size:12px; }
