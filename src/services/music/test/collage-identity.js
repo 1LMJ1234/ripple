@@ -145,5 +145,8 @@ assert.match(house, /var\(--paper-rgb\)/);
 assert.match(house, /Georgia,'Songti SC'/);
 assert.doesNotMatch(house, /QUEUE IS EMPTY/);
 assert.match(fs.readFileSync(require('path').join(__dirname, '../../../../package.json'), 'utf8'), /!\*\*\/folia-reference\/\*\*/);
+assert.match(source, /priorHead=playingEntryId/);
+assert.match(source, /focusEntry\(playingEntryId/);
+assert.match(source, /headAnchor/);
 
 console.log('[PASS] Queue identity keeps repeated entries apart from visual instances');

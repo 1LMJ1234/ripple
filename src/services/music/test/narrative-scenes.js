@@ -61,6 +61,16 @@ const multilingual={t:0,text:'雨落 cafe\u0301',trans:'Rain falls',romanization
 assert.deepEqual(presentation.companionRows('current-translation-reading',multilingual,null).map(row=>row.role),['translation','romanization']);
 assert.deepEqual(presentation.companionRows('current-translation-reading',multilingual,null,false).map(row=>row.role),['romanization']);
 assert.deepEqual(presentation.companionRows('triple',multilingual,{text:'下一句'},true,true).map(row=>row.role),['translation']);
+const duet=[{text:'The lantern',trans:'灯',romanization:'The lantern'},
+  {text:'雨落',trans:'雨落下来',romanization:'yǔ luò'}];
+assert.deepEqual(presentation.stageCaptionRows('current-translation-reading',duet,null),[
+  {role:'translation',cells:[{voice:0,text:'灯'},{voice:1,text:'雨落下来'}]},
+  {role:'romanization',cells:[{voice:1,text:'yǔ luò'}]}
+]);
+assert.deepEqual(presentation.stageCaptionRows('triple',duet,{text:'  雨落下来  '}).map(row=>row.role),['translation']);
+assert.deepEqual(presentation.stageCaptionRows('triple',duet,{text:'回声'},false),[{role:'next',cells:[{voice:0,text:'回声'}]}]);
+assert.deepEqual(presentation.stageCaptionRows('off',duet,{text:'回声'}),[]);
+assert.deepEqual(presentation.stageCaptionRows('triple',[],{text:'回声'}),[]);
 assert.deepEqual(presentation.subtitleRows('reading-translation-next',{romanization:'ao',translation:'blue',next:'next'}),['romanization','translation','next']);
 assert.equal(presentation.lyricSection(null,multilingual,-1),'prelude');
 assert.equal(presentation.lyricSection(multilingual,{t:14},10),'singing');

@@ -30,7 +30,12 @@
       this.committingTransition = false; this.advanceBlocked = false;
       this.status = { mode: 'ordinary', message: '普通切歌', normalization: 'off' };
       this.listen('timeupdate', () => this.tick());
-      this.listen('pause', () => { if (!this.internalPause) this.pauseBuffers(); });
+      this.listen('pause', () => {
+        if (this.internalPause) return;
+        // The media element emits pause before ended at a natural boundary.
+        if (this.audio.ended && this.fade && this.options.canAdvance?.() !== false) return;
+        this.pauseBuffers();
+      });
       this.listen('play', () => { if (this.bufferState?.paused) this.resumeBuffers(); this.prepareNext(); });
       this.listen('seeking', () => { if ((this.suppressSeekUntil || 0) > this.context.currentTime) return; if (!this.internalSeek && this.bufferState) this.seekBuffered(Number(this.audio.currentTime) || 0); else if (!this.internalSeek && this.fade) this.cancelFade(); });
       this.timer = setInterval(() => this.tick(), 40);

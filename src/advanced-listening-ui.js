@@ -37,15 +37,17 @@
     return state.tracks[(state.current + 1) % Math.max(1, state.tracks.length)] || null;
   }
   function commitTrack(song, transition) {
-    const index = state.tracks.findIndex(track => track.id === song.id); if (index < 0) return false;
+    const index = state.tracks.findIndex(track => track.id === song.id);
+    if (index < 0 || state.tracks[index].sourceUnavailable) return false;
     const removeAt = state.playQueue.findIndex((slot) => queueTrackId(slot) === song.id);
+    const queueEntryId = state.playQueue[removeAt]?.queueEntryId;
     if (removeAt >= 0) {
       state.playQueue = state.playQueue.filter((_, at) => at !== removeAt);
-      persistPlayQueue();
+      persistPlayQueue(false, song.id);
     }
     if (state.radioActive) state.radioSessionPlayed.add(song.id);
     window.ExperienceTools.ended();
-    selectTrack(index, true, { playbackTransition: transition, preserveRadio: true }); return true;
+    selectTrack(index, true, { playbackTransition: transition, preserveRadio: true, queueEntryId }); return true;
   }
   function attach(source) {
     state.playbackEngine = window.PlaybackEngine.attach({ audio, context: state.audioContext, source, inputNode: state.fxBusIn,

@@ -18,7 +18,7 @@ exports.run=async({evaluate,click,capture,assert,wait,report})=>{
   if(theme==='light') assert(await evaluate('getComputedStyle(document.querySelector(".queue-tabs")).backgroundColor===getComputedStyle(document.querySelector(".queue-search")).backgroundColor'),'Warm queue tabs use the shared light surface');
  }
  await click('#queueTabHistory');assert(await evaluate('document.querySelector("#queueEditActions").hidden'),'History tab hides irrelevant edit actions');await click('#queueTabUpNext');
- await evaluate('dequeueNextTrackIndex();');assert(await evaluate('document.querySelector("#queueUndo").disabled&&document.querySelector("#queueRedo").disabled'),'Playback consumption resets stale queue recovery');
+ await evaluate('dequeueNextSlot();');assert(await evaluate('document.querySelector("#queueUndo").disabled&&document.querySelector("#queueRedo").disabled'),'Playback consumption resets stale queue recovery');
  await evaluate('replacePlayQueue(state.tracks.slice(1,4).map(t=>t.id));selectTrack(state.current,false);renderPlayQueue();');assert(await evaluate('queueEdits.inspect().undo===0'),'Track selection resets previous session edits');
  await evaluate('closePlayQueue();');report.queue837={recovery:true,playbackPreserved:true};
 };

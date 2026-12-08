@@ -53,6 +53,14 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
     await require('./qa-motion-feedback')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
     report.ok=true;return;
   }
+  if(mode==='collage-camera'){
+    await require('./qa-collage-camera')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click,key});
+    report.ok=true;return;
+  }
+  if(mode==='rehearsal'){
+    await require('./qa-rehearsal')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click});
+    report.ok=true;return;
+  }
   if(mode==='pv-light'){
     await require('./qa-pv-light')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,out});
     report.ok=true;return;
@@ -63,6 +71,14 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
   }
   if(mode==='pv-overlap'){
     await require('./qa-pv-overlap')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
+    report.ok=true;return;
+  }
+  if(mode==='pv-captions'){
+    await require('./qa-pv-captions')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click});
+    report.ok=true;return;
+  }
+  if(mode==='held-seek'){
+    await require('./qa-held-seek')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek});
     report.ok=true;return;
   }
   if(mode==='bamboo'){

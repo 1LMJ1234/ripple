@@ -244,6 +244,7 @@ const state = {
   streamRefreshes: new Map(),
   streamCancelGeneration: 0,
   trackSelectionGeneration: 0,
+  currentQueueEntryId: '',
   streamReturnFocus: null,
   streamOperationSequence: 0,
   activeStreamOperationId: '',
@@ -2810,17 +2811,18 @@ function replacePlayQueue(trackIds) {
   persistPlayQueue();
 }
 
-function dequeueNextTrackIndex() {
+function dequeueNextSlot() {
   while (state.playQueue.length) {
-    const id = QueueView.slotTrackId(state.playQueue.shift());
+    const slot = state.playQueue.shift();
+    const id = QueueView.slotTrackId(slot);
     const index = state.tracks.findIndex((track) => track.id === id);
     if (index >= 0 && !state.tracks[index].sourceUnavailable) {
       persistPlayQueue(true, id);
-      return index;
+      return { index, queueEntryId: slot?.queueEntryId || '' };
     }
   }
   persistPlayQueue(true);
-  return -1;
+  return null;
 }
 
 let queueSearchDebounce = 0;
@@ -2960,7 +2962,7 @@ function renderPlayQueue({opening = false} = {}) {
     row.querySelector('.queue-row-play').addEventListener('click', () => {
       const index = state.tracks.findIndex((track) => track.id === trackId);
       if (index < 0) return;
-      const playingHead = window.MusicSpace?.inspect?.().playingEntryId || '';
+      const playingHead = state.currentQueueEntryId;
       if (!history && entryId === playingHead && trackId === state.tracks[state.current]?.id) {
         const playing = audio.paused;
         setPlaybackIntent(playing);
@@ -2969,11 +2971,11 @@ function renderPlayQueue({opening = false} = {}) {
         closePlayQueue();
         return;
       }
-      if (!history) {
+      if (!history && !state.tracks[index].sourceUnavailable) {
         state.playQueue = state.playQueue.filter((slot) => slot.queueEntryId !== entryId);
-        persistPlayQueue();
+        persistPlayQueue(false, trackId);
       }
-      goToTrack(index, true, 1, { startFromBeginning: !history && index === state.current });
+      goToTrack(index, true, 1, { startFromBeginning: !history && index === state.current, queueEntryId: history ? '' : entryId });
       closePlayQueue();
     });
     row.querySelector('.queue-row-remove')?.addEventListener('click', () => {
@@ -3176,6 +3178,7 @@ function selectTrack(index, autoplay, options = {}) {
   if (!loading || loading.token !== state.streamToken) hideStreamLoading();
   queueEdits.reset(state.playQueue);
   state.current = index;
+  state.currentQueueEntryId = options.queueEntryId || '';
   const track = state.tracks[index];
   if (loading?.token === state.streamToken) startStreamPlayback(loading, track);
   window.SoundMemoryUI?.selected();
@@ -3443,16 +3446,16 @@ function createAutoAdvanceSession(previousTrackId = '') {
   };
 }
 
-function nextAutoAdvanceIndex(session) {
+function nextAutoAdvanceSelection(session) {
   for (let pass = 0; pass < state.tracks.length; pass += 1) {
-    const queued = dequeueNextTrackIndex();
-    if (queued < 0) break;
-    if (!session.attempted.has(state.tracks[queued]?.id)) return queued;
+    const queued = dequeueNextSlot();
+    if (!queued) break;
+    if (!session.attempted.has(state.tracks[queued.index]?.id)) return queued;
   }
   for (let pass = 0; pass < state.tracks.length; pass += 1) {
     const radio = nextRadioTrackIndex();
     if (radio < 0) break;
-    if (!session.attempted.has(state.tracks[radio]?.id)) return radio;
+    if (!session.attempted.has(state.tracks[radio]?.id)) return { index: radio };
   }
   const candidates = [];
   for (let step = 1; step <= state.tracks.length; step += 1) {
@@ -3462,9 +3465,9 @@ function nextAutoAdvanceIndex(session) {
     const id = state.tracks[index]?.id;
     if (id && !session.attempted.has(id)) candidates.push(index);
   }
-  if (!candidates.length) return -1;
-  if (state.playMode === 'shuffle') return candidates[Math.floor(Math.random() * candidates.length)];
-  return candidates[0];
+  if (!candidates.length) return null;
+  const index = state.playMode === 'shuffle' ? candidates[Math.floor(Math.random() * candidates.length)] : candidates[0];
+  return { index };
 }
 
 async function handleAutoAdvanceFailure(track) {
@@ -3486,8 +3489,8 @@ async function handleAutoAdvanceFailure(track) {
     toast('连续 3 首歌曲无法播放，已停止自动跳过，请检查文件或网络');
     return true;
   }
-  const next = nextAutoAdvanceIndex(session);
-  if (next < 0) {
+  const next = nextAutoAdvanceSelection(session);
+  if (!next) {
     state.autoAdvanceSession = null;
     setPlaybackIntent(false);
     audio.pause();
@@ -3498,7 +3501,7 @@ async function handleAutoAdvanceFailure(track) {
   const failedTitle = track.title || '当前歌曲';
   session.busy = false;
   toast(`「${failedTitle}」无法播放，正在尝试下一首（${session.failures}/3）`);
-  goToTrack(next, true, 1, { autoAdvanceSession: session });
+  goToTrack(next.index, true, 1, { autoAdvanceSession: session, queueEntryId: next.queueEntryId });
   return true;
 }
 
@@ -3512,9 +3515,9 @@ function handleTrackEnded() {
   window.ExperienceTools.ended();
   if (state.playbackEngine?.handlesEnd()) return;
   const session = createAutoAdvanceSession(state.tracks[state.current]?.id);
-  const queuedIndex = dequeueNextTrackIndex();
-  if (queuedIndex >= 0) {
-    goToTrack(queuedIndex, true, 1, { autoAdvanceSession: session, startFromBeginning: queuedIndex === state.current });
+  const queued = dequeueNextSlot();
+  if (queued) {
+    goToTrack(queued.index, true, 1, { autoAdvanceSession: session, startFromBeginning: queued.index === state.current, queueEntryId: queued.queueEntryId });
     return;
   }
   const radioIndex = nextRadioTrackIndex();
@@ -3541,9 +3544,9 @@ function changeTrack(delta, autoplay = true) {
   if (!state.tracks.length) return toast('请先导入本地音乐');
   state.autoAdvanceSession = null;
   if (delta > 0) {
-    const queuedIndex = dequeueNextTrackIndex();
-    if (queuedIndex >= 0) {
-      goToTrack(queuedIndex, autoplay, 1, { startFromBeginning: queuedIndex === state.current });
+    const queued = dequeueNextSlot();
+    if (queued) {
+      goToTrack(queued.index, autoplay, 1, { startFromBeginning: queued.index === state.current, queueEntryId: queued.queueEntryId });
       return;
     }
     const radioIndex = nextRadioTrackIndex();
@@ -11505,6 +11508,7 @@ async function restoreLibrary() {
   if (state.tracks.length) selectTrack(currentIndex, false, { deferEnrichment: true });
   else {
     state.current = -1;
+    state.currentQueueEntryId = '';
     syncTransportAvailability();
     renderTrackList();
   }
@@ -11963,6 +11967,7 @@ function toggleLyricStage(force) {
     updateLyricsDisplay();
     requestAnimationFrame(() => $('#closeLyricStage')?.focus());
   } else {
+    window.ListeningStudio?.closeLyricFind();
     const returnFocus = state.lyricStageReturnFocus;
     state.lyricStageReturnFocus = null;
     requestAnimationFrame(() => returnFocus?.isConnected && returnFocus.focus?.());
