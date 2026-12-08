@@ -285,6 +285,7 @@
       return;
     }
     // No waiting slots: do not paint the current song as a queue of one.
+    // It stays in the player. The wall becomes the record gallery at rest.
     // Head follow below still runs once projection builds the wall.
     const waiting=countWaiting();
     const priorHead=playingEntryId;
