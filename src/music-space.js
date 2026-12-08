@@ -243,6 +243,23 @@
     },Math.max(0,140-(performance.now()-p.time)));
   }
   const current=()=>state.tracks[state.current];
+  // Waiting slots are play-queue rows that still resolve to a song.
+  // Duplicate songs each count. This does not collapse the queue.
+  function countWaiting(){
+    if(!state.playQueue.length)return 0;
+    const known=new Map(state.tracks.map(track=>[track.id,true]));
+    let waiting=0;
+    for(const item of state.playQueue){
+      const trackId=QueueView.slotTrackId(item);
+      if(trackId&&known.has(trackId))waiting+=1;
+    }
+    return waiting;
+  }
+  function emptyWallMode(waitingCount,matchedCount,activeQuery){
+    if(matchedCount>0)return 'wall';
+    if(Number(waitingCount)>0&&String(activeQuery||'').trim())return 'search';
+    return 'gallery';
+  }
   const clock=()=>state.playbackEngine?.clock() ?? (Number(audio.currentTime)||0);
   const duration=()=>state.playbackEngine?.bufferState?.buffer?.duration || (Number.isFinite(audio.duration)?audio.duration:0);
   function seek(seconds) { if(!duration())return false; audio.currentTime=Math.max(0,Math.min(duration(),seconds)); updateProgress(); updateLyricsDisplay(); frame(); return true; }
@@ -267,7 +284,12 @@
       if(!raf&&mode==='vinyl'&&visible()&&!audio.paused)raf=requestAnimationFrame(tick);
       return;
     }
-    const priorHead=playingEntryId,all=projection();unfilteredCount=all.length;const terms=normalize(query).split(/\s+/u).filter(Boolean);
+    // No waiting slots: do not paint the current song as a queue of one.
+    // Head follow below still runs once projection builds the wall.
+    const waiting=countWaiting();
+    const priorHead=playingEntryId;
+    const all=waiting?projection():[];
+    unfilteredCount=all.length;const terms=normalize(query).split(/\s+/u).filter(Boolean);
     entries=terms.length?all.filter(e=>{const text=normalize([e.track.title,e.track.artist,e.track.album].join(' '));return terms.every(term=>text.includes(term));}):all;
     if(!entries.length&&!query){wallEntered=false;framedEntry='';}
     entryByKey.clear();entries.forEach(e=>entryByKey.set(e.queueEntryId,e));
@@ -377,8 +399,37 @@
     renderWall();
   }
   function select(id,instance=''){hoverEntry='';hoverInstance='';selected=id||'';selectedInstance=instance;renderWall();}
+  function paintEmptyWall(){
+    const empty=$('#collageEmpty');if(!empty)return;
+    const mode=emptyWallMode(countWaiting(),0,query);
+    const playing=mode==='gallery'&&Boolean(current());
+    const stamp=mode+'|'+(playing?'1':'0');
+    empty.hidden=false;
+    if(empty.dataset.stamp!==stamp){
+      empty.dataset.stamp=stamp;empty.dataset.empty=mode;
+      const searching=mode==='search';
+      empty.querySelector('strong').textContent=searching?'没有匹配的唱片':'队列还没有唱片';
+      empty.querySelector('.gallery-copy').textContent=searching?'试试歌曲、歌手或专辑名；Esc 清除筛选。':'从音乐库播放一首，或把下一首加进队列。封面会在这面墙上铺开。';
+      const nowLine=empty.querySelector('.gallery-now');
+      if(nowLine){nowLine.hidden=!playing;nowLine.textContent=playing?'正在听的这首还在播放栏里。':'';}
+      const library=$('#collageEmptyAction'),queueButton=$('#collageEmptyQueue'),clearButton=$('#collageEmptyClear');
+      if(library)library.hidden=searching;
+      if(queueButton)queueButton.hidden=searching;
+      if(clearButton)clearButton.hidden=!searching;
+    }
+    const status=$('#collageSearchStatus');if(status)status.textContent=query?`0 / ${unfilteredCount} 首`:`${unfilteredCount} 首 · 直接输入筛选`;
+    $('#collageCount').textContent='当前歌曲与待播队列 · 0 项';
+  }
   function renderWall() {
     if(view!=='collage'||!visible())return;
+    if(!entries.length){
+      for(const[key,node]of nodes){node.remove();nodes.delete(key);}
+      blurPosters=[];invalidateBlur();
+      headAnchor=null;
+      paintHeadMark();
+      paintEmptyWall();
+      return;
+    }
     const viewport=$('#collageViewport'),w=viewport.clientWidth,h=viewport.clientHeight,safe=wallSafe();
     const keep=new Set();
     let artChanged=false;
@@ -432,9 +483,8 @@
     $('#collageWorld').style.transform=`translate3d(${camera.x}px,${camera.y}px,0)`;
     placeBlur();
     paintHeadMark();
-    $('#collageEmpty').hidden=entries.length>0;
+    $('#collageEmpty').hidden=true;
     const status=$('#collageSearchStatus');if(status)status.textContent=query?`${entries.length} / ${unfilteredCount} 首`:`${unfilteredCount} 首 · 直接输入筛选`;
-    const empty=$('#collageEmpty');empty.querySelector('strong').textContent=query?'没有匹配的唱片':'队列还没有唱片';empty.querySelector('p').textContent=query?'试试歌曲、歌手或专辑名；Esc 清除筛选。':'从音乐库播放歌曲，或通过队列入口添加下一首。';
     $('#collageCount').textContent=`当前歌曲与待播队列 · ${entries.length} 项`;
     updatePosterLyric();
   }
@@ -641,8 +691,11 @@
     const collage=document.createElement('section');collage.id='collageViewport';collage.hidden=true;collage.setAttribute('aria-label','当前播放队列拼贴');
     collage.innerHTML='<div id="collageWorld"><canvas id="collageCenterBlur" aria-hidden="true" hidden></canvas>'
       +'<div id="collageNowMark" aria-hidden="true" hidden><small></small><strong></strong></div></div>'
-      +'<div id="collageEmpty"><strong>队列还没有唱片</strong><p>从音乐库播放歌曲，或通过队列入口添加下一首。</p></div>';
+      +'<div id="collageEmpty" hidden data-empty="gallery"><div class="gallery-wait" aria-hidden="true"><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span><span class="gallery-sleeve"></span></div><div class="gallery-invite" role="status"><small>THE RECORD WALL</small><strong>队列还没有唱片</strong><p class="gallery-copy">从音乐库播放一首，或把下一首加进队列。封面会在这面墙上铺开。</p><p class="gallery-now" hidden>正在听的这首还在播放栏里。</p><div class="gallery-actions"><button type="button" id="collageEmptyAction">去音乐库</button><button type="button" id="collageEmptyQueue">管理队列</button><button type="button" id="collageEmptyClear" hidden>清除筛选</button></div></div></div>';
     $('#playerView').append(collage);
+    $('#collageEmptyAction').onclick=()=>switchView('library');
+    $('#collageEmptyQueue').onclick=()=>openPlayQueue();
+    $('#collageEmptyClear').onclick=()=>{clearTimeout(queryTimer);const input=$('#collageSearch');if(input)input.value='';filter('');input?.focus();};
     const blurMaterialObserver=new MutationObserver(syncBlurMaterial);
     blurMaterialObserver.observe(document.body,{attributes:true,attributeFilter:['data-glass-budget']});
     blurMaterialObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
@@ -750,7 +803,7 @@
     const originalView=switchView;switchView=function(...args){if(args[0]!=='player'){cancelNeedle();RecordRoom.leave();}const result=originalView(...args);refresh();return result;};
     setStyle(style);setMode(mode);setView('single');window.RoomExperience?.init();
   }
-  window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,frame,positionNeedle,identifyQueue,instanceIdFor,sameInstance,
+  window.MusicSpace={init,refresh,setView,setMode,setStyle,filter,find,setAtmosphere,focusCurrent,clearSelection,seek,clock,frame,positionNeedle,identifyQueue,instanceIdFor,sameInstance,emptyWallMode,
     get view(){return view;},get mode(){return mode;},get style(){return style;},
     inspect:()=>({view,mode,style,entries:entries.length,identity:entries.map(e=>({trackId:e.trackId,queueEntryId:e.queueEntryId})),playingEntryId,atmosphere:{...atmosphere},blurFocus:blurFocus?{...blurFocus}:null,blurTarget:blurTarget?{...blurTarget}:null,blurRaf:Number(Boolean(blurRequest)),blurImage:blurImage?.inspect()||null,query,unfilteredCount,nodes:nodes.size,camera:{...camera},selected,selectedInstance,activatedEntry,activatedInstance,hoverEntry,hoverInstance,preview,raf,wallRaf:Number(Boolean(wallFrame)),hoverKey,autoFollow,followSuspended,lastAction,period:field?{width:field.width,height:field.height,buckets:field.buckets}:null})};
 })();
