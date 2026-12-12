@@ -138,10 +138,24 @@ exports.run=async(api)=>{
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await evaluate('handlePlaybackCommand("play");RecordPlayer3D.resetView("top");');await wait(250);
  assert(await evaluate('!audio.paused&&RecordPlayer3D.inspect().recordAngle===0&&!RecordPlayer3D.inspect().cameraFlight'),'Reduced motion keeps real audio and removes decorative rotation and camera travel');
  await call('Emulation.setEmulatedMedia',{features:[]});await evaluate('handlePlaybackCommand("pause");RecordPlayer3D.resetView("hero");');await wait(700);
+ await until('!RecordPlayer3D.inspect().morphing','The camera settles before the recovery check');
+ const cameraBeforeLoss=await evaluate('RecordPlayer3D.inspect().camera');
  const canLose=await evaluate('(()=>{window.qa3dLostContext=document.getElementById("turntable3dCanvas").getContext("webgl2").getExtension("WEBGL_lose_context");return !!window.qa3dLostContext;})()');
  if(canLose){await evaluate('window.qa3dLostContext.loseContext();');await until('!RecordPlayer3D.ready&&!!RecordPlayer3D.inspect().error','Context loss activates safe flat-deck fallback');await evaluate('MusicSpace.setMode("immersive");MusicSpace.setMode("vinyl");');
   assert(await evaluate('!RecordPlayer3D.ready&&!document.getElementById("turntableSurface").classList.contains("three-ready")&&getComputedStyle(document.getElementById("turntable")).opacity!=="0"'),'Mode changes preserve usable fallback while GPU context is unavailable');
   await evaluate('window.qa3dLostContext.restoreContext();');await until('RecordPlayer3D.ready&&!RecordPlayer3D.inspect().error','Actual WebGL context restores a usable 3D deck',12000);await until('RecordPlayer3D.inspect().coverReady','Context restoration reloads current album texture');
+  await until('!RecordPlayer3D.inspect().morphing','The recovered camera settles');
+  const cameraAfterLoss=await evaluate('RecordPlayer3D.inspect().camera');
+  assert(cameraAfterLoss.every((n,i)=>Math.abs(n-cameraBeforeLoss[i])<.001),'Context restoration preserves the last camera');
+  await evaluate('window.qa3dLostContext.loseContext()');
+  await until('!!RecordPlayer3D.inspect().error&&RecordPlayer3D.mode==="2d"','A second interruption exposes the flat controls');
+  await click('#deckView2d');
+  await evaluate('window.qa3dLostContext.restoreContext()');
+  await until('!RecordPlayer3D.inspect().error&&!document.getElementById("deckView3d").disabled','Context recovery re-enables the 3D option');
+  assert(await evaluate('RecordPlayer3D.mode==="2d"&&!RecordPlayer3D.inspect().loading&&audio===qa3dAudio&&audio.paused'),
+    'An explicit 2D choice during fallback survives recovery without changing playback');
+  await click('#deckView3d');
+  await until('RecordPlayer3D.ready&&RecordPlayer3D.inspect().coverReady&&!RecordPlayer3D.inspect().morphing','The user can restore 3D with the original artwork',12000);
  }
  const scope=await evaluate('({frames:RecordPlayer3D.inspect().renderedFrames,view:MusicSpace.inspect().mode})');
  await evaluate('MusicSpace.setMode("immersive");');await wait(850);

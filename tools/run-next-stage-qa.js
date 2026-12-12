@@ -49,6 +49,10 @@ async function previews(){const directory=path.join(root,'src/assets/scene-previ
     report.ok=true;return;
   }
   await importAudio();report.audio={fixtures:'Real local WAV imports; synthetic calibration signals, not commercial recordings',gain:0};
+  if(mode==='artwork-continuity'){
+    await require('./qa-artwork-continuity')({evaluate,assert,capture,wait,report});
+    report.ok=true;return;
+  }
   if(mode==='artwork'){
     await require('./qa-artwork')({evaluate,assert,capture,wait,report});
     report.ok=true;return;

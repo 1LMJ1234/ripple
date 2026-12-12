@@ -59,11 +59,13 @@
   let host,canvas,toolbar,modeBar,note,svgEl,veil,THREE,renderer,scene,camera,controls,model,environment,floor,observer;
   let fillLight,keyLight,rimLight;
   let artworkInTransit=false;
+  const turn=2*Math.PI,spinRate=turn*(33+1/3)/60;
+  let spinOrigin=0,spinTrack=null;
   let loading=null,active=false,initialized=false,failed='',lost=false,dirty=true,disposed=false;
   let viewport={width:1,height:1},lastFrame=0,settleUntil=0,orbiting=false,needleDragging=false,pointer=null,flight=null;
-  let phase='',phaseBegan=0,lastStamp='',theme='',coverKey='',coverSource='',coverTicket=0,currentTexture=null,pendingTexture=null,pendingTrack=null;
+  let phase='',phaseBegan=0,lastStamp='',theme='',coverKey='',coverSource='',coverTicket=0,currentTexture=null,pendingTexture=null,pendingTrack=null,pendingCoverUrl;
   let renderedFrames=0,lastRenderMs=0,dpr=1,dprScale=1,dprAverage=0,dprFrames=0,recordBase=null,target3d=null,scratch=null,roomEl=null,kicking=false;
-  let mode=savedMode(),sceneOpacity=0,drawingOpacity=1,fallbackNote='';
+  let preferredMode=savedMode(),mode=preferredMode,sceneOpacity=0,drawingOpacity=1,fallbackNote='';
   const $=selector=>document.querySelector(selector);
   const roomNode=()=>roomEl&&roomEl.isConnected?roomEl:(roomEl=document.getElementById('vinylRoom'));
   const quiet=()=>!motionAllowed()||document.hidden;
@@ -106,8 +108,23 @@
     observer=new ResizeObserver(entries=>{const r=entries[0].contentRect;if(r.width<=1||r.height<=1)return;viewport={width:r.width,height:r.height};
       // The reveal waits for a measured surface: the flat pose is derived from it.
       if(initialized&&active&&mode==='3d'&&!flight&&sceneOpacity<=0)arrive();else invalidate(60);});observer.observe(host);
-    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;failed='3D 视图暂不可用';host.classList.remove('three-ready');toolbar.hidden=true;releaseScene();setMode('2d',{persist:false,animate:false,reason:'3D 视图暂不可用，已切回平面唱机'});});
-    canvas.addEventListener('webglcontextrestored',()=>{if(disposed)return;lost=false;failed='';target3d=null;if(mode==='3d'&&active)void ensure();});
+    canvas.addEventListener('webglcontextlost',e=>{
+      e.preventDefault();
+      if(disposed)return;
+      if(mode==='3d'){remember();alignDrawing(drawingSpin());}
+      lost=true;failed='3D 视图暂不可用';
+      flight=null;pointer=null;orbiting=false;needleDragging=false;
+      host.classList.remove('three-ready','deck3d-morphing');toolbar.hidden=true;
+      releaseScene();
+      setMode('2d',{persist:false,force:true,animate:false,reason:'3D 视图暂不可用，已切回平面唱机'});
+    });
+    canvas.addEventListener('webglcontextrestored',()=>{
+      if(disposed)return;
+      lost=false;failed='';
+      // A GPU fallback is temporary. An explicit 2D choice made during
+      // recovery still wins, and a hidden deck waits until the next visit.
+      setMode(preferredMode,{persist:false,force:true});
+    });
     new MutationObserver(()=>{if(initialized&&theme!==Appearance.resolved)invalidate();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){pointer=null;orbiting=false;}else{sync();invalidate();}});
     window.addEventListener('unload',()=>{disposed=true;observer?.disconnect();release();},{once:true});
@@ -189,10 +206,13 @@
   /* ---------------------------------------------------------------- deck mode */
   function setMode(next,options){
     options=options||{};const target=next==='3d'?'3d':'2d';
+    if(options.persist!==false&&target!==preferredMode){
+      preferredMode=target;
+      try{localStorage.setItem(DECK_VIEW_KEY,target);}catch{}
+    }
     if(target===mode&&!options.force){applyModeChrome();return;}
     if(target==='2d'&&mode==='3d'&&!flight)remember();
     mode=target;
-    if(options.persist!==false){try{localStorage.setItem(DECK_VIEW_KEY,target);}catch{}}
     fallbackNote=options.reason||'';
     applyModeChrome();
     if(target==='2d'){
@@ -235,11 +255,35 @@
     camera.position.copy(goal.position);camera.quaternion.copy(goal.quaternion);camera.updateMatrixWorld(true);
     if(controls)controls.target.copy(goal.target);
   }
+  function drawingSpin(){
+    return svgEl?.querySelector('#spinningRecord')?.getAnimations().find(a=>a.animationName==='recordSpin');
+  }
+  function alignDrawing(spin){
+    if(!spin||!model||quiet())return;
+    const phase=-model.record.rotation.y/turn;
+    spin.currentTime=(phase-Math.floor(phase))*spin.effect.getTiming().duration;
+  }
+  function rotateRecord(track,still){
+    const rotation=model.record.rotation;
+    if(still){rotation.y=0;spinTrack=null;return;}
+    if(track!==spinTrack){spinTrack=track;spinOrigin=0;}
+    const arc=MusicSpace.clock()*spinRate;
+    // Increasing CSS angles and a Y rotation viewed from above have opposite
+    // signs. Share the visible angle during the dissolve, then let the existing
+    // playback clock drive the 33 1/3 rpm model from that point.
+    if(artworkInTransit){spinOrigin=rotation.y+arc;return;}
+    if(flight?.to==='3d'&&drawingOpacity>0){
+      const phase=flight.spin?.effect.getComputedTiming().progress;
+      if(phase!=null)spinOrigin=arc-phase*turn;
+    }
+    rotation.y=spinOrigin-arc;
+    if(flight?.to==='2d'&&drawingOpacity>0)alignDrawing(flight.spin);
+  }
   // Pick up from whatever is on screen, so an interrupted switch never jumps.
   function flyTo(to,goal){
     if(!camera)return;
     const startLayers=morphLayers(0,to==='3d');
-    flight={to,goal:goal||null,began:performance.now(),duration:morphDuration(to==='3d',quiet()),from:{position:camera.position.clone(),quaternion:camera.quaternion.clone()},layers:{scene:sceneOpacity,drawing:drawingOpacity},
+    flight={to,goal:goal||null,spin:drawingSpin(),began:performance.now(),duration:morphDuration(to==='3d',quiet()),from:{position:camera.position.clone(),quaternion:camera.quaternion.clone()},layers:{scene:sceneOpacity,drawing:drawingOpacity},
       // 当前透明度偏离这条时间线的起点时（例如淡入到一半又切回去），才需要基线混合。
       blend:Math.abs(sceneOpacity-startLayers.scene)>.01||Math.abs(drawingOpacity-startLayers.drawing)>.01};
     if(flight.blend)flight.duration*=.65;
@@ -270,6 +314,7 @@
     applyModeChrome();invalidate(240);remember();
   }
   function settle2d(){
+    if(active)alignDrawing(drawingSpin());
     flight=null;host?.classList.remove('deck3d-morphing');
     setLayers(0,1);if(canvas){canvas.hidden=true;canvas.style.opacity='';}
     if(renderer&&!lost)renderer.setSize(1,1,false);
@@ -358,7 +403,9 @@
     if(mode==='2d'&&!flight)return;
     const started=performance.now(),dt=Math.min(.1,Math.max(0,(now-(lastFrame||now))/1000));lastFrame=now;
     const track=state.tracks[state.current];
-    if(track!==pendingTrack){pendingTrack=track;void loadCover(track);}
+    if(track!==pendingTrack||track?.coverUrl!==pendingCoverUrl){
+      pendingTrack=track;pendingCoverUrl=track?.coverUrl;void loadCover(track);
+    }
     const snapshot=MusicSpace.inspect(),duration=state.playbackEngine?.buffer?.duration||(Number.isFinite(audio.duration)?audio.duration:0);
     const p=clamp(snapshot.preview??(duration?MusicSpace.clock()/duration:0));
     const room=roomNode(),nextPhase=room?.dataset.phase||'idle';
@@ -369,7 +416,7 @@
     model.setProgress(p);model.setArmLift(needleDragging?.45:pose.lift);
     scratch.set(recordBase.x+pose.x,recordBase.y+pose.y,recordBase.z);
     model.record.position.copy(scratch);model.record.visible=Boolean(track)&&!artworkInTransit;
-    model.record.rotation.y=still?0:MusicSpace.clock()*(33+1/3)/60*Math.PI*2;
+    rotateRecord(track,still);
     const light=Appearance.resolved;
     if(theme!==light){
       theme=light;
@@ -409,7 +456,20 @@
   }
   function project(position){const rect=canvas.getBoundingClientRect(),v=position.clone().project(camera);return{x:rect.x+(v.x+1)*rect.width/2,y:rect.y+(1-v.y)*rect.height/2};}
   function projectDisc(){
-    if(!ready())return null;const center=new THREE.Vector3(model.recordCenter.x,model.recordSurfaceY,model.recordCenter.z),points=[];for(let i=0;i<24;i++){const a=i*Math.PI/12;points.push(project(center.clone().add(new THREE.Vector3(Math.cos(a)*model.recordRadius,0,Math.sin(a)*model.recordRadius))));}const c=project(center),xs=points.map(p=>p.x),ys=points.map(p=>p.y),x=Math.min(...xs),y=Math.min(...ys),width=Math.max(...xs)-x,height=Math.max(...ys)-y;return{...c,radius:width/2,box:{x,y,width,height}};
+    if(!ready())return null;
+    const center=new THREE.Vector3(model.recordCenter.x,model.recordSurfaceY,model.recordCenter.z);
+    const rim=a=>project(center.clone().add(new THREE.Vector3(
+      Math.cos(a)*model.recordRadius,0,Math.sin(a)*model.recordRadius
+    )));
+    const points=Array.from({length:24},(_,i)=>rim(i*Math.PI/12));
+    const c=project(center),xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const x=Math.min(...xs),y=Math.min(...ys),width=Math.max(...xs)-x,height=Math.max(...ys)-y;
+    if(width<=1||height<=1)return null;
+    // The camera can orbit. Measure the label's right edge in the projected
+    // ellipse, correcting for the aspect ratio of the travelling cover.
+    const edge=rim(-model.record.rotation.y);
+    const angle=Math.atan2((edge.y-c.y)/height,(edge.x-c.x)/width);
+    return {...c,radius:width/2,box:{x,y,width,height},angle};
   }
   function needlePoint(p){return ready()?project(model.needlePosition(p)):null;}
   function progressAtScreen(x,y){if(!ready())return null;const rect=canvas.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);const point=new THREE.Vector3(),hit=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-model.recordSurfaceY),point);return hit?model.progressForPoint(point.x,point.z):null;}
@@ -429,6 +489,7 @@
   function dragState(value){needleDragging=Boolean(value);if(controls)controls.enabled=!needleDragging&&active&&mode==='3d';invalidate(300);}
   function animating(){return visible()&&initialized&&!failed&&!lost&&(mode==='3d'||Boolean(flight))&&((!audio.paused&&!quiet())||orbiting||needleDragging||Boolean(flight)||dirty||performance.now()<settleUntil);}
   function releaseScene(){
+    spinTrack=null;pendingTrack=null;
     ++coverTicket;controls?.dispose();model?.dispose();currentTexture?.dispose();pendingTexture?.dispose();currentTexture=pendingTexture=null;environment?.dispose();scene?.traverse(node=>node.shadow?.dispose?.());floor?.geometry.dispose();floor?.material.dispose();renderer?.dispose();
     renderer=null;model=null;controls=null;scene=null;camera=null;fillLight=keyLight=rimLight=null;initialized=false;lastStamp='';lastFrame=0;sceneOpacity=0;drawingOpacity=1;
   }

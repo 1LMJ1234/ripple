@@ -3214,7 +3214,6 @@ function selectTrack(index, autoplay, options = {}) {
   syncRange($('#seek'));
   $('#play').style.setProperty('--play-progress', '0deg');
   applyCover(track);
-  syncMiniPlayer();
   // Follow the artwork when it is visible. Scenic stages use the transport as the source.
   if(!loading&&state.activeView==='player'&&(autoplay||options.recordRecent)){
     const cover=$('#coverWrap');
@@ -3263,17 +3262,17 @@ function selectTrack(index, autoplay, options = {}) {
   if (autoplay) void playAudio();
 }
 
+function setPlaybackCover(node,track) {
+  node.classList.add('has-art');
+  node.style.backgroundImage = `url(${JSON.stringify(RecordArt.artwork(track))})`;
+}
+
 function applyCover(track) {
-  const coverArt = $('.cover-art');
-  if (track.coverUrl) {
-    coverArt.classList.add('has-art');
-    coverArt.style.backgroundImage = `url(${JSON.stringify(track.coverUrl)})`;
-  } else {
-    coverArt.classList.remove('has-art');
-    coverArt.style.removeProperty('background-image');
-  }
+  setPlaybackCover($('#cover .cover-art'),track);
   syncMiniPlayer();
   if (state.tracks[state.current]?.id === track.id) {
+    window.ListeningDesign?.syncArtwork();
+    window.RecordRoom?.syncArtwork();
     pushWallpaperThumbnail(track); window.AdvancedListening.protect(track);
   }
   if (String(track.coverUrl || '').startsWith('file:')) void ensureTrackCover(track);
@@ -4201,10 +4200,7 @@ function syncMiniPlayer() {
   $('#miniPlayerArtist').textContent = [track.artist || '未知歌手', track.album || '未知专辑'].join(' · ');
   $('#miniDuration').textContent = formatTime(Number.isFinite(audio.duration) ? audio.duration : track.duration || 0);
   $('#miniCurrentTime').textContent = formatTime(audio.currentTime || 0);
-  const cover = $('#miniPlayerCover');
-  cover.classList.toggle('has-art', Boolean(track.coverUrl));
-  if (track.coverUrl) cover.style.backgroundImage = `url(${JSON.stringify(track.coverUrl)})`;
-  else cover.style.removeProperty('background-image');
+  setPlaybackCover($('#miniPlayerCover'),track);
 }
 
 function setMode(mode) {
@@ -11854,14 +11850,7 @@ function renderTrackDetail() {
   if (track.path) meta.push(['本地文件', track.path]);
   $('#trackDetailMeta').innerHTML = meta.map(([label, value]) =>
     `<div><dt>${escapeHtml(label)}</dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd></div>`).join('');
-  const cover = $('#trackDetailCover');
-  if (track.coverUrl) {
-    cover.classList.add('has-art');
-    cover.style.backgroundImage = `url(${JSON.stringify(track.coverUrl)})`;
-  } else {
-    cover.classList.remove('has-art');
-    cover.style.removeProperty('background-image');
-  }
+  setPlaybackCover($('#trackDetailCover'),track);
   $('#trackDetailLike').textContent = state.liked.has(track.id) ? '♥ 已收藏' : '♡ 收藏';
   $('#trackDetailLike').classList.toggle('active', state.liked.has(track.id));
   $('#trackDetailOfficial').hidden = !track.pageUrl;

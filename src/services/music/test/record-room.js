@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 class Element {
   constructor(){this.children=[];this.listeners={};this.dataset={};this.style={};this.hidden=false;this.textContent='';this.classes=new Set();this.classList={contains:x=>this.classes.has(x),remove:(...xs)=>xs.forEach(x=>this.classes.delete(x)),toggle:(x,on)=>on?this.classes.add(x):this.classes.delete(x)};}
-  addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}setAttribute(){}append(n){this.children.push(n);}replaceChildren(...ns){this.children=ns;}querySelector(){return new Element();}querySelectorAll(){return this.children;}getAnimations(){return [];}remove(){}
+  addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}setAttribute(k,v){(this.attributes??={})[k]=String(v);}getAttribute(k){return this.attributes?.[k]??null;}append(n){this.children.push(n);}replaceChildren(...ns){this.children=ns;}querySelector(){return new Element();}querySelectorAll(){return this.children;}getAnimations(){return [];}remove(){}
   fire(name,event){return this.listeners[name]?.[0]?.(event);}
 }
 async function main(){
@@ -16,6 +16,17 @@ async function main(){
     matchMedia:()=>({matches:false})};
   context.window=context;context.appendTrackRecord=t=>{context.state.tracks.push(t);return context.state.tracks.length-1;};
   vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('../../../record-room.js'),'utf8'),context);
+  const {artwork}=context.RecordArt;
+  const entry={id:'test-1',title:'夜曲'},cover=artwork(entry);
+  assert(cover.startsWith('data:image/svg+xml;base64,'));
+  assert.equal(artwork({...entry,queueEntryId:'another'}),cover,'Copies of a song share a sleeve');
+  assert.equal(artwork({...entry,coverUrl:'file:///album.jpg'}),'file:///album.jpg','Embedded artwork always wins');
+  assert.equal(entry.coverUrl,undefined,'A generated image stays out of the media library');
+  const untrusted=artwork({title:'<script>not artwork</script>'});
+  assert(!Buffer.from(untrusted.split(',')[1],'base64').toString().includes('<script>'));
+  const series=Array.from({length:180},(_,i)=>artwork({id:'album-'+i}));
+  assert(new Set(series).size>170,'Different songs can be told apart on a dense wall');
+  assert.equal(artwork(entry),cover,'A sleeve is stable after cache eviction');
   context.RecordRoom.init(get('#vinylRoom'));context.RecordRoom.refresh();get('#rackFilter').fire('change',{target:{value:'playlists'}});
   const remote=()=>get('#recordShelf').children.find(e=>e.dataset.record?.startsWith('remote:'));
   const a=remote().fire('click');assert.equal(responses.length,1);

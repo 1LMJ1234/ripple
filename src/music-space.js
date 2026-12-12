@@ -371,7 +371,13 @@
     }else{
       const playing=audio.paused;setPlaybackIntent(playing);if(playing)void playAudio();else audio.pause();
     }
-    if(outcome!=='stay'){const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';if(window.ListeningDesign)ListeningDesign.go(target);else{setView('single');setMode(target);}}
+    if(outcome!=='stay'){
+      const target=['standard','vinyl','stage','lyrics','immersive'].includes(outcome)?outcome:'immersive';
+      // The old head still owns .current until refresh. Carry the exact
+      // activated tile, including the chosen copy of a repeated queue slot.
+      if(window.ListeningDesign)ListeningDesign.go(target,{fromPoster:card});
+      else{setView('single');setMode(target);}
+    }
     refresh();
     if(keptPoster&&view==='collage'){
       if(!query)focusEntry(keptPoster,false,false);

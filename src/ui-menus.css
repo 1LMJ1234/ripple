@@ -22,7 +22,25 @@ body :is(.panel-title-actions button,.track-detail-close,#queueClose,#matchingCl
 body.mode-changing #playerView.active *,body .effect-panel.open :is(.panel-title,.panel-tabs),body .effect-panel.open > :is(.setting,.performance-card,.network-card) { animation: none !important; }
 body .view.motion-outgoing { visibility: visible !important; pointer-events: none !important; z-index: 3; }
 .motion-artwork { position: fixed; z-index:var(--layer-shared-art); pointer-events: none; display: grid; place-items: center; color: white; font-size: 24px; background-size: cover; background-position: center; transform-origin: 0 0; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
-body .motion-artwork-muted { opacity: 0 !important; }
+body .motion-artwork-muted { opacity:0 !important; transition:none !important; }
+/* The record must be visible at full opacity on the handoff frame. Keep
+   opacity out of the carrier's existing exchange transition. */
+body #recordCarrier.motion-artwork-muted { opacity:1 !important; visibility:hidden !important; }
+#recordCarrier.motion-artwork-muted #spinningRecord { animation-play-state:paused !important; }
+.motion-artwork-print { position:absolute; inset:0 auto auto 0; width:100%; aspect-ratio:1; transform-origin:0 0; }
+.motion-artwork-face,.motion-artwork-pressing { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; }
+.motion-artwork-pressing {
+  border-radius:50%; opacity:0;
+  background:
+    radial-gradient(closest-side, #918c74 0 1.3%, #17231b 1.6% 2.15%, #eee5ce 2.4% 5.25%, transparent 5.65%),
+    radial-gradient(closest-side, transparent 0 98%, rgba(14,21,18,.48) 99.8%),
+    conic-gradient(from -42deg, rgba(227,240,222,.08), transparent 21%, transparent 45%, rgba(227,240,222,.08) 53%, transparent 72%, transparent 95%, rgba(227,240,222,.08));
+}
+.motion-artwork-pressing::before {
+  content:""; position:absolute; inset:0; border-radius:inherit;
+  background:repeating-radial-gradient(closest-side, rgba(27,32,28,.13) 0 .35%, transparent .5% 1.36%);
+  mask-image:radial-gradient(closest-side, transparent 33%, black 35% 97%, transparent 99%);
+}
 .sidebar nav.has-motion-indicator { position: relative; }
 .sidebar .nav-active-track { position: absolute; top: 0; pointer-events: none; }
 body .sidebar nav.has-motion-indicator .nav-item { position: relative; z-index: 1; }

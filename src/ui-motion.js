@@ -43,6 +43,37 @@
     const sx = Math.max(.1, Number.isFinite(x) ? x : 1), sy = Math.max(.1, Number.isFinite(y) ? y : 1);
     return Array.from({length:steps+1},(_,i)=>{const p=i/steps;return {offset:p,scale:`${1/(sx+(1-sx)*p)} ${1/(sy+(1-sy)*p)}`};});
   }
+  // Map a control's screen-space path back into its moving dock. Both layers
+  // are compositor transforms: no layout reads while the transition runs.
+  function controlFrames(from,to,{dock,swap,startOpacity=1,endOpacity=1,base,timeline}={}){
+    const smooth=t=>t*t*(3-2*t);
+    return Array.from({length:17},(_,i)=>{
+      const t=i/16,q=1-smooth(t);
+      const f=swap?1-smooth(Math.min(1,Math.max(0,(t-.14)/.72))):q;
+      let dx=(from.x-to.x+(from.width-to.width)/2)*f;
+      let dy=(from.y-to.y+(from.height-to.height)/2)*f;
+      let sx=1+(from.width/to.width-1)*f,sy=1+(from.height/to.height-1)*f;
+      if(dock){
+        const {from:a,to:b}=dock;
+        const px=1+(a.width/b.width-1)*q,py=1+(a.height/b.height-1)*q;
+        dx=(dx-(a.x-b.x)*q-(to.x+to.width/2-b.x)*(px-1))/px;
+        dy=(dy-(a.y-b.y)*q-(to.y+to.height/2-b.y)*(py-1))/py;
+        sx/=px;sy/=py;
+      }
+      // CSS scale is applied outside any existing translateX(-50%).
+      if(base){dx+=(1-sx)*base.e;dy+=(1-sy)*base.f;}
+      const frame={offset:t,translate:`${dx}px ${dy}px`,scale:`${sx} ${sy}`};
+      // In the two-part deck the secondary controls change rows and order.
+      // Fade through their crossing while play/previous/next stay continuous.
+      if(swap)frame.opacity=startOpacity*Math.max(0,1-4*t)+endOpacity*Math.max(0,4*t-3);
+      else if(timeline||Math.abs(startOpacity-endOpacity)>.001){
+        const distance=Math.abs(t-(timeline==='enter' ? .36 : .64));
+        const under=timeline?1-.85*smooth(Math.max(0,1-distance/.31)):1;
+        frame.opacity=(endOpacity+(startOpacity-endOpacity)*q)*under;
+      }
+      return frame;
+    });
+  }
   function createAnimator(read = element => getComputedStyle(element),easing=()=>ease) {
     const running = new Map(); let retargets = 0;
     function cancel(element) {
@@ -90,7 +121,7 @@
       return animator.animate(element,{transform:`translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})`},{transform:'translate3d(0,0,0) scale(1,1)'},duration,null,'marker');
     };
   }
-  function artworkPath(from,to,fromRadius,toRadius,duration,travel,carried){
+  function artworkPath(from,to,fromRadius,toRadius,duration,travel,carried,focus=0){
     const start={x:from.x+from.width/2,y:from.y+from.height/2};
     const end={x:to.x+to.width/2,y:to.y+to.height/2};
     const dx=end.x-start.x,dy=end.y-start.y,distance=Math.hypot(dx,dy);
@@ -101,12 +132,20 @@
     const control=carried
       ? {x:start.x+carried.x*duration/3*limit,y:start.y+carried.y*duration/3*limit}
       : start;
-    const approach=carried?end:{x:end.x+(distance?dy/distance*arc:0),y:end.y-(distance?dx/distance*arc:0)};
+    const approach=carried?{...end}:{x:end.x+(distance?dy/distance*arc:0),y:end.y-(distance?dx/distance*arc:0)};
+    // A fading cover rises and shrinks before crossing the lyric baseline.
+    // The same bend runs backwards on exit. All extra terms have zero
+    // endpoint derivatives so an interruption can retain its live velocity.
+    if(focus){
+      const lift=Math.min(94,Math.max(0,-dy*focus)*.8);
+      approach.y-=lift*16/3;
+      approach.x-=dx*focus*.9;
+    }
     const resize=(a,b,rate=0)=>{
-      const delta=b-a;
+      const delta=b-a,bend=delta*focus*.9;
       const tangent=Math.sign(rate)*Math.min(Math.abs(rate)*duration,a*.3,Math.max(5,Math.abs(delta)*1.75));
-      return {value:t=>a+delta*t*t*(3-2*t)+tangent*t*(1-t)**2,
-        velocity:t=>((delta*6*t*(1-t)+tangent*(1-t)*(1-3*t))/duration)||0};
+      return {value:t=>a+delta*t*t*(3-2*t)+(tangent+3*t*bend)*t*(1-t)**2,
+        velocity:t=>(((delta+bend*(1-2*t))*6*t*(1-t)+tangent*(1-t)*(1-3*t))/duration)||0};
     };
     const widthCurve=resize(from.width,to.width,carried?.width);
     const heightCurve=resize(from.height,to.height,carried?.height);
@@ -136,7 +175,20 @@
     });
     return {frames,velocity,point};
   }
-  if (typeof module === 'object' && module.exports) { module.exports = { createAnimator, createFrameBatch, createMarkerMotion,counterScaleFrames,motionProfile,artworkPath }; return; }
+  // Turn mostly while the sleeve is round. The cover's corners stay filled
+  // even for a near-half-turn or a reversal partway through pressing a disc.
+  function pressingAt(t,from,toAngle,roundness){
+    const disc=Number.isFinite(toAngle);
+    const u=t*t*(3-2*t);
+    const turn=disc?u*u:1-(1-u)**2;
+    const delta=(disc?toAngle:0)-from.angle;
+    const angle=from.angle+Math.atan2(Math.sin(delta),Math.cos(delta))*turn;
+    const opacity=from.opacity+(Number(disc)-from.opacity)*u;
+    const extra=Math.abs(Math.cos(angle))+Math.abs(Math.sin(angle))-1;
+    const scale=1+Math.max(0,extra)*(1-Math.min(1,Math.max(0,roundness)));
+    return {angle,opacity,scale:t===0?from.scale:scale};
+  }
+  if (typeof module === 'object' && module.exports) { module.exports = { createAnimator, createFrameBatch, createMarkerMotion,counterScaleFrames,motionProfile,artworkPath,pressingAt,controlFrames }; return; }
   const profile=()=>motionProfile(state.motionStyle),timing=kind=>profile()[kind]||profile().page;
   function applyProfile(){const p=profile();for(const key of ['hover','menu','exit','page','lyric','mode','artwork','scene'])document.documentElement.style.setProperty('--motion-'+key,p[key]+'ms');document.documentElement.style.setProperty('--motion-ease',p.easing);document.documentElement.style.setProperty('--spring',p.easing);document.documentElement.style.setProperty('--ui-ease-flow',p.easing);}
   const requestFrame = createFrameBatch({
@@ -169,7 +221,7 @@
     const moving=artwork;artwork=null;
     if(moving){
       root.clearTimeout?.(moving.deadline);
-      animator.cancel(moving.copy);moving.copy.remove();moving.stopTrail?.();moving.release?.();moving.resolve?.();
+      moving.stopPressing?.();animator.cancel(moving.copy);moving.copy.remove();moving.stopTrail?.();moving.release?.();moving.resolve?.();
     }
     unmuteArtwork();
   }
@@ -189,32 +241,85 @@
   }
   function artworkCopy(source){
     const {node,image}=source;
-    const copy=image?document.createElement('img'):node.cloneNode(true);
-    if(image){copy.src=image;copy.alt='';}
+    const copy=image?document.createElement('div'):node.cloneNode(true);
+    if(image){
+      const print=document.createElement('div'),face=document.createElement('img');
+      print.className='motion-artwork-print';
+      face.className='motion-artwork-face';face.alt='';
+      face.onerror=()=>{
+        face.onerror=null;
+        const track=state.tracks[state.current];
+        if(track?.id===source.trackId&&track.coverUrl)face.src=root.RecordArt.artwork({...track,coverUrl:''});
+      };
+      face.src=image;
+      print.append(face);copy.append(print);
+    }
     copy.classList.remove('motion-artwork-muted');copy.classList.add('motion-artwork');copy.removeAttribute('id');
     for(const child of copy.querySelectorAll('[id]'))child.removeAttribute('id');
     copy.setAttribute('aria-hidden','true');copy.inert=true;
     const style=node&&getComputedStyle(node);
     Object.assign(copy.style,{position:'fixed',inset:'auto',margin:'0',transition:'none',transform:'none',translate:'none',scale:'none',rotate:'none',
-      boxShadow:style?.boxShadow||'none',transformOrigin:'0 0',pointerEvents:'none',
+      boxShadow:(source.frame?getComputedStyle(source.frame):style)?.boxShadow||'none',transformOrigin:'0 0',pointerEvents:'none',
       backgroundImage:image?'none':style.backgroundImage,backgroundColor:image?'var(--bg-surface)':style.backgroundColor,objectFit:'cover',overflow:'hidden'});
     return copy;
+  }
+  function pressingLayer(copy){
+    const face=copy.querySelector('.motion-artwork-face');
+    if(!face)return null;
+    let grooves=copy.querySelector('.motion-artwork-pressing');
+    if(!grooves){
+      grooves=document.createElement('div');grooves.className='motion-artwork-pressing';
+      face.after(grooves);
+    }
+    return {face,grooves};
+  }
+  function freezePressing(snapshot){
+    if(!snapshot?.pressing)return;
+    const {face,grooves}=snapshot.pressing;
+    const transform=getComputedStyle(face).transform;
+    const matrix=new DOMMatrixReadOnly(transform==='none'?undefined:transform);
+    const opacity=Number(getComputedStyle(grooves).opacity);
+    face.style.transform=transform;grooves.style.opacity=opacity;
+    snapshot.stopPressing?.();
+    return {angle:Math.atan2(matrix.b,matrix.a),opacity,scale:Math.hypot(matrix.a,matrix.b)};
+  }
+  function animatePressing(snapshot,destination,path,endRadius,duration){
+    const {copy,radius}=snapshot;
+    if(!snapshot.press&&!Number.isFinite(destination.discAngle))return;
+    snapshot.pressing=pressingLayer(copy);
+    if(!snapshot.pressing)return;
+    const {face,grooves}=snapshot.pressing;
+    const start=snapshot.press||{angle:0,opacity:0,scale:1};
+    const turns=[],fades=[];
+    for(const {offset:t} of path.frames){
+      const u=t*t*(3-2*t),shape=path.point(t);
+      const rx=radius[0]+(endRadius[0]-radius[0])*u,ry=radius[1]+(endRadius[1]-radius[1])*u;
+      const {angle,scale,opacity}=pressingAt(t,start,destination.discAngle,2*Math.min(rx/shape.width,ry/shape.height));
+      turns.push({offset:t,transform:`rotate(${angle}rad) scale(${scale})`});
+      fades.push({offset:t,opacity});
+    }
+    const timing={duration,easing:'linear',fill:'both'};
+    const spin=face.animate(turns,timing),shine=grooves.animate(fades,timing);
+    snapshot.stopPressing=()=>{spin.cancel();shine.cancel();};
   }
   function captureArtwork(reference) {
     const track=state.tracks[state.current];
     if(!allowed()||!track){clearArtwork();return null;}
-    const previous=artwork?.trackId===track.id?artwork:null;
+    const previous=!reference?.fromActivation&&artwork?.trackId===track.id?artwork:null;
     const displayed=previous&&box(previous.copy);
     const source=artworkSurface(reference);
     if(!displayed&&!source){clearArtwork();return null;}
     const from=displayed||source.rect;
-    const radius=displayed?cornerRadii(previous.copy,from):cornerRadii(source.node,from,source.radius);
+    const radius=displayed?cornerRadii(previous.copy,from):cornerRadii(source.frame||source.node,from,source.radius);
     const progress=previous?.animation?.effect?.getComputedTiming().progress;
     const velocity=progress!=null&&previous.path?previous.path.velocity(progress):previous?.velocity;
     const displayStyle=displayed&&getComputedStyle(previous.copy);
-    const opacity=displayed?Number(displayStyle.opacity):1;
+    const opacity=displayed?Number(displayStyle.opacity):source.dissolve?0:1;
     const shadow=displayed&&displayStyle.boxShadow;
-    const copy=displayed?previous.copy:artworkCopy(source);
+    // A dedicated face keeps its picture independent of the page's theme,
+    // inherited button styles and the play/hover controls on the original.
+    const copy=displayed?previous.copy:artworkCopy({...source,image:root.RecordArt?.artwork(track),trackId:track.id});
+    const press=displayed?freezePressing(previous):Number.isFinite(source.discAngle)?{angle:source.discAngle,opacity:1,scale:1}:null;
     if(displayed){
       ghostFrame?.();ghostFrame=null;
       root.clearTimeout?.(previous.deadline);
@@ -224,8 +329,15 @@
       clearArtwork();document.body.append(copy);
     }
     Object.assign(copy.style,{left:`${from.x}px`,top:`${from.y}px`,width:`${from.width}px`,height:`${from.height}px`,borderRadius:`${radius[0]}px / ${radius[1]}px`,opacity});
+    const print=copy.querySelector?.('.motion-artwork-print');
+    if(print)print.style.transform=`scaleY(${from.height/from.width})`;
+    const pressing=press&&pressingLayer(copy);
+    if(pressing){
+      pressing.face.style.transform=`rotate(${press.angle}rad) scale(${press.scale})`;
+      pressing.grooves.style.opacity=press.opacity;
+    }
     muteArtwork(source?.node);
-    return artwork={from,trackId:track.id,copy,radius,velocity,opacity};
+    return artwork={from,trackId:track.id,copy,radius,velocity,opacity,press,pressing,dissolve:source?.dissolve};
   }
   function moveArtwork(snapshot, reference, duration=timing('artwork'),immediate=false) {
     if(!snapshot)return Promise.resolve();
@@ -242,13 +354,14 @@
         const destination=artworkSurface(reference);
         const {from,copy,radius,velocity,opacity}=snapshot;
         if(!destination){
+          if(!opacity){clearArtwork();return;}
           snapshot.animation=animator.animate(copy,{opacity,transform:'translate3d(0,0,0) scale(1)'},
             {opacity:0,transform:`translate3d(${from.width*.016}px,${from.height*.016-8}px,0) scale(.968)`},
             Math.min(duration,260),()=>{if(artwork===snapshot)clearArtwork();},'artwork');
           return;
         }
         const {rect:to,node}=destination;
-        const endRadius=cornerRadii(node,to,destination.radius);
+        const endRadius=cornerRadii(destination.frame||node,to,destination.radius);
         const resize=Math.hypot(to.width-from.width,to.height-from.height);
         const travel=Math.hypot(to.x-from.x+(to.width-from.width)*.5,to.y-from.y+(to.height-from.height)*.5);
         if(opacity>.99&&travel+resize+Math.hypot(endRadius[0]-radius[0],endRadius[1]-radius[1])<1){
@@ -258,16 +371,26 @@
         if(!snapshot.release)snapshot.release=destination.hide?.();
         const distance=Math.max(travel,resize);
         const length=Math.round(duration*(.65+.35*Math.min(1,distance/380)));
-        const path=artworkPath(from,to,radius,endRadius,length,profile().travel,velocity);
+        const focus=destination.dissolve?1:snapshot.dissolve?-1:0;
+        const path=artworkPath(from,to,radius,endRadius,length,profile().travel,velocity,focus);
         snapshot.duration=length;
         snapshot.path=path;
         const frames=path.frames;
-        if(opacity<=.99)for(const frame of frames)frame.opacity=opacity+(1-opacity)*Math.min(1,frame.offset*2.5);
+        if(destination.dissolve||opacity<1){
+          const end=destination.dissolve?0:1;
+          // Give the lyrics a clear centre before the trail reaches them.
+          // On reversal opacity starts exactly where the interrupted take left it.
+          for(const frame of frames){
+            const t=Math.min(1,frame.offset/(destination.dissolve ? .66 : .78));
+            frame.opacity=opacity+(end-opacity)*t*t*(3-2*t);
+          }
+        }
         // The moving cover casts a soft shadow in transit and hands the
         // edge back to the destination's material before the copy disappears.
         frames[0].boxShadow=copy.style.boxShadow;
         frames[Math.floor(frames.length/2)].boxShadow='0 14px 34px rgba(10,12,14,.24),0 3px 8px rgba(10,12,14,.12)';
-        frames.at(-1).boxShadow=getComputedStyle(node).boxShadow;
+        frames.at(-1).boxShadow=destination.dissolve?'none':getComputedStyle(destination.frame||node).boxShadow;
+        animatePressing(snapshot,destination,path,endRadius,length);
         snapshot.animation=animator.animate(copy,frames[0],frames.at(-1),length,()=>{if(artwork===snapshot)clearArtwork();},'artwork',frames,'linear');
         if(snapshot.animation)snapshot.stopTrail=root.ParticleMotes?.followArtwork(path,
           ()=>snapshot.animation.effect?.getComputedTiming().progress??0
@@ -276,13 +399,24 @@
       if(immediate)start();else ghostFrame=requestFrame(start);
     });
   }
-  const spaceControls='#play,#previous,#next,#likeButton,#seek,#queueButton,#listeningToolsButton,#playbackRate,#volumeMute';
-  const spaceSurfaces='#playerView .track-copy,#focusLyric,#lyricStageBody,#performanceStage .performance-poem,#performanceStage .folio-stage,#performanceStage .bound-book,#prismStageField,#chatStage,#pvStageCaption,#collageHeading,#rackGrid,#deckLyric';
-  function prepareSpace(reference,hold){
-    const controls=new Map();
+  const spaceControls='#play,#previous,#next,#likeButton,#currentTime,.bookmark-timeline,#duration,#queueButton,#listeningToolsButton,#playbackRate,#playMode,#recommendPlay,.volume-control,#noiseQuick,#transportFx,#sleepTimer,#deckOptions';
+  const dockSelector='#playerView .transport';
+  function controlLayout(){
+    const layout=new Map();
     for(const node of document.querySelectorAll(spaceControls)){
-      const rect=visibleBox(node);if(rect)controls.set(node,rect);
+      const rect=box(node);
+      if(!rect)continue;
+      const style=getComputedStyle(node);
+      if(style.visibility!=='hidden')layout.set(node,{rect,opacity:Number(style.opacity)});
     }
+    return layout;
+  }
+  const spaceSurfaces='#playerView .track-copy,#focusLyric,#lyricStageBody,#performanceStage .performance-poem,#performanceStage .folio-stage,#performanceStage .bound-book,#prismStageField,#chatStage,#pvStageCaption,#collageHeading,#rackGrid';
+  function prepareSpace(reference,hold){
+    const controls=controlLayout();
+    const dock=visibleBox(document.querySelector(dockSelector));
+    const consoleRect=visibleBox(document.querySelector('.deck-console'));
+    const vinyl=document.body.classList.contains('listening-vinyl');
     const surfaces=new Map();
     for(const node of document.querySelectorAll(spaceSurfaces)){
       const rect=visibleBox(node);if(!rect)continue;
@@ -292,7 +426,7 @@
     if(captured)captured.release=hold?.();
     const reader=document.getElementById('lyricStage');
     const readerOpacity=visibleBox(reader)?Number(getComputedStyle(reader).opacity):0;
-    const snapshot={controls,surfaces,focused:document.activeElement,artwork:captured,reader,readerOpacity};
+    const snapshot={controls,dock,consoleRect,vinyl,surfaces,focused:document.activeElement,artwork:captured,reader,readerOpacity};
     animator.clear('track');
     animator.clear('space');
     return snapshot;
@@ -308,7 +442,27 @@
     if(!allowed()){if(snapshot.artwork===artwork)clearArtwork();return Promise.resolve();}
     const moving=[];
     // Read the destination positions before starting any of the animations.
-    const controls=[...snapshot.controls].map(([node,from])=>({node,from,to:visibleBox(node)}));
+    const controls=controlLayout();
+    const dockNode=document.querySelector(dockSelector),endDock=visibleBox(dockNode);
+    const changed=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.width-b.width,a.height-b.height)>.5;
+    const dock=snapshot.dock&&endDock&&changed(snapshot.dock,endDock)
+      ?{from:snapshot.dock,to:endDock}:null;
+    const vinyl=document.body.classList.contains('listening-vinyl'),deckChange=snapshot.vinyl!==vinyl;
+    const consoleNode=document.querySelector('.deck-console'),endConsole=vinyl&&visibleBox(consoleNode);
+    let startConsole=snapshot.consoleRect;
+    if(endConsole&&!startConsole){
+      const play=snapshot.controls.get(document.getElementById('play'))?.rect;
+      const volume=snapshot.controls.get(document.querySelector('.volume-control'))?.rect;
+      if(play){
+        const x=play.x-play.width*1.25;
+        const right=volume?volume.x+volume.width+10:play.x+play.width*2.25;
+        startConsole={x,y:play.y-5,width:Math.max(play.width*3.5,right-x),height:play.height+10};
+      }
+    }
+    const consoleDock=startConsole&&endConsole&&changed(startConsole,endConsole)?{from:startConsole,to:endConsole}:null;
+    const transform=dock&&getComputedStyle(dockNode).transform;
+    const base=transform&&transform!=='none'?new DOMMatrixReadOnly(transform):null;
+    const deckHints=consoleDock?[...document.querySelectorAll('#vinylRoom .needle-help,#rackStatus,#deckLyric,#vinylRoom .record-shelf')].map(node=>({node,opacity:getComputedStyle(node).opacity})):[];
     const arriving=[];
     for(const node of document.querySelectorAll(spaceSurfaces)){
       const to=visibleBox(node);if(!to)continue;
@@ -329,20 +483,33 @@
         if(animation)moving.push(animation.finished);
       }
     }
-    for(const {node,from,to} of controls){
-      if(!to)continue;
-      if(snapshot.focused===node&&document.activeElement!==node)node.focus({preventScroll:true});
-      const dx=from.x-to.x+(from.width-to.width)/2,dy=from.y-to.y+(from.height-to.height)/2;
-      const sx=from.width/to.width,sy=from.height/to.height;
-      if(Math.hypot(dx,dy)<1&&Math.abs(sx-1)+Math.abs(sy-1)<.01)continue;
-      // Keep the transport aligned with the cover's smoothstep, including
-      // the seek rail's change of width. Retarget from the displayed box.
-      const frames=Array.from({length:13},(_,i)=>{
-        const t=i/12,q=1-t*t*(3-2*t);
-        return {offset:t,translate:`${dx*q}px ${dy*q}px`,scale:`${1+(sx-1)*q} ${1+(sy-1)*q}`};
-      });
+    const playFrames=(node,frames)=>{
       const animation=animator.animate(node,frames[0],frames.at(-1),duration,null,'space',frames,'linear');
       if(animation)moving.push(animation.finished);
+    };
+    if(dock)playFrames(dockNode,controlFrames(dock.from,dock.to,{base}));
+    if(consoleDock){
+      // The deck sits below the timeline in its final stacking order. Keep the
+      // live play button above that surface as the two parts separate.
+      playFrames(document.getElementById('vinylRoom'),[{zIndex:18},{offset:.64,zIndex:18},{offset:.65,zIndex:2},{zIndex:2}]);
+      playFrames(consoleNode,controlFrames(consoleDock.from,consoleDock.to));
+      for(const {node,opacity} of deckHints){
+        const shelf=node.classList.contains('record-shelf');
+        playFrames(node,[{opacity:0},{offset:shelf ? .34 : .64,opacity:0},{opacity}]);
+      }
+    }
+    for(const [node,{rect:to,opacity}] of controls){
+      const before=snapshot.controls.get(node);
+      if(!before){
+        if(deckChange)playFrames(node,[{opacity:0},{offset:.68,opacity:0},{opacity}]);
+        continue;
+      }
+      if(node.contains(snapshot.focused)&&document.activeElement!==snapshot.focused)snapshot.focused.focus({preventScroll:true});
+      const from=before.rect,parent=dock&&dockNode.contains(node)?dock:consoleDock&&consoleNode.contains(node)?consoleDock:null;
+      if(!parent&&!changed(from,to)&&Math.abs(before.opacity-opacity)<.01)continue;
+      const swap=deckChange&&node.matches('#likeButton,#queueButton,#listeningToolsButton,#playbackRate');
+      const timeline=deckChange&&node.matches('.bookmark-timeline,#currentTime,#duration')&&(vinyl?'enter':'leave');
+      playFrames(node,controlFrames(from,to,{dock:parent,swap,timeline,startOpacity:before.opacity,endOpacity:opacity}));
     }
     for(const {node,to,from,opacity,translate} of arriving){
       const start={opacity:from?.opacity??Number(opacity)*(node.id==='lyricStageBody'?1:.68)},end={opacity};
@@ -384,6 +551,7 @@
     const rect=box(source);
     const style=source&&getComputedStyle(source);
     const opacity=style?.opacity||'1',clipPath=style?.clipPath||'none';
+    if(source===artwork?.copy)freezePressing(artwork);
     const copy=rect?artworkCopy({node:source}):null;
     const radius=rect?cornerRadii(source.closest?.('#cover')||source,rect):null;
     clearArtwork();animator.clear('track');

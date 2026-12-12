@@ -23,15 +23,38 @@
       const a=new DOMPoint(86,56).matrixTransform(matrix),b=new DOMPoint(454,424).matrixTransform(matrix);
       rect={x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y};
     }
-    return {node:$('#recordCarrier'),rect,radius:'50%',image:RecordArt.artwork(current()),hide:holdVinylArtwork};
+    // Sample the actual label orientation before hiding the drawing. A paused
+    // record may be at any angle, independent of the current media time.
+    let discAngle=projected?.angle;
+    if(discAngle===undefined){
+      const transform=getComputedStyle($('#spinningRecord')).transform;
+      const spin=new DOMMatrixReadOnly(transform==='none'?undefined:transform);
+      discAngle=Math.atan2(spin.b,spin.a);
+    }
+    return {node:$('#recordCarrier'),rect,radius:'50%',discAngle,hide:holdVinylArtwork};
+  }
+  function posterArtwork(card){
+    if(!card)return null;
+    const node=card.querySelector('.poster-art');
+    return node?{node,frame:card}:null;
+  }
+  function pvFocus(){
+    // PV has no sleeve of its own. End above the lyric baseline, without
+    // muting the canvas or leaving an extra cover on the stage.
+    const stage=$('#performanceStage').getBoundingClientRect();
+    if(stage.width<2||stage.height<2)return null;
+    const size=Math.min(108,Math.max(56,stage.height*.18));
+    const x=stage.left+(stage.width-size)/2,y=stage.top+stage.height*.23-size/2;
+    return {node:null,rect:{x,y,width:size,height:size},radius:'50%',dissolve:true};
   }
   function artworkSurface(){
     const {view,mode}=route();
     if(state.activeView!=='player')return {node:$('.view.active .browse-poster.current img')||$('#miniPlayerCover')};
-    if(view==='collage')return {node:$('.queue-poster.expanded.current .poster-art')||$('.queue-poster[aria-current="true"] .poster-art')};
+    if(view==='collage')return posterArtwork($('.queue-poster.expanded.current')||$('.queue-poster[aria-current="true"]'));
     if(mode==='vinyl')return vinylArtwork();
     if(mode==='lyrics')return {node:$('#readingRecordArt')};
     if(mode==='stage'){
+      if(document.body.dataset.studioStage==='pv')return pvFocus();
       if(window.ListeningStudio?.selectedScenicStage())return null;
       return {node:document.body.dataset.studioStage==='chat'?$('#chatMessages .peer:last-of-type img'):$('#stageRecordArt')};
     }
@@ -43,7 +66,7 @@
     generation++;
     journey=null;UiMotion.cancelSpace(preserveArtwork);
   }
-  function go(target,{keepScenePicker=false,findLyrics=false}={}){
+  function go(target,{keepScenePicker=false,findLyrics=false,fromPoster=null}={}){
     if(!spaces.includes(target))return Promise.resolve();
     const before=route(),inPlayer=state.activeView==='player';
     const previous=before.view==='collage'?'collage':before.mode;
@@ -51,7 +74,9 @@
     const serial=++generation;
     const animate=!quiet();
     const direction=Math.sign(spaces.indexOf(target)-spaces.indexOf(previous))||1;
-    const snapshot=animate?UiMotion.prepareSpace(artworkSurface,target==='vinyl'?holdVinylArtwork:null):null;
+    const poster=before.view==='collage'&&inPlayer&&fromPoster?.isConnected?posterArtwork(fromPoster):null;
+    if(poster)poster.fromActivation=true;
+    const snapshot=animate?UiMotion.prepareSpace(poster||artworkSurface,target==='vinyl'?holdVinylArtwork:null):null;
     if(!animate)UiMotion.cancelSpace();
     if(target!=='lyrics'&&target!=='stage')readingReturn=null;
     if(target==='stage'||target==='lyrics'){
@@ -72,6 +97,9 @@
       }
       document.querySelectorAll('.room-submenu[open]').forEach(n=>n.open=false);
       sync();window.ListeningStudio?.sync();
+      // Resolve the first lyric row and the console's container query before
+      // the cover samples the platter. Otherwise it aims at the previous size.
+      if(target==='vinyl'){window.ListeningStudio?.frame();fitDeck();}
       if(target==='lyrics'&&findLyrics)requestAnimationFrame(()=>{
         if(serial===generation)window.ListeningStudio?.openLyricFind();
       });
@@ -92,17 +120,27 @@
       for(const id of ['playMode','transportFx','noiseQuick','sleepTimer'])move($('#'+id),$('#deckOptionsBody'));
     }else for(const [node,anchor]of homes)if(anchor.parentNode)anchor.after(node);
   }
+  function syncArtwork(){
+    if(!ready)return;
+    const t=current(),key=(t?.id||'')+':'+(t?.coverUrl||'');
+    if(key===artKey)return;
+    artKey=key;
+    const image=RecordArt.artwork(t||{});
+    for(const id of ['stageRecordArt','readingRecordArt'])$('#'+id).src=image;
+    $('#stageRecordTitle').textContent=t?.title||'让音乐开始';
+    $('#stageRecordArtist').textContent=t?.artist||'RIPPLE';
+    $('#readingRecordTitle').textContent=t?.title||'等待一首歌';
+    $('#readingRecordArtist').textContent=t?.artist||'';
+  }
   function sync(){
     if(!ready)return;
     const s=route(),on=state.activeView==='player'&&s.view==='single'&&s.mode==='vinyl',enteringDeck=on&&!deckMounted;
-    deck(on);
-    const t=current(),key=(t?.id||'')+':'+(t?.coverUrl||'');
-    if(key!==artKey){artKey=key;for(const id of ['stageRecordArt','readingRecordArt'])$('#'+id).src=RecordArt.artwork(t||{});$('#stageRecordTitle').textContent=t?.title||'让音乐开始';$('#stageRecordArtist').textContent=t?.artist||'RIPPLE';$('#readingRecordTitle').textContent=t?.title||'等待一首歌';$('#readingRecordArtist').textContent=t?.artist||'';}
+    deck(on);syncArtwork();
     $('#immersiveChoose').hidden=state.activeView!=='player'||s.view!=='single'||s.mode!=='immersive';
     $('#collageStage').hidden=s.view!=='collage';$('#collageImmersive').hidden=s.view!=='collage';
     document.body.classList.toggle('listening-collage',state.activeView==='player'&&s.view==='collage');
     document.body.classList.toggle('listening-vinyl',on);
-    if(enteringDeck)fitDeck();
+    if(enteringDeck&&!UiMotion.transitioning())fitDeck();
     document.body.classList.toggle('listening-reading',state.activeView==='player'&&s.mode==='lyrics'&&s.view==='single');
   }
   function stageFrame(){window.ListeningStudio?.stageFrame();}
@@ -133,19 +171,33 @@
       const gap=parseFloat(getComputedStyle(stage).gap)||0;
       const occupied=node=>{
         const style=getComputedStyle(node);
-        return node.getBoundingClientRect().height+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
+        // The controls may be mid-flight. Size the platter using layout
+        // height, never a transient transformed bounding box.
+        return node.offsetHeight+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
       };
       const chrome=[...model.children].filter(node=>node.id!=='turntableSurface');
-      const available=stage.clientHeight-[...siblings,...chrome].reduce((height,node)=>height+occupied(node),0)-gap*siblings.length;
-      const width=Math.min(640,stage.clientWidth,Math.max(196,available*4/3));
-      if(Math.abs(model.getBoundingClientRect().width-width)>.5)model.style.width=width+'px';
+      const area=stage.clientHeight-siblings.reduce((height,node)=>height+occupied(node),0)-gap*siblings.length;
+      // At narrow widths sound moves below the play buttons. One additional
+      // measurement accounts for that row without waiting for another paint.
+      for(let pass=0;pass<2;pass++){
+        const available=area-chrome.reduce((height,node)=>height+occupied(node),0);
+        const width=Math.min(640,stage.clientWidth,Math.max(196,available*4/3));
+        if(Math.abs(model.offsetWidth-width)<=.5)break;
+        model.style.width=width+'px';
+      }
     };
-    const deckSizer=new ResizeObserver(fitDeck);
+    let pendingFit=null;
+    const deckSizer=new ResizeObserver(()=>{
+      if(!deckMounted||pendingFit)return;
+      // Updating the width during observer delivery can change the height
+      // of the view selector and recursively resize the platter.
+      pendingFit=UiMotion.requestFrame(()=>{pendingFit=null;if(deckMounted)fitDeck();});
+    });
     for(const node of [model.parentElement,...model.parentElement.children,...model.children]){
       if(node!==model&&node.id!=='turntableSurface')deckSizer.observe(node);
     }
     for(const id of ['stageRecordArt','readingRecordArt'])$('#'+id).onerror=()=>{const t=current();if(t?.coverUrl)$('#'+id).src=RecordArt.artwork({...t,coverUrl:''});};
     window.ListeningStudio?.init();sync();
   }
-  window.ListeningDesign={init,sync,go,back,readLyrics,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
+  window.ListeningDesign={init,sync,syncArtwork,go,back,readLyrics,stageFrame,artworkSurface,cancelNavigation,get ready(){return ready;},inspect:()=>({ready,journey:Boolean(journey),generation,returnRoute,deckMounted})};
 })();

@@ -21,7 +21,7 @@ body[data-view="player"][data-single-mode="immersive"] #focusLyric.has-text { vi
 ::view-transition-group(stage-words),::view-transition-group(focus-words) { animation-duration:var(--motion-mode); animation-timing-function:var(--motion-ease); }
 ::view-transition-old(stage-words),::view-transition-old(focus-words) { animation:ripple-frame-out var(--motion-page) var(--motion-ease) both; }
 ::view-transition-new(stage-words),::view-transition-new(focus-words) { animation:ripple-frame-in var(--motion-mode) var(--motion-ease) both; }
-body.space-committing :is(#coverWrap,#cover,.track-copy,.transport,#play,#previous,#next,#likeButton,#seek,#queueButton,#listeningToolsButton,#playbackRate,#volumeMute) { transition:none!important; }
+body.space-committing :is(#coverWrap,#cover,.track-copy,.transport,.transport button,.transport .bookmark-timeline,.volume-control,.deck-console button,#deckOptions) { transition:none!important; }
 #lyricStage.motion-reading-outgoing { visibility:visible; pointer-events:none; }
 #miniPlayIcon { display:inline-block; }
 ::view-transition-old(root) { animation:ripple-frame-out var(--motion-page) var(--motion-ease) both; mix-blend-mode:normal; }

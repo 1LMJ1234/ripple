@@ -1,14 +1,77 @@
 /* Record presentation is a projection of the existing library and engine. */
 (() => {
   'use strict';
-  const palettes=[['#e3d8c5','#405a50','#b57753'],['#e4c7b7','#4a535c','#d79570'],['#d7dfdc','#46627b','#e2b87a'],['#dcd9bd','#5b6345','#b36849'],['#d8cfc4','#393e42','#a4b4ae']];
+  // Printed sleeves are local to the presentation. Never replace a track's
+  // real cover URL or write generated data back to the library.
+  const palettes=[
+    ['#e7dcc5','#1b4042','#bf573b','#e6a868'],
+    ['#efddcf','#363652','#bb6465','#de9671'],
+    ['#dee5df','#284865','#6899a4','#eda45d'],
+    ['#ece2ba','#374635','#728359','#ce6338'],
+    ['#e8dfcc','#29343a','#5d7983','#dc7143'],
+    ['#e5dacb','#43273f','#965666','#dea765'],
+    ['#e6e0d6','#2a3952','#435e99','#de8665']
+  ];
+  const sleeves=new Map();
   function artwork(track={}) {
     if(track.coverUrl)return track.coverUrl;
-    let seed=0;for(const c of String(track.id||track.title||'ripple'))seed=(seed*31+c.charCodeAt(0))>>>0;
-    const [paper,ink,accent]=palettes[seed%palettes.length];
-    const shape=seed%3===0?`<circle cx="160" cy="162" r="94" fill="${ink}"/><circle cx="192" cy="125" r="78" fill="${paper}"/><circle cx="206" cy="97" r="31" fill="${accent}"/>`:seed%3===1?`<path d="M0 242 Q80 148 162 224 T340 164 V320 H0Z" fill="${ink}"/><path d="M0 284 Q120 195 204 270 T340 222 V320 H0Z" fill="${accent}"/><circle cx="214" cy="104" r="43" fill="${accent}"/>`:`<rect x="79" y="64" width="162" height="214" rx="81" fill="${ink}"/><path d="M79 177 H241 V278 H79Z" fill="${accent}"/><path d="M112 88 V252 M145 78 V266 M178 78 V266 M211 88 V252" stroke="${paper}" stroke-opacity=".4" stroke-width="1"/>`;
-    const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><rect width="320" height="320" fill="${paper}"/>${shape}<path d="M24 25H110 M24 29H72 M250 293H296 M276 289H296" stroke="${ink}" stroke-width="2"/><text x="24" y="299" font-family="sans-serif" font-size="8" letter-spacing="3" fill="${ink}">RIPPLE / RECORD STUDIES</text></svg>`;
-    return 'data:image/svg+xml;base64,'+btoa(svg);
+    const key=String(track.id||track.title||'ripple');
+    if(sleeves.has(key))return sleeves.get(key);
+    let seed=2166136261;
+    for(let i=0;i<key.length;i++)seed=Math.imul(seed^key.charCodeAt(i),16777619)>>>0;
+    const [paper,ink,accent,light]=palettes[seed%palettes.length];
+    const x=90+(seed>>>8)%141,y=91+(seed>>>17)%59,r=44+(seed>>>24)%28;
+    const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');
+    let print;
+    switch((seed>>>4)%4){
+      case 0:{
+        const tide=(seed>>>11)%84;
+        const swell=`M-8 0C82 ${tide-110} 188 ${100-tide} 328 -8`;
+        print=`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#sun)"/>
+          <path d="${swell}V150H-8Z" transform="translate(0 180)" fill="${accent}"/>
+          <path d="M0 217Q98 149 187 216T360 186V320H0Z" fill="${ink}"/>
+          <g stroke="${paper}" stroke-width=".9" opacity=".6" fill="none">${repeat(11,i=>`<path d="${swell}" transform="translate(0 ${203+i*7})"/>`)}</g>`;
+        break;
+      }
+      case 1:
+        print=`<path d="M0 165L320 62V320H0Z" fill="${ink}"/>
+          <g transform="rotate(-18 160 160)">
+            <circle cx="160" cy="160" r="100" fill="${accent}"/>
+            <circle cx="160" cy="160" r="66" fill="${ink}"/>
+            <circle cx="${x}" cy="145" r="32" fill="url(#sun)"/>
+            <g transform="translate(160 160)" fill="none" stroke="${paper}" stroke-width="1.2" opacity=".86">
+              ${repeat(12,i=>`<ellipse rx="${105+i*3}" ry="${20+i*3}" transform="rotate(${i*4-19})"/>`)}
+            </g>
+          </g>`;
+        break;
+      case 2:
+        print=`<circle cx="${x}" cy="${y}" r="${r+17}" fill="url(#sun)"/>
+          <path d="M0 229L118 101L239 247L320 178V320H0Z" fill="${accent}"/>
+          <path d="M0 182L93 245L246 124L320 215V320H0Z" fill="${ink}"/>
+          <g stroke="${paper}" opacity=".75" stroke-width="1.1" fill="none">
+            ${repeat(10,i=>`<path d="M${25+i*13} 270L246 ${140+i*7}L334 ${243+i*5}"/>`)}
+          </g>`;
+        break;
+      default:
+        print=`<path d="M54 320V158A106 106 0 0 1 266 158V320Z" fill="${ink}"/>
+          <circle cx="160" cy="153" r="${r+19}" fill="url(#sun)"/>
+          <path d="M54 163Q165 ${y-27} 266 187V320H54Z" fill="${accent}"/>
+          <g stroke="${paper}" opacity=".7" stroke-width="1.2" fill="none">${repeat(12,i=>`<ellipse cx="${140+(x%36)}" cy="208" rx="${11+i*9}" ry="${2+i*3}"/>`)}</g>`;
+    }
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="640" height="640">
+      <defs>
+        <linearGradient id="sun" x2=".2" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${accent}"/></linearGradient>
+        <linearGradient id="paper" x2=".8" y2="1"><stop stop-color="#fff" stop-opacity=".23"/><stop offset=".52" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="${ink}" stop-opacity=".12"/></linearGradient>
+      </defs>
+      <rect width="320" height="320" fill="${paper}"/>${print}
+      <rect width="320" height="320" fill="url(#paper)"/>
+      <text x="21" y="31" font-family="sans-serif" font-size="10" font-weight="bold" letter-spacing="4" fill="${ink}">RIPPLE</text>
+      <g fill="none" stroke="${ink}" stroke-width="1.1">${repeat(3,i=>`<circle cx="${274+i*8}" cy="27" r="6"/>`)}</g>
+    </svg>`;
+    const url='data:image/svg+xml;base64,'+btoa(svg);
+    if(sleeves.size>=128)sleeves.delete(sleeves.keys().next().value);
+    sleeves.set(key,url);
+    return url;
   }
   const current=()=>state.tracks[state.current];
   const accountId=info=>String(info?.uin||info?.userId||info?.uid||info?.accountId||'');
@@ -52,6 +115,11 @@
     }
     return result;
   }
+  function syncArtwork(){
+    if(!initialized)return;
+    const label=$('#vinylLabel'),image=artwork(current());
+    if(label.getAttribute('href')!==image)label.setAttribute('href',image);
+  }
   function refresh(){
     if(!initialized)return;
     records=catalog();
@@ -61,7 +129,7 @@
     const next=JSON.stringify(records.map(r=>[r.key,r.name,r.cover.coverUrl,r.items.map(i=>i.track.id)]))+':'+filter+':'+query+':'+page+':'+picked;
     if(next!==catalogKey){catalogKey=next;renderShelf();renderPicked();}
     const t=current();$('#vinylTitle').textContent=t?.title||'给音乐，一点留白。';$('#vinylArtist').textContent=t?[t.artist,t.album].filter(Boolean).join(' / '):'从唱片架取一张唱片，放到唱盘上';$('#vinylTitle').title=$('#vinylTitle').textContent;$('#vinylArtist').title=$('#vinylArtist').textContent;
-    $('#vinylLabel').setAttribute('href',artwork(t));$('#vinylRoom').classList.toggle('has-record',Boolean(t));
+    syncArtwork();$('#vinylRoom').classList.toggle('has-record',Boolean(t));
     $('#vinylPlay').textContent=audio.paused?'播放':'暂停';$('#vinylPlay').disabled=!t;
     $('#recordShelf').querySelectorAll('.sleeve').forEach(b=>{const r=records.find(r=>r.key===b.dataset.record),playing=r?.items.some(i=>i.track.id===t?.id);b.classList.toggle('on-deck',Boolean(playing));});
   }
@@ -193,5 +261,5 @@
     return q;
   }
   function leave(){drag?.cancel();cancelAnimation();++request;if(operation)void ripple.netTaskCancel?.(operation).catch(()=>{});operation='';if(initialized)status('从架上取出唱片，点击或拖到唱盘上');}
-  window.RecordArt={artwork};window.RecordRoom={init,refresh,animateSelection,arm,leave,inspect:()=>({phase,generation,picked,activeRecord,recordCount:records.length,pendingTimers:timers.length,dragging:Boolean(drag),request})};
+  window.RecordArt={artwork};window.RecordRoom={init,refresh,syncArtwork,animateSelection,arm,leave,inspect:()=>({phase,generation,picked,activeRecord,recordCount:records.length,pendingTimers:timers.length,dragging:Boolean(drag),request})};
 })();
