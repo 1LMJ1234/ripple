@@ -95,4 +95,14 @@ assert.equal(fresh.copy.removed,false);
 api.moveArtwork(fresh,'#to');flush();api.cancel();
 assert(clones.every(copy=>copy.removed));assert.equal(api.status().active,0);assert.equal(api.status().pending,0);
 assert(!source.classList.items.has('motion-artwork-muted')&&!destination.classList.items.has('motion-artwork-muted'));
+// A mode swap moves the very same cover element while it is temporarily muted.
+const readStyle=sandbox.getComputedStyle;
+sandbox.getComputedStyle=element=>({...readStyle(element),opacity:element.classList.items.has('motion-artwork-muted')?'0':'1'});
+snapshot=api.captureArtwork('#from');
+source.getBoundingClientRect=()=>({x:70,y:80,width:100,height:100});
+api.moveArtwork(snapshot,'#from');flush();
+assert(snapshot.path,'A muted shared node is still a valid destination');
+assert.equal(snapshot.path.point(1).x,120);
+browserAnimations.at(-1).onfinish();
+assert(!source.classList.items.has('motion-artwork-muted'));
 console.log('[PASS] Marker geometry reversals, scaled parents, duplicate intent coalescing, bounded cancellation and externally cancelled cover restoration');

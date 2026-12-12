@@ -358,12 +358,14 @@
     }
     return tail;
   }
-  function overlapFrames(lines,index,time,motion){
+  function overlapFrames(lines,index,time,motion,anticipate){
     const {pairs,lanes}=E.vocalOverlaps(lines);
     if(!pairs.size)return null;
     const pair=pairs.get(index),next=nextCue(lines,index),start=lines[next]?.t;
     const upcoming=lines[next]&&pairs.get(nextCue(lines,next)-1);
-    const open=motion?smooth((time-(start-.24))/.24):0;
+    // Seeking settles opacity, but the current voice must still be at the
+    // position it would occupy just before its partner enters.
+    const open=anticipate?smooth((time-(start-.24))/.24):0;
     const shot=(index,split,alpha=1)=>({index,split,lane:lanes.get(index),alpha,y:0,scale:1});
     if(!pair)return upcoming?.peer===index?[shot(index,open)]:null;
     if(time<pair.until){
@@ -382,7 +384,7 @@
     const index=indexAt(lines,time);
     if(index<0)return [];
     const movement=settled||handoff==='cut'?0:motion;
-    const overlap=overlapFrames(lines,index,time,movement);
+    const overlap=overlapFrames(lines,index,time,movement,motion&&handoff!=='cut');
     if(overlap)return overlap;
     const voices=cueVoices(lines,index);
     const line=lines[index],age=time-line.t,span=E.cuePacing(line,lines[index+1]).duration;

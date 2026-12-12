@@ -292,6 +292,7 @@ const before=P.focusFrames(staggered,1.50);
 const approach=P.focusFrames(staggered,1.71);
 assert.equal(before[0].split,0);
 assert(approach[0].split>0&&approach[0].split<1);
+assert.deepEqual(P.focusFrames(staggered,1.71,.65,1,true),approach,'Seeking keeps the current voice aligned before a duet');
 assert.deepEqual(approach.map(frame=>frame.index),[0],'Repositioning never reveals the future voice');
 assert.deepEqual(P.focusFrames(staggered,1.80001).map(({index,lane})=>[index,lane]),[[0,0],[1,1]]);
 const exit=P.focusFrames(staggered,3.48);

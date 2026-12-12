@@ -151,10 +151,10 @@
   const segments = [];
   const allowed = () => typeof motionAllowed === 'function' && motionAllowed() && document.visibilityState === 'visible';
   const box = node => { const r = node?.getBoundingClientRect(); return r && r.width > 1 && r.height > 1 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; };
-  function visibleBox(node){
+  function visibleBox(node,ignoreOwnMute=false){
     if(!node)return null;
     const style=getComputedStyle(node);
-    return style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity||1)>.015?box(node):null;
+    return style.display!=='none'&&style.visibility!=='hidden'&&(ignoreOwnMute&&muted.has(node)||Number(style.opacity||1)>.015)?box(node):null;
   }
   function unmuteArtwork(){
     for(const node of muted)node.classList.remove('motion-artwork-muted');
@@ -177,7 +177,9 @@
     const value=typeof reference==='function'?reference():reference;
     const surface=typeof value==='string'?{node:document.querySelector(value)}:value;
     if(!surface)return null;
-    const rect=surface.rect||visibleBox(surface.node);
+    // Standard and immersive reuse #cover. Its temporary mute must not
+    // turn a real destination into a fade-out, even on a quick reversal.
+    const rect=surface.rect||visibleBox(surface.node,true);
     return rect?{...surface,rect}:null;
   }
   function cornerRadii(node,rect,value){
@@ -194,6 +196,7 @@
     copy.setAttribute('aria-hidden','true');copy.inert=true;
     const style=node&&getComputedStyle(node);
     Object.assign(copy.style,{position:'fixed',inset:'auto',margin:'0',transition:'none',transform:'none',translate:'none',scale:'none',rotate:'none',
+      boxShadow:style?.boxShadow||'none',transformOrigin:'0 0',pointerEvents:'none',
       backgroundImage:image?'none':style.backgroundImage,backgroundColor:image?'var(--bg-surface)':style.backgroundColor,objectFit:'cover',overflow:'hidden'});
     return copy;
   }
@@ -208,12 +211,15 @@
     const radius=displayed?cornerRadii(previous.copy,from):cornerRadii(source.node,from,source.radius);
     const progress=previous?.animation?.effect?.getComputedTiming().progress;
     const velocity=progress!=null&&previous.path?previous.path.velocity(progress):previous?.velocity;
-    const opacity=displayed?Number(getComputedStyle(previous.copy).opacity):1;
+    const displayStyle=displayed&&getComputedStyle(previous.copy);
+    const opacity=displayed?Number(displayStyle.opacity):1;
+    const shadow=displayed&&displayStyle.boxShadow;
     const copy=displayed?previous.copy:artworkCopy(source);
     if(displayed){
       ghostFrame?.();ghostFrame=null;
       root.clearTimeout?.(previous.deadline);
       artwork=null;animator.cancel(copy);previous.stopTrail?.();previous.release?.();previous.resolve?.();unmuteArtwork();
+      copy.style.boxShadow=shadow;
     }else{
       clearArtwork();document.body.append(copy);
     }
@@ -242,16 +248,26 @@
           return;
         }
         const {rect:to,node}=destination;
-        if(opacity>.99&&Math.abs(to.x-from.x)+Math.abs(to.y-from.y)+Math.abs(to.width-from.width)+Math.abs(to.height-from.height)<1){
+        const endRadius=cornerRadii(node,to,destination.radius);
+        const resize=Math.hypot(to.width-from.width,to.height-from.height);
+        const travel=Math.hypot(to.x-from.x+(to.width-from.width)*.5,to.y-from.y+(to.height-from.height)*.5);
+        if(opacity>.99&&travel+resize+Math.hypot(endRadius[0]-radius[0],endRadius[1]-radius[1])<1){
           clearArtwork();return;
         }
         muteArtwork(node);
         if(!snapshot.release)snapshot.release=destination.hide?.();
-        const distance=Math.max(Math.hypot(to.x-from.x,to.y-from.y),Math.abs(to.width-from.width)*1.4);
+        const distance=Math.max(travel,resize);
         const length=Math.round(duration*(.65+.35*Math.min(1,distance/380)));
-        const path=artworkPath(from,to,radius,cornerRadii(node,to,destination.radius),length,profile().travel,velocity);
+        const path=artworkPath(from,to,radius,endRadius,length,profile().travel,velocity);
+        snapshot.duration=length;
         snapshot.path=path;
-        const frames=opacity>.99?path.frames:path.frames.map(frame=>({...frame,opacity:opacity+(1-opacity)*Math.min(1,frame.offset*2.5)}));
+        const frames=path.frames;
+        if(opacity<=.99)for(const frame of frames)frame.opacity=opacity+(1-opacity)*Math.min(1,frame.offset*2.5);
+        // The moving cover casts a soft shadow in transit and hands the
+        // edge back to the destination's material before the copy disappears.
+        frames[0].boxShadow=copy.style.boxShadow;
+        frames[Math.floor(frames.length/2)].boxShadow='0 14px 34px rgba(10,12,14,.24),0 3px 8px rgba(10,12,14,.12)';
+        frames.at(-1).boxShadow=getComputedStyle(node).boxShadow;
         snapshot.animation=animator.animate(copy,frames[0],frames.at(-1),length,()=>{if(artwork===snapshot)clearArtwork();},'artwork',frames,'linear');
         if(snapshot.animation)snapshot.stopTrail=root.ParticleMotes?.followArtwork(path,
           ()=>snapshot.animation.effect?.getComputedTiming().progress??0
@@ -267,11 +283,10 @@
     for(const node of document.querySelectorAll(spaceControls)){
       const rect=visibleBox(node);if(rect)controls.set(node,rect);
     }
-    const animating=new Set(animator.entries('space'));
     const surfaces=new Map();
     for(const node of document.querySelectorAll(spaceSurfaces)){
       const rect=visibleBox(node);if(!rect)continue;
-      surfaces.set(node,animating.has(node)?{rect,opacity:Number(getComputedStyle(node).opacity)}:null);
+      surfaces.set(node,{rect,opacity:Number(getComputedStyle(node).opacity)});
     }
     const captured=captureArtwork(reference);
     if(captured)captured.release=hold?.();
@@ -289,16 +304,20 @@
     finally{spaceCommit=false;document.body.classList.remove('space-committing');}
   }
   function finishSpace(snapshot,reference,direction){
-    if(!snapshot||!allowed())return Promise.resolve();
+    if(!snapshot)return Promise.resolve();
+    if(!allowed()){if(snapshot.artwork===artwork)clearArtwork();return Promise.resolve();}
     const moving=[];
     // Read the destination positions before starting any of the animations.
     const controls=[...snapshot.controls].map(([node,from])=>({node,from,to:visibleBox(node)}));
     const arriving=[];
     for(const node of document.querySelectorAll(spaceSurfaces)){
-      if(snapshot.surfaces.get(node)===null)continue;
-      const to=visibleBox(node);if(to)arriving.push({node,to,from:snapshot.surfaces.get(node)});
+      const to=visibleBox(node);if(!to)continue;
+      const from=snapshot.surfaces.get(node),style=getComputedStyle(node);
+      if(from&&Math.hypot(from.rect.x-to.x,from.rect.y-to.y)<.5&&Math.abs(from.opacity-Number(style.opacity))<.01)continue;
+      arriving.push({node,to,from,opacity:style.opacity,translate:style.translate});
     }
-    const duration=timing('mode');
+    if(snapshot.artwork)moving.push(moveArtwork(snapshot.artwork,reference,snapshot.artwork.release?Math.min(330,timing('artwork')):timing('artwork'),true));
+    const duration=snapshot.artwork?.duration??timing('mode');
     const {reader,readerOpacity}=snapshot;
     if(reader){
       const open=reader.classList.contains('open');
@@ -314,22 +333,27 @@
       if(!to)continue;
       if(snapshot.focused===node&&document.activeElement!==node)node.focus({preventScroll:true});
       const dx=from.x-to.x+(from.width-to.width)/2,dy=from.y-to.y+(from.height-to.height)/2;
-      if(Math.hypot(dx,dy)<1)continue;
-      const animation=animator.animate(node,{translate:`${dx}px ${dy}px`},{translate:'0px 0px'},duration,null,'space');
+      const sx=from.width/to.width,sy=from.height/to.height;
+      if(Math.hypot(dx,dy)<1&&Math.abs(sx-1)+Math.abs(sy-1)<.01)continue;
+      // Keep the transport aligned with the cover's smoothstep, including
+      // the seek rail's change of width. Retarget from the displayed box.
+      const frames=Array.from({length:13},(_,i)=>{
+        const t=i/12,q=1-t*t*(3-2*t);
+        return {offset:t,translate:`${dx*q}px ${dy*q}px`,scale:`${1+(sx-1)*q} ${1+(sy-1)*q}`};
+      });
+      const animation=animator.animate(node,frames[0],frames.at(-1),duration,null,'space',frames,'linear');
       if(animation)moving.push(animation.finished);
     }
-    for(const {node,to,from} of arriving){
-      const style=getComputedStyle(node),opacity=style.opacity;
+    for(const {node,to,from,opacity,translate} of arriving){
       const start={opacity:from?.opacity??Number(opacity)*(node.id==='lyricStageBody'?1:.68)},end={opacity};
-      if(style.translate==='none'){
+      if(translate==='none'){
         start.translate=from?`${from.rect.x-to.x}px ${from.rect.y-to.y}px`:`0px ${profile().travel*.75*direction}px`;
         end.translate='0px 0px';
       }
-      const animation=animator.animate(node,start,end,duration,null,'space');
+      const animation=animator.animate(node,start,end,duration,null,'space',null,from?'cubic-bezier(.333,0,.667,1)':undefined);
       if(animation)moving.push(animation.finished);
     }
-    if(snapshot.artwork)moving.push(moveArtwork(snapshot.artwork,reference,snapshot.artwork.release?Math.min(330,timing('artwork')):timing('artwork'),true));
-    else{
+    if(!snapshot.artwork){
       const destination=artworkSurface(reference)?.node;
       if(destination&&visibleBox(destination)){
         const opacity=getComputedStyle(destination).opacity;

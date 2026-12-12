@@ -27,6 +27,8 @@ particles.setDetail('light');particles.burst(300,300,'view');const light=particl
 const {artworkPath}=require('../../../ui-motion');
 const flight=artworkPath({x:0,y:0,width:60,height:60},{x:500,y:300,width:80,height:80},[10,10],[16,16],420,8);
 let progress=0;
+const still=artworkPath({x:0,y:0,width:60,height:60},{x:10,y:10,width:40,height:40},[10,10],[16,16],420,8);
+assert.equal(particles.followArtwork(still,()=>0),undefined,'A stationary resize has no trail callback to release');
 const endTrail=particles.followArtwork(flight,()=>progress);
 assert(particles.inspect().artworkTrail);
 progress=.2;advance(3584);assert(particles.inspect().families.bridge>0);

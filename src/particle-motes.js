@@ -677,7 +677,9 @@
     if(Math.hypot(point.x-before.x,point.y-before.y)<spacing)return;
     artworkTrail.last=point;
     const speed=path.velocity(t),heading=Math.atan2(speed.y,speed.x),normal=heading+Math.PI/2;
-    const radius=Math.min(point.width,point.height)*.42;
+    // Stay just outside the moving rim, with fewer motes at takeoff and landing.
+    const radius=Math.min(point.width,point.height)*.51;
+    const envelope=Math.sin(t*Math.PI);
     const count=Math.min(detail==='light'?2:detail==='rich'?3:4,MAX_MOTES-motes.length);
     for(let i=0;i<count;i++){
       const rim=heading+Math.PI+(i-1.5)*.48;
@@ -685,13 +687,13 @@
       const drift=(i-1.5)*.025;
       addMote({family:'bridge',kind:i===0?'glint':i===1?'thread':undefined,
         x,y,vx:Math.cos(normal)*drift-speed.x*.065,vy:Math.sin(normal)*drift-speed.y*.065,
-        drift:-.012,age:18,life:220+i*32,size:1.65+i*.35,opacity:.75,alpha:0,tint:i%2?'opal':'warm'});
+        drift:-.012,age:18,life:165+i*24,size:1.65+i*.35,opacity:.82*envelope,alpha:0,tint:i%2?'opal':'warm'});
     }
   }
   function followArtwork(path,progress){
     if(!enabled())return;
     const a=path.point(0),b=path.point(1);
-    if(Math.hypot(a.x-b.x,a.y-b.y)<12)return false;
+    if(Math.hypot(a.x-b.x,a.y-b.y)<12)return;
     layerFor();readPalette();
     const trail={path,progress,last:a};
     artworkTrail=trail;schedule();
