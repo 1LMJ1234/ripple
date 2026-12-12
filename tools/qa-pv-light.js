@@ -74,7 +74,8 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
   await evaluate('setPlaybackIntent(true);playAudio()');
   audit.line=await until(`(()=>{const p=${pv};return p.accentVoice===2&&p.glints>0?{count:p.glints,time:audio.currentTime}:null})()`);
   assert(audit.line&&audit.line.time>=7.07&&audit.line.count<=4,'a line-timed cue emits a small accent even with bloom at zero');
-  await until('audio.currentTime>=7.2',250);
+  assert(await until(`audio.currentTime>=7.2&&${pv}.accentVoice===2&&${pv}.glints>0`,400),
+    'the active glint survives caption reflow and remains on the new lyric');
   await captureCurrent('05-PV-line-onset');
   assert(await until(`audio.currentTime>7.65&&${pv}.glints===0`),'the line accent retires without retriggering');
   assert(await identity()===original,'the whole PV light interaction keeps the same media selection and queue');

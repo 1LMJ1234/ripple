@@ -509,8 +509,7 @@
         const hit=voices.find(({accent})=>accent&&last.time<accent.start&&time>=accent.start);
         if(hit){
           const {index,accent}=hit;
-          event={index,at:accent.start,x:accent.x,y:accent.y,ry:accent.ry??accent.size*.54,rtl:accent.rtl,
-            vertical:accent.vertical,lineOnly:!!accent.lineOnly,count:Math.round(clamp(2+detail*4+energy*2,2,accent.lineOnly?4:8))};
+          event={index,at:accent.start,lineOnly:!!accent.lineOnly,count:Math.round(clamp(2+detail*4+energy*2,2,accent.lineOnly?4:8))};
         }
       }
       return event;
@@ -782,19 +781,19 @@
       }
       return visible;
     }
-    function paintAccents(event,shot,time,protectedRects,area,glow,light,weight){
-      if(!event||!shot||area.width<32||area.height<32)return 0;
-      const dx=event.x-shot.worldX,dy=event.y-shot.worldY;
-      const sideways=event.vertical&&shot.width>0&&shot.width<area.width*.8;
+    function paintAccents(event,shot,anchor,time,protectedRects,area,glow,light,weight){
+      if(!event||!shot||!anchor||area.width<32||area.height<32)return 0;
+      const dx=anchor.x-shot.worldX,dy=anchor.y-shot.worldY;
+      const sideways=anchor.vertical&&shot.width>0&&shot.width<area.width*.8;
       const originX=sideways?shot.x+shot.width/2+6:shot.x+(dx*shot.cos-dy*shot.sin)*shot.zoom;
       const center=shot.y+(dx*shot.sin+dy*shot.cos)*shot.zoom;
-      const bottom=shot.height?shot.y+shot.height/2:center+event.ry*shot.zoom;
-      const top=shot.height?shot.y-shot.height/2:center-event.ry*shot.zoom;
+      const extent=shot.height?shot.height/2:(anchor.ry??anchor.size*.54)*shot.zoom;
+      const bottom=(shot.height?shot.y:center)+extent,top=bottom-extent*2;
       // Use free space above the voice when the lower caption rail is close.
       const up=area.y+area.height-bottom<36&&top-area.y>area.y+area.height-bottom;
       const originY=sideways?center:up?top-6:bottom+6,dir=up?-1:1;
       const age=time-event.at,scale=clamp(area.width/860,.72,1.55);
-      const side=event.rtl?-1:1;
+      const side=anchor.rtl?-1:1;
       const strength=weight*(event.lineOnly?.78:1);
       let visible=0;
       ctx.save();
@@ -978,17 +977,21 @@
           Math.min(area.height*.94,Math.max(86,shot.height*2.5)),-.16,alpha);
         focusLight=Math.max(focusLight,alpha);
       }
-      const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:identity+'|'+p.seek,
+      // A translation appearing or leaving resizes the reading area. Reproject
+      // the live anchor, but keep the original cue's birth time and seed.
+      const effectKey=[track,p.revision,variant,p.appearance,fit,p.seek].join('|');
+      const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:effectKey,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);
       // Full-field stanzas already have their own phrase emitters.
       const accentVoices=(fit||variant!=='stanzas')?voices.map(index=>({
         index,accent:get(index).accent
       })):[];
-      const accentEvent=sampleAccents({time,voices:accentVoices,identity:identity+'|'+p.seek,paused:p.paused,
+      const accentEvent=sampleAccents({time,voices:accentVoices,identity:effectKey,paused:p.paused,
         reduced:quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const accentShot=accentEvent&&(fit?shots.find(shot=>shot.index===accentEvent.index):fallback);
-      const glints=paintAccents(accentEvent,accentShot,time,protectedRects,area,glow,p.light,1-rest*.75);
+      const anchor=accentEvent&&get(accentEvent.index).accent;
+      const glints=paintAccents(accentEvent,accentShot,anchor,time,protectedRects,area,glow,p.light,1-rest*.75);
       let visible=0,hero=0,particles=0,tracked=null,wordProgress=null;const keep=new Set(),voiceProgress=[];
       const first=Math.max(0,index-2),last=Math.min(lines.length-1,index+2);
       const paintList=shots??Array.from({length:last-first+1},(_,i)=>({...fallback,index:first+i}));
