@@ -18,6 +18,15 @@
     out.twinkle=.65+.35*(.5+.5*Math.sin(t*(.35+s.z*.22)+phase)*Math.cos(t*.17+phase*.7));
     return out;
   }
+  // Every mode keeps the same seeded depth. Audio changes the material,
+  // never the trajectory or the population of the field.
+  function optics(frame,z,out={}){
+    const focus=1-Math.abs(z-.64);
+    out.radius=.76+.47*z+.095*frame.low;
+    out.halo=.17+.18*z+.16*frame.mid;
+    out.core=clamp(.13+.64*focus**3+.23*frame.high*focus,0,1);
+    return out;
+  }
   function create() {
     const points = seeds.map(() => ({x: 0, y: 0, alpha: 0, angle: 0, size: 1}));
     let last = null, time = 0, speed = null, low = 0, mid = 0, high = 0, primed = false;
@@ -28,7 +37,7 @@
       const reduced = !!p.reduced, response = reduced ? 0 : clamp(p.response ?? 1, 0, 1.8);
       const nextSpeed = reduced ? 0 : clamp(p.speed ?? 1, 0, 1.8);
       // Integrate the speed. Multiplying absolute time by a slider value jumps.
-      speed = speed === null || reduced ? nextSpeed : follow(speed, nextSpeed, dt, 5);
+      speed = speed === null || nextSpeed === 0 ? nextSpeed : follow(speed, nextSpeed, dt, 5);
       time += dt * speed;
       low = reduced ? 0 : follow(low, p.playing ? clamp(p.low, 0, 1) * response : 0, dt, 4);
       mid = reduced ? 0 : follow(mid, p.playing ? clamp(p.mid, 0, 1) * response : 0, dt, 6);
@@ -71,7 +80,7 @@
     }
     return {items: result, checks};
   }
-  const api = {create, links, flow,seeds, modes, capacity: CAPACITY};
+  const api = {create, links, flow, optics, seeds, modes, capacity: CAPACITY};
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   const fields = new Map(), sprites = new Map();
   let lastStats = {mode: '', visible: 0, links: 0, checks: 0};
@@ -112,16 +121,23 @@
         ctx.beginPath();ctx.ellipse(s.x*w,s.y*h,radius,radius*(.44+s.z*.22),s.phase*.13,0,TAU);ctx.stroke();
       }
     }
+    const material={};
     for(let i=0;i<frame.points.length;i++) {
       const a=frame.points[i];if(a.alpha<.002)continue;
-      const s=seeds[i],x=a.x*w,y=a.y*h,r=(1.5+a.size*1.6)*size;
+      const s=seeds[i],x=a.x*w,y=a.y*h;
+      optics(frame,s.z,material);
+      const r=(1.5+a.size*1.6)*size*material.radius;
       const tint=mode==='chromatic'?tints[i%tints.length]:tone;
       const shimmer=p.reduced?1:.78+.22*Math.sin(frame.time*.55+s.phase);
-      ctx.globalAlpha=intensity*a.alpha*(.5+s.z*.4)*shimmer;
-      ctx.drawImage(glow(tint),x-r*2,y-r*2,r*4,r*4);
+      const light=intensity*a.alpha*shimmer,texture=glow(tint);
+      const halo=r*(2.35+frame.low*.36);
+      ctx.globalAlpha=light*material.halo;
+      ctx.drawImage(texture,x-halo,y-halo,halo*2,halo*2);
+      ctx.globalAlpha=light*material.core;
+      ctx.drawImage(texture,x-r,y-r,r*2,r*2);
       if(mode==='chromatic'&&s.z>.4) {
         const angle=a.angle,dx=Math.cos(angle)*r*1.5,dy=Math.sin(angle)*r*1.5;
-        ctx.globalAlpha*=.65+frame.high*.2;ctx.fillStyle=`rgb(${tint})`;
+        ctx.globalAlpha=light*(.35+frame.high*.23);ctx.fillStyle=`rgb(${tint})`;
         ctx.beginPath();ctx.moveTo(x+dx,y+dy);ctx.lineTo(x-dy*.38,y+dx*.38);ctx.lineTo(x-dx,y-dy);ctx.lineTo(x+dy*.38,y-dx*.38);ctx.closePath();ctx.fill();
       }
     }

@@ -21,5 +21,12 @@ assert(network.checks<=F.capacity*12&&network.items.length<=F.capacity*2);
 assert(network.items.every(p=>p.a!==p.b&&p.alpha>=0&&p.alpha<=1));
 // Near-identical motion at different refresh rates with constant settings.
 function run(hz){const m=F.create();for(let i=0;i<=hz*2;i++)m.update({...frame,now:i*1000/hz});return m.frame;}
+const stopped=F.create();stopped.update(frame);
+stopped.update({...frame,now:30,speed:0});
+assert.equal(stopped.frame.time,0,'Zero speed freezes phase without a residual drift');
+const muted=F.optics({low:0,mid:0,high:0},.64);
+const lit=F.optics({low:1,mid:1,high:1},.64);
+assert(lit.radius>muted.radius&&lit.core>muted.core&&lit.halo>muted.halo);
+assert(muted.core>F.optics({low:0,mid:0,high:0},.05).core,'Distant dust remains softer');
 const a=run(30),b=run(120);assert(Math.abs(a.time-b.time)<1e-8);assert(Math.abs(a.low-b.low)<1e-7);
 console.log('[PASS] Music fields retain identity, decay on pause, freeze with reduced motion and bound network work');

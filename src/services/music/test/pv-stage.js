@@ -75,6 +75,7 @@ assert.equal(renderMotes(7).length,0);
 assert.equal(renderMotes(.25,0).length,0);
 assert(renderMotes(.25).length>0&&renderMotes(.25).length<135);
 assert.deepEqual(renderMotes(.25),renderMotes(.25));
+assert.equal(P.phraseParticles(stanza.bursts,.25,1,.5,()=>assert.fail(),.25),0,'No old stanza sparks after a seek');
 console.log('[PASS] Lyric group wrapping, size hierarchy and deterministic light particles on the media clock');
 
 const safe={width:840,height:540,measure:(text,size)=>({
@@ -233,6 +234,22 @@ assert.equal(sampleAccent(2.3),null);
 assert.equal(sampleAccent(2.19),null);
 assert.equal(sampleAccent(2.23,{identity:'track-b'}),null);
 assert.equal(sampleAccent(2.37,{identity:'track-b'}),null);
+for(const variant of ['script','floating','scatter','flow','stanzas']){
+  const voice=P.compose(lines[1],lines[2],1,variant,'words',{width:1100,height:540});
+  const marker=P.cueAccent(voice);
+  assert.equal(marker.start,lines[1].t,'LRC uses only the real line onset');
+  assert.equal(P.cueAccent({...voice,duration:.25}),null);
+  const cross=hz=>{
+    const sample=P.createAccents();
+    const draw=time=>sample({time,voices:[{index:1,accent:marker}],identity:'lrc',detail:1,energy:.4});
+    draw(2-1/hz);
+    const spark=draw(2+1/hz);
+    assert(spark.lineOnly&&spark.count===4);
+    assert.equal(draw(2.19),spark);
+    return spark;
+  };
+  assert.deepEqual(cross(30),cross(60));
+}
 const ensembleAccent=P.createAccents();
 const accentInput={identity:'ensemble',voices:[{index:0,accent:hit},{index:1,accent:{...hit,start:2.24}}],detail:1.5,energy:.6};
 assert.equal(ensembleAccent({...accentInput,time:2.16}),null);

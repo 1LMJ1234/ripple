@@ -207,6 +207,12 @@ Ripple 的「全部歌词」可以按原文、译文或罗马音查找。阅读�
 
 可读性先到位，位移随后结束，最后收掉主词周围的柔光。柔光沿用舞台的灯光强度和现成纹理。短句、拖动和减少动态时优先定位当下唱词。合唱仍沿各自时间进出，字幕继续对应原声部。
 
+## 22. PV 粒子的触发和景深
+
+按逐帧报告第 7–9 页把微尘、触发事件和辉光分开。远景偏冷，中景保留较清晰的光芯，近景用少量散焦光斑。较大的窗口会放大微尘，避免画布缩放后光点太淡。微尘密度为零时，舞台照明仍可单独调整。
+
+逐词主词最多带出 8 个亮点，竖排从字侧出发。普通 LRC 只在跨过句首且句长超过 1.1 秒时触发，最多 4 个亮点。弧线和短尾以歌曲时间取样，合唱共用一次触发。全景分节保留自己的词组粒子。暂停、跳播与舒适动效都不补发错过的亮点。
+
 [release]: https://github.com/chthollyphile/folia-major/releases/tag/v0.8.2
 [release729]: https://github.com/chthollyphile/folia-major/releases/tag/v0.7.29
 [modes]: https://github.com/chthollyphile/folia-major/blob/v0.8.2/src/types/visualizerModes.ts

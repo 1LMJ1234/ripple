@@ -45,6 +45,7 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
     fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(screenshot.data,'base64'));
     report.screenshots.push(name+'.png');
   }
+  await until('audio.currentTime>=1.41',300);
   await captureCurrent('02-PV-timed-word');
   audit.tail=await until(`(()=>{const v=${pv};return v.trails>0&&audio.currentTime>4.26?{count:v.trails,time:audio.currentTime,index:v.index}:null;})()`);
   assert(audit.tail?.count>0&&audit.tail?.count<=3&&audit.tail.time<4.34,'the authored gap lights a short path before the next cue');
@@ -66,5 +67,15 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
   await seek(1.9);
   assert(await until(`${pv}.dust>0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.tuning.motion===0&&${pv}.wordProgress.progress>${frozen.position}`),
     'reduced motion keeps the timed reading and static dust');
+  await call('Emulation.setEmulatedMedia',{features:[]});
+  await evaluate('Appearance.set("dark");state.glow=0;');
+  await seek(6.72);
+  assert(await until(`${pv}.tuning.glow===0&&${pv}.dust>0&&${pv}.glints===0`),'zero bloom preserves the cores without replaying the seek');
+  await evaluate('setPlaybackIntent(true);playAudio()');
+  audit.line=await until(`(()=>{const p=${pv};return p.accentVoice===2&&p.glints>0?{count:p.glints,time:audio.currentTime}:null})()`);
+  assert(audit.line&&audit.line.time>=7.07&&audit.line.count<=4,'a line-timed cue emits a small accent even with bloom at zero');
+  await until('audio.currentTime>=7.2',250);
+  await captureCurrent('05-PV-line-onset');
+  assert(await until(`audio.currentTime>7.65&&${pv}.glints===0`),'the line accent retires without retriggering');
   assert(await identity()===original,'the whole PV light interaction keeps the same media selection and queue');
 };
