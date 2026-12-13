@@ -47,6 +47,9 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
   }
   await until('audio.currentTime>=1.41',300);
   await captureCurrent('02-PV-timed-word');
+  audit.ink=await until(`(()=>{const v=${pv};return v.inkParticles>3?{count:v.inkParticles,reads:v.maskReads}:null})()`,550);
+  assert(audit.ink?.count<=112&&audit.ink.reads<=2,'the swept word sheds particles from its live outline within the frame budget');
+  await captureCurrent('02b-PV-ink');
   audit.tail=await until(`(()=>{const v=${pv};return v.trails>0&&audio.currentTime>4.26?{count:v.trails,time:audio.currentTime,index:v.index}:null;})()`);
   assert(audit.tail?.count>0&&audit.tail?.count<=3&&audit.tail.time<4.34,'the authored gap lights a short path before the next cue');
   await captureCurrent('03-PV-tail-in-gap');
@@ -54,18 +57,18 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
 
   await evaluate('setPlaybackIntent(false);audio.pause();');
   await seek(1.65);
-  assert(await until(`${pv}.wordProgress?.text==='light'&&${pv}.trails===0&&${pv}.glints===0`),'seeking restores the active sweep without replaying accents');
+  assert(await until(`${pv}.inkParticles===0&&${pv}.wordProgress?.text==='light'&&${pv}.trails===0&&${pv}.glints===0`),'seeking restores the active sweep without replaying accents');
   const frozen=await evaluate(`({position:${pv}.wordProgress.progress,painted:${pv}.painted})`);
   await wait(210);
   assert(await evaluate(`${pv}.wordProgress.progress===${frozen.position}&&${pv}.painted===${frozen.painted}`),'a paused cue keeps its exact light position without repainting');
   await evaluate('ListeningStudio.set("stageParticle",0);');
-  assert(await until(`${pv}.dust===0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.keyAlpha>0`),'zero particles leaves the independent lamp active');
+  assert(await until(`${pv}.dust===0&&${pv}.inkParticles===0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.keyAlpha>0`),'zero particles leaves the independent lamp active');
   await evaluate('ListeningStudio.set("stageParticle",1);Appearance.set("light");');
   assert(await until(`${pv}.light&&${pv}.dust>0&&${pv}.wordProgress?.text==='light'`),'the light palette preserves the same sweep and restores the layered dust');
   await capture('04-PV-paper-light');
   await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await seek(1.9);
-  assert(await until(`${pv}.dust>0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.tuning.motion===0&&${pv}.wordProgress.progress>${frozen.position}`),
+  assert(await until(`${pv}.dust>0&&${pv}.glints===0&&${pv}.trails===0&&${pv}.tuning.motion===0&&${pv}.inkParticles===0&&${pv}.wordProgress.progress>${frozen.position}`),
     'reduced motion keeps the timed reading and static dust');
   await call('Emulation.setEmulatedMedia',{features:[]});
   await evaluate('Appearance.set("dark");state.glow=0;');
@@ -77,6 +80,8 @@ module.exports = async ({evaluate,call,assert,capture,wait,report,seek,out}) => 
   assert(await until(`audio.currentTime>=7.2&&${pv}.accentVoice===2&&${pv}.glints>0`,400),
     'the active glint survives caption reflow and remains on the new lyric');
   await captureCurrent('05-PV-line-onset');
+  assert(await until(`${pv}.inkParticles>0`,320),'a plain line also has a visible outline emitter without invented word timings');
+  await captureCurrent('06b-PV-line-ink');
   assert(await until(`audio.currentTime>7.65&&${pv}.glints===0`),'the line accent retires without retriggering');
   assert(await identity()===original,'the whole PV light interaction keeps the same media selection and queue');
 };

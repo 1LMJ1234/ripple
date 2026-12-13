@@ -477,7 +477,11 @@
       for(let i=0;i<Math.ceil(coverage);i++){
         const index=i+layer*41;
         flow(index,clock*tier.speed,point);
-        const x=width*point.x+parallax*tier.parallax*depth,y=height*point.y+(layer-1)*5*depth;
+        // A slow undertow and a faster curling near plane share the media clock.
+        const phase=index*2.39996+clock*(.51+tier.speed*1.32);
+        const orbit=quiet?0:scale*tier.parallax*(14+depth*18);
+        const x=width*point.x+parallax*tier.parallax*depth+orbit*Math.cos(phase);
+        const y=height*point.y+(layer-1)*5*depth+orbit*.72*Math.sin(phase*1.27);
         const outside=smooth(Math.min(x,width-x,y,height-y)/28);
         const distance=readingAreas.reduce((weight,rect)=>Math.min(weight,clearance(x,y,rect,35)),1);
         const reading=tier.parallax>.3?distance:.25+.75*distance;
@@ -517,12 +521,52 @@
       return event;
     };
   }
-  const api={compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,cueWash,createTrails,createAccents,cueAccent,dustFrame};
+  // Sample ink, including counters inside letters. Coordinates stay in ems so
+  // resizes, camera travel and duets all use the live glyph transform.
+  function outlinePoints(rgba,w,h,em){
+    const edges=[];
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+      const a=(y*w+x)*4+3;
+      if(rgba[a]<100)continue;
+      const dx=rgba[a-4]-rgba[a+4],dy=rgba[a-4*w]-rgba[a+4*w];
+      if(Math.abs(dx)+Math.abs(dy)<96)continue;
+      edges.push({x:(x+.5-w/2)/em,y:(y+.5-h/2)/em,angle:Math.atan2(dy,dx)});
+    }
+    if(edges.length<=192)return edges;
+    return Array.from({length:192},(_,i)=>edges[Math.floor(i*edges.length/192)]);
+  }
+  function inkFlight(points,age,span,seed,count,rtl,sweepWidth,visit){
+    if(!points.length||age<0||age>span+.72)return 0;
+    let drawn=0;
+    for(let j=0;j<count;j++){
+      const id=seed+j*13.53,edge=points[Math.floor(hash(id+5)*points.length)];
+      const u=sweepWidth?clamp(.5+(rtl?-1:1)*edge.x/sweepWidth):hash(id+1);
+      const gather=j%4===3;
+      const birth=u*span,life=gather?.31:.47+hash(id+2)*.24;
+      const k=(age-birth)/life;
+      if(gather?(k<=-1||k>=0):(k<=0||k>=1))continue;
+      const angle=edge.angle+(hash(id+3)-.5)*1.16;
+      const reach=.33+hash(id+4)*.88;
+      const progress=Math.abs(k),turn=(rtl?-1:1)*(gather?-1:1);
+      const drift=progress*(2-progress)*reach,arc=progress*(1-progress)*1.37;
+      const x=edge.x+Math.cos(angle)*drift+arc*turn;
+      const y=edge.y+Math.sin(angle)*drift*.75-progress*progress*.58;
+      const alpha=smooth(progress/.07)*(1-smooth((progress-.38)/.62))*smooth(age/.095);
+      const tail=clamp(progress+(gather?.13:-.115));
+      const tx=edge.x+Math.cos(angle)*tail*(2-tail)*reach+tail*(1-tail)*1.37*turn;
+      const ty=edge.y+Math.sin(angle)*tail*(2-tail)*reach*.75-tail*tail*.58;
+      visit(x,y,alpha,.76+hash(id+7)*1.38,j,tx,ty);
+      drawn++;
+    }
+    return drawn;
+  }
+  const api={outlinePoints,inkFlight,compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,cueWash,createTrails,createAccents,cueAccent,dustFrame};
   if(typeof module!=='undefined'){module.exports=api;return;}
   function createRenderer({requestDraw,preview=false}){
     let canvas,ctx,stage,caption,transport,actions,measureCtx,bridge,bridgeFade,backing,backingKey='',active=false,fade=null,dirty=true,observer,painted=0,lastPaint=-Infinity,lastKey='',costMs=0,stats={},cacheLight=null;
     let bridgeDeadline=0,fadeDeadline=0;
     let lastTrack=null,hadLyrics=false,lastSeek=null,lockedCue='',ambientPoseX=0;
+    let inkAfter=Infinity,inkClock=null,inkKey='';
     let sampleTrails=createTrails(),sampleAccents=createAccents(),burstAfter=Infinity;
     let lampTextures=null,lampKey='';
     let viewport=null,layoutReads=0,textureBytes=0,rasterizedTotal=0,rasterizedFrame=0,baseBuilds=0,bridgeCopies=0,warmPending=false,presentationKey='';
@@ -594,7 +638,7 @@
       fade?.cancel();fade=null;
       if(canvas)canvas.hidden=!active;
     }
-    function clearCueEffects(){sampleTrails=createTrails();sampleAccents=createAccents();burstAfter=Infinity;}
+    function clearCueEffects(){inkClock=null;inkAfter=Infinity;sampleTrails=createTrails();sampleAccents=createAccents();burstAfter=Infinity;}
     function captureBridge(reduced){
       if(reduced||!canvas.width||!stats.key)return clearBridge();
       let image=canvas;
@@ -615,7 +659,7 @@
       animation.finished.then(finish,finish);
     }
     function release(entry){for(const c of [...Object.values(entry.images),...entry.soft.values()])c.width=c.height=1;textureBytes-=entry.bytes;}
-    function clearSprites(){for(const entry of sprites.values())release(entry);sprites.clear();textureBytes=0;}
+    function clearSprites(){outlines.clear();stencil=null;for(const entry of sprites.values())release(entry);sprites.clear();textureBytes=0;}
     function trim(){while(textureBytes>maxTextureBytes||sprites.size>80){const key=sprites.keys().next().value;release(sprites.get(key));sprites.delete(key);}}
     function sync(on,reduced=false){
       on=!!on;
@@ -729,7 +773,8 @@
       const layers=dustFrame({width:w,height:h,time:clock,detail,quiet:p.reduced,depth,drift,ink,safe},root.ResonanceField.flow,
         (x,y,radius,opacity,tier,layer,index)=>{
           const texture=textures[tier+2];
-          const alpha=opacity*(.94+response*.17);
+          const alpha=clamp(opacity*(1+response*.22+arrival*.36));
+          radius*=1+(layer===1?.25:.08)*(arrival+response);
           // Distant haze, sharp middle plane, defocused foreground. Only the
           // soft skirt responds to glow, so the point survives at zero glow.
           if(layer===1&&glow>0){
@@ -739,6 +784,13 @@
           }
           ctx.globalAlpha=alpha;
           ctx.drawImage(texture,x-radius,y-radius,radius*2,radius*2);
+          if(layer===1&&!p.reduced&&index%3===0){
+            const angle=index*2.39996+clock*(.51+.59*1.32);
+            const length=radius*(2.6+arrival*3+response*2);
+            ctx.globalAlpha=alpha*.56;ctx.strokeStyle=light?'#945d28':'#ebd2a0';
+            ctx.lineWidth=.96;ctx.beginPath();ctx.moveTo(x,y);
+            ctx.lineTo(x+length*Math.sin(angle),y-length*.91*Math.cos(angle*1.27));ctx.stroke();
+          }
           if(layer===1&&index%4===1&&radius>1.9&&!p.reduced){
             ctx.globalAlpha=alpha*.64;
             ctx.drawImage(texture,x-radius*2.1,y-.85,radius*4.2,1.7);
@@ -835,6 +887,75 @@
       }
       ctx.restore();
       return visible;
+    }
+    // Only the tiny CPU mask is read back. Keep at most two new masks per
+    // frame and one bounded cache per stage, never read the PV framebuffer.
+    const outlines=new Map();
+    let stencil,maskReads=0;
+    function contour(g,variant){
+      const key=(g.rtl?'r':'l')+g.text;
+      if(outlines.has(key))return outlines.get(key);
+      if(maskReads>=2)return [];
+      maskReads++;
+      if(!stencil){
+        const surface=document.createElement('canvas');
+        surface.width=384;surface.height=80;
+        stencil=surface.getContext('2d',{willReadFrequently:true});
+      }
+      const brush=stencil;
+      brush.font=fontCss(variant,48);
+      const em=Math.min(48,48*372/Math.max(1,brush.measureText(g.text).width));
+      const w=Math.min(384,Math.ceil(brush.measureText(g.text).width*em/48+12));
+      brush.clearRect(0,0,w,80);
+      brush.font=fontCss(variant,em);brush.textAlign='center';brush.textBaseline='middle';
+      brush.direction=g.rtl?'rtl':'ltr';brush.fillText(g.text,w/2,40);
+      const points=outlinePoints(brush.getImageData(0,0,w,80).data,w,80,em);
+      if(outlines.size>=64)outlines.delete(outlines.keys().next().value);
+      outlines.set(key,points);
+      return points;
+    }
+    function paintInk(g,c,shot,size,opacity,p,tuning,variant,budget){
+      if(budget<=0||g.secondary||(!c.timed&&!g.hero)||!/[\p{L}\p{N}]/u.test(g.text))return 0;
+      const start=c.timed||!g.readable?g.start:g.lineStart;
+      const span=c.timed?clamp((g.end??start+.4)-start,.13,3.6):clamp(c.duration*.56,.28,1.64);
+      const age=p.time-start;
+      if(start<inkAfter||age<0||age>span+.72)return 0;
+      const points=contour(g,variant);
+      const seed=c.index*91.1+g.pos*.87;
+      const count=Math.min(budget,Math.ceil((g.hero?96:34)*tuning.detail));
+      const unit=1/shot.zoom;
+      const scale=clamp(size*shot.zoom/65,.95,1.52);
+      const strength=opacity*clamp(.91+tuning.energy*.22);
+      const sweepWidth=c.timed?(g.rx??g.advance*.54)*1.8/g.size:0;
+      ctx.save();ctx.lineCap='round';ctx.shadowBlur=0;ctx.shadowColor='transparent';
+      const matrix=ctx.getTransform(),area=viewport.area;
+      const ratio=canvas.width/viewport.width;
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+      ctx.beginPath();ctx.rect(area.x,area.y,area.width,area.height);ctx.clip();
+      ctx.setTransform(matrix);
+      const drawn=inkFlight(points,age,span,seed,count,g.rtl,sweepWidth,(x,y,alpha,r,j,tx,ty)=>{
+        x*=size;y*=size;
+        const radius=r*scale*unit,core=j%4===0;
+        ctx.globalAlpha=alpha*strength;
+        ctx.fillStyle=j%7===0?(p.light?'#36737a':'#b6e6ee'):(p.light?'#96601d':'#ffdc99');
+        ctx.beginPath();ctx.arc(x,y,radius*(core?1:.71),0,Math.PI*2);ctx.fill();
+        if(!core)return;
+        ctx.globalAlpha=alpha*strength*.66;
+        ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=unit;
+        ctx.beginPath();ctx.moveTo(x,y);
+        ctx.quadraticCurveTo((x+tx*size)*.5+unit,(y+ty*size)*.5,tx*size,ty*size);ctx.stroke();
+        if(j%12===0){
+          const ray=radius*2.9;
+          ctx.globalAlpha=alpha*strength*.86;
+          ctx.beginPath();ctx.moveTo(x-ray,y);ctx.lineTo(x+ray,y);
+          ctx.moveTo(x,y-ray*.77);ctx.lineTo(x,y+ray*.77);ctx.stroke();
+        }
+        const halo=radius*(2.5+3*tuning.glow);
+        ctx.globalAlpha=alpha*strength*.52*tuning.glow;
+        ctx.drawImage(lampTextures[2],x-halo,y-halo,halo*2,halo*2);
+      });
+      ctx.restore();
+      return drawn;
     }
     function paintReadableGlyph(g,f,p,variant,brightness){
       const base=p.light?'#62584e':'#c2b8a8';
@@ -982,6 +1103,13 @@
       // A translation appearing or leaving resizes the reading area. Reproject
       // the live anchor, but keep the original cue's birth time and seed.
       const effectKey=[track,p.revision,variant,p.appearance,fit,p.seek].join('|');
+      const inkOn=!quiet&&!p.seeking&&!p.ambientPreview&&tuning.detail>0&&p.lines.length>0;
+      if(!inkOn||inkClock===null||inkKey!==effectKey||time<inkClock||time-inkClock>.28){
+        // A seek settles immediately. Only future onsets can emit again.
+        inkAfter=inkOn&&inkClock===null&&time<.04?0:time+.00001;
+      }
+      inkKey=effectKey;inkClock=time;maskReads=0;
+      let inkParticles=0;
       const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:effectKey,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);
@@ -999,7 +1127,8 @@
       const paintList=shots??Array.from({length:last-first+1},(_,i)=>({...fallback,index:first+i}));
       for(const shot of paintList){
         const i=shot.index;
-        ctx.save();ctx.translate(shot.x,shot.y);ctx.scale(shot.zoom,shot.zoom);ctx.rotate(shot.angle);ctx.translate(-shot.worldX,-shot.worldY);
+        ctx.save();
+        ctx.translate(shot.x,shot.y);ctx.scale(shot.zoom,shot.zoom);ctx.rotate(shot.angle);ctx.translate(-shot.worldX,-shot.worldY);
         keep.add(i);const c=get(i),weight=shots?{active:shot.alpha,before:0,after:0}:presence(i,pose),ghost=1-weight.active;
         if(variant==='stanzas'&&weight.active>.01){
           ctx.strokeStyle=p.light?'#887457':'#d3af75';ctx.lineWidth=1.2;
@@ -1044,6 +1173,10 @@
             if(!liveText&&weight.active>.25)warmPending=true;
             ctx.font=fontCss(variant,size);ctx.direction=g.rtl?'rtl':'ltr';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=p.light?'#29312d':kind==='hero'?'#f5effa':variant==='script'?'#f2d35b':'#f5effa';ctx.fillText(g.text,0,0);
           }
+          if(inkOn&&voices.includes(i)&&weight.active>.08){
+            // The mask and text share this exact local transform, including rise and tilt.
+            inkParticles+=paintInk(g,c,shot,g.readable?g.size:size,opacity,p,tuning,variant,112-inkParticles);
+          }
           ctx.restore();visible++;if(g.hero)hero++;
           if(i===index&&time>=g.start)tracked={x:sx,y:sy,size:screenSize};
         }
@@ -1054,7 +1187,7 @@
       // Warm the next jacket of text within the same shared frame, never another RAF.
       if(!quiet&&!p.paused&&sprites.size<60)for(const g of get(Math.min(lines.length-1,nextCue(lines,index))).glyphs){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
       dirty=false;lastPaint=began;painted++;costMs=performance.now()-began;
-      stats={key,variant,appearance:p.appearance,font,section:p.section,rest,particles:particles+glints,dust:atmosphere.dust,
+      stats={key,variant,appearance:p.appearance,font,section:p.section,rest,inkParticles,maskReads,particles:particles+glints+inkParticles,dust:atmosphere.dust,
         dustLayers:atmosphere.layers,keyAlpha:atmosphere.keyAlpha,focusLight,handoff,trails,glints,accentVoice:glints?accentEvent.index:null,
         tuning,wordProgress,voiceProgress,voices,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,
         layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};

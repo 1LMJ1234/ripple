@@ -7,6 +7,7 @@
   function start({preview=false,skipPortal=false}={}){
     const bootPortal=preview?null:EntryPortal.takeBoot();
     cancel();const prefs=window.ListeningPersonalization?.inspect()||ListeningPrefsCore.defaults;
+    if(prefs.entrySound)window.EntryChime?.play(preview);
     if(quiet()||prefs.entryStyle==='off'){
       bootPortal?.();
       last={count:0,targets:0,duration:0,reason:prefs.entryStyle==='off'?'off':'quiet'};
@@ -19,7 +20,7 @@
       .filter(displayed).slice(0,24).map(n=>({...n.getBoundingClientRect().toJSON(),weight:n.closest('.content')?3:1}));
     const portal=prefs.entryStyle==='portal'&&!skipPortal;
     const portalDuration=portal?Math.min(1180,Math.round(duration*.77)):0;
-    const assemblyDuration=bootPortal?Math.min(540,duration*.43):Math.max(420,duration-Math.round(portalDuration*.63));
+    const assemblyDuration=bootPortal?Math.min(665,duration*.49):Math.max(420,duration-Math.round(portalDuration*.63));
     const amount=prefs.entryStyle==='portal'?({light:740,rich:1320,full:1920})[prefs.entryDensity]:({light:490,rich:950,full:1520})[prefs.entryDensity];
     last={count:0,targets:targets.length,duration,firstFrame:performance.now()};
     const assemble=()=>{

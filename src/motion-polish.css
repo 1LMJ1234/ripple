@@ -60,7 +60,7 @@ body.comfort-motion *,body.reduced-motion * { animation-duration:1ms!important; 
   pointer-events: none;
 }
 .window-exit-veil {
-  background: radial-gradient(ellipse at 50% 53%, rgba(65,93,140,.13), transparent 68%), var(--bg-canvas,#0c1019);
+  background: radial-gradient(ellipse at 50% 48%, rgba(213,173,104,.24), transparent 52%), var(--bg-canvas,#0c1019);
 }
 [data-kind="minimize"] > .window-exit-veil {
   background: radial-gradient(ellipse at 50% 100%, rgba(97,150,213,.28), transparent 64%), var(--bg-canvas,#171a18);
@@ -70,5 +70,10 @@ body.comfort-motion *,body.reduced-motion * { animation-duration:1ms!important; 
   border: 1px solid rgba(191,219,248,.64);
   border-radius: 15px;
   box-shadow: inset 0 0 24px rgba(128,174,232,.24), 0 0 12px rgba(255,217,167,.24);
+}
+[data-kind="close"] > .window-exit-rim {
+  border: 0;
+  box-shadow: none;
+  background: radial-gradient(ellipse closest-side, rgba(226,183,107,.16), transparent 82%);
 }
 [data-kind="minimize"] > .window-exit-rim { transform-origin: 50% 100%; }

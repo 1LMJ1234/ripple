@@ -156,28 +156,41 @@
     const k=light.age/light.duration;
     if(k>=1){windowLight=null;return;}
     const {x,y,w,h}=light.bounds;
-    const colors=[CHAMPAGNE,ICE,VIOLET];
+    const colors=[CHAMPAGNE,ICE,CHAMPAGNE];
     for(let i=0;i<3;i++){
       const p=Math.max(0,Math.min(1,(k-i*.065)/(1-i*.065)));
       const glow=Math.sin(Math.PI*p)**1.2;
       if(glow<=0)continue;
       ctx.beginPath();
       if(light.kind==='close'){
-        const inset=7+p*p*Math.min(w,h)*.21+i*10;
-        const left=x+inset,right=x+w-inset,top=y+inset,bottom=y+h-inset;
-        const sweep=.22+.78*(1-(1-p)**3),span=Math.max(0,right-left)*sweep;
-        ctx.moveTo(left,top+13);ctx.quadraticCurveTo(left,top,left+13,top);ctx.lineTo(Math.min(right,left+13+span),top);
-        ctx.moveTo(right,bottom-13);ctx.quadraticCurveTo(right,bottom,right-13,bottom);ctx.lineTo(Math.max(left,right-13-span),bottom);
-        ctx.moveTo(right,top+17);ctx.lineTo(right,top+(bottom-top)*sweep);
-        ctx.moveTo(left,bottom-17);ctx.lineTo(left,bottom-(bottom-top)*sweep);
+        const r=Math.min(w,h)*(.055+.65*(1-p)**1.7)*(1-i*.105);
+        if(!i&&p>.34){
+          const size=Math.min(w,h)*.065*(1-p*.46);
+          ctx.strokeStyle=opticalInk(CHAMPAGNE);ctx.lineWidth=Math.max(1.3,size*.075);
+          ctx.globalAlpha=Math.sin(Math.PI*(p-.34)/.66)**2;
+          for(let j=-2;j<=2;j++){
+            const bx=x+w*.5+j*size*.145,by=y+h*.48,bh=size*(.38-.117*Math.abs(j));
+            ctx.beginPath();ctx.moveTo(bx,by-bh);ctx.lineTo(bx,by+bh);ctx.stroke();
+          }
+          ctx.beginPath();
+        }
+        const a=i*2.094+p*3.45;
+        ctx.arc(x+w*.5,y+h*.48,r,a,a+Math.PI*(.68+p*.61));
+        lightStroke(i===1?ICE:CHAMPAGNE,glow*.54,1);
+        const sx=x+w*.5+r*Math.cos(a),sy=y+h*.48+r*Math.sin(a);
+        const flare=4+glow*14;
+        ctx.globalAlpha=glow*.94;
+        ctx.drawImage(spritesFor().warm,sx-flare,sy-flare,flare*2,flare*2);
+        continue;
       }else if(light.kind==='minimize'){
         const fold=(1-p)**1.3;
         ctx.ellipse(light.anchor.x,light.anchor.y,Math.max(6,w*(.07+fold*.60)),Math.max(2,h*fold*(.67+i*.1)),0,Math.PI,Math.PI*2);
       }else{
-        const angle=i*2.09+p*3.3,rx=w*(.14+p*.52),ry=h*(.08+p*.43);
-        ctx.ellipse(x+w*.5,y+h*.48,rx,ry,(i-1)*.23,angle,angle+Math.PI*(.79+i*.15));
+        const angle=i*2.09+p*2.7,base=Math.min(w,h)*(.15+i*.014);
+        const rx=base+w*p*p*.42,ry=base+h*p*p*.35;
+        ctx.ellipse(x+w*.5,y+h*.48,rx,ry,(i-1)*.09,angle,angle+Math.PI*(.38+i*.11));
       }
-      lightStroke(colors[i],glow*(i===0?.85:.58),i===0?2:1.35);
+      lightStroke(colors[i],glow*(i===0?.60:.32),i===0?1.2:.8);
     }
   }
   function tick(stamp){
@@ -242,7 +255,10 @@
       ctx.globalAlpha=Math.max(0,mote.alpha*(mote.kind==='dust'?1:.86));
       const image=mote.kind==='shard'?atlas.shards[mote.tint]:mote.kind==='dust'?atlas.core:mote.kind==='pearl'?atlas.pearl:atlas[mote.tint];
       ctx.drawImage(image,mote.x-size,mote.y-size,size*2,size*2);
-      if(mote.kind==='glint'){
+      if(mote.kind==='glint'||(mote.kind==='shard'&&CONTROL_EFFECTS.has(mote.family))){
+        const flare=Math.sin(Math.PI*k)**3*size;
+        ctx.globalAlpha=mote.alpha*.76;
+        ctx.drawImage(atlas[mote.tint],mote.x-flare*3,mote.y-1.3,flare*6,2.6);
         ctx.globalAlpha=mote.alpha*.54;
         ctx.drawImage(atlas.pearl,mote.x-size*.34,mote.y-size*.34,size*.68,size*.68);
       }
@@ -250,6 +266,7 @@
         curl??=(Math.sin(oldX*.009+mote.age*mote.curlRate+mote.phase)+.6*Math.cos(oldY*.011-mote.age*.0018+mote.phase))*mote.curlStrength;
         const envelope=Math.sin(Math.PI*k),speed=Math.hypot(mote.vx,mote.vy),length=Math.min(mote.streak||12,speed*(mote.streak?39:22))*envelope;
         const invSpeed=1/Math.max(.001,speed),dx=mote.vx*invSpeed,dy=mote.vy*invSpeed;
+        ctx.strokeStyle=CONTROL_EFFECTS.has(mote.family)?opticalInk(MOTION_COLORS[mote.tint]):accentStroke;
         ctx.globalAlpha=Math.max(0,mote.alpha*.8);ctx.lineWidth=mote.kind==='glint'?1:Math.max(.8,size*.22);ctx.beginPath();ctx.moveTo(mote.x-dx*length,mote.y-dy*length);ctx.quadraticCurveTo(mote.x-dx*length*.45-dy*curl*3,mote.y-dy*length*.45+dx*curl*3,mote.x,mote.y);
         if(mote.kind==='glint'){const ray=2+envelope*3,a=mote.phase+k*.9,rx=Math.cos(a)*ray,ry=Math.sin(a)*ray;ctx.moveTo(mote.x-rx,mote.y-ry);ctx.lineTo(mote.x+rx,mote.y+ry);ctx.moveTo(mote.x+ry*.65,mote.y-rx*.65);ctx.lineTo(mote.x-ry*.65,mote.y+rx*.65);}
         ctx.stroke();
@@ -613,16 +630,18 @@
       const depth=i%5===0?Math.min(w,h)*.23:Math.min(w,h)*.09;
       const inset=4+Math.random()**1.7*depth;
       const from={x:x+dx*offset+nx*inset,y:y+dy*offset+ny*inset};
-      // Two light fronts travel away from opposite corners before the fine debris follows.
+      // Collapse three curved fronts to the spindle. The edge still dissolves first.
       const phase=(edgeStarts[side]+offset)/perimeter;
-      const delay=duration*(.39*Math.min(phase% .5,.5-phase% .5)*4+.11*Math.random());
-      const distance=30+Math.random()**1.6*Math.min(244,Math.min(w,h)*.36);
-      const tangent=distance*(i%5===0?-.6:.42+Math.random()*.48);
-      const to={x:from.x+dx*tangent+nx*distance*.82,y:from.y+dy*tangent+ny*distance*.82};
-      const control={x:from.x+dx*tangent*.28+nx*distance*.25,y:from.y+dy*tangent*.28+ny*distance*.25};
-      const travel={from,control,to,flow:3+Math.random()*8,fast:true};
-      addMote({family:'exit',kind:i%13===0?'shard':undefined,streak:31,x:from.x,y:from.y,travel,vx:0,vy:0,drift:0,
-        age:-delay,life:Math.min(duration-delay,285+Math.random()*210),size:1.4+Math.random()**2*6.9,
+      const delay=duration*(.11*(1-Math.cos(phase*Math.PI*6))+.08*Math.random());
+      const cx=left+w*.5,cy=top+h*.48,u=from.x-cx,v=from.y-cy;
+      const spin=.52+.18*(i%3)+Math.random()*.12;
+      const angle=phase*2*Math.PI+spin*2;
+      const reach=Math.min(w,h)*(.027+.055*Math.random()**2);
+      const to={x:cx+Math.cos(angle)*reach,y:cy+Math.sin(angle)*reach};
+      const control={x:cx+u*.57-v*spin*.66,y:cy+v*.57+u*spin*.46};
+      const travel={from,control,to,flow:2+Math.random()*6};
+      addMote({family:'exit',kind:i%13===0?'shard':undefined,streak:19,x:from.x,y:from.y,travel,vx:0,vy:0,drift:0,
+        age:-delay,life:(duration-delay)*(.81+.19*Math.random()),size:1.3+Math.random()**2*5.7,
         opacity:.70+Math.random()*.30,alpha:0,tint:i%5===0?'opal':i%9===0?'rose':i%17===0?'pearl':'warm'});
     }
     if(total>0){
@@ -647,12 +666,12 @@
     const weightedTargets=targets.flatMap(rect=>Array(Math.max(1,Math.min(4,Math.round(rect.weight)||1))).fill(rect));
     for(let i=0;i<count;i++){
       const r=weightedTargets[i%weightedTargets.length],edge=Math.random()<.7,a=i*2.399963+(Math.random()-.5)*.37;
-      const wave=i%4,rx=(.13+.09*wave)*width,ry=(.11+.08*wave)*height;
+      const wave=i%4,rx=(.145+.018*wave)*Math.min(width,height),ry=rx;
       const from={x:center.x+Math.cos(a)*rx,y:center.y+Math.sin(a)*ry};
       const to=edge?(Math.random()<.5?{x:r.x+Math.random()*r.width,y:r.y+(Math.random()<.5?0:r.height)}:{x:r.x+(Math.random()<.5?0:r.width),y:r.y+Math.random()*r.height}):{x:r.x+Math.random()*r.width,y:r.y+Math.random()*r.height};
-      const arc=(Math.random()-.5)*Math.min(280,Math.hypot(to.x-from.x,to.y-from.y)*.5);
-      addMote({family:'materialize',kind:i%18===0?'shard':undefined,streak:32,x:from.x,y:from.y,
-        travel:{from,to,control:{x:(from.x+to.x)/2+arc*.7,y:(from.y+to.y)/2-arc*.48},flow:3+Math.random()*10,lateFade:true},
+      const arc=(.28+wave*.064)*Math.min(290,Math.hypot(to.x-from.x,to.y-from.y));
+      addMote({family:'materialize',kind:i%18===0?'shard':undefined,streak:20,x:from.x,y:from.y,
+        travel:{from,to,control:{x:(from.x+to.x)/2-Math.sin(a)*arc,y:(from.y+to.y)/2+Math.cos(a)*arc},flow:3+Math.random()*10,lateFade:true},
         vx:0,vy:0,drift:0,age:-(wave*.03+Math.random()*.16)*duration,life:duration*(.64+Math.random()*.13),
         size:1.45+Math.random()**2.1*6,opacity:.78+Math.random()*.22,alpha:0,tint:i%17===0?'rose':i%9===0?'pearl':i%3===0?'opal':'warm'});
     }
@@ -830,9 +849,9 @@
         const from={x:Math.max(left+inset,Math.min(right-inset,centerX+side*reach*(.55+.45*Math.random()))),y:edgeY};
         const to={x:centerX,y:edgeY};
         const control={x:(from.x+to.x)/2,y:edgeY+(edgeY<top+r.height/2?inset:-inset)};
-        addMote({family:kind,kind:i===0?'pearl':'dust',x:from.x,y:from.y,
+        addMote({family:kind,kind:i<2?'glint':'dust',x:from.x,y:from.y,
           travel:{from,to,control,fast:true},vx:0,vy:0,drift:0,age:-i*9,
-          life:180+i*7,size:1.7+Math.random(),opacity:.77,alpha:0,tint:'warm'});
+          life:235+i*8,size:2.2+Math.random(),opacity:.88,alpha:0,tint:'warm'});
       }
       const sign=direction?.x<0?-1:1;
       const bounded=offset=>Math.max(left+inset,Math.min(right-inset,centerX+offset));
@@ -848,15 +867,16 @@
     const count=Math.min(remaining,Math.ceil(density()*(1.5+qualityLevel*.7)));
     for(let i=0;i<count;i++){
       const a=(i+.45)/count*Math.PI*2;
-      const s=size*(.73+Math.random()*.37),favorite=kind==='favorite',skip=kind==='skip';
+      const s=size*(1.02+Math.random()*.38),favorite=kind==='favorite',skip=kind==='skip';
       const dx=favorite?Math.sin(a)**3*s:skip?sign*(s*.42+Math.random()*s*1.42):Math.cos(a)*s;
       const dy=favorite?-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*s/16:Math.sin(a)*s*(skip?.46:.73);
       const inward=kind==='playback';
       const from={x:x+dx*(inward?1:.13),y:y+dy*(inward?1:.13)},to={x:x+dx*(inward?.23:1),y:y+dy*(inward?.23:1)};
-      const control={x:x+dx*.44-dy*.29,y:y+dy*.55+dx*.17};
-      addMote({family:kind,kind:i%8===0?'shard':i%9===0?'glint':undefined,streak:24,x:from.x,y:from.y,
+      const control=inward?{x:x+dx*.72-dy*.84,y:y+dy*.72+dx*.84}
+        :{x:x+dx*.44-dy*.29,y:y+dy*.55+dx*.17};
+      addMote({family:kind,kind:i%8===0?'shard':i%5===1?'glint':i%3===2?'thread':'pearl',streak:16,x:from.x,y:from.y,
         travel:{from,to,control,flow:favorite?1:4,fast:!favorite},vx:0,vy:0,drift:0,
-        age:i<2?4:-Math.random()*36,life:225+Math.random()*100,size:1.3+Math.random()**1.7*2.3,opacity:.6+Math.random()*.25,
+        age:i<2?4:-i*5,life:(skip?265:345)+Math.random()*90,size:2.3+Math.random()**1.7*2.7,opacity:.74+Math.random()*.24,
         alpha:0,tint:favorite?(i%5===0?'pearl':'rose'):i%3===0?'opal':i%13===0?'pearl':'warm'});
     }
     if(kind==='skip')for(let i=-1;i<=1;i++){

@@ -42,9 +42,10 @@
     captionOptions.open=true;captionOptions.hidden=true;document.getElementById('studioSettings').append(captionOptions);
     caption.remove();
     const entry=section('entryLayoutSettings','visual','进场与布局','界面就绪后，光粒从四周聚向真实的界面位置，内容随之浮现。动画不等待音乐加载，也不会阻止操作。');
-    choices(entry,'entryStyle','进场方式',[['portal','火花传送圈'],['assembly','原版粒子汇聚'],['fade','轻柔浮现'],['off','直接进入']],'点击或按键可立即结束进场；系统减少动态或舒适模式下直接进入。');
+    choices(entry,'entryStyle','进场方式',[['portal','唱纹辉光'],['assembly','粒子汇聚'],['fade','轻柔浮现'],['off','直接进入']],'点击或按键可立即结束进场；系统减少动态或舒适模式下直接进入。');
     choices(entry,'entryPace','进场节奏',[[900,'利落'],[1400,'自然'],[1900,'舒展']],'只影响打开软件和手动预览的时长，不改变切歌速度与音频。');
     choices(entry,'entryDensity','汇聚粒子',[['light','轻盈'],['rich','丰富'],['full','饱满']],'与全局粒子密度共同决定数量，所有交互仍共享数量上限。');
+    toggle(entry,'entrySound','启动音 · 晨光','打开 Ripple 时播放一声轻柔和弦，跟随音量和静音。播放音乐时自动跳过。');
     const preview=document.createElement('button');preview.type='button';preview.id='previewEntryMotion';preview.className='secondary-button';preview.textContent='收起设置并预览进场';preview.onclick=()=>{if(prefs.entryStyle==='off'){toast('进场已关闭，选择一种方式后可预览');return;}closePanel();EntryMotion.start({preview:true});};entry.append(preview);
     const layout=group(entry,'控制栏与界面留白');layout.open=true;
     choices(layout,'controlDensity','播放栏布局',[['comfortable','舒适'],['compact','紧凑']],'紧凑布局缩短按钮间距，不缩小主要播放键；唱片室仍保留集成在唱机上的控制。');
@@ -60,7 +61,7 @@
       select.name=key;select.onchange=()=>{apply(select.value);localStorage.setItem(storage,select.value);};
       row.append(select);dock.append(row);
     }
-    reset(entry,['entryStyle','entryPace','entryDensity','controlDensity']);
+    reset(entry,['entryStyle','entryPace','entryDensity','entrySound','controlDensity']);
     const focus=document.getElementById('focusLyric');new ResizeObserver(()=>document.body.style.setProperty('--caption-height',Math.ceil(focus.getBoundingClientRect().height)+'px')).observe(focus);
     window.ListeningPersonalization={set,inspect:()=>({...prefs})};sync();UiLayout.tabChanged(state.panelTab);
   }

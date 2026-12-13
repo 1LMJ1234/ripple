@@ -203,6 +203,27 @@ assert.equal(P.cueWash(washCues,3.7),0,'The cue wash returns to the steady light
 assert.equal(P.cueWash(washCues,5.08),0,'A rapid line does not flash');
 assert.equal(P.cueWash([{t:1,text:'Light'},{t:3,text:'Echo'}],2.94),0,'Line-level timing alone does not anticipate the next cue');
 
+// Hollow square mask. Neither the counter nor a solid interior pixel emits.
+const mask=new Uint8ClampedArray(18*18*4);
+for(let y=2;y<16;y++)for(let x=2;x<16;x++){
+  if(x<6||x>=12||y<6||y>=12)mask[4*(18*y+x)+3]=255;
+}
+const edges=P.outlinePoints(mask,18,18,16);
+assert(edges.length>20&&edges.length<=192);
+assert(edges.every(p=>[3.5,6.5].includes(Math.max(Math.abs(p.x),Math.abs(p.y))*16)));
+const flight=(age,rtl=false)=>{
+  const sample=[];
+  const n=P.inkFlight(edges,age,.95,23,96,rtl,1,(...args)=>sample.push(args));
+  assert.equal(n,sample.length);
+  return sample;
+};
+assert(flight(.29).length>8&&flight(.29).every(f=>f.every(Number.isFinite)));
+assert.deepEqual(flight(.4),flight(24/60));
+assert.notDeepEqual(flight(.24),flight(.24,true));
+assert.deepEqual(flight(1.7),[]);
+assert.deepEqual(flight(-1),[]);
+assert.equal(P.inkFlight([],.1,1,1,32,false,1,()=>assert.fail()),0);
+console.log('[PASS] Ink follows the actual inner and outer glyph edges on the media clock');
 const dustInput={width:900,height:600,time:1.5,detail:2,quiet:false,depth:1,drift:0,
   ink:{x:210,y:240,width:470,height:108},safe:[{x:80,y:105,width:210,height:65}]};
 const flow=require('../../../resonance-field').flow;

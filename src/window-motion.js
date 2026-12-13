@@ -21,6 +21,7 @@
     particleLayer=null;surface?.remove();surface=null;companionTarget=null;
   }
   function exit(kind='close'){
+    window.EntryChime?.stop();
     if(returning)reset();
     if(pending)return pending;
     const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden||

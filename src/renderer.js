@@ -6501,6 +6501,7 @@ const EQ_PRESETS = {
 };
 
 function applyMasterGain() {
+  window.EntryChime?.sync();
   const maxBoost = Math.max(0, ...state.eqGains.map((value) => Number(value) || 0));
   const headroom = Math.pow(10, -Math.min(4.5, maxBoost * .48) / 20);
   const gain = state.muted ? 0 : state.volume / 100 * headroom;

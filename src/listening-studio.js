@@ -1061,7 +1061,7 @@
   function clearStagePreview(){stagePreview?.destroy();stagePreview=null;}
   const pvFields=[
     {key:'pvLamp',label:'舞台光照',min:0,max:150,fallback:100},
-    {key:'stageParticle',label:'微尘密度',min:0,max:150,fallback:100},
+    {key:'stageParticle',label:'字粒与微尘',min:0,max:150,fallback:100},
     {key:'pvImpact',label:'歌词字幅',min:60,max:140,fallback:100},
     {key:'cameraStrength',label:'镜头幅度',min:0,max:130,fallback:65},
     {key:'cameraPace',label:'镜头节奏',min:20,max:120,fallback:65}
@@ -1086,7 +1086,7 @@
     controls.setAttribute('aria-label','PV 实时微调');
     const hint=document.createElement('p');
     hint.className='setting-note';
-    hint.textContent='舒适动效保留静止微尘。微尘密度设为 0% 可关闭粒子。';
+    hint.textContent='字形粒子沿笔画聚散。设为 0% 可关闭粒子，舒适动效仅保留静止微尘。';
     controls.append(hint);
     for(const field of pvFields){
       const {key,label}=field;
