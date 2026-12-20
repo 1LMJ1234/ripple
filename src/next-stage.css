@@ -23,16 +23,20 @@
 .scene-exhibit-image img { object-fit:cover; object-position:center; }
 .scene-exhibit::after {
   content:""; position:absolute; inset:0; pointer-events:none;
-  background:linear-gradient(180deg,transparent 20%,rgba(9,14,15,.29) 53%,rgba(9,14,15,.88) 100%);
+  background:linear-gradient(180deg,transparent 6%,rgba(8,12,17,.44) 49%,rgba(7,10,16,.93) 100%);
 }
 .scene-exhibit figcaption {
   position:absolute; inset:auto 0 0; z-index:1; display:flex; align-items:baseline;
-  gap:12px; padding:11px 15px; line-height:1.3;
+  flex-wrap:wrap; gap:4px 12px; padding:9px 15px; line-height:1.3;
+  text-shadow:0 1px 5px rgba(0,0,0,.8);
+}
+.scene-exhibit figcaption .scene-music-detail {
+  display:block; flex:0 0 100%; line-height:1.5; color:#fffaef; font-size:12px; text-wrap:pretty;
 }
 .scene-exhibit figcaption strong { font-size:clamp(15px,2.1vw,23px); font-weight:620; }
 .scene-exhibit figcaption span { font-size:11px; color:#f2e2c2; }
 .scene-exhibit[data-audition] .scene-exhibit-image img {
-  animation:scene-exhibit-drift 3.8s steps(26,end) both;
+  animation:scene-exhibit-drift 3.8s cubic-bezier(.16,.64,.24,1) both;
 }
 @keyframes scene-exhibit-drift {
   from {transform:scale(1.007) translateX(0);}
@@ -74,39 +78,40 @@ body[data-scene="ink_wash"][data-ink-paper="light"]:not(.lite) #playerView #mini
 body[data-scene="ink_wash"][data-ink-paper="light"] #focusLyricMain { color: #262e30; -webkit-text-fill-color: currentColor; background: none; text-shadow: 0 1px 3px rgba(245,239,224,.7); }
 body[data-scene="ink_wash"][data-ink-paper="light"] #focusLyric #focusLyricTrans,
 body[data-scene="ink_wash"][data-ink-paper="light"]:not(.lite) #playerView #miniLyric .ml-trans { color: #465054; -webkit-text-fill-color: currentColor; }
-body.lite[data-scene="ink_wash"][data-ink-paper="light"] #playerView #miniLyric { color: #eef0f3; -webkit-text-fill-color: currentColor; text-shadow: none; }
-body.lite[data-scene="ink_wash"][data-ink-paper="light"] #playerView #miniLyric .ml-trans { color: #b3bec1; -webkit-text-fill-color: currentColor; opacity: 1; }
+body.lite[data-scene="ink_wash"] #playerView #miniLyric { color:var(--text-primary); -webkit-text-fill-color:currentColor; text-shadow:none; }
+body.lite[data-scene="ink_wash"] #playerView #miniLyric .ml-trans { color:var(--text-secondary); -webkit-text-fill-color:currentColor; opacity:1; }
 body[data-scene="ink_wash"] #lyricStage .lyric-line { color: #a2acb0; text-shadow: none; }
 body[data-scene="ink_wash"] #lyricStage .lyric-line.active { color: #f2f0e8; }
 body[data-scene="ink_wash"] #lyricStage .lyric-trans { color: #b3bec1; }
 body[data-scene="ink_wash"][data-ink-paper="light"] .header-actions > .icon-button { color: #273139; background: rgba(235,231,218,.76); border-color: rgba(35,43,49,.18); }
 
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] #visualizer { opacity:1; }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView::after { display:none; }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] .focus-lyric.has-text {
+body.beacon-visible #playerView .player-stage {touch-action:none;}
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] #visualizer { opacity:1; }
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView::after { display:none; }
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] .focus-lyric.has-text {
   background:none; box-shadow:none; border-color:transparent;
 }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView
   :is(.header-actions > .icon-button,.room-toolbar > button,.room-toolbar summary,.room-views) {
   color:#f6ede2; background:rgba(27,25,28,.86); border-color:rgba(246,218,190,.23);
 }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView .room-views > button {
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView .room-views > button {
   color:#e1d6ca;
 }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView .room-views > button[aria-pressed="true"] {
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] #playerView .room-views > button[aria-pressed="true"] {
   color:#ffdeaa;
 }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] :is(.track-copy h1,#miniLyric,#focusLyricMain) {
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] :is(.track-copy h1,#miniLyric,#focusLyricMain) {
   color: #f6ede2;
   -webkit-text-fill-color: currentColor;
   text-shadow: 0 2px 12px #11131e;
 }
-html[data-theme] body:is(.basalt-visible,.bamboo-visible):not(.lite)[data-view="player"][data-playback-view="single"] :is(.source-label,.track-copy .track-artist,#miniLyric .ml-trans,#focusLyricTrans,#focusLyricNext) {
+html[data-theme] body:is(.basalt-visible,.bamboo-visible,.beacon-visible):not(.lite)[data-view="player"][data-playback-view="single"] :is(.source-label,.track-copy .track-artist,#miniLyric .ml-trans,#focusLyricTrans,#focusLyricNext) {
   color: #d6c9bf;
   -webkit-text-fill-color: currentColor;
   text-shadow: 0 1px 8px #131420;
 }
-body.bamboo-visible #panelBackdrop.open:has(+ #effectPanel[data-settings-destination=".tune-setting"]) {
+body:is(.bamboo-visible,.beacon-visible) #panelBackdrop.open:has(+ #effectPanel[data-settings-destination=".tune-setting"]) {
   background:rgba(9,14,11,.08);
   backdrop-filter:none;
 }

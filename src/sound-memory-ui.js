@@ -17,7 +17,7 @@
  function init(d){if(ready)return;dialog=d;ready=true;
   const compare=document.createElement('button');compare.id='soundCompare';compare.type='button';compare.textContent='对比上一版';compare.disabled=true;compare.onclick=()=>SoundLab.compare();find('#soundLabToggle').before(compare);
   const box=document.createElement('details');box.className='sound-memory';box.innerHTML='<summary>我的听感方案 <span id="soundProfileCount"></span></summary><p>保存设备、左右耳与实验室调音，不包含系统音量或其他音效设置。重名保存会更新原方案。</p><div class="sound-profile-save"><input id="soundProfileName" aria-label="听感方案名称" maxlength="32" placeholder="例如：夜间耳机、桌面音箱"><button id="soundProfileSave" type="button">保存当前</button></div><div id="soundSavedProfiles"></div><section class="sound-track-memory"><h4>这首歌的听感</h4><strong id="soundTrackName"></strong><p id="soundTrackHint"></p><div class="sound-track-actions"><button id="soundTrackSave" type="button">记住当前调音</button><button id="soundTrackRecall" type="button">应用歌曲调音</button><button id="soundTrackRemove" type="button">忘记此曲调音</button></div><p>按需手动应用，不随切歌自动改变声音。最多保存 200 首；满额后可先忘记不再需要的歌曲。</p></section>';
-  find('#soundEffectsPage > .sound-presets').before(box);
+  find('#soundEffectsPage > .sound-preset-groups').before(box);
   const status=document.createElement('p');status.id='soundMemoryStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');dialog.append(status);
   find('#soundProfileSave').onclick=()=>{
    const name=find('#soundProfileName').value.trim();if(!name)return notice('先为方案取个名字。');const existing=data.profiles.find(p=>p.name===name);

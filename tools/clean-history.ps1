@@ -1,49 +1,198 @@
-param([switch]$Apply)
+# Windows release housekeeping. Default is read-only. Never remove a portable
+# EXE, another release, historical archives, tools, profiles or QA evidence.
+[CmdletBinding()]
+param([switch]$Apply, [string]$SevenZipPath)
 $ErrorActionPreference = 'Stop'
-$workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$current = (Get-Content -LiteralPath (Join-Path $workspace 'package.json') -Raw | ConvertFrom-Json).version
-$release = [IO.Path]::GetFullPath((Join-Path $workspace "dist/release-$current"))
-$evidence = [IO.Path]::GetFullPath((Join-Path $workspace "artifacts/qa-$($current -replace '\.0$','')"))
-$executable = Join-Path $release "Ripple-$current-Windows-x64.exe"
-if (!(Test-Path -LiteralPath $executable)) { throw 'Build the current executable before cleaning.' }
-$keepTools = @('advanced-audio-contract.md','prepare-audio-fixtures.js','render-app-icon.ps1','run-layout-qa.js','run-native-ui-qa.js','run-next-stage-qa.js','run-queue-qa.js','verify-runtime-package.js','run-desktop-qa.js','qa-library.js','qa-popovers.js','qa-pcm-playback.js','clean-history.ps1','run-current-qa.ps1','write-current-acceptance.js')
-$targets = [Collections.Generic.List[object]]::new()
-function Add-Target($item) {
-  $targetPath = [IO.Path]::GetFullPath($item.FullName)
-  if (!$targetPath.StartsWith($workspace + '\',[StringComparison]::OrdinalIgnoreCase)) { throw "Outside workspace: $targetPath" }
-  $currentBuildTemp = $targetPath -eq (Join-Path $release 'win-unpacked') -or $targetPath -eq (Join-Path $release 'builder-debug.yml') -or $targetPath -eq (Join-Path $release '.icon-ico')
-  $currentQaTemp = $item.DirectoryName -eq $evidence -or $item.Parent.FullName -eq $evidence
-  $currentQaTemp = $currentQaTemp -and ($item.Name -eq 'baseline' -or $item.Name -like 'source-*' -or $item.Name -like 'final-runs*.log')
-  if ($targetPath -eq $release -or $targetPath -eq $evidence -or ($targetPath.StartsWith($release+'\',[StringComparison]::OrdinalIgnoreCase) -and !$currentBuildTemp) -or ($targetPath.StartsWith($evidence+'\',[StringComparison]::OrdinalIgnoreCase) -and !$currentQaTemp)) { throw "Refusing current output: $targetPath" }
-  if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Refusing linked target: $targetPath" }
-  $targets.Add($item)
-}
-Get-ChildItem -LiteralPath (Join-Path $workspace 'dist') -Directory | Where-Object { ($_.Name -like 'release-*' -and $_.FullName -ne $release) -or $_.Name -like 'visual-checks-*' -or $_.Name -eq 'promo-video-qa' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath (Join-Path $workspace 'dist') -File | Where-Object { $_.Extension -in '.exe','.png','.json','.log','.yml' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath (Join-Path $workspace 'dist/mobile') -File | Where-Object { $_.Name -match '^Ripple-Mobile-\d+\.\d+\.\d+\.apk$' -and $_.Name -ne 'Ripple-Mobile-1.5.0.apk' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath (Join-Path $workspace 'artifacts') -Directory | Where-Object { $_.Name -like 'qa-*' -and $_.FullName -ne $evidence } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath $workspace -File | Where-Object { ($_.Name -like 'RELEASE-*.md' -and $_.Name -ne "RELEASE-$current.md") -or $_.Name -like 'tune-check-*.json' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object { $_.Name -notin $keepTools } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath $evidence -Directory | Where-Object { $_.Name -eq 'baseline' -or $_.Name -like 'source-*' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath $evidence -File | Where-Object { $_.Name -like 'final-runs*.log' } | ForEach-Object { Add-Target $_ }
-Get-ChildItem -LiteralPath $release -Force | Where-Object { $_.Name -in 'win-unpacked','builder-debug.yml','.icon-ico' } | ForEach-Object { Add-Target $_ }
-$records = foreach ($item in $targets) {
-  $files = if ($item.PSIsContainer) { @(Get-ChildItem -LiteralPath $item.FullName -File -Recurse -Force) } else { @($item) }
-  if ($item.PSIsContainer -and @(Get-ChildItem -LiteralPath $item.FullName -Recurse -Force | Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }).Count) { throw "Linked child in $($item.FullName)" }
-  [pscustomobject]@{ path=$item.FullName.Substring($workspace.Length+1); directory=$item.PSIsContainer; files=$files.Count; bytes=($files | Measure-Object Length -Sum).Sum }
-}
-$fixtures = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'fixtures/audio') -File -Filter '*.wav' | ForEach-Object { [pscustomobject]@{ file=$_.Name; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
-if ($fixtures.Count -lt 10) { throw 'Audio fixture migration incomplete.' }
-$manifest = [ordered]@{ version=$current; applied=[bool]$Apply; timestamp=(Get-Date).ToString('o'); currentExeSha256=(Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash; targets=@($records); files=($records | Measure-Object files -Sum).Sum; bytes=($records | Measure-Object bytes -Sum).Sum; fixtureHashes=$fixtures; preserved=@('src','node_modules','mobile source and toolchain','latest mobile APK','MP4 creative assets','build/icon.png','user prompt documents','requirements and scene design inputs','user AppData') }
-if ($Apply) {
-  foreach ($name in @('final-layout-common','final-layout-small','final-motion-common','final-motion-small','final-next-stage')) {
-    $reportName = if ($name -eq 'final-next-stage') { 'next-stage-qa.json' } elseif ($name -like 'final-motion-*') { 'menu-motion-qa.json' } else { 'ui-qa.json' }
-    $qa = Get-Content -LiteralPath (Join-Path $evidence "$name/$reportName") -Raw | ConvertFrom-Json
-    if (!$qa.ok -or $qa.packagedSource.exeSha256 -ne $manifest.currentExeSha256.ToLowerInvariant()) { throw "Current EXE verification missing: $name" }
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$current = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($current -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected version in package.json.' }
+$release = Join-Path $root "dist\release-$current"
+$folder = Join-Path $release 'win-unpacked'
+$exe = Join-Path $release "Ripple-$current-Windows-x64.exe"
+$relative = "dist\release-$current\win-unpacked"
+
+function Assert-RippleLocalPath([string]$FilePath) {
+  $full = [IO.Path]::GetFullPath($FilePath)
+  if (!$full.StartsWith($root + '\',[StringComparison]::OrdinalIgnoreCase) -or
+      $full.Substring($root.Length).Contains(':') -or
+      (Resolve-Path -LiteralPath $full).ProviderPath -ne $full) { throw "Unexpected location: $full" }
+  while ($full) {
+    if ([IO.File]::GetAttributes($full) -band [IO.FileAttributes]::ReparsePoint) { throw "Link skipped: $full" }
+    if ($full -eq $root) { return }
+    $full = [IO.Path]::GetDirectoryName($full)
   }
-  $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $evidence 'cleanup-manifest.json') -Encoding UTF8
-  foreach ($item in $targets) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
-  foreach ($fixture in $fixtures) { if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot "fixtures/audio/$($fixture.file)") -Algorithm SHA256).Hash -ne $fixture.sha256) { throw 'Fixture changed during cleanup.' } }
-  if ((Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash -ne $manifest.currentExeSha256) { throw 'Current EXE changed during cleanup.' }
+  throw 'Path outside the Ripple project.'
 }
-[pscustomobject]@{ applied=[bool]$Apply; targets=$records.Count; files=$manifest.files; bytes=$manifest.bytes; gigabytes=[math]::Round($manifest.bytes/1GB,2) } | ConvertTo-Json
+
+function Get-RippleUnpackedItems {
+  # Inspect each directory before descending. Never follow a junction.
+  $pending = [Collections.Generic.Stack[string]]::new()
+  $pending.Push($folder)
+  while ($pending.Count) {
+    $dir = $pending.Pop()
+    Assert-RippleLocalPath $dir
+    foreach ($item in (Get-ChildItem -LiteralPath $dir -Force)) {
+      Assert-RippleLocalPath $item.FullName
+      if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+      $item
+    }
+  }
+}
+
+function Get-RippleSevenZip {
+  if ($SevenZipPath) { return (Get-Item -LiteralPath $SevenZipPath -ErrorAction Stop).FullName }
+  $cache = Join-Path $env:LOCALAPPDATA 'electron-builder\Cache'
+  if (Test-Path -LiteralPath $cache) {
+    $candidates = @(Get-ChildItem -Path "$cache\7zip@*\7zip-win-x64-*\bin\7za.exe" -File |
+      Sort-Object LastWriteTime -Descending)
+    if ($candidates.Count) { return $candidates[0].FullName }
+  }
+  $installed = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+  if (Test-Path -LiteralPath $installed -PathType Leaf) { return $installed }
+  throw 'No 7-Zip reader found. Specify -SevenZipPath to verify the portable build.'
+}
+
+function Get-RippleArchiveEntries([string]$Reader) {
+  $lines = & $Reader l -ba -slt -sccUTF-8 -- $exe
+  if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect portable archive.' }
+  $seen = @{}
+  foreach ($block in (($lines -join [Environment]::NewLine) -split '\r?\n\r?\n')) {
+    if (!$block.Trim()) { continue }
+    $info = @{}
+    foreach ($line in ($block -split '\r?\n')) {
+      if ($line -match '^([^=]+?) = (.*)$') { $info[$Matches[1]] = $Matches[2] }
+    }
+    $name = ([string]$info.Path).Replace('/','\')
+    if (!$name -or $seen.ContainsKey($name) -or $info.Size -notmatch '^\d+$' -or
+        $info.Encrypted -ne '-' -or $info.Attributes -notmatch '^(A|D)$') { throw "Unknown entry: $name" }
+    $seen[$name] = $true
+    [pscustomobject]@{ name=$name; length=[long]$info.Size; directory=$info.Attributes -eq 'D' }
+  }
+  if (!$seen['Ripple.exe'] -or !$seen['resources\app.asar']) { throw 'Not a Ripple desktop package.' }
+}
+
+function Confirm-RippleArchiveBytes([string]$Reader, $Entries, $LocalFiles) {
+  # Read an uncompressed byte stream only. Extract no files or paths to disk.
+  # 7-Zip emits bytes in archive order. Any unexpected ordering fails closed.
+  $start = [Diagnostics.ProcessStartInfo]::new()
+  $start.UseShellExecute = $false
+  $start.CreateNoWindow = $true
+  $start.FileName = $Reader
+  $start.Arguments = 'x -so -bd -bb0 -- "' + $exe + '"'
+  $start.RedirectStandardOutput = $true
+  $process = [Diagnostics.Process]::Start($start)
+  $buffer = [byte[]]::new(256KB)
+  try {
+    $inputStream = $process.StandardOutput.BaseStream
+    foreach ($entry in $Entries) {
+      if ($entry.directory) { continue }
+      $sha = [Security.Cryptography.SHA256]::Create()
+      try {
+        $remaining = $entry.length
+        while ($remaining -gt 0) {
+          $read = $inputStream.Read($buffer,0,[int][Math]::Min([long]$buffer.Length,$remaining))
+          if (!$read) { throw "Truncated archive at $($entry.name)" }
+          [void]$sha.TransformBlock($buffer,0,$read,$buffer,0)
+          $remaining -= $read
+        }
+        [void]$sha.TransformFinalBlock($buffer,0,0)
+        $entryHash = [BitConverter]::ToString($sha.Hash).Replace('-','')
+        if ($entryHash -ne $LocalFiles[$entry.name].hash) { throw "Different file: $($entry.name)" }
+      } finally { $sha.Dispose() }
+    }
+    if ($inputStream.ReadByte() -ne -1) { throw 'Excess archive data.' }
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw 'Portable package could not be decoded.' }
+  } finally {
+    if (!$process.HasExited) { $process.Kill() }
+    $process.Dispose()
+  }
+}
+
+function Confirm-RippleIdle {
+  $running = Get-CimInstance Win32_Process -Filter "Name LIKE 'Ripple%' OR Name='electron.exe'" -ErrorAction Stop
+  foreach ($p in $running) {
+    foreach ($s in @($p.ExecutablePath,$p.CommandLine)) {
+      if ($s -and $s.IndexOf($folder,[StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        throw 'Close the running unpacked application before removing it.'
+      }
+    }
+  }
+}
+
+$summary = [ordered]@{version=$current; applied=$false; targets=0; files=0; bytes=0L; gigabytes=0}
+if (!(Test-Path -LiteralPath $folder)) {
+  $summary | ConvertTo-Json
+  return
+}
+Assert-RippleLocalPath $folder
+Assert-RippleLocalPath $exe
+if ($folder -cne (Join-Path $root $relative) -or !(Test-Path -LiteralPath $folder -PathType Container)) {
+  throw 'Unexpected unpacked directory.'
+}
+
+$exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+$reader = Get-RippleSevenZip
+$entries = @(Get-RippleArchiveEntries $reader)
+$items = @(Get-RippleUnpackedItems)
+if ($entries.Count -ne $items.Count) { throw 'Entries differ. The unpacked directory is preserved.' }
+$local = @{}
+foreach ($item in $items) {
+  $name = $item.FullName.Substring($folder.Length+1)
+  $local[$name] = [pscustomobject]@{item=$item;hash=''}
+}
+foreach ($entry in $entries) {
+  $match = $local[$entry.name]
+  if (!$match -or $entry.directory -ne $match.item.PSIsContainer -or
+      (!$entry.directory -and $entry.length -ne $match.item.Length)) { throw "Unmatched: $($entry.name)" }
+  if (!$entry.directory) {
+    $match.hash = (Get-FileHash -LiteralPath $match.item.FullName -Algorithm SHA256).Hash
+    $summary.bytes += $entry.length
+    $summary.files++
+  }
+}
+Confirm-RippleArchiveBytes $reader $entries $local
+$summary.gigabytes = [math]::Round($summary.bytes / 1GB, 3)
+$summary.targets = 1
+$summary.path = $relative
+$summary.currentExeSha256 = $exeHash
+if ($Apply) {
+  Confirm-RippleIdle
+  # Recheck ALL files before removing any. Unknown or modified content survives.
+  $check = @(Get-RippleUnpackedItems)
+  if ($check.Count -ne $items.Count) { throw 'The unpacked directory changed.' }
+  foreach ($item in $check) {
+    $expected = $local[$item.FullName.Substring($folder.Length+1)]
+    if (!$expected -or $item.PSIsContainer -ne $expected.item.PSIsContainer -or
+        (!$item.PSIsContainer -and (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash -ne $expected.hash)) {
+      throw "Unpacked data changed: $($item.Name)"
+    }
+  }
+  $evidence = Join-Path $root "artifacts\qa-$current"
+  foreach ($path in @((Join-Path $root 'artifacts'),$evidence)) {
+    if (!(Test-Path -LiteralPath $path)) { [void][IO.Directory]::CreateDirectory($path) }
+    Assert-RippleLocalPath $path
+  }
+  $manifest = Join-Path $evidence 'cleanup-manifest.json'
+  if (Test-Path -LiteralPath $manifest) { Assert-RippleLocalPath $manifest }
+  Assert-RippleLocalPath $exe
+  if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $exeHash) { throw 'Portable changed.' }
+  foreach ($item in $check) {
+    if ($item.PSIsContainer) { continue }
+    Assert-RippleLocalPath $item.FullName
+    if (!$item.FullName.StartsWith($folder + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected target.' }
+    Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+  }
+  foreach ($dir in ($check | Where-Object PSIsContainer | Sort-Object { $_.FullName.Length } -Descending)) {
+    Assert-RippleLocalPath $dir.FullName
+    [IO.Directory]::Delete($dir.FullName,$false)
+  }
+  Assert-RippleLocalPath $folder
+  [IO.Directory]::Delete($folder,$false)
+  $summary.applied = $true
+  $record = [ordered]@{path=$relative;directory=$true;files=$summary.files;bytes=$summary.bytes}
+  $result = [ordered]@{version=$current;applied=$true;timestamp=(Get-Date).ToString('o');currentExeSha256=$exeHash;
+    targets=@($record);files=$summary.files;bytes=$summary.bytes;verifiedBy='7-Zip stream, individual SHA-256'}
+  $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifest -Encoding UTF8
+}
+$summary | ConvertTo-Json

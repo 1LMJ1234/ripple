@@ -6,6 +6,7 @@
  */
 
 const { MusicError, ERROR_CODES, throwIfAborted, toMusicError, isAccessError, assertPlatformAccess } = require('./errors');
+const { MemoryCache } = require('./cache');
 
 const HOME = 'https://music.163.com/';
 const QUALITY_BR = { auto: 999000, standard: 128000, high: 320000, lossless: 999000 };
@@ -50,6 +51,7 @@ function toTrack(song) {
 
 function createNeteaseProvider(ctx) {
   const { http } = ctx;
+  const art = new MemoryCache({ttlMs:15*60*1000,maxSize:300});
   const headers = (cookieHeader = '') => ({
     Referer: HOME,
     ...(cookieHeader ? { Cookie: cookieHeader } : {})
@@ -117,6 +119,7 @@ function createNeteaseProvider(ctx) {
     const actual = actualQuality(song.type, bitrate);
     return {
       url: song.url,
+      preview: !!song.freeTrialInfo,
       ...actual,
       bitrate,
       via: 'account'
@@ -201,9 +204,39 @@ function createNeteaseProvider(ctx) {
     };
   }
 
+  // The public search endpoint often omits album covers. Resolve only the
+  // returned numeric song IDs in one bounded metadata request, without cookies.
+  async function covers(ids) {
+    if(!Array.isArray(ids)||ids.length>12||ids.some(id=>typeof id!=='string'||!/^\d{1,15}$/.test(id)))
+      throw new MusicError('歌曲 ID 无效',{code:ERROR_CODES.INVALID_INPUT});
+    const result={},missing=new Set();
+    for(const id of ids){
+      const known=art.get(id);
+      if(known)result[id]=known;else missing.add(id);
+    }
+    if(missing.size){
+      const url=HOME+'api/song/detail/?ids='+encodeURIComponent('['+[...missing].join(',')+']');
+      const data=await http.fetchJson(url,{headers:headers(),timeoutMs:4600});
+      for(const song of Array.isArray(data?.songs)?data.songs:[]){
+        const id=String(song?.id);
+        if(!missing.has(id))continue;
+        let picture;
+        try{picture=new URL(song?.album?.picUrl||song?.al?.picUrl);}catch{continue;}
+        if(!/^https?:$/.test(picture.protocol)||picture.port||picture.username||picture.password||
+           !/^(?:[a-z0-9-]+\.)*music\.126\.net$/i.test(picture.hostname))continue;
+        picture.protocol='https:';
+        result[id]=picture.href;art.set(id,picture.href);
+      }
+    }
+    return {covers:result};
+  }
+
   async function detail(payload) {
+    if(Array.isArray(payload?.ids))return covers(payload.ids);
     const id = String(payload?.id || '').replace(/\D/g, '');
     if (!id) throw new MusicError('缺少歌曲 ID', { code: ERROR_CODES.INVALID_INPUT });
+    const known=art.get(id);
+    if(known)return {picUrl:known};
     const url = `https://music.163.com/api/song/detail/?id=${id}&ids=%5B${id}%5D`;
     const data = await http.fetchJson(url, { headers: headers(), timeoutMs: 8000 });
     const picUrl = data?.songs?.[0]?.album?.picUrl;

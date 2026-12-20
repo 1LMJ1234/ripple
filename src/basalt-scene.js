@@ -203,27 +203,28 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER, heat ? target.fbo : null);
         gl.drawBuffers(heat ? [gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1] : [gl.BACK]);
         gl.viewport(0,0,heat?tw:w,heat?th:h);
-        gl.depthMask(true);
+        // Only the heat pass owns its depth texture. Its camera and geometry
+        // are fixed between mesh/lens changes. The flakes use the main buffer.
+        const travel=p.story?.travel||0;
+        const reuseDepth = heat && target.quality === quality && target.aspect === aspect && target.travel===travel;
+        gl.depthMask(!reuseDepth);
         gl.clearColor(0,0,0,1);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.clear(gl.COLOR_BUFFER_BIT | (reuseDepth ? 0 : gl.DEPTH_BUFFER_BIT));
         gl.disable(gl.CULL_FACE);
         gl.disable(gl.BLEND);
-        gl.disable(gl.DEPTH_TEST);
-        const sky = programs.sky;
-        gl.useProgram(sky.handle);
-        set(sky,'uTime',state.time);
-        set(sky,'uAspect',aspect);
-        fullscreen();
-
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
         const land = programs.land;
         gl.useProgram(land.handle);
         setCamera(land,aspect);
         set(land,'uFlow',state.flow);
+        set(land,'uCrest',p.crest||0);
+        gl.uniform4f(uniform(land,'uFork'),p.story?.lead||0,travel,p.story?.encore||0,p.story?.wake||0);
         set(land,'uCrust',p.crust);
         set(land,'uSeams',p.seams);
-        set(land,'uMusicMid',state.mid);
+        const {wind=0,fine=0,bank=0}=p.current||{};
+        set(land,'uShear',wind);
+        gl.uniform2f(uniform(land,'uFurnace'),bank,fine);
         set(land,'uIntensity',.69+.31*p.intensity);
         set(land,'uFine',[.72,.92,1][level]);
         const pulse = state.pulse;
@@ -236,7 +237,17 @@
           else gl.drawArrays(gl.TRIANGLES,0,mesh.count);
           draws++;
         }
+        // At far depth the sky shader only shades gaps in the silhouette.
+        const sky = programs.sky;
+        gl.useProgram(sky.handle);
+        set(sky,'uTime',state.time);
+        set(sky,'uCrest',p.crest||0);
+        set(sky,'uAspect',aspect);
+        fullscreen();
         if (heat) {
+          target.quality = quality;
+          target.aspect = aspect;target.travel=travel;
+          gl.depthMask(true);
           gl.bindFramebuffer(gl.FRAMEBUFFER,null);
           gl.drawBuffers([gl.BACK]);
           gl.viewport(0,0,w,h);
@@ -248,7 +259,7 @@
             gl.bindTexture(gl.TEXTURE_2D,target.textures[i]);
             gl.uniform1i(uniform(post,name),i);
           }
-          set(post,'uTime',state.time);
+          set(post,'uTime',state.time+fine*.91);
           set(post,'uAspect',aspect);
           set(post,'uHeat',p.heat);
           fullscreen();
@@ -258,7 +269,6 @@
           const flakes = programs.flakes, mesh = meshes[3];
           gl.useProgram(flakes.handle);
           setCamera(flakes,aspect);
-          set(flakes,'uHigh',state.high);
           gl.bindVertexArray(mesh.vao);
           gl.bindBuffer(gl.ARRAY_BUFFER,instances);
           gl.bufferSubData(gl.ARRAY_BUFFER,0,instanceData,0,count*9);
@@ -402,7 +412,7 @@
       ctx.fillStyle=`rgb(${Math.round(63+184*heat)} ${Math.round(49+120*heat)} ${Math.round(49+19*heat)})`;
       ctx.beginPath();ctx.moveTo(-.92,.31);ctx.lineTo(-.51,-.55);ctx.lineTo(.67,-.33);ctx.lineTo(1,.18);ctx.lineTo(.21,.64);ctx.closePath();ctx.fill();
       if (heat > .2) {
-        ctx.strokeStyle=`rgba(255,192,102,${Math.min(1,heat*(.72+.28*state.high))})`;
+        ctx.strokeStyle=`rgba(255,192,102,${Math.min(1,heat*.86)})`;
         ctx.lineWidth=.16;ctx.beginPath();ctx.moveTo(-.51,-.55);ctx.lineTo(.67,-.33);ctx.lineTo(1,.18);ctx.stroke();
       }
       ctx.restore();
@@ -417,15 +427,30 @@
     if (mesh && (!plate || key!==plateKey)) { rasterPlate(p.width,p.height,crust,seams,intensity,mesh);plateKey=key; }
     if (plate) {
       ctx.drawImage(plate,0,0,p.width,p.height);
-      const flow=state.flow*3.8;
+      const flow=state.flow;
       for(let i=1;i<visibleRiver.length;i++){
         const a=visibleRiver[i-1], b=visibleRiver[i];
         if(b.d-a.d>.8)continue;
-        const brightness=(.5+.5*Math.sin(b.d*.81+flow))**9*(.28+state.mid*.13)*p.intensity;
+        const parcel=Math.sin(b.d*2.39+flow)*Math.sin(b.d*3.82-flow*.74-(p.current?.wind||0));
+        const brightness=(.32+.31*parcel+.86*(p.crest||0))*.54*p.intensity;
         if(brightness<.025)continue;
         ctx.strokeStyle=`rgba(255,174,69,${brightness})`;
-        ctx.lineWidth=Math.max(.8,3-b.d*.07);
-        ctx.beginPath();ctx.moveTo(a.x*p.width,a.y*p.height);ctx.lineTo(b.x*p.width,b.y*p.height);ctx.stroke();
+        ctx.lineWidth=Math.max(.8,3-b.d*.07)*(1+5*(p.crest||0));
+        const rise=p.story?.travel||0,merge=p.story?.encore||0;
+        const size=p.height/(11+b.d),channel=rise*clamp(1.31-Math.abs(5.4-b.d)/3.8);
+        if(channel>.01){
+          ctx.lineWidth=.54*size*channel;
+          ctx.strokeStyle='#181723';
+          ctx.beginPath();ctx.moveTo(a.x*p.width,a.y*p.height);ctx.lineTo(b.x*p.width,b.y*p.height);ctx.stroke();
+          ctx.strokeStyle='rgba(255,161,61,'+(.48+.39*merge)+')';
+          ctx.lineWidth=size*.33*rise;
+          for(const sign of [-1,1]){
+            const offset=sign*channel*size;
+            ctx.beginPath();ctx.moveTo(a.x*p.width+offset,a.y*p.height);ctx.lineTo(b.x*p.width+offset,b.y*p.height);ctx.stroke();
+          }
+        }else{
+          ctx.beginPath();ctx.moveTo(a.x*p.width,a.y*p.height);ctx.lineTo(b.x*p.width,b.y*p.height);ctx.stroke();
+        }
       }
     }
     else waiting(ctx,p);

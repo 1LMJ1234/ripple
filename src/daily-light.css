@@ -1,0 +1,202 @@
+/* The artwork is the source of color. Transparent layers never capture controls. */
+#dailyLight {
+  position:absolute; inset:0; width:100%; height:100%; z-index:1;
+  pointer-events:none; border-radius:inherit;
+}
+#dailyLight[hidden], #dailyLightToggle[hidden] {display:none!important;}
+.player-stage[data-tide="full"] {touch-action:none;}
+#dailyLightToggle .ui-glyph { width:21px; height:21px; }
+#dailyLightToggle[data-flow="full"] {color:var(--accent);}
+#dailyLightToggle[data-flow="off"] .ui-glyph {opacity:.45;}
+#dailyLightToggle[data-flow="still"] .ui-glyph path:last-child {opacity:0;}
+#playerView #miniLyric .instrumental-trace {display:none}
+#playerView .player-stage[data-tide="full"] #miniLyric .instrumental-note{display:none}
+#playerView .player-stage[data-tide="full"] #miniLyric .instrumental-trace{
+  display:flex;align-items:center;gap:clamp(12px,1.8vw,22px);max-width:min(95%,435px);
+  height:clamp(42px,7.3vh,68px);letter-spacing:.12em;color:var(--text-primary);
+}
+#playerView #miniLyric .instrumental-trace b{
+  flex:none;font:400 clamp(18px,1.73vw,26px)/1.5 "Ripple Paper Serif",serif;
+}
+#playerView #miniLyric .instrumental-trace canvas {
+  flex:auto;min-width:0;width:0;height:100%;pointer-events:none;
+  mask-image:linear-gradient(to right,transparent,black 6% 88%,transparent);
+}
+.player-stage[data-tide] #coverWrap .cover-aura {
+  background:radial-gradient(ellipse at 12% 15%, rgb(var(--daily-key) / .79),transparent 70%),
+    radial-gradient(ellipse at 81% 81%, rgb(var(--daily-foil) / .63),transparent 69%);
+  border-radius:35%; opacity:.69; filter:blur(42px);
+}
+.player-stage[data-tide] #coverWrap::after {
+  border:1px solid rgb(var(--daily-key) / .22);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),inset -2px -2px 2px rgb(var(--daily-foil) / .12),
+    0 16px 40px -17px rgb(var(--daily-key) / .27);
+}
+.player-stage[data-tide] .transport.glass {
+  --tide-reflex:linear-gradient(117deg,rgb(var(--daily-key) / .1),transparent 38%,rgb(var(--daily-foil) / .055));
+}
+html[data-theme] body.mat-liquid .player-stage[data-tide] .transport.glass::after {
+  background-image:var(--tide-reflex);
+}
+:root[data-theme="light"] .player-stage[data-tide] #coverWrap .cover-aura {opacity:.42;}
+:root[data-theme="light"] .player-stage[data-tide] .transport.glass {--tide-reflex:linear-gradient(135deg,rgb(255 255 255 / .15),rgb(var(--daily-key) / .09));}
+.player-stage[data-tide="still"] #coverWrap .cover-aura {opacity:.34;}
+/* The edge picks up both cover colors, leaving the artwork itself unobstructed. */
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] #cover::before {
+  background:
+    radial-gradient(ellipse 40% 64% at var(--room-light-x) 0%,rgb(255 255 255 / .82),transparent),
+    radial-gradient(ellipse 65% 58% at calc(100% - var(--room-light-x)) 100%,rgb(var(--daily-foil) / .73),transparent),
+    linear-gradient(var(--room-light-angle),rgb(var(--daily-key) / .72),rgb(255 255 255 / .06) 51%,rgb(0 0 0 / .21));
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .track-copy .source-label {
+  font-size:clamp(11px,.96vw,13px); letter-spacing:.16em; line-height:1.45;
+  color:var(--text-secondary); overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .track-copy .track-identity {
+  font-size:clamp(13px,1.22vw,16px);
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .transport .timeline-row :is(#currentTime,#duration),
+html[data-theme] body[data-single-mode="standard"] #playerView .transport #volumeValue {
+  font-variant-numeric:tabular-nums; font-size:12px; font-weight:550;
+}
+@media(min-width:970px){
+  html[data-theme] body .sidebar .nav-item > span:not(.nav-icon):not(.nav-count) {font-size:13px;}
+}
+@media (forced-colors:active) {#dailyLight {display:none;}}
+html[data-theme] body #playerView :is(#dailySound,#dailyRoomToggle) {display:none;}
+html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView {
+  --room-tools-width:251px;
+}
+html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView #dailySound {
+  display:inline-flex; gap:7px; width:auto; padding:0 10px 0 13px; font-size:12px; white-space:nowrap;
+  border-radius:22px 9px 9px 22px;
+  color:var(--text); background:linear-gradient(130deg,rgba(var(--ink-rgb),.09),rgba(var(--ink-rgb),.015));
+  box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.095),inset 0 1px 0 rgba(255,255,255,.16);
+}
+#dailySound .ui-glyph {width:17px;height:17px;}
+#dailySound[data-live="true"] .ui-glyph {color:var(--accent);}
+#dailySound:hover {filter:brightness(1.12);}
+html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView #dailyRoomToggle {
+  display:inline-flex; justify-content:center; align-items:center;
+  margin-left:-6px; padding:0; width:31px; min-width:31px; border-radius:9px 22px 22px 9px;
+  color:var(--text);background:linear-gradient(139deg,rgba(var(--ink-rgb),.094),rgba(var(--ink-rgb),.024));
+  box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.09),inset 0 1px rgba(255,255,255,.14);
+}
+#dailyRoomToggle .ui-glyph {width:16px;height:16px;margin-right:2px;stroke-width:2;}
+#dailyRoomToggle[aria-expanded="true"] .ui-glyph {rotate:180deg;color:var(--accent)}
+@media(max-width:970px) {
+  html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView {--room-tools-width:216px;}
+  html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView #dailySound {padding:0;width:38px;}
+  #dailySound span {display:none;}
+}
+
+/* Keep the music visible during a comparison. Tint the nested rims with the
+   actual cover colours, independent of the theme's text and selection ink. */
+#dailyRooms {
+  --orbit-ink:rgb(var(--daily-key,105 182 241));
+  --orbit-rim:rgb(var(--daily-foil,234 180 100));
+  position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:12px;
+  border-radius:23px; color:var(--text-primary);border:1px solid var(--border-subtle);
+  background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--orbit-ink) 12%,transparent),transparent 67%),
+    radial-gradient(ellipse at 96% 110%,color-mix(in srgb,var(--orbit-rim) 7%,transparent),transparent 60%),
+    color-mix(in srgb,var(--bg-raised) 97%,transparent);
+  box-shadow:0 16px 56px -18px #0007,inset 0 1px #fff3,inset 0 -1px rgba(var(--ink-rgb),.06);
+  transform-origin:var(--popup-x,75%) 0;
+}
+#dailyRooms header {display:flex;align-items:center;gap:9px;margin:0 4px 7px 5px;font-size:14px;}
+#dailyRooms header span {color:var(--text-secondary);font-size:12px;flex:auto;}
+#dailyRooms button {font:inherit;color:inherit;cursor:pointer;background:none;border:0;}
+#dailyRooms [data-restore],#dailyRooms [data-more] {padding:5px 8px;font-size:13px;border-radius:10px;color:var(--accent);}
+#dailyRooms [data-more] {margin-top:8px;width:100%;padding:8px;}
+#dailyRooms button:disabled {opacity:.52;cursor:default}
+#dailyRooms>div {display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#dailyRooms [data-space-choice] {
+  position:relative;overflow:hidden;display:grid;gap:1px;justify-items:center;
+  border:1px solid var(--border-subtle);border-radius:15px;padding:7px 0 8px;font-size:13px;line-height:1.5;
+}
+#dailyRooms [data-space-choice] small {color:var(--text-secondary);font-size:12px;}
+#dailyRooms button:enabled:hover {background-color:rgba(var(--ink-rgb),.056);}
+#dailyRooms [data-space-choice] .sound-room-mark {height:34px;width:56px;display:block;
+  color:color-mix(in srgb,var(--room-color) 84%,var(--text-primary))}
+#dailyRooms [data-space-choice][aria-pressed=true] {
+  background:radial-gradient(70% 65% at 50% 0%,color-mix(in srgb,var(--room-color) 22%,transparent),transparent),
+    linear-gradient(148deg,color-mix(in srgb,var(--room-color) 12%,transparent),transparent);
+  border-color:color-mix(in srgb,var(--room-color) 66%,transparent);
+  box-shadow:inset 0 1px #fff2;
+}
+#dailyRooms [data-space-choice][aria-pressed=true] .sound-room-mark {filter:drop-shadow(0 0 6px color-mix(in srgb,var(--room-color) 69%,transparent))}
+#dailyRooms [data-space-choice] b {font-size:14px;font-weight:570}
+#dailyRooms [data-space-choice]:enabled:hover {background-color:color-mix(in srgb,var(--room-color) 9%,transparent)}
+#dailyRooms button:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
+#dailyRooms[data-compact=true]:popover-open {display:flex;align-items:center;padding:8px;gap:7px;border-radius:19px;}
+#dailyRooms[data-compact=true] header {order:1;margin:0;}
+#dailyRooms[data-compact=true] > div {flex:1;}
+#dailyRooms[data-compact=true] :is(header strong,header span,small) {display:none;}
+#dailyRooms[data-compact=true] [data-space-choice] {display:flex;align-items:center;justify-content:center;gap:2px;padding:6px 0;border-radius:12px;}
+#dailyRooms[data-compact=true] [data-space-choice] .sound-room-mark {width:34px;height:26px}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.comfort-motion,.reduced-motion) #dailyRooms:popover-open {animation:quick-rooms .21s cubic-bezier(.19,.82,.3,1);}
+  body:not(.comfort-motion,.reduced-motion) #dailyRooms [aria-pressed=true] .sound-room-mark {animation:room-open .5s cubic-bezier(.17,.73,.25,1)}
+  body:not(.comfort-motion,.reduced-motion) #dailyRoomToggle .ui-glyph{transition:rotate .28s cubic-bezier(.22,.87,.23,1)}
+}
+@keyframes quick-rooms {from {opacity:.18;transform:translateY(-4px) scale(.955);}}
+
+/* Use the album's light on the rim and the transport. The words stay on
+   a quiet surface and retain their normal theme contrast. */
+html[data-theme] body[data-single-mode="standard"][data-playback-view="single"]:not(.wallpaper-layer-only) #playerView .player-stage[data-tide] {
+  --album-halo:rgb(var(--daily-key) / .18);
+  --album-rim:rgb(var(--daily-foil) / .12);
+}
+html[data-theme=light] body[data-single-mode="standard"][data-playback-view="single"]:not(.wallpaper-layer-only) #playerView .player-stage[data-tide] {
+  --album-halo:rgb(var(--daily-key) / .125);
+  --album-rim:rgb(var(--daily-foil) / .085);
+}
+html[data-theme] body[data-single-mode="standard"][data-playback-view="single"]:not(.wallpaper-layer-only) #playerView .player-stage[data-tide]::before{
+  background:
+    radial-gradient(ellipse 49% 60% at 16% 46%,var(--album-halo),transparent 87%),
+    radial-gradient(ellipse 51% 34% at 92% 88%,var(--album-rim),transparent 91%),
+    radial-gradient(ellipse var(--room-light-spread) 78% at var(--room-light-x) calc(var(--room-light-y) + 6%),var(--stage-key),transparent 86%),
+    radial-gradient(ellipse 66% 56% at calc(100% - var(--room-light-x)) 84%,var(--stage-bounce),transparent 90%),
+    linear-gradient(var(--room-light-angle),transparent 40%,var(--surface-shade));
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .track-copy h1 {
+  font-weight:580;letter-spacing:-.018em;
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] #trackTitle[data-lettering=display] {
+  font-family:"Ripple Paper Serif","Ripple WenKai","Microsoft YaHei UI",sans-serif;
+  font-size:1.09em;letter-spacing:.053em;font-weight:400;line-height:1.19;
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .track-copy .source-label{
+  letter-spacing:.105em;font-weight:540;color:color-mix(in srgb,var(--text-primary) 28%,var(--text-secondary));
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .track-copy .track-identity {
+  font-size:clamp(14px,1.3vw,17px);line-height:1.55;
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] #trackArtist{
+  font-weight:550;letter-spacing:.012em;
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .transport #play {
+  --key-relief:inset 0 1px 1px var(--key-rim),inset 0 -2px 2px var(--key-shade),
+    0 2px 1px var(--surface-contact),0 5px 10px var(--surface-cast),
+    0 0 22px var(--album-rim);
+}
+html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] .transport #play:enabled:is(:hover,:focus-visible) {
+  --key-relief:inset 0 1px 1px var(--key-rim),inset 0 -2px 2px var(--key-shade),
+    0 3px 2px var(--surface-contact),0 6px 14px var(--surface-cast),0 0 26px rgb(var(--daily-foil) / .31);
+}
+html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView :is(#dailySound,#dailyRoomToggle)[data-space] {
+  --tool-tint:var(--room-color,var(--accent));
+  background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--tool-tint) 17%,transparent),transparent 78%),
+    linear-gradient(146deg,rgba(var(--ink-rgb),.081),rgba(var(--ink-rgb),.018));
+  color:var(--text-primary);font-size:13px;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-tint) 20%,transparent),inset 0 1px 1px #ffffff30
+}
+#playerView #dailySound[data-live=true] svg,#playerView #dailyRoomToggle[aria-expanded=true] svg {color:var(--tool-tint)}
+@media(min-width:971px){
+  html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView .room-toolbar button {font-size:13px;}
+  html[data-theme] body.lite[data-view="player"][data-playback-view="single"][data-single-mode="standard"] #playerView {--room-tools-width:262px}
+  html[data-theme] body[data-single-mode="standard"] #playerView .transport .timeline-row :is(#currentTime,#duration) {font-size:13px;}
+}
+@media(max-width:970px){
+  html[data-theme] body[data-single-mode="standard"] #playerView .player-stage[data-tide] #trackTitle[data-lettering=display]{letter-spacing:.025em}
+}

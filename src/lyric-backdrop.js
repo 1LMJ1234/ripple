@@ -4,6 +4,7 @@
   const width=448,height=280,duration=640;
   const images=new Map();
   let surface, light, base, incoming, sample, requested, shown, changeAt=null;
+  let lastFrame=0,reach=0,depth=0,direction=0;
 
   function setup() {
     surface=document.createElement('div');
@@ -28,6 +29,7 @@
     images.set(src,entry);
     if (images.size>8) images.delete(images.keys().next().value);
     image.decoding='async';
+    if(src.startsWith('stream://catalog/cover/'))image.crossOrigin='anonymous';
     const finish=ready=>{
       entry.image=ready?image:null;
       entry.pending=false;
@@ -83,9 +85,10 @@
   function frame(host,mode,src,palette,now,visual) {
     if (!host) {
       if (surface?.isConnected) surface.remove();
+      lastFrame=0;
       return;
     }
-    const {time,arrival,quiet,lightTheme,energy}=visual;
+    const {time,arrival,quiet,lightTheme,energy,field,passage}=visual;
     if (!surface) setup();
     if (surface.parentNode!==host) host.prepend(surface);
     if (surface.dataset.mode!==mode) surface.dataset.mode=mode;
@@ -108,10 +111,19 @@
       else incoming.style.opacity=amountAt(now).toFixed(3);
     }
     const phase=quiet?0:Math.max(0,time);
-    surface.style.setProperty('--wash-x',(Math.sin(phase*.085)*3.2).toFixed(2)+'%');
-    surface.style.setProperty('--wash-y',(Math.sin(phase*.057)*2.1).toFixed(2)+'%');
-    light.style.opacity=(quiet?.46:.43+Math.max(0,Math.min(1,arrival))*.17+energy*.12).toFixed(3);
+    const attack=quiet||!lastFrame?1:1-Math.exp(-Math.max(0,now-lastFrame)*.0041);
+    lastFrame=now;
+    const fieldOn=field?.active&&!quiet;
+    reach+=((fieldOn?field.width*field.intensity:0)-reach)*attack;
+    depth+=((fieldOn?field.depth*field.intensity:0)-depth)*attack;
+    direction+=((fieldOn?field.yaw:0)-direction)*attack;
+    const rise=quiet?0:passage?.lift||0;
+    const x=Math.sin(phase*.085)*(3.2+reach*1.7)+direction*1.56;
+    const y=Math.sin(phase*.057)*(2.1+depth*1.75)-rise*1.35;
+    surface.style.setProperty('--wash-x',x.toFixed(2)+'%');
+    surface.style.setProperty('--wash-y',y.toFixed(2)+'%');
+    light.style.opacity=(quiet?.46:.43+Math.max(0,Math.min(1,arrival))*.17+energy*.12+rise*.21).toFixed(3);
   }
 
-  window.LyricBackdrop={frame,animating:()=>Boolean(surface?.isConnected&&changeAt!==null)};
+  window.LyricBackdrop={frame,artwork:src=>{want(src);return images.get(src)?.image;},animating:()=>Boolean(surface?.isConnected&&changeAt!==null)};
 })();

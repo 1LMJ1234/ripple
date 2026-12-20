@@ -6,7 +6,7 @@
   const homes=new Map();
   let fitDeck=()=>{};
   const current=()=>state.tracks[state.current];
-  const route=()=>{const s=MusicSpace.inspect();return {view:s.view,mode:s.mode,style:s.style};};
+  const route=()=>({view:MusicSpace.view,mode:MusicSpace.mode,style:MusicSpace.style});
   const quiet=()=>!motionAllowed()||document.hidden;
   function holdVinylArtwork(){
     const deck=window.RecordPlayer3D;
@@ -147,6 +147,7 @@
   function init(){
     if(ready)return;ready=true;
     $('.room-toolbar').insertAdjacentHTML('beforeend','<button type="button" id="spaceMenu" aria-haspopup="dialog" aria-controls="studioMenu" aria-expanded="false"><span id="spaceMenuLabel">音乐空间</span><i class="button-chevron" aria-hidden="true"></i></button>');
+    window.SceneRegistry.installSteps();
     const stage=$('#performanceStage');stage.insertAdjacentHTML('beforeend','<aside class="stage-record"><img id="stageRecordArt" alt="正在演出的歌曲封面"><div><small>ON STAGE</small><strong id="stageRecordTitle"></strong><span id="stageRecordArtist"></span></div></aside><small id="stageSection"></small>');
     $('#performanceExit').onclick=back;$('#performanceRead').onclick=()=>readLyrics();
     const reading=document.createElement('aside');reading.id='readingRecord';reading.innerHTML='<div class="reading-sleeve"><img id="readingRecordArt" alt="歌词所属歌曲的封面"></div><small>THE LYRIC ROOM</small><h2 id="readingRecordTitle"></h2><p id="readingRecordArtist"></p>';

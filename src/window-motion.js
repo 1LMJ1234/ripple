@@ -2,8 +2,10 @@
 (() => {
   'use strict';
   let pending=null, animation=null, rimMotion=null, surface=null, particleLayer=null, returning=null, companionTarget=null;
+  let previewing=false;
   function reset(restore=false){
     if(!pending)return;
+    previewing=false;
     const target=surface?.firstElementChild||companionTarget;
     if(restore&&target&&!document.hidden&&!returning){
       rimMotion?.cancel();rimMotion=null;
@@ -20,8 +22,9 @@
     if(particleLayer)document.body.append(particleLayer);
     particleLayer=null;surface?.remove();surface=null;companionTarget=null;
   }
-  function exit(kind='close'){
+  function exit(kind='close',preview=false){
     window.EntryChime?.stop();
+    if(!preview)previewing=false;
     if(returning)reset();
     if(pending)return pending;
     const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden||
@@ -31,16 +34,22 @@
     const companion=document.body.dataset.companion;
     const target=document.querySelector(companion==='mini'?'#card':companion==='desktop'?'#lyricShell':'.app-shell');
     if(!target)return Promise.resolve(false);
-    const bounds=target?.getBoundingClientRect();
     const minimizing=kind==='minimize';
-    const duration=companion?365:minimizing?450:575;
+    const bounds=companion||minimizing?target.getBoundingClientRect():{x:0,y:0,width:innerWidth,height:innerHeight};
+    const duration=companion?365:minimizing?450:690;
     const count=companion?Math.round(Math.min(330,Math.max(120,bounds.width*bounds.height/450)))
       :Math.round(Math.min(2320,1250+bounds.width*bounds.height/1900)*(minimizing?.87:1));
     const anchor={x:innerWidth*.5,y:innerHeight-12};
     window.EntryMotion?.cancel();
     window.ParticleMotes?.clear();
     if(minimizing)window.ParticleMotes?.gather(target,{count,anchor,duration});
-    else window.ParticleMotes?.scatterExit(bounds,{count,duration});
+    else{
+      const targets=companion?[]:Array.from(document.querySelectorAll(
+        '.brand,.sidebar .nav-item,.view.active :is(#coverWrap,#trackTitle,#miniLyric,.transport,#focusLyric,.feature-play,.browse-poster,.online-row,.track-row),.sound-field,#effectPanel h2'
+      )).slice(0,42).filter(n=>n.checkVisibility({opacityProperty:true,visibilityProperty:true}))
+        .map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight);
+      window.ParticleMotes?.scatterExit(bounds,{count,duration,fullWindow:!companion,targets:targets.slice(0,30)});
+    }
     const timing={duration,easing:'linear',fill:'forwards'};
     if(companion){
       companionTarget=target;
@@ -56,13 +65,16 @@
       surface.append(veil,rim);document.body.append(surface);
       particleLayer=document.getElementById('moteLayer');if(particleLayer)surface.append(particleLayer);
       surface.showPopover();
-      const opacity=minimizing?.48:.99;
-      animation=veil.animate([{opacity:0},{opacity:opacity*.16,offset:.28},{opacity:opacity*.76,offset:.66},{opacity,offset:.96},{opacity}],timing);
-      rimMotion=rim.animate([
+      // Only seal the last frames after the granular mask has passed. Earlier
+      // in the sweep the unreleased parts of the player keep their contrast.
+      animation=veil.animate(minimizing
+        ?[{opacity:0},{opacity:.08,offset:.28},{opacity:.36,offset:.66},{opacity:.48}]
+        :[{opacity:0},{opacity:.04,offset:.48},{opacity:.22,offset:.71},{opacity:1,offset:.86},{opacity:1}],timing);
+      if(minimizing)rimMotion=rim.animate([
         {opacity:0,transform:'scale(1)'},
         {opacity:.82,transform:'scale(.995)',offset:.23},
-        {opacity:.42,transform:minimizing?'translateY(5vh) scale(.97,.86)':'scale(.945,.91)',offset:.62},
-        {opacity:0,transform:minimizing?'translateY(27vh) scale(.56,.36)':'scale(.76,.67)'}
+        {opacity:.42,transform:'translateY(5vh) scale(.97,.86)',offset:.62},
+        {opacity:0,transform:'translateY(27vh) scale(.56,.36)'}
       ],timing);
     }
     let deadline;
@@ -70,14 +82,32 @@
       .finally(()=>clearTimeout(deadline));
     return pending;
   }
-  window.WindowMotion={exit,reset,inspect:()=>({pending:!!pending,returning:!!returning,animations:Number(!!animation),opacity:surface?Number(getComputedStyle(surface.firstElementChild).opacity):null})};
+  async function previewExit(){
+    if(pending)return;
+    const task=exit('close',true);
+    if(!pending)return;
+    previewing=true;
+    await task;
+    if(previewing&&pending===task)reset(true);
+  }
+  window.addEventListener('keydown',event=>{
+    if(previewing&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();reset();}
+  },true);
+  window.addEventListener('pointerdown',()=>{if(previewing)reset();},true);
+  window.WindowMotion={exit,previewExit,reset,cancelRange,inspect:()=>({pending:!!pending,previewing,returning:!!returning,animations:Number(!!animation),opacity:surface?Number(getComputedStyle(surface.firstElementChild).opacity):null})};
   const rangeSelector='input[type=range]';
   let rangeGesture=null;
+  function cancelRange(input){
+    if(rangeGesture?.input!==input)return;
+    rangeGesture.cancelled=true;
+    delete input.dataset.rangeDrag;
+    window.ParticleMotes?.endRange(input,false);
+  }
   function finishRange(event,commit=false){
     if(!rangeGesture||(event&&event.pointerId!==rangeGesture.id))return;
-    const {input}=rangeGesture;rangeGesture=null;
+    const {input,cancelled}=rangeGesture;rangeGesture=null;
     delete input.dataset.rangeDrag;
-    window.ParticleMotes?.endRange(input,commit);
+    if(!cancelled)window.ParticleMotes?.endRange(input,commit);
   }
   document.addEventListener('pointerdown',event=>{
     const input=event.target;
@@ -88,6 +118,7 @@
     window.ParticleMotes?.beginRange(input);
   },{capture:true,passive:true});
   document.addEventListener('input',event=>{
+    if(rangeGesture?.input===event.target&&rangeGesture.cancelled)return;
     if(event.isTrusted&&event.target.matches?.(rangeSelector))window.ParticleMotes?.trail(event.target);
   });
   document.addEventListener('change',event=>{

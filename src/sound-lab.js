@@ -1,42 +1,294 @@
 (() => {
   'use strict';
   const C=SoundLabCore;
-  let prefs=C.normalize(),graph=null,dialog,ready=false,opened=false,frame=0,last=0,paints=0,returnFocus,auditionTimer=0,saveTimer=0,writes=0,previous=null,lastEdit=0,compared=false;
+  let prefs=C.normalize(),graph=null,dialog,ready=false,opened=false,frame=0,last=0,paints=0,returnFocus,auditionTimer=0,saveTimer=0,writes=0;
+  let previous=null,compared=false,edit=null,rangeGesture=null;
   try{prefs=C.normalize(JSON.parse(localStorage.getItem('ripple-sound-lab')||'{}'));}catch{}
   const $l=s=>dialog.querySelector(s),buffers=C.positions.map(()=>new Float32Array(256));
-  const units={yaw:'°',balance:'%',detail:'%',intensity:'%',depth:'%',width:'%',center:'%',sub:'%',ambience:'%',spread:'%',bass:'%',clarity:'%',warmth:'%',night:'%',vocalReduce:'%',vocalFocus:'%'};
-  const slider=(key,label,help='',min=0,max=100)=>`<label class="sound-slider"><span>${label}</span><output data-sound-out="${key}"></output><input aria-label="${label}" type="range" min="${min}" max="${max}" data-sound="${key}">${help?`<small>${help}</small>`:''}</label>`;
-  function attach(input,output){if(graph)return;graph=C.create(state.audioContext);input.connect(graph.input);graph.output.connect(output);graph.configure(prefs);}
-  function flush(){clearTimeout(saveTimer);saveTimer=0;try{localStorage.setItem('ripple-sound-lab',JSON.stringify(prefs));writes++;}catch{window.SoundMemoryUI?.notice('调音已生效，但本地保存失败，请检查可用空间。');}}
-  function set(change,remember=true){if(remember){const now=performance.now();if(!previous||now-lastEdit>450||compared)previous=C.normalize(prefs);lastEdit=now;compared=false;}prefs=C.normalize({...prefs,...change});clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);graph?.configure(prefs);if(!prefs.enabled||!prefs.surround||prefs.intensity===0)stopAudition();sync();animate();}
-  function compare(){if(!previous)return;const next=C.normalize(prefs);set(previous,false);previous=next;compared=!compared;sync();}
-  function stopAudition(){clearTimeout(auditionTimer);auditionTimer=0;graph?.stopAudition();if(ready)$l('#soundAuditionStatus').textContent=prefs.enabled&&prefs.surround&&prefs.intensity>0?'点按声道可听到短促测试音；不会暂停或替换歌曲。':'开启环绕后可逐声道试听。';}
-  function applyPreset(id){const p=C.preset(id);if(p)set({enabled:true,...p});}
-  function sync(){
-    if(!ready)return;
-    const comparison=$l('#soundCompare');if(comparison){comparison.disabled=!previous;comparison.textContent=compared?'返回调整后':'对比上一版';comparison.setAttribute('aria-pressed',String(compared));}
-    $l('#soundLabToggle').textContent=prefs.enabled?'旁路对比':'启用调音';$l('#soundLabToggle').setAttribute('aria-pressed',String(prefs.enabled));
-    for(const e of dialog.querySelectorAll('[data-sound]')){const key=e.dataset.sound;if(e.type==='checkbox')e.checked=prefs[key];else e.value=prefs[key];}
-    for(const e of dialog.querySelectorAll('[data-sound-out]'))e.textContent=prefs[e.dataset.soundOut]+(units[e.dataset.soundOut]||'');
-    for(const e of dialog.querySelectorAll('[data-ear]'))e.value=prefs[e.dataset.ear][Number(e.dataset.band)];
-    for(const e of dialog.querySelectorAll('[data-ear-out]'))e.textContent=prefs[e.dataset.earOut][Number(e.dataset.band)]+' dB';
-    for(const e of dialog.querySelectorAll('[data-sound-preset]')){const p=C.preset(e.dataset.soundPreset);e.setAttribute('aria-pressed',String(C.effectKeys.every(k=>p[k]===prefs[k])));}
-    $l('#soundGraphNote').textContent=prefs.enabled?(prefs.surround?'5.1 虚拟扬声器 · HRTF 耳机声场':'立体声调音 · 环绕未开启'):'实验室旁路 · 保留其他已启用的音效与均衡器';
-    $l('#soundSurroundControls').disabled=!prefs.surround;
-    $l('#soundLegacy').hidden=state.audioFx==='off';
-    $l('#soundLegacyText').textContent='正在叠加音色：'+(AUDIO_FX_DEFS[state.audioFx]||'其他音效');
-    const a=state.audioContext;$l('#soundDeviceInfo').textContent=a?`处理采样率 ${a.sampleRate} Hz · 输出延迟 ${Number.isFinite(a.outputLatency)&&a.outputLatency>0?Math.round(a.outputLatency*1000)+' ms':'设备未提供'}`:'开始播放后显示设备信息';
-    C.geometry(prefs).forEach((p,i)=>{$l('[data-sound-meter="'+i+'"]').setAttribute('transform',`translate(${300+p.x*180} ${155+p.z*112})`);});
-    $l('#soundListenerHeading').setAttribute('transform',`rotate(${prefs.yaw} 300 155)`);
-    const active=prefs.enabled&&prefs.surround&&prefs.intensity>0;
-    for(const e of dialog.querySelectorAll('[data-sound-audition]'))e.disabled=!active;
-    if(!active)for(const e of dialog.querySelectorAll('[data-sound-meter]')){e.querySelector('circle').style.opacity='.3';e.querySelector('circle').setAttribute('r','9');e.querySelector('[data-sound-value]').textContent='0%';}
-    if(!auditionTimer)$l('#soundAuditionStatus').textContent=active?'点按声道可听到短促测试音；不会暂停或替换歌曲。':'开启环绕后可逐声道试听。';
+  // The order in the gallery is independent of the IDs kept in profiles.
+  const collections=[
+    ['voice','人声',['velvet','deep','vocal','speech']],
+    ['beat','节奏',['club','garage','electronic','ocean','liveBand']],
+    ['instruments','器乐',['blue','strings','acoustic','unplugged','chamber','piano']],
+    ['space','空间',['surroundSeat','vault','cinema','studio','hall','air','open']],
+    ['quiet','舒缓',['tape','calm','night','radio']]
+  ];
+  const catalogue=collections.flatMap(([, ,ids])=>ids);
+  const featured=['surroundSeat','ocean','piano','liveBand','chamber','radio'];
+  const order=[...featured,...catalogue.filter(id=>!featured.includes(id))];
+  // The dialog is mounted once. Its controls and preset recipes
+  // are stable while dragging, even as the audio graph receives every input.
+  let controls,lastWidth,geometry;
+  function label(node,text){if(node.textContent!==text)node.textContent=text;}
+  function prop(node,name,value){if(node[name]!==value)node[name]=value;}
+  function attr(node,name,value){if(node.getAttribute(name)!==String(value))node.setAttribute(name,String(value));}
+  const painted=new WeakMap();
+  function range(node,value){
+    prop(node,'value',String(value));
+    if(painted.get(node)===value)return;
+    painted.set(node,value);
+    const lo=Number(node.min),hi=Number(node.max),position=100*(Number(node.value)-lo)/(hi-lo);
+    const zero=lo<0?100*(-lo)/(hi-lo):0;
+    node.style.setProperty('--lab-from',Math.min(position,zero)+'%');
+    node.style.setProperty('--lab-to',Math.max(position,zero)+'%');
   }
+  function indexControls(){
+    const all=selector=>Array.from(dialog.querySelectorAll(selector));
+    return {
+      fields:all('[data-sound]'),outputs:all('[data-sound-out]'),
+      ears:all('[data-ear]'),earOutputs:all('[data-ear-out]'),
+      presets:all('[data-sound-preset]').map(button=>({button,recipe:C.preset(button.dataset.soundPreset)})),
+      filters:all('[data-preset-filter]'),rooms:all('[data-room]'),tunes:all('[data-tune]'),auditions:all('[data-sound-audition]'),
+      meters:C.positions.map((_,i)=>{
+        const meter=$l('[data-sound-meter="'+i+'"]');
+        return {meter,circle:meter.querySelector('circle'),value:meter.querySelector('[data-sound-value]')};
+      })
+    };
+  }
+  const units={envelope:'%',crossfeed:'%',softness:'%',yaw:'°',balance:'%',detail:'%',intensity:'%',depth:'%',width:'%',center:'%',sub:'%',ambience:'%',diffusion:'%',spread:'%',bass:'%',clarity:'%',warmth:'%',night:'%',vocalReduce:'%',vocalFocus:'%'};
+  let visual=Object.freeze({active:false,width:0,depth:0,yaw:0,diffusion:0});
+  const slider=(key,label,help='',min=0,max=100)=>`<label class="sound-slider"><span>${label}</span><output data-sound-out="${key}"></output><input aria-label="${label}" type="range" min="${min}" max="${max}" data-sound="${key}">${help?`<small>${help}</small>`:''}</label>`;
+  let savedOutputs={},remainingDb=0,stage=null,picker=null;
+  const outputKey='ripple-sound-per-device-v1';
+  try {
+    const data=JSON.parse(localStorage.getItem(outputKey)||'{}');
+    for (const device of Object.keys(C.devices)) {
+      if (data?.[device]?.device===device) savedOutputs[device]=C.normalize(data[device]);
+    }
+  } catch {}
+  const speakerName={neutral:'中性',headphones:'耳机',speakers:'音箱',laptop:'笔记本',bluetooth:'蓝牙耳机'};
+  const suspendsEcho=()=>C.route(prefs,state.audioFx).exclusive;
+  function refresh(){
+    const effective=C.route(prefs,state.audioFx).prefs;
+    const field=C.plan(effective);
+    // A read-only view for the visualizer. No renderer can change EQ through it.
+    visual=Object.freeze({active:field.spatial,width:field.width,depth:field.depth,
+      yaw:field.yaw/90,diffusion:field.diffusion,intensity:effective.intensity/100});
+    if(graph){
+      const upstream=C.eqFilters(state.eqGains);
+      for(const node of state.fxNodes||[]){
+        if(['lowshelf','highshelf','peaking'].includes(node.type))
+          upstream.push([node.type,node.frequency.value,node.gain.value,node.Q.value]);
+      }
+      graph.configure(effective,upstream);
+      remainingDb=graph.inspect().remainingDb;
+    }
+    sync();
+  }
+  function attach(input,output){
+    if(graph)return;
+    graph=C.create(state.audioContext);
+    input.connect(graph.input);graph.output.connect(output);
+    refresh();
+  }
+  function flush(){
+    clearTimeout(saveTimer);saveTimer=0;
+    try{
+      savedOutputs[prefs.device]=C.normalize(prefs);
+      localStorage.setItem('ripple-sound-lab',JSON.stringify(prefs));
+      localStorage.setItem(outputKey,JSON.stringify(savedOutputs));writes++;
+    }catch{window.SoundMemoryUI?.notice('调音已生效，但本地保存失败，请检查可用空间。');}
+  }
+  function set(change,remember=true,gesture=null){
+    const suspended=suspendsEcho(), lastBudget=remainingDb;
+    const next=C.normalize({...prefs,...change});
+    if(remember){
+      // One snapshot per action, including a whole drag or a held arrow key.
+      const changed=Object.keys(change).some(k=>Array.isArray(next[k])
+        ? next[k].some((value,i)=>value!==prefs[k][i]) : next[k]!==prefs[k]);
+      if(!changed)return;
+      if(!gesture||gesture!==edit?.gesture){
+        edit=gesture?{gesture,previous,compared}:null;
+        previous=prefs;
+      }
+      compared=false;
+    }else{
+      if(gesture){
+        // A cancelled field drag also restores the comparison it interrupted.
+        if(gesture!==edit?.gesture)return;
+        previous=edit.previous;compared=edit.compared;
+      }
+      edit=null;
+    }
+    if(next.device!==prefs.device)savedOutputs[prefs.device]=C.normalize(prefs);
+    prefs=next;
+    clearTimeout(saveTimer);saveTimer=setTimeout(flush,120);
+    if(suspended!==suspendsEcho() && state.audioContext)rebuildAudioFx();
+    else refresh();
+    if(Math.abs(lastBudget-remainingDb)>.005)state.playbackEngine?.applyLoudness();
+    if(!prefs.enabled||!prefs.surround||prefs.intensity===0||prefs.mono)stopAudition();
+    animate();
+  }
+  function chooseDevice(device, field=false){
+    if(!Object.hasOwn(C.devices,device))return;
+    const saved=savedOutputs[device];
+    const fresh={...prefs,device,left:C.defaults.left,right:C.defaults.right,yaw:0,balance:0,detail:0,mono:false,crossfeed:C.defaults.crossfeed};
+    if(field&&!saved) fresh.surround=true;
+    if(device===prefs.device){if(field)set({enabled:true,surround:true});return;}
+    if(auditionTimer)stopAudition();
+    set({...saved||fresh,enabled:true});
+    window.SoundMemoryUI?.notice('');
+  }
+  function connectMonitor(){
+    const enabled=opened&&!document.hidden&&!$l('#soundFieldPage').hidden;
+    state.peakGuard?.monitor(enabled);
+    if(enabled)syncSignal();
+  }
+  function syncSignal(){
+    if(!ready)return;
+    const details=graph?.inspect(),guard=state.peakGuard?.inspect();
+    const status=!guard?'待播放':guard.mode==='linked'?'双声道联动限幅':'柔性峰值保护';
+    const sr=state.audioContext?.sampleRate;
+    const value=sr ? (sr/1000)+' kHz' : '待播放';
+    label($l('#soundSignalRate'),value);
+    label($l('#soundSignalGuard'),status+(guard?.reduction>.1?'  −'+guard.reduction.toFixed(1)+' dB':''));
+    const trim=details?.trimDb||0;
+    label($l('#soundSignalGain'),trim<.05?'0.0 dB':'−'+trim.toFixed(1)+' dB');
+    label($l('#soundSignalProfile'),speakerName[prefs.device]);
+  }
+  function compare(){if(!previous)return;const next=C.normalize(prefs);set(previous,false);previous=next;compared=!compared;sync();}
+  function stopAudition(){clearTimeout(auditionTimer);auditionTimer=0;stage?.clearPulse();graph?.stopAudition();if(ready)$l('#soundAuditionStatus').textContent=prefs.enabled&&prefs.surround&&!prefs.mono&&prefs.intensity>0?'点按声道试听 0.6 秒，音乐保持播放。':'开启环绕后可逐声道试听。';}
+  function applyPreset(id){const p=C.preset(id);if(p)set({enabled:true,...p});}
+  function showPresets(group){
+    const ids=collections.find(([key])=>key===group)?.[2];
+    for(const button of controls.filters)attr(button,'aria-pressed',button.dataset.presetFilter===group);
+    for(const {button} of controls.presets)prop(button,'hidden',!!ids&&!ids.includes(button.dataset.soundPreset));
+  }
+  function jumpTo(element){
+    const main=$l('.sound-lab-body > main');
+    main.scrollTo({top:main.scrollTop+element.getBoundingClientRect().top-main.getBoundingClientRect().top-18,
+      behavior:typeof motionAllowed==='function'&&motionAllowed()?'smooth':'instant'});
+    element.focus({preventScroll:true});
+  }
+  function chooseRoom(id){
+    if(prefs.mono||!Object.hasOwn(C.rooms,id))return;
+    set({enabled:true,surround:true,...C.rooms[id].field});
+  }
+  function listeningNow(){
+    if(!opened)return;
+    const badge=$l('.sound-now'),reference=window.SoundReference.active();
+    const track=reference?{title:'潮光手记',artist:'Ripple 原声',coverUrl:'assets/beacon-evening.jpg'}:state.tracks[state.current];
+    badge.hidden=!track;
+    if(!track)return;
+    const image=badge.querySelector('img'),cover=RecordArt.artwork(track);
+    if(image.dataset.wanted!==cover){
+      image.dataset.wanted=cover;
+      image.onerror=()=>{image.onerror=null;image.src=RecordArt.artwork({id:track.id});};
+      image.src=cover;
+    }
+    const artist=track.artist||'未知歌手';
+    label(badge.querySelector('strong'),track.title);
+    label(badge.querySelector('small'),artist);
+    prop(badge,'title',track.title+' · '+artist);
+    attr(badge,'data-playing',reference||!audio.paused);
+  }
+  function sync(){
+    const daily=document.querySelector('#dailySound');
+    prop(daily.dataset,'live',String(prefs.enabled));
+    const mode=C.plan(prefs),active=mode.spatial;
+    const spaceName=active?C.rooms[C.roomFor(prefs)]?.label:'';
+    const caption=daily.querySelector?.('span');
+    if(caption)label(caption,spaceName||'调音');
+    prop(daily,'title','声音实验室 · '+(prefs.enabled?speakerName[prefs.device]+(active?' · '+(spaceName||'自定义环绕'):'调音'):'点击设置耳机和音箱'));
+    if(daily.setAttribute)attr(daily,'aria-label',daily.title);
+    if(!ready)return;
+    const comparison=$l('#soundCompare'),toggle=$l('#soundLabToggle');
+    if(comparison){
+      prop(comparison,'disabled',!previous);label(comparison,compared?'返回调整后':'对比上一版');
+      attr(comparison,'aria-pressed',compared);
+    }
+    label(toggle,prefs.enabled?'调音已开':'调音已关');
+    prop(toggle,'title',prefs.enabled?'点击暂停实验室调音，比较原有听感':'点击恢复实验室调音');
+    attr(toggle,'aria-pressed',prefs.enabled);
+    for(const e of controls.fields){
+      const value=prefs[e.dataset.sound];
+      if(e.type==='checkbox')prop(e,'checked',value);
+      else if(e.type==='range')range(e,value);
+      else prop(e,'value',String(value));
+    }
+    for(const e of controls.outputs){
+      const k=e.dataset.soundOut,v=prefs[k];
+      if(k==='impact'||k==='air'){
+        const db=(v>0?'+':'')+String(Math.round(v*C.toneSteps[k]*100)/100)+' dB';
+        label(e,db);attr(e.nextElementSibling,'aria-valuetext',db);
+      }else label(e,v+(units[k]||''));
+    }
+    for(const e of controls.ears)range(e,prefs[e.dataset.ear][Number(e.dataset.band)]);
+    for(const e of controls.earOutputs)label(e,prefs[e.dataset.earOut][Number(e.dataset.band)]+' dB');
+    let presetName='';
+    for(const {button,recipe} of controls.presets){
+      const match=C.effectKeys.every(k=>recipe[k]===prefs[k]);
+      if(match)presetName=C.presets[button.dataset.soundPreset].label;
+      attr(button,'aria-pressed',match);
+    }
+    label($l('#soundRecipe'),presetName||(prefs.enabled?'自定义调音':'声效与预设'));
+    const legacy=C.route(prefs,state.audioFx);
+    picker?.sync(prefs,active,speakerName[prefs.device]);
+    const room=C.roomFor(prefs);
+    for(const button of controls.rooms){
+      prop(button,'disabled',prefs.mono);
+      attr(button,'aria-pressed',active&&room===button.dataset.room);
+    }
+    attr($l('.sound-spatial-room'),'data-space',active?room:'off');
+    attr(dialog,'data-space',active?room:'off');
+    const message=!prefs.enabled?'旁路中，点按设备调音即可开始':
+      prefs.mono?'单声道聆听中，已收起左右声场':
+      !active?'立体声调音 · 空间处理关闭':
+      room==='natural'?'两侧轻收，留意人声的位置':
+      room==='stage'?'两侧展开，留意乐器的间距':
+      room==='cinema'?(mode.phones?'留意从耳侧延伸到后方的余音':'留意前后两层的余音'):
+      mode.phones?'人声居中，耳机模拟后方声像':
+      mode.speakers?'中央直达，两侧加入短反射':'中央直达，两侧展开';
+    prop($l('#soundGraphNote'),'title',active&&mode.phones?'低频交叉馈送 · 后侧 HRTF':'');
+    label($l('#soundGraphNote'),active?(C.rooms[room]?.label||presetName||'自定义')+' · '+message:message);
+    prop($l('#soundFieldMix'),'disabled',!prefs.surround||prefs.mono);
+    prop($l('#soundSurroundControls'),'disabled',!prefs.surround||prefs.mono);
+    prop($l('#soundHeadphoneOptions'),'hidden',!mode.phones);
+    for(const b of controls.tunes)attr(b,'aria-pressed',prefs.device===b.dataset.tune);
+    prop($l('#soundLegacy'),'hidden',state.audioFx==='off');
+    const status=legacy.replaced||legacy.exclusive?'环绕优先，已暂停':legacy.legacy?'已沿用快捷声场':'已叠加音色';
+    label($l('#soundLegacyText'),status+' · '+(AUDIO_FX_DEFS[state.audioFx]||'其他音效'));
+    const a=state.audioContext;
+    label($l('#soundDeviceInfo'),a?`处理采样率 ${a.sampleRate} Hz · 输出延迟 ${Number.isFinite(a.outputLatency)&&a.outputLatency>0?Math.round(a.outputLatency*1000)+' ms':'设备未提供'}`:'开始播放后显示设备信息');
+    if(lastWidth!==prefs.width){
+      geometry=C.geometry(prefs);lastWidth=prefs.width;
+      geometry.forEach((p,i)=>attr(controls.meters[i].meter,'transform',`translate(${300+p.x*180} ${155+p.z*112})`));
+    }
+    attr($l('#soundListenerHeading'),'transform',`rotate(${prefs.yaw} 300 155)`);
+    stage?.sync(geometry,prefs,active);
+    syncSignal();
+    for(const e of controls.auditions)prop(e,'disabled',!active);
+    if(!active){
+      levels.fill(0);
+      for(const {circle,value} of controls.meters){circle.style.opacity='.3';attr(circle,'r',9);label(value,'0%');}
+    }
+    if(!auditionTimer)label($l('#soundAuditionStatus'),active?'点按声道试听 0.6 秒，音乐保持播放。':'开启环绕后可逐声道试听。');
+  }
+  const levels=new Float32Array(6);
+  let lastSignal=0;
   function animate(now=0){
     cancelAnimationFrame(frame);frame=0;
-    if(!opened||document.hidden||!prefs.enabled||!prefs.surround||prefs.intensity===0||(audio.paused&&!graph?.inspect().audition)||$l('[data-sound-page="field"]').hidden)return;
-    if(now-last>33){last=now;(graph?.meters()||[]).forEach((meter,i)=>{meter.getFloatTimeDomainData(buffers[i]);let energy=0;for(const v of buffers[i])energy+=v*v;const level=Math.min(1,Math.sqrt(energy/256)*5),n=$l('[data-sound-meter="'+i+'"]');n.querySelector('circle').style.opacity=String(.3+.7*level);n.querySelector('circle').setAttribute('r',String(9+level*13));$l('[data-sound-value="'+i+'"]').textContent=Math.round(level*100)+'%';});paints++;}
+    const audition=auditionTimer!==0||window.SoundReference.active();
+    if(!opened||document.hidden||!prefs.enabled||!prefs.surround||prefs.mono||prefs.intensity===0||
+      (audio.paused&&!audition)||$l('#soundFieldPage').hidden)return;
+    if(now-last>32){
+      last=now;
+      (graph?.meters()||[]).forEach((analyzer,i)=>{
+        analyzer.getFloatTimeDomainData(buffers[i]);
+        let energy=0;
+        for(const v of buffers[i])energy+=v*v;
+        const rms=Math.sqrt(energy/256);
+        const value=Math.min(1,rms*(i===3||i===4?13:4));
+        const level=levels[i]+=(value-levels[i])*(value>levels[i]?.66:.26);
+        const meter=controls.meters[i];
+        meter.circle.style.opacity=String(.37+.63*level);
+        attr(meter.circle,'r',8+level*8);
+        if(now-lastSignal>=165)label(meter.value,Math.round(level*100)+'%');
+      });
+      stage?.paint(now,levels,buffers);
+      if(now-lastSignal>=165){lastSignal=now;syncSignal();}
+      paints++;
+    }
     frame=requestAnimationFrame(animate);
   }
   let deviceRevision=0,deviceTimer=0;
@@ -56,38 +308,144 @@
     clearTimeout(deviceTimer);deviceTimer=setTimeout(()=>{deviceTimer=0;if(opened)void devices();if(state.audioContext)toast('音频设备已变化，可在声音实验室检查输出');},180);
   }
   async function changeOutput(){try{await state.audioContext.setSinkId($l('#soundOutput').value);$l('#soundOutputNote').textContent='输出设备已切换';}catch{$l('#soundOutputNote').textContent='切换未完成，保留原输出';await devices();}sync();}
-  function tab(name){const changed=$l('[data-sound-tab][aria-selected="true"]')?.dataset.soundTab!==name;for(const b of dialog.querySelectorAll('[data-sound-tab]')){const active=b.dataset.soundTab===name;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}for(const p of dialog.querySelectorAll('[data-sound-page]'))p.hidden=p.dataset.soundPage!==name;if(changed)$l('.sound-lab-body > main').scrollTop=0;stopAudition();animate();}
-  async function open(){init();if(opened)return;CreativeStudio.close();closePanel();ListeningStudio.closeMenu();closePlayQueue();ensureAudioAnalysis();returnFocus=document.activeElement;opened=true;dialog.showModal();sync();void devices();animate();}
-  function close(){if(!opened)return;opened=false;if(saveTimer)flush();cancelAnimationFrame(frame);frame=0;stopAudition();dialog.close();returnFocus?.isConnected&&returnFocus.focus({preventScroll:true});}
+  function tab(name){const changed=$l('[data-sound-tab][aria-selected="true"]')?.dataset.soundTab!==name;for(const b of dialog.querySelectorAll('[data-sound-tab]')){const active=b.dataset.soundTab===name;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}for(const p of dialog.querySelectorAll('[data-sound-page]'))p.hidden=p.dataset.soundPage!==name;if(changed)$l('.sound-lab-body > main').scrollTop=0;stopAudition();connectMonitor();animate();}
+  async function open(){
+    init();if(opened)return;
+    picker?.dismiss();CreativeStudio.close();closePanel();ListeningStudio.closeMenu();closePlayQueue();ensureAudioAnalysis();
+    returnFocus=document.activeElement;opened=true;
+    sync();listeningNow();dialog.showModal();
+    connectMonitor();void devices();animate();
+  }
+  function close(){if(!opened)return;opened=false;window.SoundReference.stop();if(saveTimer)flush();cancelAnimationFrame(frame);frame=0;stopAudition();connectMonitor();dialog.close();returnFocus?.isConnected&&returnFocus.focus({preventScroll:true});}
   function init(){
     if(ready)return;ready=true;dialog=document.createElement('dialog');dialog.id='soundLab';dialog.setAttribute('aria-labelledby','soundLabTitle');
-    dialog.innerHTML=`<header><div><small>RIPPLE SOUND LAB</small><h2 id="soundLabTitle">声音实验室</h2></div><button id="soundLabToggle" type="button">启用调音</button><button id="soundLabClose" aria-label="关闭声音实验室" type="button">×</button></header>
-    <div class="sound-lab-body"><nav role="tablist" aria-label="声音实验室分类"><button role="tab" aria-controls="soundFieldPage" data-sound-tab="field" aria-selected="true">声场与环绕</button><button role="tab" aria-controls="soundEffectsPage" data-sound-tab="effects" tabindex="-1">声效与预设</button><button role="tab" aria-controls="soundPersonalPage" data-sound-tab="personal" tabindex="-1">设备与个人听感</button><p>为耳机展开空间<br>为音乐保留细节</p></nav><main>
-    <section role="tabpanel" id="soundFieldPage" data-sound-page="field"><div class="sound-page-heading"><div><small>SPATIAL LISTENING</small><h3>让声音围绕你</h3></div><label class="sound-check"><input type="checkbox" data-sound="surround">5.1 虚拟环绕</label></div><p id="soundGraphNote"></p>
-    <svg class="sound-field" viewBox="0 0 600 310" role="img" aria-label="虚拟扬声器声道能量图"><ellipse cx="300" cy="155" rx="180" ry="112"/><ellipse cx="300" cy="155" rx="108" ry="67"/><path d="M300 20V290M105 155H495"/><circle class="sound-listener" cx="300" cy="155" r="23"/><path id="soundListenerHeading" d="M290 147L300 134L310 147"/>${C.positions.map((p,i)=>`<g data-sound-meter="${i}"><circle r="9"/><text y="-25">${p.label}</text><text data-sound-value="${i}" y="30">0%</text></g>`).join('')}</svg>
-    <div class="sound-auditions" aria-label="虚拟扬声器试听">${C.positions.map((p,i)=>`<button type="button" data-sound-audition="${i}" aria-label="试听${p.label}虚拟声道">${p.id}<span>${p.label}</span></button>`).join('')}</div><p id="soundAuditionStatus" class="sound-help" role="status">点按声道可听到短促测试音；不会暂停或替换歌曲。</p>
-    <fieldset id="soundSurroundControls" class="sound-control-grid"><legend>空间微调</legend>${slider('intensity','环绕混合','0 为立体声，100 为全环绕')}${slider('width','扬声器开角')}${slider('depth','后方包围感')}${slider('center','中置聚焦')}${slider('sub','LFE 低频量')}${slider('yaw','聆听朝向','手动转向，不使用头部追踪',-90,90)}</fieldset><p class="sound-help">立体声矩阵映射为五个虚拟扬声器与低频，最终输出双声道。图中为虚拟声道能量，不是乐器的真实位置。建议佩戴耳机。</p></section>
-    <section role="tabpanel" id="soundEffectsPage" data-sound-page="effects" hidden><small>DESIGNED FOR YOUR MUSIC</small><h3>一种心情，一种声音</h3><p>先选择听感，再微调。预设保留输出设备、左右耳调音与系统音量。</p><div class="sound-presets">${Object.entries(C.presets).map(([id,p],i)=>`<button type="button" data-sound-preset="${id}" aria-pressed="false"><span class="sound-preset-number">0${i+1}</span><strong>${p.label}</strong><span>${p.description}</span></button>`).join('')}</div>
-    <div class="sound-control-grid sound-effects">${slider('vocalReduce','人声减弱','卡拉OK：抑制中置人声，突出伴奏（立体声内容）')}${slider('vocalFocus','人声突出','增强中置人声的清晰度与距离感')}${slider('ambience','空间反射','四路短延迟与高频衰减')}${slider('clarity','清晰度','轻推人声与高频细节')}${slider('bass','低频厚度','低频搁架增益，自动留出余量')}${slider('warmth','温润音色','柔化高频，补充低中频')}${slider('spread','立体声展开','Mid / Side 展宽，保留中央声像')}${slider('night','夜间动态','压缩强弱起伏，收敛低频')}</div><button id="soundEffectsReset" type="button">恢复声场与声效默认</button><p class="sound-help">旁路只关闭实验室处理。自动预留增益余量，切换时响度可能变化。</p></section>
-    <section role="tabpanel" id="soundPersonalPage" data-sound-page="personal" hidden><small>YOUR DEVICE, YOUR SOUND</small><h3>为你的听感调整</h3><label>输出设备<select id="soundOutput"><option value="">跟随系统默认</option></select></label><p class="sound-help" id="soundOutputNote"></p><button id="soundOutputRefresh" type="button">刷新设备</button><p id="soundDeviceInfo" class="sound-help"></p><label>设备调音<select data-sound="device"><option value="neutral">中性直通</option><option value="headphones">耳机 · 柔和高频</option><option value="speakers">桌面音箱</option><option value="laptop">笔记本扬声器 · 收敛低频</option><option value="bluetooth">蓝牙设备 · 轻度清晰</option></select></label>${slider('detail','细节亮度')}${slider('balance','左右平衡','负值偏左，正值偏右',-100,100)}<label class="sound-check"><input type="checkbox" data-sound="mono">单声道聆听</label><details><summary>左右耳独立六段调音</summary><p class="sound-help">按自己的舒适度调整；这是听感偏好，不是听力检查或助听补偿。增益上限 ±6 dB，并自动留出处理余量。</p>${['left','right'].map(ear=>`<div class="sound-ear"><h4>${ear==='left'?'左耳':'右耳'}</h4>${C.bands.map((f,i)=>`<label>${f>=1000?f/1000+'k':f} Hz <output data-ear-out="${ear}" data-band="${i}">0 dB</output><input aria-label="${ear==='left'?'左耳':'右耳'} ${f} Hz" type="range" min="-6" max="6" step=".5" data-ear="${ear}" data-band="${i}"></label>`).join('')}</div>`).join('')}<button id="soundPersonalReset" type="button">恢复个人调音默认</button></details></section>
+    dialog.innerHTML=`<header><div><small>RIPPLE SOUND LAB</small><h2 id="soundLabTitle">声音实验室</h2></div><button id="soundReference" type="button" aria-pressed="false"><i aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i><span>试听样曲</span></button><button id="soundLabToggle" type="button">启用调音</button><button id="soundLabClose" aria-label="关闭声音实验室" type="button">×</button></header>
+    <div class="sound-lab-body"><nav role="tablist" aria-label="声音实验室分类">
+      <button role="tab" aria-controls="soundFieldPage" data-sound-tab="field" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="7"/><ellipse cx="12" cy="12" rx="6" ry="4"/><circle cx="12" cy="12" r="1"/></svg>声场与环绕</button>
+      <button role="tab" aria-controls="soundEffectsPage" data-sound-tab="effects" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6m4-9v12m4-15v18m4-14v10m4-8v6"/></svg>声效与预设</button>
+      <button role="tab" aria-controls="soundPersonalPage" data-sound-tab="personal" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="4"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6" r=".8"/></svg>设备与听感</button>
+      <p class="sound-now" hidden aria-hidden="true"><span><img alt="" draggable="false"></span><strong></strong><small></small></p>
+    </nav><main>
+    <section role="tabpanel" id="soundFieldPage" data-sound-page="field">
+      <div class="sound-page-heading"><div><small>SPATIAL LISTENING</small><h3>声场与环绕</h3></div>
+        <label class="sound-check sound-switch"><input type="checkbox" data-sound="surround">开启环绕</label></div>
+      <div class="sound-output-strip">
+        <div class="sound-device-pills" role="group" aria-label="按设备独立记忆调音">
+          <button type="button" data-tune="headphones"><svg viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 13h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1zM21 13h-2a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1z"/></svg>耳机</button>
+          <button type="button" data-tune="speakers"><svg viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3"/><circle cx="12" cy="14.5" r="3.5"/><circle cx="12" cy="6.5" r=".8"/></svg>音箱</button>
+          <button type="button" data-tune="neutral">中性</button>
+        </div>
+        <p id="soundGraphNote"></p>
+      </div>
+      <div class="sound-room-choices" role="group" aria-label="快速切换空间，保留音色和均衡器">
+        ${Object.entries(C.rooms).map(([key,entry])=>`<button type="button" data-room="${key}" aria-pressed="false" title="仅切换空间，保留音色和均衡器">
+          ${SoundStage.roomMark(key)}<span><b>${entry.label}</b><small>${entry.note}</small></span></button>`).join('')}
+      </div>
+      <fieldset id="soundFieldMix" aria-label="侧向空间">
+        ${slider('intensity','环绕强度')}${slider('envelope','中频反射')}
+      </fieldset>
+      <div class="sound-spatial-room">
+        <svg class="sound-field" viewBox="0 0 600 310" role="img" aria-label="声场能量，拖动中心可改变朝向与纵深">
+          <defs>
+            <linearGradient id="soundOrbit" x1="0" y1="0" x2=".92" y2="1">
+              <stop offset="0%" stop-color="currentColor" stop-opacity="0.05"/>
+              <stop offset="45%" stop-color="currentColor"/><stop offset="100%" stop-color="currentColor" stop-opacity=".12"/>
+            </linearGradient>
+            <radialGradient id="soundOrb" cx="35%" cy="18%" r="86%">
+              <stop stop-color="#ffffff" stop-opacity=".93"/><stop offset=".28" stop-color="currentColor" stop-opacity=".76"/>
+              <stop offset=".76" stop-color="currentColor" stop-opacity=".27"/><stop offset="1" stop-color="currentColor" stop-opacity=".6"/>
+            </radialGradient>
+          </defs>
+          <g class="sound-orbits" aria-hidden="true"></g>
+          <g class="sound-spokes" aria-hidden="true"></g>
+          <ellipse cx="300" cy="155" rx="180" ry="112"/><ellipse cx="300" cy="155" rx="108" ry="67"/>
+          <circle class="sound-listener" cx="300" cy="155" r="23"/><path id="soundListenerHeading" d="M290 147L300 134L310 147"/>
+          ${C.positions.map((p,i)=>`<g data-sound-meter="${i}"><circle r="9"/><text y="${i===1?-18:i===5?32:-24}">${p.label}</text><text data-sound-value="${i}" y="${i===1?31:i===5?-18:30}">0%</text></g>`).join('')}
+        </svg>
+        <span class="sound-drag-note">拖动声场，左右转向 · 上下调纵深</span>
+      </div>
+      <div class="sound-auditions" aria-label="声道试听">${C.positions.map((p,i)=>`<button type="button" data-sound-audition="${i}" aria-label="试听${p.label}"><b>${p.id}</b><span>${p.label}</span></button>`).join('')}</div>
+      <p id="soundAuditionStatus" class="sound-help" role="status">开启环绕后可逐声道试听。</p>
+      <div class="sound-signal" aria-label="播放处理路径">
+       <div><span>采样率</span><b id="soundSignalRate"></b></div>
+       <div><span>调音</span><b id="soundSignalProfile"></b></div>
+       <div><span>增益补偿</span><b id="soundSignalGain"></b></div>
+       <div><span>输出保护</span><b id="soundSignalGuard"></b></div>
+      </div>
+      <fieldset id="soundSurroundControls" class="sound-control-grid"><legend>空间微调</legend>
+        ${slider('width','声场宽度')}${slider('depth','后侧包围感')}${slider('center','中置强度')}
+        ${slider('sub','中央低频')}${slider('yaw','聆听朝向','可拖动上方声场，也可用方向键微调',-90,90)}
+        ${slider('diffusion','空间扩散','从集中定位过渡到更分散的两侧反射')}
+        <div id="soundHeadphoneOptions">${slider('crossfeed','耳机交叉馈送','少量混合左右低频，缓和极端分离')}</div>
+      </fieldset>
+      <p class="sound-help">人声居中的录音也能听出空间变化。调高「中频反射」增加两侧的空间感，调到 0 则只让左右声道的差异参与环绕。</p>
+      <label class="sound-check"><input type="checkbox" data-sound="levelMatch">按频率响应补偿增益</label>
+      <p class="sound-help">耳机和音箱分别记忆设置。图中显示从立体声中提取的能量，声音以双声道输出。低频表反映中间声道的低音。采样率取自当前处理设备。</p>
+    </section>
+    <section role="tabpanel" id="soundEffectsPage" data-sound-page="effects" hidden><div class="sound-page-heading"><div><small>TONE COLLECTION</small><h3 id="soundRecipe" aria-live="polite">声效与预设</h3></div><button id="soundFineTune" type="button">微调音色 ↓</button></div>
+      <p>点选即可试听，按「对比上一版」随时切换。保留设备、左右耳调音和音量。</p>
+      <div class="sound-preset-groups" role="group" aria-label="按听感筛选预设">
+        <button type="button" data-preset-filter="all" aria-pressed="true">全部 ${order.length}</button>
+        ${collections.map(([key,title])=>`<button type="button" data-preset-filter="${key}" aria-pressed="false">${title}</button>`).join('')}
+      </div>
+      <div class="sound-presets">${order.map((id,i)=>`<button type="button" data-sound-preset="${id}" aria-pressed="false"><span class="sound-preset-number">${String(i+1).padStart(2,'0')}</span><strong>${C.presets[id].label}</strong><span>${C.presets[id].description}</span></button>`).join('')}</div>
+      <div class="sound-page-heading"><h3 id="soundAdjustmentTitle" tabindex="-1">微调音色</h3><button id="soundBackToRecipes" type="button">回到预设 ↑</button></div>
+    <div class="sound-control-grid sound-effects">
+        ${slider('impact','鼓点力度','调整 68 Hz 附近的底鼓和低音线条',-100,100)}
+        ${slider('air','空气感','调整 10 kHz 以上的泛音和明亮感',-100,100)}
+        ${slider('vocalReduce','人声减弱','卡拉OK：抑制中置人声，突出伴奏（立体声内容）')}${slider('vocalFocus','人声突出','增强中置人声的清晰度与距离感')}${slider('ambience','空间反射','对左右差异加短反射，避开中央人声')}${slider('clarity','清晰度','轻推人声与高频细节')}${slider('bass','低频厚度','低频搁架增益，自动留出余量')}${slider('warmth','温润音色','柔化高频，补充低中频')}${slider('spread','立体声展开','Mid / Side 展宽，保留中央声像')}${slider('softness','齿音柔化','适度收敛 5.8 kHz 附近的突出高频')}${slider('night','夜间动态','压缩强弱起伏，收敛低频')}</div><button id="soundEffectsReset" type="button">恢复声场与声效默认</button><p class="sound-help">旁路只关闭实验室处理。自动预留增益余量，切换时响度可能变化。</p></section>
+    <section role="tabpanel" id="soundPersonalPage" data-sound-page="personal" hidden><small>YOUR DEVICE, YOUR SOUND</small><h3>为你的听感调整</h3><label>输出设备<select id="soundOutput"><option value="">跟随系统默认</option></select></label><p class="sound-help" id="soundOutputNote"></p><button id="soundOutputRefresh" type="button">刷新设备</button><p id="soundDeviceInfo" class="sound-help"></p><label>设备调音<select data-sound="device"><option value="neutral">中性</option><option value="headphones">耳机 · 交叉馈送与后侧定位</option><option value="speakers">桌面音箱 · 自然声场</option><option value="laptop">笔记本扬声器 · 收敛低频</option><option value="bluetooth">蓝牙耳机 · 轻度清晰</option></select></label>${slider('detail','细节亮度')}${slider('balance','左右平衡','负值偏左，正值偏右',-100,100)}<label class="sound-check"><input type="checkbox" data-sound="mono">单声道聆听</label><details><summary>左右耳独立六段调音</summary><p class="sound-help">按自己的舒适度调整；这是听感偏好，不是听力检查或助听补偿。增益上限 ±6 dB，并自动留出处理余量。</p>${['left','right'].map(ear=>`<div class="sound-ear"><h4>${ear==='left'?'左耳':'右耳'}</h4>${C.bands.map((f,i)=>`<label>${f>=1000?f/1000+'k':f} Hz <output data-ear-out="${ear}" data-band="${i}">0 dB</output><input aria-label="${ear==='left'?'左耳':'右耳'} ${f} Hz" type="range" min="-6" max="6" step=".5" data-ear="${ear}" data-band="${i}"></label>`).join('')}</div>`).join('')}<button id="soundPersonalReset" type="button">恢复个人调音默认</button></details></section>
     <aside id="soundLegacy" class="sound-legacy" hidden><span id="soundLegacyText"></span><button id="soundLegacyOff" type="button">关闭叠加音色</button></aside></main></div>`;
     document.body.append(dialog);
-    const section=document.createElement('section');section.className='setting sound-lab-setting';section.innerHTML='<label>声音实验室</label><p class="setting-help">5.1 耳机虚拟环绕、空间反射、音色与夜间动态、卡拉OK 人声减弱，以及设备和左右耳调音。</p><button id="soundLabOpen" type="button" class="secondary-button sound-lab-entry">打开声音实验室 ›</button>';document.querySelector('#audioFxSwitch').parentElement.before(section);section.querySelector('button').onclick=open;
-    const command=document.createElement('button');command.dataset.command='sound-lab';command.dataset.keywords='声音 环绕 5.1 设备 听感 低音 夜间 立体声 空间 卡拉OK 人声';command.innerHTML='<i>◎</i><span><strong>声音实验室</strong><small>虚拟环绕、声效预设与个人调音</small></span>';document.querySelector('#commandList').append(command);
+    stage=SoundStage.mount(dialog,()=>prefs,set);
+    controls=indexControls();
+    picker=RoomPicker.mount({choose:chooseRoom,set,open});
+    for(const button of controls.filters)button.onclick=()=>showPresets(button.dataset.presetFilter);
+    $l('#soundFineTune').onclick=()=>jumpTo($l('#soundAdjustmentTitle'));
+    $l('#soundBackToRecipes').onclick=()=>jumpTo($l('[data-preset-filter][aria-pressed="true"]'));
+    for(const button of dialog.querySelectorAll('[data-room]')){
+      button.onclick=()=>chooseRoom(button.dataset.room);
+    }
+    for(const button of dialog.querySelectorAll('[data-tune]')){
+      button.onclick=()=>chooseDevice(button.dataset.tune,true);
+    }
+    const section=document.createElement('section');section.className='setting sound-lab-setting';section.innerHTML='<label>声音实验室</label><p class="setting-help">自然、现场与影院可单独切换。耳机和音箱分别记忆，另有二十款音色预设与左右耳调音。</p><button id="soundLabOpen" type="button" class="secondary-button sound-lab-entry">打开声音实验室 ›</button>';document.querySelector('#audioFxSwitch').parentElement.before(section);section.querySelector('button').onclick=open;
+    const command=document.createElement('button');command.dataset.command='sound-lab';command.dataset.keywords='声音 环绕 5.1 设备 听感 低音 夜间 立体声 空间 卡拉OK 人声';command.innerHTML='<i>◎</i><span><strong>声音实验室</strong><small>耳机与音箱独立调音、声效预设和听感记忆</small></span>';document.querySelector('#commandList').append(command);
+    document.querySelector('#dailySound').onclick=open;
     $l('#soundLabClose').onclick=close;dialog.addEventListener('cancel',e=>{e.preventDefault();close();});$l('#soundLabToggle').onclick=()=>set({enabled:!prefs.enabled});
     dialog.addEventListener('click',e=>{
       const tabButton=e.target.closest('[data-sound-tab]');if(tabButton)tab(tabButton.dataset.soundTab);
       const preset=e.target.closest('[data-sound-preset]');if(preset)applyPreset(preset.dataset.soundPreset);
-      const speaker=e.target.closest('[data-sound-audition]');if(speaker){void (async()=>{try{await state.audioContext.resume();if(opened&&prefs.enabled&&prefs.surround&&!$l('[data-sound-page="field"]').hidden&&graph?.audition(Number(speaker.dataset.soundAudition))){clearTimeout(auditionTimer);$l('#soundAuditionStatus').textContent='试听 '+C.positions[Number(speaker.dataset.soundAudition)].label+' · 0.6 秒';auditionTimer=setTimeout(()=>{auditionTimer=0;if(ready)$l('#soundAuditionStatus').textContent='试听结束 · 可选择其他声道';},650);animate();}}catch{$l('#soundAuditionStatus').textContent='设备暂不可用，请重试';}})();}
+      const speaker=e.target.closest('[data-sound-audition]');if(speaker){void (async()=>{try{await state.audioContext.resume();if(opened&&prefs.enabled&&prefs.surround&&!$l('[data-sound-page="field"]').hidden&&graph?.audition(Number(speaker.dataset.soundAudition))){clearTimeout(auditionTimer);stage.pulse(Number(speaker.dataset.soundAudition));$l('#soundAuditionStatus').textContent='试听 '+C.positions[Number(speaker.dataset.soundAudition)].label+' · 0.6 秒';auditionTimer=setTimeout(()=>{auditionTimer=0;stage.clearPulse();if(ready)$l('#soundAuditionStatus').textContent='试听结束 · 可选择其他声道';},650);animate();}}catch{$l('#soundAuditionStatus').textContent='设备暂不可用，请重试';}})();}
     });
-    dialog.addEventListener('input',e=>{const t=e.target;if(t.dataset.sound)set({enabled:true,[t.dataset.sound]:t.type==='checkbox'?t.checked:t.type==='range'?Number(t.value):t.value});if(t.dataset.ear){const values=[...prefs[t.dataset.ear]];values[Number(t.dataset.band)]=Number(t.value);set({enabled:true,[t.dataset.ear]:values});}});
+    dialog.addEventListener('pointerdown',e=>{
+      if(e.target.type==='range'&&e.button===0&&e.isPrimary)rangeGesture={target:e.target,pointerId:e.pointerId};
+    },true);
+    for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{
+      if(rangeGesture?.pointerId===e.pointerId)rangeGesture=null;
+    },true);
+    window.addEventListener('keyup',e=>{if(rangeGesture?.key===e.key)rangeGesture=null;},true);
+    dialog.addEventListener('focusout',e=>{if(rangeGesture?.target===e.target)rangeGesture=null;});
+    dialog.addEventListener('input',e=>{
+      const t=e.target,gesture=rangeGesture?.target===t?rangeGesture:null;
+      if(t.dataset.sound==='device'){chooseDevice(t.value);return;}
+      if(t.dataset.sound)set({enabled:true,[t.dataset.sound]:t.type==='checkbox'?t.checked:t.type==='range'?Number(t.value):t.value},true,gesture);
+      if(t.dataset.ear){
+        const values=[...prefs[t.dataset.ear]];
+        values[Number(t.dataset.band)]=Number(t.value);
+        set({enabled:true,[t.dataset.ear]:values},true,gesture);
+      }
+    });
     $l('#soundOutput').onchange=changeOutput;$l('#soundOutputRefresh').onclick=devices;
     $l('#soundPersonalReset').onclick=()=>set({left:C.defaults.left,right:C.defaults.right,balance:0,detail:0,mono:false});
     $l('#soundEffectsReset').onclick=()=>set(Object.fromEntries(C.effectKeys.map(k=>[k,C.defaults[k]])));
     $l('#soundLegacyOff').onclick=()=>{setAudioFx('off');sync();};
-    audio.addEventListener('play',animate);audio.addEventListener('pause',animate);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAudition();animate();});
+    audio.addEventListener('play',animate);audio.addEventListener('pause',animate);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAudition();connectMonitor();animate();});
     window.addEventListener('keydown',e=>{
       if(!opened)return;
+      if(e.target.type==='range'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key)){
+        if(!e.repeat||rangeGesture?.target!==e.target||rangeGesture.key!==e.key)rangeGesture={target:e.target,key:e.key};
+      }
       if(e.key==='Escape'){e.preventDefault();close();}
       else if(e.key==='Tab')trapOverlayFocus(e,dialog);
       else if(e.target.matches('[data-sound-tab]')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)){
@@ -96,10 +454,12 @@
       }
       e.stopImmediatePropagation();
     },true);
+    for(const event of ['play','pause','loadedmetadata','emptied'])audio.addEventListener(event,listeningNow);
+    window.SoundReference.init($l('#soundReference'),()=>{listeningNow();animate();});
     window.SoundMemoryUI.init(dialog);
     navigator.mediaDevices?.addEventListener('devicechange',deviceChanged);
     window.addEventListener('pagehide',()=>{clearTimeout(deviceTimer);deviceRevision++;if(saveTimer)flush();});
-    sync();tab('field');
+    refresh();tab('field');
   }
-  window.SoundLab={init,open,close,attach,set,applyPreset,compare,flush,inspect:()=>({opened,prefs:C.normalize(prefs),graph:graph?.inspect(),frame,paints,writes,pendingSave:!!saveTimer,hasPrevious:!!previous})};
+  window.SoundLab={init,open,close,attach,set,chooseDevice,refresh,syncArtwork:listeningNow,suspendsEcho,headroom:()=>remainingDb,applyPreset,chooseRoom,visual:()=>visual,compare,flush,inspect:()=>({opened,prefs:C.normalize(prefs),graph:graph?.inspect(),frame,paints,writes,pendingSave:!!saveTimer,hasPrevious:!!previous})};
 })();

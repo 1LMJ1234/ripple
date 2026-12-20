@@ -1,5 +1,5 @@
-/* Wide surfaces get depth from their tint, edge and lighting. Only one small
-   control cluster samples the live scene, while the renderer has headroom. */
+/* Only the player bar samples the moving backdrop. Keep sidebars, menus
+   and dialogs independent of the per-frame scene compositing cost. */
 html[data-theme] body.mat-liquid :is(
   .glass,.titlebar,.titlebar-tools,.room-views,.room-submenu > summary,.room-submenu-body,
   .deck-console,#collageJourney,#collageSearchBar,#lyricStage,#immersiveChoose,.narrative-toolbar,
@@ -8,10 +8,12 @@ html[data-theme] body.mat-liquid :is(
 ) {
   backdrop-filter:none!important;
 }
+@media (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
 html[data-theme] body.mat-liquid[data-glass-budget="local"][data-view="player"]:not(
   .window-resizing,.focus-hide,.panel-open,.queue-open,.command-open,.shortcut-open,.creative-editing,.comfort-motion,.reduced-motion,.drop-active
-):not(:has(dialog:modal,.stream-loading.show,[popover]:popover-open:not(#moteLayer))) .titlebar-tools {
-  backdrop-filter:var(--optical-local-blur)!important;
+):not(:has(dialog:modal,.stream-loading.show,[popover]:popover-open:not(#moteLayer))) #playerView .transport {
+  backdrop-filter:var(--ripple-lens,brightness(1)) blur(clamp(1.5px,calc(var(--mat-blur,15px)*.27),5px)) saturate(1.23)!important;
+}
 }
 html[data-theme] body.mat-liquid :is(.sidebar,.transport,.mini-player,#effectPanel,#queueDrawer,.stream-loading-card) {
   border-color:var(--optical-edge);

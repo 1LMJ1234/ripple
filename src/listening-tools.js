@@ -25,6 +25,7 @@
   let offsets = new Map(), ready = false;
   let a = null, b = null, enabled = false, pendingSeek = null, seekDeadline = 0, timer = 0;
   let loopTrackId = '';
+  const live=()=>!!state.tracks[state.current]?.live;
   const trackId = () => state.tracks[state.current]?.id || '';
   const clock = () => performance.now();
   function offset() { return offsets.get(trackId()) || 0; }
@@ -36,16 +37,23 @@
     $('#listeningTrackName').textContent = track?.title || '选择歌曲后可用';
     for (const id of ['lyricEarlier', 'lyricLater', 'lyricOffsetReset']) $('#' + id).disabled = !track;
     $('#retryCurrentLyrics').disabled = !track;
-    $('#loopSetA').disabled = $('#loopSetB').disabled = !track || !Number.isFinite(audio.duration);
+    $('#listeningToolsButton').disabled=live();
+    $('#loopSetA').disabled = $('#loopSetB').disabled = !track || live() || !Number.isFinite(audio.duration);
     $('#loopToggle').disabled = !validSegment(a, b, audio.duration);
     $('#loopToggle').textContent = enabled ? '暂停循环' : '开始循环';
     $('#loopToggle').setAttribute('aria-pressed', String(enabled));
+    $('#miniCue').toggleAttribute('data-loop', enabled);
+    $('#miniLoopStatus').textContent = enabled ? '循环中' : '';
+    const loop = $('#playbackTimelineLoop');
+    loop.textContent = enabled ? '停止循环' : '循环这句';
+    loop.setAttribute('aria-pressed', String(enabled));
+    root.PlaybackTimeline?.positionChanged();
     $('#loopClear').disabled = a === null && b === null;
-    $('#loopStatus').textContent = enabled ? `循环 ${formatTime(a)} — ${formatTime(b)}`
+    $('#loopStatus').textContent = live()?'直播不支持片段循环':enabled ? `循环 ${formatTime(a)} — ${formatTime(b)}`
       : a !== null && b !== null ? `已选 ${formatTime(a)} — ${formatTime(b)}`
       : a !== null ? `A ${formatTime(a)} · 等待 B 点` : '尚未设置片段';
     $('#listeningToolsButton').classList.toggle('active', enabled);
-    $('#listeningToolsButton').title = enabled ? `A/B 循环 ${formatTime(a)} — ${formatTime(b)}` : 'A/B 片段循环';
+    $('#listeningToolsButton').title = live()?'直播不支持片段循环':enabled ? `A/B 循环 ${formatTime(a)} — ${formatTime(b)}` : 'A/B 片段循环';
     for (const seek of ['#seek', '#miniSeek']) {
       const input = $(seek), duration = audio.duration;
       input.classList.toggle('has-loop', validSegment(a, b, duration));
@@ -96,7 +104,7 @@
   }
   function mark(which) {
     const time = audio.currentTime;
-    if (!trackId() || !Number.isFinite(audio.duration) || audio.duration <= MIN_SEGMENT) return;
+    if (live() || !trackId() || !Number.isFinite(audio.duration) || audio.duration <= MIN_SEGMENT) return;
     if (which === 'a') {
       if (time > audio.duration - MIN_SEGMENT) return toast('A 点距离曲尾太近，请至少保留 0.5 秒');
       disable(); a = time; if (!validSegment(a, b, audio.duration)) b = null;
@@ -166,7 +174,7 @@
     sync();
   }
   function setSegment(start, end, id) {
-    if (id !== trackId() || !validSegment(start, end, audio.duration)
+    if (live() || id !== trackId() || !validSegment(start, end, audio.duration)
       || !canSeek(audio, start) || !canSeek(audio, end)) {
       toast('此片段暂不支持跳转，书签已保留'); return false;
     }
@@ -175,6 +183,6 @@
     return enabled;
   }
   root.ListeningTools = { init, selected, offset, open, loopEnded, manualSeek,
-    setSegment, clear: selected, validSegment, canSeek: time => canSeek(audio, time),
+    setSegment, clear: selected, pauseLoop: () => disable(), looping: () => enabled, validSegment, canSeek: time => !live() && canSeek(audio, time),
     status: () => ({ a, b, enabled, pendingSeek, timerActive: Boolean(timer), trackId: loopTrackId }) };
 })(typeof window === 'object' ? window : globalThis);

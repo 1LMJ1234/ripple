@@ -15,15 +15,15 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage:is([data-studi
 }
 html[data-theme] body[data-single-mode="stage"] #performanceStage:is([data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) {
   --book-sheet-margin:clamp(12px,3vw,54px);
-  --reading-light-hot:#ffe1b52b;
-  --reading-light-spill:#f6be7318;
-  --reading-spot-edge:#9e785519;
-  --reading-spot-shadow:#2c1c1247;
+  --reading-light-hot:#ffedc81f;
+  --reading-light-spill:#f7d7a20a;
+  --reading-spot-edge:#8a663c07;
+  --reading-spot-shadow:#2c1c122d;
   --finished-ink:#251915;
   --paper-scene-background:
-    radial-gradient(ellipse at var(--room-light-x,24%) var(--room-light-y,17%),#c2873c3b,transparent 65%),
-    linear-gradient(133deg,#150f0766,#100c08c7),
-    #271a10 url("book-reading-desk.jpg") center / cover;
+    radial-gradient(ellipse 81% 90% at var(--room-light-x,24%) var(--room-light-y,17%),#ffd09142,#37231433 47%,#100c0b96 92%,#090808b0),
+    linear-gradient(121deg,#28252326,#4d24182e 41%,#160f0d83),
+    #281b13 url("book-reading-desk.jpg") center / cover;
 }
 html[data-theme] body[data-single-mode="stage"]:is(.focus-hide,.lite) #performanceStage:is([data-studio-style="bound_book"],[data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) {
   --book-sidebar:0px;
@@ -68,6 +68,9 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   pointer-events:none;
 }
 .book-view { --paper-lens-tilt:calc(var(--spatial-depth,0) * 2.4deg); }
+#performanceStage:is([data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) .book-view::before {
+  filter:blur(calc(var(--spatial-depth,0) * 3.2px));
+}
 .book-camera { transform-origin:0 0; }
 .book-light-wash,.book-light-shade {
   position:absolute;
@@ -259,9 +262,10 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   content:"";
   position:absolute;
   inset:0;
-  background:#4f2c1c;
-  opacity:var(--paper-shade,0);
+  background:linear-gradient(var(--bend-direction,90deg),rgb(75 45 28 / var(--shade-in,0)),rgb(75 45 28 / var(--shade-out,0)));
 }
+.book-turn[data-reverse="true"] .book-face-front,
+.book-turn[data-reverse="false"] .book-face-back { --bend-direction:270deg; }
 
 @media (max-width:1000px) {
   html[data-theme] body[data-single-mode="stage"] #performanceStage:is([data-studio-style="bound_book"],[data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) {
@@ -389,11 +393,9 @@ body.reduced-motion .bound-book {transition:none!important}
 }
 .book-prepared .book-copy { pointer-events:none; }
 .bound-book[data-print="lyric_book"] .book-leaf {
-  --paper:linear-gradient(93deg,#d1bc96,#f0e0bf 4%,#f2e5c9 58%,#e7d6b4 86%,#c3ac87 95%,#7e6447 99.6%);
   padding-inline:clamp(22px,5.3cqw,94px) clamp(26px,6cqw,104px);
 }
 .bound-book[data-print="lyric_book"] .book-right {
-  --paper:linear-gradient(92deg,#80674c,#beab89 2%,#e8d7b6 7%,#f1e5cb 17%,#efe3c9 93%,#dac8a7);
   padding-inline:clamp(26px,6cqw,104px) clamp(22px,5.3cqw,94px);
 }
 .bound-book[data-print="lyric_book"] .book-running {
@@ -409,7 +411,7 @@ body.reduced-motion .bound-book {transition:none!important}
   scrollbar-gutter:auto;
   --sweep-light:#6e2d22;
 }
-.bound-book[data-print="lyric_book"] :is(.book-prose,.book-text-row) {
+.bound-book[data-print="lyric_book"] .book-text-row {
   margin:0;
   padding:0;
   border:0;
@@ -417,11 +419,7 @@ body.reduced-motion .bound-book {transition:none!important}
   font:400 calc(clamp(12px,1.42cqw,18px)*var(--book-scale,1))/1.4 "Ripple Screen Serif","Noto Serif CJK SC","SimSun","Songti SC",Georgia,serif;
   overflow-wrap:anywhere;
 }
-.bound-book[data-print="lyric_book"] .book-prose {
-  text-indent:2em;
-  text-align:justify;
-  text-justify:inter-character;
-}
+
 .bound-book[data-print="lyric_book"] .book-text-row { text-indent:1em; }
 .bound-book[data-print="lyric_book"] .book-text-row .book-verse {
   color:inherit;
@@ -453,36 +451,111 @@ body.reduced-motion .bound-book {transition:none!important}
 }
 
 
-/* Cloth cover, stacked signatures and the curved inner margin of a bound volume. */
+/* One broad key from the desk lamp and a cooler reflected fill. The casing,
+   cut edge and open surface all cast in the same down-right direction. */
 .bound-book[data-print="lyric_book"]::before {
-  inset:-5px -11px -18px;
-  border-color:#75816c;
-  border-radius:9px 10px 12px 13px / 7px 9px 15px 15px;
+  inset:.16% -1.46% -2.7%;
+  border-color:#63745b #17221e #11241c #57694e;
+  border-radius:.95% .82% 1.1% 1% / 1.28% 1.3% 1.6% 1.7%;
   background:
-    repeating-linear-gradient(90deg,#bacbb01f 0 1px,transparent 1px 3px),
-    repeating-linear-gradient(#0b17193d 0 1px,transparent 1px 2px),
-    linear-gradient(105deg,#34463a 44%,#152522 49%,#1a2c27 51%,#435342 56%);
-  box-shadow:inset 0 0 0 2px #29352c,0 4px 4px #151006,0 22px 24px #0a0805ac,8px 54px 74px #090604a0;
+    repeating-linear-gradient(94deg,#d7d1a21c 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(3deg,#030e1036 0 1px,transparent 1px 2px),
+    linear-gradient(90deg,transparent 45%,#17251c 48.3%,#84774c 48.6%,#1c251e 48.8%,#071413 50%,#263629 51.8%,#817958 52%,transparent 52.5%),
+    linear-gradient(122deg,#52654e,#343f2d 45%,#263c32 78%,#263c34);
+  box-shadow:
+    inset 1px 1px 1px #d9d28f66,inset -2px -2px 1px #09140cbd,
+    0 3px 0 #101910,2px 5px 4px #120c09d4,4px 11px 14px #0f0906bd,
+    14px 24px 35px #130b08a6,22px 36px 70px #13090763;
 }
 .bound-book[data-print="lyric_book"]::after {
-  inset:2px -5px -12px;
-  border-radius:6px 6px 12px 12px / 5px 6px 12px 14px;
+  inset:1.7% -.71% -1.88%;
+  border-radius:1.1% / 1.9%;
   background:
-    radial-gradient(ellipse at 50% 101%,#3e2d21 0 2%,transparent 10%),
-    linear-gradient(90deg,#79644945,transparent 8% 44%,#654d36b8 50%,transparent 56% 94%,#715f4548),
-    repeating-linear-gradient(178deg,#dfcda7 0 1px,#ad9876 1px 1.4px,#f0dcaa 1.4px 3px);
+    linear-gradient(90deg,#432f1c 0%,#77543350 4%,#6e482559 41%,#291c13eb 50%,#5d3c1c75 59%,#57351978 97%,#372215),
+    repeating-linear-gradient(0deg,#927450 0 1px,#cbb392 1px 2px,#b59d79 2px 2.7px,#e5d2aa 2.7px 4px,#b59b74 4px 5.5px);
+  box-shadow:0 2px 3px #070a07d9,4px 4px 7px #0908069c;
 }
 .bound-book[data-print="lyric_book"] .book-leaf {
-  border-radius:1.1% 9% 7% 1.3% / .9% 2.2% 2.4% 1%;
-  background:
-    radial-gradient(ellipse 95% 83% at 22% 14%,#fff6df9b 2%,transparent 73%),
-    linear-gradient(146deg,transparent 59%,#a7875b2f),
-    url("book-paper-grain.png"),
-    var(--paper);
-  box-shadow:inset 0 2px #fff9e479,inset 0 -2px #896e4c4f;
+  /* Space above the gutter and beneath the paper is air. Bending the
+     silhouette exposes the edges of the signatures beneath the sheet. */
+  --outline:shape(from .2% 1.4%,
+    curve to 75% .28% with 32% 1.12% / 54% .45%,
+    curve to 100% 3.15% with 89% .1% / 97% 1.36%,
+    line to 100% 99.45%,
+    curve to 74% 96.43% with 97% 97.51% / 91% 96.04%,
+    curve to .2% 98.84% with 54% 96.75% / 27% 98.34%,
+    curve to .2% 1.4% with .55% 65% / .38% 29%,close);
+  --leaf-mirror:1;
+  --paper-body:linear-gradient(105deg,#f5ebd0,#f4ecd7 45%,#f2e7cf);
+  --paper-light:radial-gradient(ellipse 88% 87% at 24% 13%,#fff8eeb0,transparent 84%);
+  --gutter-shade:linear-gradient(90deg,#654c2e3d,#fff8ca45 1%,transparent 5%,transparent 61%,#8d694216 77%,
+      #78532b2b 87%,#68472a56 94%,#563b247f 97%,#38210fab 99.35%,#1b120ccc 100%);
+  --edge-dark:#735735;
+  isolation:isolate;
+  background:none;
+  box-shadow:none;
+  border-radius:0;
 }
 .bound-book[data-print="lyric_book"] .book-right {
-  border-radius:10% 1.1% 1.3% 8% / 2.2% 1% 1% 2.4%;
+  --leaf-mirror:-1;
+  --paper-body:linear-gradient(71deg,#e6d9bd,#f2e9d1 48%,#f6ecd5);
+  --paper-light:radial-gradient(ellipse 74% 93% at 83% 12%,#fff5d9a6,transparent 86%);
+  --gutter-shade:linear-gradient(90deg,#533a2475,#a47c4638 .6%,transparent 5%,transparent 53%,#fffbdb52 74%,#fffeeb6b 81%,
+      #e4c28b12 88%,#865e343b 94%,#69462269 97.8%,#49351ea1 99.4%,#2a190fc4);
+  --edge-dark:#573d27;
+}
+.book-stock,.book-stock::after,.book-quire {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+}
+.book-stock {
+  z-index:-1;
+  transform:scaleX(var(--leaf-mirror));
+}
+.book-stock::after,.book-quire {
+  border-radius:1% 8% 8% 1% / 1% 2% 2% 1%;
+  clip-path:var(--outline);
+}
+.book-stock::after {
+  content:"";
+  background:
+    var(--gutter-shade),
+    url("book-paper-grain.png") 11px 2px / 154px 154px,
+    linear-gradient(158deg,transparent 32%,#8d683813 68%,#8e693629),
+    var(--paper-light),var(--paper-body);
+}
+.book-quire {
+  --cut:#c9b694;
+  --fanning:calc(var(--layer) * .093%);
+  translate:calc(var(--fanning) * -1) calc(var(--layer) * .325%);
+  inset-inline-end:calc(var(--fanning) * -1);
+  background:
+    linear-gradient(90deg,var(--edge-dark),transparent 1.5%,#6d4c2423 34%,#fff3ca1c 58%,#79553033 80%,#36210f95 94%,#25190e 100%),
+    linear-gradient(0deg,#48331815,transparent 4%),var(--cut);
+}
+.book-quire:nth-child(even) { --cut:#a58a66; }
+.book-quire:nth-child(3n) { --cut:#e4cfab; }
+.book-quire:nth-child(5n) { --cut:#8a6e4e; }
+.book-quire:last-child { --cut:#9c815e; }
+.bound-book[data-print="lyric_book"] .book-leaf::before { inset:3% 2% 4%; }
+.bound-book[data-print="lyric_book"].book-turning .book-right:not(.book-underleaf) { box-shadow:none; }
+.bound-book[data-print="lyric_book"] .book-turn .book-leaf::before { content:none; }
+.bound-book[data-print="lyric_book"].book-turning > .book-leaf::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:radial-gradient(ellipse 77% 105% at calc(var(--shadow-x) * 2) 57%,#39251474,#482b1840 54%,transparent 100%);
+  opacity:var(--turn-shadow,0);
+}
+.bound-book[data-print="lyric_book"].book-turning > .book-right::after {
+  background-position:0 0;
+  background-image:radial-gradient(ellipse 77% 105% at calc(var(--shadow-x) * 2 - 100%) 57%,#39251474,#482b1840 54%,transparent 100%);
+}
+.bound-book[data-print="lyric_book"] .book-turned-ink {
+  color:var(--finished-ink);
+  -webkit-text-stroke:.025em currentColor;
 }
 .bound-book[data-print="lyric_book"] .book-running {
   font-size:clamp(10px,1.02cqw,15px);
@@ -491,14 +564,14 @@ body.reduced-motion .bound-book {transition:none!important}
 
 /* The entire newspaper is one sheet. Its rules and narrow columns carry the reading order. */
 html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="lyric_paper"] {
-  --reading-light-hot:#edf3e329;
-  --reading-light-spill:#c7d9d31c;
-  --reading-spot-edge:#5368721b;
-  --reading-spot-shadow:#1c293747;
+  --reading-light-hot:#fcf5e51b;
+  --reading-light-spill:#c7d9d30c;
+  --reading-spot-edge:#5368720a;
+  --reading-spot-shadow:#1c29372e;
   --finished-ink:#14242b;
   --paper-scene-background:
-    radial-gradient(ellipse at var(--room-light-x,70%) var(--room-light-y,17%),#8399aa74,transparent 72%),
-    linear-gradient(121deg,#233334a3,#151b1be3),
+    radial-gradient(ellipse at var(--room-light-x,70%) var(--room-light-y,17%),#b3bbc37d,#67808b30 51%,transparent 76%),
+    linear-gradient(111deg,#10222aef 5%,#273b42a8 51%,#16222abe),
     #1f2a2b url("book-reading-desk.jpg") center / cover;
 }
 .bound-book[data-print="lyric_paper"] {
@@ -513,27 +586,41 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-st
   background:none;
   color:#242822;
   transform:perspective(2100px) rotateX(calc(3deg + var(--paper-lens-tilt))) rotate(2deg);
-  box-shadow:1px 1px #a49e8b,3px 9px 10px #0e100d89,11px 28px 42px #0d0d0ec9;
+  box-shadow:-2px 5px 5px #10150f88,-7px 14px 21px #1015118c,-20px 28px 46px #09101570;
 }
 .bound-book[data-print="lyric_paper"]::before {
-  inset:2% -6px -8px 1%;
+  inset:1.7% -.26% -1.28% .55%;
   z-index:-2;
-  transform:rotate(-2.5deg);
+  transform:rotate(-1.68deg);
   border:0;
-  border-radius:0;
-  background:linear-gradient(97deg,#c6c1af,#ece3cd 60%,#b5ad99);
-  box-shadow:1px 2px #a39b88,0 9px 15px #10131075;
+  border-radius:2px 5px 1px 3px;
+  background:
+    url("book-paper-grain.png"),
+    linear-gradient(96deg,#928670,#b9ad93 18%,#c3bca9 44%,#938773 50%,#e4dbc2 56%,#cdc4ae 91%,#ebe6d7);
+  box-shadow:-1px 1px #756e5d,-2px 2px #c0b499,-3px 3px #726c60,-4px 4px #ccc2ab,-5px 5px #928673,-5px 8px 6px #181b18b3,-9px 15px 28px #0b100fc7;
 }
 .bound-book[data-print="lyric_paper"]::after {
   inset:0;
   border-radius:inherit;
   pointer-events:none;
+  clip-path:shape(from .03% .44%,
+    curve to 49.78% .1% with 17% .3% / 40% .58%,
+    curve to 99.96% .39% with 69% .42% / 83% .53%,
+    curve to 99.79% 59.63% with 99.72% 30% / 99.98% 56%,
+    line to 99.96% 99.53%,
+    curve to 49.98% 99.12% with 82% 99.25% / 57% 100%,
+    curve to .09% 99.72% with 36% 99.95% / 18% 99.41%,
+    line to .23% 59.74%,close);
   background:
-    linear-gradient(91deg,transparent 47.5%,#81745d42 49.3%,#61564464 49.9%,#fff9e994 50.1%,#fff9e91b 50.9%,transparent 52.2%),
-    linear-gradient(179deg,transparent 58%,#fff9e570 59.45%,#776b5c54 59.8%,#80746118 60.8%,transparent 62%),
-    radial-gradient(ellipse 91% 75% at 78% 9%,#fff9e490,transparent 78%),
-    linear-gradient(218deg,transparent 58%,#6a7b821d),
-    url("book-paper-grain.png"),#e4dfd0;
+    url("book-paper-grain.png") 0 0 / 166px 166px,
+    /* The broad slopes carry more weight than the hairline of the crease. */
+    linear-gradient(89.77deg,transparent 36%,#655b410a 45%,#6159441c 48.81%,#74664827 49.71%,#a28a5a21 49.89%,#fffef534 50.11%,#fffced56 50.45%,#fffae92d 54%,transparent 63%),
+    linear-gradient(179.75deg,transparent 51%,#fffdf31a 57%,#fffbdf41 59.11%,#f9f6e728 59.59%,#6f66501e 60%,#81725f11 61%,transparent 66%),
+    radial-gradient(ellipse 25% 5% at 16% 101%,#7e684836,transparent 91%),
+    radial-gradient(ellipse 34% 6% at 80% 100%,#fcf8eb52,transparent 78%),
+    linear-gradient(77deg,#675f462e 0,#7d6c4b0d 3%,transparent 11%,transparent 93%,#fffcea44),
+    radial-gradient(ellipse 88% 98% at 81% 9%,#fffef4c2,transparent 81%),
+    linear-gradient(218deg,#f7f3e4,#eae8db 56%,#d7d2c2);
 }
 .bound-book[data-print="lyric_paper"].book-edition-outgoing {
   z-index:1;
@@ -638,8 +725,7 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-st
   padding:0 1px 0 0;
   border:0;
 }
-.bound-book[data-print="lyric_paper"] .book-verse,
-.bound-book[data-print="lyric_paper"] .book-print-note {
+.bound-book[data-print="lyric_paper"] .book-verse {
   font:400 calc(clamp(11px,1.7cqw,16px)*var(--book-scale,1))/1.38 "Ripple Screen Serif","SimSun",Georgia,serif;
   color:#383b31;
   text-align:justify;
@@ -650,15 +736,8 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-st
   font:400 calc(clamp(10px,1.35cqw,13px)*var(--book-scale,1))/1.29 "Ripple Screen Serif","SimSun",Georgia,serif;
   color:#5c6255;
 }
-.bound-book[data-print="lyric_paper"] .book-print-note {
-  margin:0;
-  border:0;
-  padding:0;
-  text-indent:2em;
-}
-.bound-book[data-print="lyric_paper"] .book-prose-tail {
-  margin-block-start:.42em;
-}
+
+
 .bound-book[data-print] .book-ink-finish .book-verse { color:var(--finished-ink); }
 .bound-book[data-print] .book-ink-finish .book-translation { color:var(--finished-ink); }
 #studioMenu [data-direction-preview="lyric_paper"] .book-menu-preview::before {
@@ -671,10 +750,6 @@ html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-st
   mask-image:linear-gradient(90deg,#000 31%,transparent 31% 35%,#000 35% 64%,transparent 64% 68%,#000 68%);
 }
 
-.book-prose-tail {
-  overflow:clip;
-  max-block-size:0;
-}
 html[data-theme] body #performanceStage[data-studio-style="lyric_book"] .performance-footer {
   background:#26362f;
   border-color:#83918245;
@@ -687,4 +762,118 @@ html[data-theme] body #performanceStage[data-studio-style="lyric_paper"] .perfor
 }
 html[data-theme] body #performanceStage:is([data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) .performance-footer button {
   color:inherit;
+}
+
+/* A printed spread stays inside the controls. The light travels farther
+   than the camera so that neither the binding nor the masthead disappears. */
+html[data-theme] body[data-single-mode="stage"]:not(.focus-hide) #performanceStage:is([data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) {
+  --book-top:clamp(98px,13vh,167px);
+  --book-bottom:clamp(146px,20.3vh,262px);
+}
+.bound-book[data-print="lyric_book"] .book-running {
+  margin-bottom:.68em;
+  padding-bottom:.72em;
+  color:#725037;
+  letter-spacing:.13em;
+  border-bottom:1px solid #7755364d;
+  font-size:clamp(11px,1.48cqw,21px);
+}
+.bound-book[data-print="lyric_book"] .book-copy {
+  align-content:safe center;
+  padding-inline:.75em .15em;
+  box-sizing:border-box;
+}
+.bound-book[data-print="lyric_book"] .book-text-row {
+  font-size:calc(clamp(15px,2.31cqw,36px)*var(--book-scale,1));
+  line-height:1.71;
+  text-indent:0;
+  color:#493826;
+}
+.bound-book[data-print="lyric_book"] .book-text-row .book-verse {letter-spacing:.034em}
+.bound-book[data-print="lyric_book"] .book-text-row.book-credit {font-size:calc(clamp(12px,1.47cqw,22px)*var(--book-scale,1));color:#6a5541}
+.book-folio-number {
+  position:absolute;
+  inset:auto 13% 3.5%;
+  display:flex;gap:.8em;align-items:center;justify-content:center;
+  font:italic clamp(11px,1.4cqw,21px)/1 Georgia,serif;
+  color:#704d34;letter-spacing:.055em;
+}
+.book-folio-number::before,.book-folio-number::after {content:"";height:1px;width:1.7em;background:#885b354d}
+.bound-book[data-print="lyric_paper"] .book-news-masthead {padding-block:.48em .64em}
+.book-imprint {
+  flex:none;
+  font:800 clamp(12px,1.78cqw,24px)/1.22 "Ripple Screen Serif","SimSun",serif;
+  letter-spacing:.12em;color:#803726;
+  border-inline-end:1px solid #78423169;
+  padding-inline-end:.76em;
+}
+.book-news-artist {letter-spacing:.05em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.book-news-time {
+  display:flex;align-items:center;gap:.77em;flex:none;
+  font:600 clamp(10px,1.22cqw,15px)/1.25 Georgia,serif;
+  letter-spacing:.14em;color:#723827;
+  padding-block:.2em .7em;
+}
+.book-news-time::after {content:"";height:1px;flex:1;background:#52483970}
+.bound-book[data-print="lyric_paper"] .book-text-row {padding-block:.2em .46em}
+.bound-book[data-print="lyric_paper"] .book-text-row .book-verse {
+  text-align:start;
+  font-size:calc(clamp(15px,2.32cqw,35px)*var(--book-scale,1));
+  line-height:1.56;
+  overflow-wrap:anywhere;
+  letter-spacing:.018em;
+  white-space:pre-wrap;
+}
+.bound-book[data-print="lyric_paper"] .book-text-row.book-credit .book-verse {
+  font-size:calc(clamp(12px,1.51cqw,22px)*var(--book-scale,1));
+}
+.bound-book:is([data-print="lyric_paper"],[data-print="lyric_book"]) .book-ink-finish .book-verse {
+  color:#792e1c;
+  -webkit-text-stroke:.009em currentColor;
+  text-shadow:none;
+}
+.bound-book[data-print="lyric_book"] .book-current::before {
+  content:"";position:absolute;inline-size:.3em;block-size:.3em;background:#9f482c;rotate:45deg;
+  inset-inline-start:-.57em;inset-block-start:.72em;
+}
+.bound-book[data-print="lyric_paper"] .book-current {box-shadow:inset 0 -1px #8e422a4f}
+
+.bound-book[data-print="lyric_book"][data-orientation="horizontal"] .book-copy {
+  inline-size:max-content;max-inline-size:100%;min-inline-size:66%;justify-self:center;
+  padding-inline:1.7cqw 0;
+}
+.bound-book[data-print="lyric_paper"] .book-news-photo {
+  filter:grayscale(.85) sepia(.23) brightness(1.25) contrast(.86);
+}
+.bound-book[data-print="lyric_paper"] .book-news-columns .book-leaf {
+  padding:clamp(4px,1.1cqw,14px) clamp(5px,1.6cqw,24px);
+}
+.bound-book[data-print="lyric_paper"] .book-news-columns {gap:.4cqw}
+.bound-book[data-print="lyric_paper"] .book-news-time {padding-block-end:1.3em}
+.bound-book[data-print="lyric_paper"] .book-text-row {padding-block:.38em .7em}
+/* Short lines occupy the same optical centre as longer, wrapped lyrics. */
+.bound-book[data-print="lyric_paper"] .book-news-columns {border-bottom:1px solid #584c3766}
+.bound-book[data-print="lyric_paper"] .book-copy {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-evenly;
+}
+.bound-book[data-print="lyric_paper"] .book-text-row {flex:none}
+@media(max-width:1000px){
+  html[data-theme] body[data-single-mode="stage"]:not(.focus-hide) #performanceStage:is([data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) {
+    --book-bottom:clamp(188px,29vh,217px);--book-top:96px;
+  }
+  .bound-book[data-print="lyric_paper"] {
+    padding:1.5vh 2cqw;
+  }
+  .bound-book[data-print="lyric_paper"] .book-news-columns {padding-block-start:4px}
+  .bound-book[data-print="lyric_paper"] .book-news-columns .book-leaf {padding-block:1px}
+  .bound-book[data-print="lyric_paper"] .book-news-time {padding-block:.16em .42em}
+  .bound-book[data-print="lyric_paper"] .book-news-photo-frame {block-size:6.1vh;margin-bottom:.24em}
+  .bound-book[data-print="lyric_paper"] .book-news-masthead {padding-block:.18em .25em}
+  .bound-book[data-print="lyric_paper"] .book-text-row .book-verse {line-height:1.34;font-size:calc(13px*var(--book-scale,1))}
+  .bound-book[data-print="lyric_paper"] .book-news-lead {padding-block:4px}
+  .bound-book[data-print="lyric_paper"] .book-text-row {padding-block:.13em .35em}
+  .bound-book[data-print="lyric_book"] .book-text-row {line-height:1.54}
+  .bound-book[data-print="lyric_book"] .book-copy {padding-inline:2.4cqw .15em}
 }

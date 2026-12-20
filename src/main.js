@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
 const { execFile } = require('node:child_process');
 const { createMusicService } = require('./services/music');
+const { createSourceHub } = require('./services/music/source-hub');
+const SourceCatalog = require('./source-catalog');
 const { createNavidromeSource } = require('./services/music/navidrome');
 const { createQQNative } = require('./services/qq-native');
 let qqNativeInstance;
@@ -302,6 +304,25 @@ let externalRecommendationJob = null;
 let externalRecommendationGeneration = 0;
 const networkTasks = createNetworkTaskManager();
 
+// Rasterization has to be chosen before Chromium starts. Keep the single
+// opt-in local to this machine and profile, independent of listening presets.
+const interfaceRenderingPath = path.join(app.getPath('userData'), 'interface-rendering.json');
+let savedCpuPainting = false, graphicsInfoReady = false;
+try {
+  savedCpuPainting = JSON.parse(fs.readFileSync(interfaceRenderingPath, 'utf8')).cpuPainting === true;
+} catch { /* missing or unreadable preference uses Chromium defaults */ }
+const startupCpuPainting = savedCpuPainting;
+const externalPainting = ['disable-gpu-rasterization','enable-gpu-rasterization','disable-gpu']
+  .some(name => app.commandLine.hasSwitch(name));
+if (startupCpuPainting && !externalPainting) app.commandLine.appendSwitch('disable-gpu-rasterization');
+app.on('gpu-info-update', () => { graphicsInfoReady = true; });
+function interfaceRendering() {
+  const features = graphicsInfoReady ? app.getGPUFeatureStatus() : {};
+  return { cpuPainting:savedCpuPainting, startup:startupCpuPainting, external:externalPainting,
+    rasterization:features.rasterization || '', compositing:features.gpu_compositing || '',
+    webgl:features.webgl || '', webgl2:features.webgl2 || '' };
+}
+
 // Network smoke tests do not create a renderer. Disabling GPU only for this
 // mode avoids Windows/ANGLE startup failures on machines missing a GPU runtime.
 if (process.argv.includes('--smoke')
@@ -309,7 +330,13 @@ if (process.argv.includes('--smoke')
   || (process.env.RIPPLE_CAPTURE_PATH && process.env.RIPPLE_CAPTURE_GPU !== '1')) {
   app.disableHardwareAcceleration();
 }
-const diagnosticRun = process.argv.includes('--smoke')
+// Isolated local render checks should neither raise a window over the user's
+// work nor register a temporary copy with the Windows taskbar.
+const renderCheck = process.env.RIPPLE_NATIVE_QA === 'background'
+  && Boolean(app.commandLine.getSwitchValue('user-data-dir'))
+  && Boolean(app.commandLine.getSwitchValue('remote-debugging-port'))
+  && app.commandLine.hasSwitch('mute-audio');
+const diagnosticRun = renderCheck || process.argv.includes('--smoke')
   || process.argv.includes('--wallpaper-test')
   || Boolean(process.env.RIPPLE_CAPTURE_PATH)
   || Boolean(process.env.RIPPLE_TUNE_CHECK);
@@ -349,6 +376,7 @@ app.on('before-quit', (event) => {
   pendingActivation = false;
   if (tray) { tray.destroy(); tray = null; }
   cancelAllStreamOperations('shutdown');
+  sourceHub?.dispose();
   networkTasks.cancelAll('shutdown');
   cancelAllMatchTasks('shutdown');
   libraryImports.cancelAll();
@@ -418,7 +446,12 @@ function logSafe(message) {
 /* ---------- 在线音乐服务（统一 Provider 架构，见 src/services/music/） ---------- */
 
 let musicServiceInstance = null;
-let navidromeSource;
+let navidromeSource, sourceHub;
+function getSourceHub(){
+  return sourceHub ||= createSourceHub({
+    file: path.join(app.getPath('userData'), 'auth', 'sources-v1.bin'), safeStorage
+  });
+}
 let snifferInstance = null;
 let authSessionManager = null;
 const STREAM_OPERATION_TIMEOUT_MS = 25000;
@@ -490,6 +523,7 @@ function buildMusicService() {
   musicServiceInstance = createMusicService({
     qqNative: qqNative(),
     navidrome: getNavidromeSource(),
+    catalog: getSourceHub(),
     // 各平台独立 persistent partition 的登录 Cookie（用户本人官方页面登录态）
     getCookies: (platform) => {
       const partition = PLATFORM_PARTITIONS[platform];
@@ -1098,9 +1132,13 @@ function createWindow() {
     transparent: false,
     frame: false,
     show: false,
+    skipTaskbar: renderCheck,
     title: 'Ripple',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      backgroundThrottling: !renderCheck,
+      // Respect compatibility switches even when ANGLE can offer a software WebGL context.
+      webgl: !app.commandLine.hasSwitch('disable-webgl') && !app.commandLine.hasSwitch('disable-3d-apis'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
@@ -1129,7 +1167,13 @@ function createWindow() {
     }
 
     if (window.isDestroyed()) return;
-    if (!window.isVisible()) window.show();
+    if (renderCheck) {
+      // A never-shown Chromium widget can be capped at 5 Hz even with
+      // backgroundThrottling disabled. Keep it outside all active displays.
+      const edge = Math.max(...screen.getAllDisplays().map(({bounds})=>bounds.x+bounds.width));
+      window.setPosition(edge + 64, 0);
+      window.showInactive();
+    } else if (!window.isVisible()) window.show();
     window.webContents.send('window:firstShow');
     mainWindowReady = true;
     updateThumbarButtons(false);
@@ -1150,7 +1194,7 @@ function createWindow() {
           `);
           await new Promise((resolve) => setTimeout(resolve, 1200));
         }
-const captureScene = ['aurora', 'silk', 'echo', 'halo', 'cyber', 'nebula', 'tunnel', 'galaxy', 'spectrum', 'shockwave', 'prism', 'ripple', 'noir', 'lightsea', 'lunar', 'gallery', 'sanctum', 'museum', 'eclipse', 'orrery', 'singularity', 'argent', 'iridescence', 'magnetar'].includes(process.env.RIPPLE_CAPTURE_SCENE)
+const captureScene = ['aurora', 'silk', 'echo', 'cyber', 'nebula', 'galaxy', 'shockwave', 'noir', 'lightsea', 'lunar', 'sanctum', 'museum', 'orrery', 'singularity', 'argent', 'iridescence', 'magnetar'].includes(process.env.RIPPLE_CAPTURE_SCENE)
           ? process.env.RIPPLE_CAPTURE_SCENE
           : null;
         if (captureScene) {
@@ -2228,6 +2272,30 @@ app.whenReady().then(async () => {
   registerMainCapability('net:search', (event, query, options = {}) => networkTasks.run({
     sender: event.sender, operationId: options?.operationId || query?.operationId || '', kind: 'search', timeoutMs: 12000
   }, (signal) => buildMusicService().search(query, { signal })));
+  const mediaControls = require('./services/music/windows-media').createWindowsMedia();
+  registerMainCapability('catalog:players', (_event,action,id) => mediaControls.request(action,id));
+  registerMainCapability('catalog:status', () => getSourceHub().status());
+  registerMainCapability('catalog:configure', async (_event, input) => {
+    try { return await getSourceHub().configure(input); }
+    catch(error){ return { ok:false, error:error?.name==='MusicError' ? error.message : '音源连接失败，请重试' }; }
+  });
+  registerMainCapability('catalog:disconnect', async (_event, platform, id) => {
+    try { return await getSourceHub().disconnect(platform,id); }
+    catch(error){ return { ok:false, error:error?.name==='MusicError' ? error.message : '无法更新音源连接' }; }
+  });
+  registerMainCapability('catalog:pin', (_event, platform, id) => getSourceHub().pin(platform,id));
+  registerMainCapability('catalog:portal', async (_event, name, term) => {
+    const url=SourceCatalog.destination(name,term);
+    if(!url)return false;
+    await shell.openExternal(url);
+    return true;
+  });
+  registerMainCapability('catalog:origin', async (_event, platform, id) => {
+    const url=getSourceHub().origin(platform,id);
+    if(!url)return false;
+    await shell.openExternal(url);
+    return true;
+  });
   registerMainCapability('navidrome:status', () => getNavidromeSource().status());
   registerMainCapability('navidrome:connect', (_event, profile) => getNavidromeSource().connect(profile));
   registerMainCapability('navidrome:disconnect', () => getNavidromeSource().disconnect());
@@ -2244,6 +2312,7 @@ app.whenReady().then(async () => {
       : { payload: request, operationId: '' };
     const operationId = normalizeStreamOperationId(envelope.operationId) || `legacy-${crypto.randomUUID()}`;
     const preflight = operationId.startsWith('warm-stream:');
+    const checkingDuration = operationId.startsWith('duration:');
     const owner = activeStreamOperations.get(operationId);
     if (owner && owner.sender !== event.sender) {
       return { operationId, error: '取流任务属于另一个窗口', code: 'PERMISSION_DENIED', retryable: false };
@@ -2266,15 +2335,15 @@ app.whenReady().then(async () => {
     activeStreamOperations.set(operationId, record);
     record.onSenderDestroyed = () => abortStreamOperation(operationId, 'shutdown', event.sender);
     event.sender.once('destroyed', record.onSenderDestroyed);
-    record.timer = setTimeout(() => abortStreamOperation(operationId, 'timeout', event.sender), preflight ? 4500 : STREAM_OPERATION_TIMEOUT_MS);
+    record.timer = setTimeout(() => abortStreamOperation(operationId, 'timeout', event.sender), preflight ? 4500 : checkingDuration ? 8500 : STREAM_OPERATION_TIMEOUT_MS);
     const onStage = (stage) => {
-      if (preflight || activeStreamOperations.get(operationId) !== record || controller.signal.aborted || event.sender.isDestroyed()) return;
+      if (preflight || checkingDuration || activeStreamOperations.get(operationId) !== record || controller.signal.aborted || event.sender.isDestroyed()) return;
       event.sender.send('net:streamProgress', { operationId, stage });
     };
     try {
       const result = await buildMusicService().stream(envelope.payload, {
         operationId,
-        preflight,
+        preflight:preflight||checkingDuration,
         signal: controller.signal,
         onStage
       });
@@ -2376,6 +2445,16 @@ app.whenReady().then(async () => {
     return result;
   });
 
+  ipcMain.handle('interfaceRendering:read', event => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return null;
+    return interfaceRendering();
+  });
+  ipcMain.handle('interfaceRendering:save', async (event, value) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame || typeof value !== 'boolean') return null;
+    await atomicWriteFile(interfaceRenderingPath, JSON.stringify({cpuPainting:value}));
+    savedCpuPainting = value;
+    return interfaceRendering();
+  });
   ipcMain.handle('appearance:save', async (_event, preference) => {
     if (!['light','dark','system'].includes(preference)) return false;
     await atomicWriteFile(path.join(app.getPath('userData'),'appearance.json'),JSON.stringify({themePreference:preference}));
@@ -2625,6 +2704,7 @@ async function cacheCover(trackId, picture) {
 // Referer/User-Agent 与本人账号 Cookie，跟随重定向并按流式转发（不整首入内存）。
 // 远程 401/403 过期时由渲染层 audio error 监听只触发一次音源刷新，防止无限重试。
 async function handleStreamProxy(request) {
+  if (request.url.startsWith('stream://catalog/')) return getSourceHub().proxy(request);
   if (request.url.startsWith('stream://navidrome/')) return getNavidromeSource().proxy(request);
   const prefix = 'stream://audio/';
   const encodedPrefix = 'stream://audio/v2/';

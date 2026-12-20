@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process'),asar=require('@electron/asar');
 const root=path.resolve(__dirname,'..'),pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
-const dir=path.resolve(root,pkg.build.directories.output),qa=path.join(root,'artifacts','qa-'+pkg.version);
+const dir=path.resolve(root,pkg.build.directories.output.replaceAll('${version}',pkg.version)),qa=path.join(root,'artifacts','qa-'+pkg.version);
 fs.mkdirSync(qa,{recursive:true});
 function run(name,args,log,extra={}){
   console.log('START '+name);const file=path.join(qa,log),fd=fs.openSync(file,'w'),started=Date.now();

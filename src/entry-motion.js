@@ -47,8 +47,9 @@
     timer=setTimeout(()=>{if(turn===generation)cancel();},(bootPortal?Math.max(490,assemblyDuration):duration)+80);return finished;
   }
   window.EntryMotion={start,cancel,get finished(){return finished;},inspect:()=>({active,...last})};
-  window.addEventListener('pointerdown',()=>{if(active)cancel();},{capture:true,passive:true});
-  window.addEventListener('keydown',()=>{if(active)cancel();},true);
+  function skip(){if(active){cancel();window.EntryChime?.stop();}}
+  window.addEventListener('pointerdown',skip,{capture:true,passive:true});
+  window.addEventListener('keydown',skip,true);
   window.addEventListener('resize',()=>{if(active)cancel();},{passive:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)cancel();});
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',event=>{if(event.matches&&active)cancel();});

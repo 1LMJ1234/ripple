@@ -92,7 +92,7 @@ function cyber() {
   const canvas = { width: 400, height: 300, style: {}, getContext: () => null, addEventListener() {}, removeEventListener() {} };
   const c = new CyberVoxelRenderer(canvas);
   const gl = { isContextLost: () => false };
-  for (const method of ['bindBuffer', 'bufferData', 'uniform1f', 'uniform3fv', 'uniform4fv', 'uniform1i', 'uniformMatrix4fv',
+  for (const method of ['bindBuffer', 'bufferData', 'uniform1f', 'uniform3fv', 'uniform4f', 'uniform4fv', 'uniform1i', 'uniformMatrix4fv',
     'clearColor', 'clear', 'useProgram', 'bindVertexArray', 'drawElementsInstanced']) gl[method] = () => {};
   c.gl = gl; c.ready = true;
   return c;
@@ -146,3 +146,44 @@ for (const scene of ['abyss', 'refraction']) for (const quality of [0, 1, 2]) fo
 DeepScenes.destroy(); delete global.document;
 assert.equal(DeepScenes.inspect().scenes.length, 0); assert.equal(DeepScenes.inspect().meshes, 0); assert.equal(DeepScenes.inspect().textures, 0);
 console.log('[PASS] both complete Deep Canvas fallbacks render finite bounded geometry, physical particles, local interactions and extreme parameter values at every quality');
+
+
+{
+  const hall=require('../../../sanctum');
+  let previous=0;
+  for(const level of [0,1,2]){
+    const pieces=[];
+    hall.build((...p)=>pieces.push(p),level);
+    assert(pieces.length>previous&&pieces.length<750);
+    previous=pieces.length;
+    for(const p of pieces){
+      assert(p.every(Number.isFinite));
+      assert(p.slice(3,6).every(n=>n>0));
+    }
+    const floor=pieces.find(p=>p[6]===hall.materials.floor);
+    assert(Math.abs(floor[1]+floor[4]/2-hall.floorY)<1e-6);
+    const shafts=pieces.filter(p=>p[6]===hall.materials.shaft);
+    assert.equal(shafts.length,18);
+    for(const p of shafts)assert(shafts.some(q=>q[2]===p[2]&&p[0]===-q[0]));
+    const eye=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,3,-2,1,1]);
+    const reflected=hall.mirrorView(eye);
+    assert(Math.abs(reflected[5]*hall.floorY+reflected[13]-(eye[5]*hall.floorY+eye[13]))<1e-5);
+    assert.equal(reflected[5],-1);
+    assert.equal(eye[5],1);
+  }
+  const field=cyber();
+  assert.equal(field.pointOnField(.5,.5),null);
+  for(const azimuth of [110,154,240,320])for(const elevation of [15,26,60]){
+    field.render({...base,azimuth,elevation,distance:87,time:1.2});
+    const {view,projection}=field.camera;
+    for(const u of [.381,.49,.599]){
+      const v=.517,pt=field.pointOnField(u,v);
+      const pos=i=>pt.x*view[i]+2.2*view[i+4]+pt.z*view[i+8]+view[i+12];
+      assert(Math.abs(.5-.5*projection[0]*pos(0)/pos(2)-u)<1e-5);
+      assert(Math.abs(.539+.5*projection[5]*pos(1)/pos(2)-v)<1e-5);
+    }
+    const outside=field.pointOnField(.01,.01);
+    assert(Math.hypot(outside.x,outside.z)<=72.0001);
+  }
+  console.log('[PASS] vaulted hall contacts, mirrored plane and voxel camera projection');
+}

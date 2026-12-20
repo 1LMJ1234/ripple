@@ -31,10 +31,12 @@ html[data-theme="dark"] body {
   --optical-edge:color-mix(in srgb,var(--border-subtle) 88%,var(--surface-light));
 }
 html[data-theme] body.mat-frosted {
-  --optical-fill:
+  /* One static, monochrome scatter tile. Never blur the text itself. */
+  --frost-grain:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22148%22%20height%3D%22148%22%3E%3Cfilter%20id%3D%22f%22%20x%3D%220%25%22%20y%3D%220%25%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20color-interpolation-filters%3D%22sRGB%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.83%22%20numOctaves%3D%222%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20values%3D%222.4%200%200%200%20-.7%202.4%200%200%200%20-.7%202.4%200%200%200%20-.7%200%200%200%200%20.048%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23f)%22%2F%3E%3C%2Fsvg%3E");
+  --optical-fill:var(--frost-grain),
     radial-gradient(ellipse at var(--room-light-x) 0%,var(--surface-highlight),transparent 80%),
     linear-gradient(var(--room-light-angle),color-mix(in srgb,var(--surface-face) 91%,transparent),color-mix(in srgb,var(--bg-canvas) 88%,transparent));
-  --optical-blur:blur(calc(var(--mat-blur,30px)*.87)) saturate(1.08);
+  --optical-blur:blur(clamp(14px,var(--mat-blur,36px),44px)) saturate(1.025);
   --optical-edge:rgba(var(--optical-ink),var(--mat-edge,.15));
 }
 html[data-theme] body.mat-liquid {
@@ -58,7 +60,7 @@ html[data-theme] body :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-
   --optical-shadow:0 19px 65px var(--surface-cast),0 4px 12px var(--surface-contact),inset 0 1px var(--surface-highlight);
 }
 html[data-theme] body:is(.mat-frosted,.mat-liquid) :is(.effect-panel,.queue-drawer,.command-dialog,.shortcut-dialog,.track-detail,.matching-dialog,.play-error,.stream-loading-card) {
-  --optical-fill:radial-gradient(ellipse 680px 260px at var(--room-light-x) 0%,var(--surface-highlight),transparent 76%),var(--sheet-face);
+  --optical-fill:var(--frost-grain,linear-gradient(transparent,transparent)),radial-gradient(ellipse 680px 260px at var(--room-light-x) 0%,var(--surface-highlight),transparent 76%),var(--sheet-face);
 }
 html[data-theme] body:not([data-view="player"]) .content {
   background-image:
@@ -484,22 +486,77 @@ html[data-theme] body #listeningGuide { box-sizing:border-box; width:min(880px,c
 #listeningGuide .secondary-button { color:var(--text-primary); background:var(--control-fill); border:1px solid var(--control-edge); }
 #listeningGuide .primary-button { background:var(--accent); color:var(--bg-canvas); border:1px solid transparent; }
 #listeningGuide button:disabled { opacity:.35; cursor:default; }
-.guide-preview { position:relative; min-height:310px; isolation:isolate; overflow:hidden; border-radius:22px; background:radial-gradient(ellipse at 25% 20%,rgba(var(--accent-rgb),.24),transparent 70%),rgba(var(--ink-rgb),.035); border:1px solid var(--border-subtle); display:grid; place-items:center; }
-.guide-orbit { position:absolute; inset:20px; display:grid; place-items:center; z-index:-1; }
-.guide-orbit i { position:absolute; width:180px; height:180px; border:1px solid rgba(var(--accent-rgb),.19); border-radius:50%; transform:rotate(-25deg) scaleY(.58); }
-.guide-orbit i:nth-child(2) { transform:rotate(35deg) scaleY(.58); width:240px; height:240px; }
-.guide-orbit i:nth-child(3) { width:300px; height:300px; transform:rotate(80deg) scaleY(.58); }
-.guide-scene { width:78%; display:flex; flex-direction:column; align-items:center; gap:24px; }
-.guide-scene > span { display:grid; place-items:center; width:108px; height:108px; border-radius:22px; font:42px Georgia,serif; background:var(--bg-raised); box-shadow:0 18px 36px rgba(0,0,0,.1); color:var(--accent); border:1px solid var(--control-edge); }
-.guide-scene > div { width:100%; text-align:center; }
-.guide-scene b { font-size:17px; font-weight:500; }.guide-scene small { display:block; font-size:10px; margin:9px 0 16px; color:var(--text-secondary); }
-.guide-scene em { display:block; height:3px; background:linear-gradient(90deg,var(--accent) 38%,rgba(var(--ink-rgb),.1) 38%); border-radius:10px; }
-.guide-menu-demo { display:none; padding:14px; border:1px solid var(--control-edge); border-radius:16px; background:var(--bg-raised); width:68%; }
-.guide-menu-demo span { display:block; padding:10px 14px; font-size:12px; margin:5px 0; border-radius:9px; }.guide-menu-demo .chosen { background:var(--control-selected); color:var(--accent); }
-.guide-preview[data-kind="settings"] .guide-menu-demo { display:block; }.guide-preview[data-kind="settings"] .guide-scene { display:none; }
-.guide-preview[data-kind="browse"] .guide-scene > span { box-shadow:-18px 7px 0 -3px var(--bg-canvas),18px 7px 0 -3px rgba(var(--accent-rgb),.25),0 18px 36px rgba(0,0,0,.1); }
-@media(max-height:740px) { #listeningGuide .guide-preview { min-height:220px; } #listeningGuide .guide-copy { margin-bottom:12px; } #listeningGuide .guide-notes { gap:10px; } #listeningGuide > footer { margin-top:16px; padding-top:16px; } }
-@media(max-width:760px) { #listeningGuide .guide-body { grid-template-columns:1fr; gap:20px; } #listeningGuide .guide-preview { min-height:150px; } #listeningGuide .guide-scene { flex-direction:row; gap:20px; }.guide-scene > span { width:82px; height:82px; flex-shrink:0; } .guide-steps { margin-left:0; } #listeningGuide > footer { justify-content:space-between; } }
+html #listeningGuide .guide-body{align-items:stretch;gap:clamp(22px,3vw,38px)}
+#listeningGuide .guide-preview{
+  position:relative;min-height:330px;isolation:isolate;overflow:hidden;border-radius:21px;
+  background:#142032;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;
+  box-shadow:inset 0 0 0 1px #ffffff32,0 7px 21px -9px #0004;
+}
+#listeningGuide .guide-preview::before,#listeningGuide .guide-preview::after{position:absolute;inset:0;content:"";pointer-events:none}
+.guide-preview::before{z-index:-2;background:#0c1b2a 75% 40%/cover no-repeat}
+.guide-preview::after{z-index:-1;background:linear-gradient(0deg,#061426e6,#0615297d 41%,transparent 72%);border-radius:inherit;
+  box-shadow:inset 0 1px 1px #fff5,inset 0 0 0 1px #fff2}
+.guide-preview[data-kind=space]::before{background-image:url("assets/beacon-evening.jpg")}
+.guide-preview[data-kind=listen]::before{background-image:url("assets/scene-previews/aurora.png");background-position:center 25%}
+.guide-preview[data-kind=browse]::before{background:radial-gradient(90% 73% at 16% -4%,#bf8465bd,transparent),linear-gradient(151deg,#4c3643,#2b4751)}
+.guide-preview[data-kind=settings]::before{background:radial-gradient(at 103% -4%,#ae83ff52,transparent 53%),radial-gradient(at 6% 29%,#3acbad4d,transparent 56%),#121d37}
+.guide-feature{position:relative;padding:23px clamp(17px,2.1vw,28px) 27px;display:grid;justify-items:start;gap:12px}
+.guide-feature>small{font-size:11px;color:#ffeeca;font-weight:570;letter-spacing:.18em}
+.guide-feature>b{font:400 clamp(27px,3.15vw,41px)/1.2 "Ripple Paper Serif",serif;letter-spacing:.07em;text-shadow:0 2px 9px #0113216b;}
+#listeningGuide #guideTry{font:inherit;font-size:14px;min-height:40px;display:flex;align-items:center;gap:11px;
+  color:#fff;border:1px solid #ffffff5c;border-radius:23px;padding:9px 17px;cursor:pointer;
+  background:linear-gradient(156deg,#f3efd740,#d3eaff19);
+  box-shadow:inset 0 1px 2px #ffffff33,0 4px 18px #07131e38}
+#listeningGuide #guideTry:hover{background-color:#ffffff1f}
+#listeningGuide #guideTry:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.guide-lights,.guide-sleeves,.guide-space{position:absolute;inset:0;pointer-events:none}
+.guide-lights i{position:absolute;top:var(--y);left:var(--x);width:2px;height:2px;border-radius:50%;
+  background:#fff1cc;box-shadow:0 0 8px #ffe6af;opacity:.7}
+.guide-sleeves,.guide-space{bottom:153px;display:flex;align-items:center;justify-content:center}
+.guide-sleeves img{width:min(39%,12.2vw);height:auto;max-height:72%;aspect-ratio:1;object-fit:cover;object-position:70%;border-radius:14px;
+  box-shadow:0 12px 27px -6px #04091776;transform:rotate(-12deg) translateY(11%)}
+.guide-sleeves img:nth-child(2){transform:translateY(-4%);z-index:2;margin-inline:-14%}
+.guide-sleeves img:last-child{transform:rotate(12deg) translateY(11%)}
+.guide-space span{width:40%;color:#80eedb;filter:drop-shadow(0 0 9px currentColor)}
+.guide-space span:nth-child(2){margin:-21% -18% 0;color:#ffc58d}
+.guide-space span:last-child{color:#c5a9ff}
+.guide-space svg{width:100%;height:auto}
+#listeningGuide .guide-copy{font-size:14px;line-height:1.75;margin-bottom:18px}
+#listeningGuide .guide-notes{gap:14px}
+#listeningGuide .guide-notes strong{font-size:14px;line-height:1.55;font-weight:580}
+#listeningGuide .guide-notes p{font-size:13px;line-height:1.72}
+#listeningGuide .guide-details{margin-top:1px}
+#listeningGuide .guide-details summary{font-size:13px}
+#listeningGuide .guide-content{padding-block:5px;scrollbar-gutter:stable}
+#listeningGuide .guide-actions button{font-size:13px;min-height:40px;border-radius:21px}
+#listeningGuide .guide-steps button{height:34px;min-width:34px;font-size:12px;border-radius:50%;cursor:pointer}
+#listeningGuide .guide-steps button:hover{background-color:var(--control-hover)}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.comfort-motion,.reduced-motion) #listeningGuide[open] .guide-lights i{animation:guide-glow 4.1s ease-in-out calc(var(--n)*-.435s) infinite alternate}
+ body:not(.comfort-motion,.reduced-motion) #listeningGuide[open] .guide-space svg{animation:guide-breathe 3.4s ease-in-out infinite alternate}
+ body:not(.comfort-motion,.reduced-motion) #guideTry{transition:background-color .23s,transform .26s}
+ body:not(.comfort-motion,.reduced-motion) #guideTry:active{transform:scale(.97)}
+}
+@keyframes guide-glow {from{opacity:.24;transform:translateY(5px)}to{opacity:1;transform:translateY(-6px)}}
+@keyframes guide-breathe {from{transform:scale(.93,.88)}to{transform:scale(1.02,1.06)}}
+@media(max-height:740px){
+  html[data-theme] body #listeningGuide{padding:18px 20px}
+  #listeningGuide>header{padding-bottom:14px}
+  #listeningGuide .guide-preview{min-height:238px}
+  .guide-feature{gap:8px;padding-block:13px 20px}
+  .guide-sleeves,.guide-space{bottom:133px}
+  #listeningGuide .guide-copy {margin-bottom:12px}
+  #listeningGuide .guide-notes{gap:9px}
+  #listeningGuide>footer{margin-top:16px;padding-top:16px}
+}
+@media(max-width:760px){
+  #listeningGuide .guide-body {grid-template-columns:1fr;gap:18px}
+  #listeningGuide .guide-preview {min-height:140px}
+  .guide-sleeves,.guide-space {inset:0 0 0 53%}
+  .guide-feature{gap:9px;padding-block:14px}
+  .guide-steps{margin-left:0}
+  #listeningGuide>footer {justify-content:space-between}
+}
 
 /* The scene picker and listening settings share the optical surface and edge. */
 html[data-theme] body :is(#studioMenu,#effectPanel[data-settings-destination="#studioSettings"],#playerView .transport,.sidebar) {
@@ -583,6 +640,16 @@ html[data-theme] body #effectPanel[data-settings-destination="#studioSettings"] 
 html[data-theme] body #effectPanel[data-settings-destination="#studioSettings"] #studioMenu .studio-menu-list {
   overflow:auto;
 }
+/* Keep the tuning controls and the preview in the sheet's own scroll area.
+   An inner height limit can otherwise hide Apply below a short viewport. */
+html[data-theme] body #effectPanel[data-settings-destination="#studioSettings"] #studioMenu:has(> :is(.pv-tuning,.studio-stage-preview)) {
+  max-height:none;
+  overflow:visible;
+}
+html[data-theme] body #effectPanel[data-settings-destination="#studioSettings"] #studioMenu:has(> .pv-tuning) .studio-menu-list {
+  overflow:visible;
+  scrollbar-gutter:auto;
+}
 #studioMenu .studio-menu-list > .studio-option { flex-shrink:0; }
 
 /* Pinned navigation and one reading rhythm for the settings and queue sheets. */
@@ -639,9 +706,9 @@ html[data-theme] body :is(#effectPanel .panel-tabs,#queueTabs,.room-toolbar .roo
   backdrop-filter:none;
   box-shadow:none;
 }
-html[data-theme] body #effectPanel .panel-tabs {
+html[data-theme] body #effectPanel #panelTabs {
   display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(max-content,1fr)) repeat(2,minmax(max-content,1.35fr)) minmax(max-content,1fr);
 }
 html[data-theme] body :is(#effectPanel .panel-tabs,#queueTabs,.room-toolbar .room-views) > button {
   min-width:0;
@@ -802,18 +869,18 @@ html[data-theme] body #playerView .transport :is(#play,#previous,#next):focus-vi
 .favorite-glyph { fill:currentColor; fill-opacity:0; }
 #likeButton[aria-pressed="true"] .favorite-glyph { fill-opacity:1; }
 .speaker-glyph .speaker-cross,
-#volumeMute[data-level="silent"] .speaker-wave,
-#volumeMute[data-level="low"] .speaker-wave.outer { opacity:0; }
-#volumeMute[data-level="silent"] .speaker-cross { opacity:1; }
+:is(#volumeMute,#miniVolumeMute)[data-level="silent"] .speaker-wave,
+:is(#volumeMute,#miniVolumeMute)[data-level="low"] .speaker-wave.outer { opacity:0; }
+:is(#volumeMute,#miniVolumeMute)[data-level="silent"] .speaker-cross { opacity:1; }
 @media(prefers-reduced-motion:no-preference) {
   body:not(.comfort-motion,.reduced-motion) .favorite-glyph { transition:fill-opacity var(--motion-hover,145ms) ease; }
   body:not(.comfort-motion,.reduced-motion) .speaker-glyph path { transition:opacity var(--motion-hover,145ms) ease; }
 }
 @media(prefers-reduced-motion:no-preference) {
-  body:not(.comfort-motion,.reduced-motion) :is(#playIcon,#miniPlayIcon,:is(#previous,#next,#miniPrevious,#miniNext,#volumeMute,#likeButton,#openPanel) > .ui-glyph) {
+  body:not(.comfort-motion,.reduced-motion) :is(#playIcon,#miniPlayIcon,:is(#previous,#next,#miniPrevious,#miniNext,#volumeMute,#miniVolumeMute,#likeButton,#openPanel) > .ui-glyph) {
     transition:translate var(--motion-hover) var(--motion-ease),scale var(--motion-hover) var(--motion-ease);
   }
-  body:not(.comfort-motion,.reduced-motion) :is(#play,#miniPlay,#previous,#next,#miniPrevious,#miniNext,#volumeMute,#likeButton,#openPanel)[data-surface-press="inside"] > :is(.playback-glyph,.ui-glyph) {
+  body:not(.comfort-motion,.reduced-motion) :is(#play,#miniPlay,#previous,#next,#miniPrevious,#miniNext,#volumeMute,#miniVolumeMute,#likeButton,#openPanel)[data-surface-press="inside"] > :is(.playback-glyph,.ui-glyph) {
     translate:0 1px;
     scale:.94;
     transition-duration:var(--button-down-time);
@@ -831,7 +898,8 @@ html[data-theme] body :is(.effect-panel,.queue-drawer,.panel-backdrop,.queue-bac
   --surface-time:var(--motion-exit,130ms);
   --surface-visibility-delay:var(--surface-time);
   transition:opacity var(--surface-time) var(--motion-ease),translate var(--surface-time) var(--motion-ease),
-    visibility 0s linear var(--surface-visibility-delay);
+    visibility 0s linear var(--surface-visibility-delay),
+    display var(--surface-time) allow-discrete;
 }
 html[data-theme] body :is(.effect-panel,.queue-drawer) { translate:14px 0; scale:none; }
 html[data-theme] body :is(.effect-panel,.queue-drawer).open { translate:0 0; }
@@ -844,6 +912,23 @@ html[data-theme] body :is(.command-dialog,.shortcut-dialog,.track-detail) {
   transition:translate var(--motion-page) var(--motion-ease);
 }
 html[data-theme] body .show > :is(.command-dialog,.shortcut-dialog,.track-detail) { translate:0 0; }
+/* Keep each sheet mounted until its exit finishes, then exclude the
+   entire subtree from layout. Native dialogs manage their own top layer. */
+@supports (transition-behavior:allow-discrete) {
+  body :is(#effectPanel,#queueDrawer,#commandCenter,#shortcutOverlay,#trackDetailOverlay)[inert][aria-hidden="true"]:not(.open,.show) {
+    display:none;
+  }
+  @starting-style {
+    html[data-theme] body :is(#effectPanel,#queueDrawer).open {opacity:0;translate:14px 0}
+    html[data-theme] body :is(#commandCenter,#shortcutOverlay,#trackDetailOverlay).show {opacity:0}
+    html[data-theme] body :is(#commandCenter,#shortcutOverlay,#trackDetailOverlay).show > :is(.command-dialog,.shortcut-dialog,.track-detail) {translate:0 6px}
+  }
+}
+/* UI motion owns the old list until its cover has left. Keep the main
+   player in layout for stage transitions and wallpaper measurements. */
+html[data-theme] body :is(#libraryView,#onlineView,#mineView)[aria-hidden="true"]:not(.active,.motion-outgoing) {
+  display:none;
+}
 body.comfort-motion {
   --motion-page:0ms;
 }

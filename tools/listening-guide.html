@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; media-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Ripple · 潮光手记 / 声场试听</title>
+<style>
+*{box-sizing:border-box}html{background:#0a141b;color:#f0f5f6;font:15px/1.64 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;scroll-behavior:smooth}
+body{margin:0;--faint:#b1c4cc;--accent:#f5d69c;--cool:#82ddd6;--border:rgba(210,236,255,.14);--panel:rgba(16,32,42,.68);font-variant-numeric:tabular-nums}
+body:before{position:absolute;z-index:-1;top:0;left:0;right:0;height:990px;content:"";background:radial-gradient(ellipse 60% 56% at 18% 42%,#ac704f38,transparent),radial-gradient(ellipse 60% 60% at 74% 33%,#4db7c033,transparent),linear-gradient(#11263233,#0a141b 97%),var(--image) center 54%/cover no-repeat;opacity:.78;pointer-events:none}
+body:after{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;height:1000px;background:linear-gradient(180deg,#0a141be6 0%,#09161dcc 19%,#0a141bb0 55%,#0a141b 99%);backdrop-filter:blur(28px);pointer-events:none}
+::selection{background:#3b7169;color:white}
+a{color:inherit;text-decoration:none}button,input{font:inherit;color:inherit;accent-color:var(--cool)}button{border:0;background:transparent;cursor:pointer;touch-action:manipulation;transition:transform .18s,background-color .24s,color .22s,box-shadow .24s}button:enabled:hover,.shortcut:hover{color:#fff;background-color:#ffffff10}button:enabled:active{transform:scale(.975)}:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button:disabled{opacity:.65}
+main,header,footer{width:min(1120px,calc(100% - 94px));margin:auto}
+header,footer,nav,.section-head,.tunes,.matching,.controls,.left,.meter,.playline,.reading,.help{display:flex;align-items:center}
+header,footer,.section-head,.tunes,.matching,.reading{justify-content:space-between}
+header{padding:32px 0 24px;border-bottom:1px solid var(--border)}
+.logo{font-size:15px;letter-spacing:.22em;font-weight:700;gap:13px}.logo small{letter-spacing:.04em;color:var(--faint);font-size:11px;font-weight:500}
+.icon{display:flex;gap:4px;align-items:center;background:linear-gradient(130deg,#f5d6982c,#ecd6a811);border:1px solid #ffe1a538;border-radius:13px;height:39px;min-width:39px;justify-content:center}
+.icon i{width:2px;height:9px;border-radius:4px;background:var(--accent)}.icon i:nth-child(2){height:21px}.icon i:last-child{height:14px}
+nav{gap:24px;font-size:13px;color:#c0d1db}nav a:hover{color:var(--accent)}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(32px,4vw,54px);line-height:1.25;letter-spacing:-.025em;font-weight:640}h2{font-size:clamp(23px,2.35vw,32px);font-weight:620;line-height:1.45;letter-spacing:-.018em}h3{font-size:17px;font-weight:600;letter-spacing:.01em}
+p{color:var(--faint)}.kicker{color:var(--accent);font-size:11px;letter-spacing:.2em;font-weight:650;margin-bottom:12px}
+.section-head{align-items:flex-end;margin:53px 0 29px;gap:22px}.section-head p{margin-top:12px;font-size:15px;max-width:625px}.section-head .num{font-size:11px;color:var(--faint);white-space:nowrap;letter-spacing:.12em;padding-bottom:4px}
+.stage{border:1px solid #dff4fe31;border-radius:34px;box-shadow:0 26px 60px #0003,inset 0 1px 0 #f1f7ff13;background:radial-gradient(ellipse 106% 118% at 80% -10%,#689cac26,transparent),linear-gradient(130deg,#1d303baf,#0e1a23db);backdrop-filter:blur(55px);padding:clamp(22px,3.5vw,44px);display:grid;grid-template-columns:minmax(0,35fr) minmax(0,55fr);align-items:center;gap:clamp(30px,4.6vw,62px)}
+.cover{position:relative;width:100%;aspect-ratio:1;border-radius:22px;overflow:hidden;box-shadow:0 18px 32px #0204075c;background:linear-gradient(#12283400 47%,#091420c7 86%),var(--image) center/cover no-repeat;isolation:isolate}
+.cover:after{content:"";inset:0;position:absolute;border-radius:inherit;border:1px solid #f0f4ff22;pointer-events:none}
+.caption{position:absolute;bottom:7.5%;left:8%}.caption b{letter-spacing:.15em;font-size:clamp(22px,2.4vw,32px);font-family:"STKaiti","KaiTi","FangSong",serif;font-weight:500}.caption small{display:block;letter-spacing:.22em;opacity:.8;font-size:10px}
+.orbit{position:absolute;left:9%;top:10%;width:35%;aspect-ratio:1;border-radius:50%;border:1px solid #ffffff3d;animation:spin 17s linear infinite paused;box-shadow:0 0 0 15px #adcbea09,inset 0 0 0 12px #f4e8c106}
+.orbit:after{content:"";position:absolute;left:50%;top:-3px;background:#fee8b5;border-radius:100%;width:5px;height:5px;box-shadow:0 0 17px 5px #fcd790a3}
+.is-playing .orbit{animation-play-state:running}@keyframes spin{to{transform:rotate(360deg)}}
+.panel{min-width:0}.tunes{gap:14px}.tunes strong{font-size:16px;font-weight:550}
+.segment{display:inline-flex;border:1px solid var(--border);background:#0002;padding:3px;border-radius:80px;gap:3px}
+.segment button{border-radius:40px;padding:6px 18px;min-height:36px;font-size:14px;color:#c9d9e1}
+.segment [aria-pressed=true]{background:#97e0db24;color:#b8f7f1;box-shadow:inset 0 1px 0 #a7ede237}
+.options{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:21px 0 16px}
+.options button{padding:12px 4px 13px;display:grid;gap:3px;color:#cddbe2;border:1px solid var(--border);background:#b4dfea06;border-radius:18px;font-size:16px;font-weight:540}
+.options small{font-size:11px;letter-spacing:.04em;color:var(--faint);font-weight:500}
+.options [aria-pressed=true]{background:linear-gradient(135deg,#ffe6b82d,#f3d79410);color:#ffe7b8;border-color:#f7d39478;box-shadow:0 5px 19px #dfbe7106,inset 0 1px 0 #ffe6ba21}.options [aria-pressed=true] small{color:#f7d798cf}
+.help{font-size:13px;line-height:1.75;min-height:43px;color:#c3d3db;text-wrap:pretty}
+.meter{position:relative;margin:15px auto 7px;height:65px;isolation:isolate}
+.meter svg{position:absolute;inset:0;height:100%;width:100%}.meter input{opacity:0;cursor:pointer;width:100%;position:absolute;height:100%;inset:0;margin:0}.meter:focus-within{outline:2px solid var(--accent);outline-offset:5px;border-radius:6px}
+.playline{gap:15px;padding:3px 0 20px;border-bottom:1px solid var(--border)}
+.playline svg{width:20px;height:20px;fill:currentColor}.playline .play{background:linear-gradient(152deg,#fff2cd,#f1cf8b);border-radius:50%;color:#24201a;height:52px;width:52px;display:grid;place-items:center;box-shadow:0 6px 24px #deb0751a;flex-shrink:0}
+.playline .play:enabled:hover{background:#fff2ce;color:#24201a;transform:translateY(-2px)}
+#pauseIcon,.is-playing #playIcon{display:none}.is-playing #pauseIcon{display:block}
+.status{display:grid}.status b{font-size:14px;font-weight:550}.status small{color:var(--faint);font-size:12px;letter-spacing:.035em}
+.volume{margin-left:auto;display:flex;align-items:center;gap:8px;color:#c2d4df}.volume input{width:clamp(70px,10vw,116px);cursor:pointer}.volume svg{width:17px;height:17px}
+.matching{font-size:13px;gap:18px;margin-top:18px}.matching label{display:flex;align-items:center;gap:8px;cursor:pointer}.matching input{height:17px;width:17px;margin:0}
+#change{color:#adbec9;font-size:12px}
+#notice:empty{display:none}#notice{margin-top:12px;color:var(--accent);font-size:13px}
+.journal{display:grid;gap:19px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.note,.directory{border-radius:24px;border:1px solid var(--border);background:var(--panel);padding:26px 28px;min-width:0}
+.note p{margin:12px 0;color:var(--faint);line-height:1.9;font-size:14px}
+.note p:last-child{margin-bottom:0}.hi{color:var(--accent)}
+#graph{width:100%;display:block;height:auto;overflow:visible;margin:12px auto 0}
+.chips{display:flex;flex-wrap:wrap;gap:15px;font-size:12px;margin-top:16px}
+.chips span:before{content:"";display:inline-block;height:8px;width:8px;vertical-align:1px;border-radius:8px;margin-right:7px;background:var(--accent)}
+.chips span+span:before{background:var(--cool)}
+.reading{padding-top:15px;border-top:1px solid var(--border);gap:8px;color:#cddfe9;font-size:13px}
+.reading b{font-weight:500;font-size:17px;color:var(--cool)}
+.directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 42px}
+.directory p{font-size:14px;line-height:1.9;margin-top:6px}.directory article{border-top:1px solid var(--border);padding-top:20px}.directory article:nth-child(-n+2){border-top:0;padding-top:0}
+footer{border-top:1px solid var(--border);margin:55px auto 0;padding:24px 0 40px;gap:15px;color:#aebfc9;font-size:12px}
+@media(max-width:920px){
+ main,header,footer{width:calc(100% - 56px)}.stage{grid-template-columns:minmax(0,31fr) minmax(0,57fr);gap:26px;padding:26px}.section-head{margin:38px 0 23px}
+ .options button{font-size:15px}.reading{display:grid}.note{padding:22px}
+}
+@media(max-width:740px){
+ main,header,footer{width:calc(100% - 36px)}header{padding:19px 0}nav{gap:13px;font-size:12px}.logo small,.num{display:none}.logo{font-size:12px;gap:8px}.icon{height:32px;min-width:32px;gap:3px;border-radius:10px}
+ .section-head{margin-top:28px;margin-bottom:18px}.section-head p{font-size:14px;line-height:1.7}
+ .stage{grid-template-columns:minmax(0,1fr);padding:15px;gap:18px;border-radius:25px}
+ .cover{aspect-ratio:2.3;border-radius:16px;background-position:center 47%}.caption{left:7%;bottom:11%}.caption small{font-size:9px}.orbit{width:21%}
+ .options{gap:6px;margin:15px 0 12px}.options button{font-size:14px;padding:9px 2px;border-radius:15px}.options small{font-size:10px}.help{font-size:12px;min-height:44px}
+ .segment button{font-size:13px;min-height:33px;padding:6px 15px}.meter{height:49px;margin-top:9px}
+ .playline{gap:10px;padding-bottom:15px}.playline .play{width:45px;height:45px}.status b{font-size:13px}.matching{font-size:12px;gap:7px;flex-wrap:wrap;margin:14px 0 2px}.volume{gap:5px}
+ .directory,.journal{grid-template-columns:minmax(0,1fr);gap:13px}.note,.directory{padding:20px;border-radius:19px}.directory article:nth-child(2){border-top:1px solid var(--border);padding-top:15px}.directory p,.note p{font-size:13px}.directory article{padding-top:15px}
+ .reading{display:flex}.reading b{font-size:15px}.kicker{font-size:10px;margin-bottom:8px}footer{flex-wrap:wrap;margin-top:35px}
+}
+@media(max-width:380px){.logo .icon{display:none}.volume svg{display:none}.reading{display:grid}nav{gap:10px}.matching{display:grid;gap:8px}.section-head p{font-size:13px}}
+@media(min-width:741px) and (max-height:766px){
+ header{padding:13px 0}.section-head{margin:22px 0 18px}
+ .section-head p{margin-top:5px;font-size:14px}.kicker{margin-bottom:6px}h1{font-size:clamp(29px,3vw,39px)}.stage{padding:23px}
+ .cover{width:min(100%,55vh,368px);height:auto;justify-self:center}
+ .options{margin:14px 0 10px}.meter{height:49px;margin-top:9px}.playline{padding-bottom:10px}.matching{margin-top:12px}
+}
+@media(max-width:740px) and (max-height:770px){
+ header{padding:12px 0}.section-head{margin:20px 0 12px}.section-head p{margin-top:8px;font-size:13px}.cover{aspect-ratio:2.6}
+ h1{font-size:clamp(24px,7.8vw,30px)}.stage{gap:14px}.kicker{margin-bottom:5px}.playline{padding-bottom:10px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body style="--image:url('data:image/jpeg;base64,{{cover}}')">
+<header id="home">
+<div class="left logo"><span class="icon" aria-hidden="true"><i></i><i></i><i></i></span> RIPPLE <small>8.100.57</small></div>
+<nav aria-label="导航"><a href="#try">试听</a><a href="#listen">声场</a><a href="#sources">音源</a></nav>
+</header>
+<main>
+<div id="try" class="section-head"><div>
+<div class="kicker">01 / LISTENING ROOM</div>
+<h1>在同一刻，听见差别。</h1>
+<p>选好耳机或音箱，按播放。切换三种声音时，旋律会从同一个位置继续。</p></div>
+<div class="num">48 kHz　/　FLAC　/　18 s</div></div>
+<section class="stage" aria-label="对比试听">
+<figure class="cover"><div class="orbit"></div><figcaption class="caption"><b>潮光手记</b><small>RIPPLE　·　ORIGINAL</small></figcaption></figure>
+<div class="panel">
+<div class="tunes"><strong>私人影院</strong><div class="segment" role="group" aria-label="输出调校">
+<button data-device="headphones" aria-pressed="true">耳机</button><button data-device="speakers" aria-pressed="false">音箱</button></div></div>
+<div class="options" role="group" aria-label="试听版本">
+<button data-mix="dry" aria-keyshortcuts="1" aria-pressed="false">原声<small>不加效果</small></button>
+<button data-mix="old" aria-keyshortcuts="2" aria-pressed="false">旧环绕<small>8.100.56</small></button>
+<button data-mix="new" aria-keyshortcuts="3" aria-pressed="true">新环绕<small>8.100.57</small></button>
+</div>
+<div id="description" class="help" aria-live="polite"></div>
+<div class="meter"><svg id="wave" viewBox="0 0 900 108" preserveAspectRatio="none" aria-hidden="true"></svg>
+<input id="seek" type="range" min="0" max="17.99" step=".01" value="0" aria-label="试听进度"></div>
+<div class="playline">
+<button id="play" class="play" aria-label="播放试听"><svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5a1 1 0 0 1 1.5-.85L22 11.1a1 1 0 0 1 0 1.8L7.5 21.35A1 1 0 0 1 6 20.5z"/></svg><svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3H10V21H5ZM14 3H19V21H14Z"/></svg></button>
+<div class="status"><b id="selected">新环绕 · 耳机</b><small><span id="elapsed">00:00</span>　/　00:18</small></div>
+<label class="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8H7L13 3V21L7 16H3ZM16 7Q22 12 16 17L15 15Q19 12 15 9ZM19 4Q28 12 19 20L18 18Q25 12 18 6Z"/></svg><input id="volume" type="range" aria-label="音量" min="0" max="100" value="38"></label>
+</div>
+<div class="matching"><label><input id="match" type="checkbox" checked>匹配平均电平</label><span id="change"></span></div>
+<p id="notice" role="status"></p>
+</div>
+</section>
+<div id="listen" class="section-head"><div><div class="kicker">02 / FIELD NOTES</div><h2>中间稳住，两侧展开</h2></div></div>
+<section class="journal" aria-label="听感和测量">
+<article class="note"><h3>从哪里听起</h3>
+<p>先听钢琴的落键。切到新环绕，留意琴音的位置，再听两侧铺开的尾韵。耳机模式只对后方的两路信号做双耳定位，音箱模式由房间和实际摆位提供空间线索。</p>
+<p>这一段取自原创器乐曲《潮光手记》的第 24 至 42 秒。五个版本都用同一份无损文件生成，保留各版「私人影院」预设。切换时有 45 毫秒交叉淡化。</p>
+<p>默认按整段均方根电平把较响的版本调低。取消勾选可以听到原本的音量变化。个人听感会随设备和房间变化。</p>
+<p><span class="hi">想用自己的音乐对比？</span> 打开 Ripple 单曲页的「调音」，选择设备和预设，再试试「久听舒缓」或「对白清晰」。</p>
+</article>
+<article class="note"><h3 id="chartTitle">中置信号 · 耳机</h3>
+<div class="chips"><span>旧环绕</span><span>新环绕</span></div>
+<svg id="graph" viewBox="0 0 460 185" role="img" aria-label="各频率相对原声的电平变化"></svg>
+<div class="reading"><span>1 kHz 相对原声</span><b id="changeHz"></b></div>
+<p>给左右声道输入同样的正弦波，测量两个版本处理前后的电平。0 dB 表示电平不变。折线只连接七个采样点。</p>
+<p>这是 48 kHz 数字信号测量。它可以显示中置衰减，无法代替真人演唱、耳机或音箱的实际试听。</p>
+</article></section>
+<div id="sources" class="section-head"><div><div class="kicker">03 / SOURCES</div><h2>下一首，从哪里来</h2><p>在「在线音乐」进入音源选择。私人曲库和公开音乐分开搜索。</p></div></div>
+<section class="directory" aria-label="音源使用说明">
+<article><h3>免登录听音乐</h3><p>在 Audius 搜 ambient，试听创作者开放的完整曲目。在「公共录音」搜 Chopin，查找标注公共领域或 CC0 的录音。Jamendo 需填自己的 Client ID。</p></article>
+<article><h3>电台与个人地址</h3><p>搜「中文」「古典」或「爵士」，看随声音变化的直播波形。暂停后再播放会回到直播。个人电台可添加公开音频地址。支持未加密的 AAC 分段直播，部分格式无法播放。</p></article>
+<article><h3>播客与订阅</h3><p>在「播客」搜索并点「订阅」，也可在 RSS 订阅里粘贴公开节目地址。单曲页可回退 15 秒、前进 30 秒，长节目可以加片段书签。</p></article>
+<article><h3>家庭曲库与网盘</h3><p>连接 Jellyfin、Navidrome 或支持 WebDAV 的音乐目录。优先使用 HTTPS 和专用凭据。搜索留在选中的曲库，凭据由 Windows 本机加密保存。</p></article>
+<article><h3>国内音乐平台</h3><p>国内综合同时查询网易云、QQ 音乐和酷狗。部分曲目需要本人登录或会员权限。若平台限制搜索，可用页面提示前往官网继续。</p></article>
+<article><h3>其他订阅平台</h3><p>Apple Music、Spotify、咪咕和酷我使用官方搜索页。在 Windows 媒体会话中选择支持控制的客户端，即可遥控播放。外部音乐仍由原客户端解码，Ripple 音效仅作用于内部播放。</p></article>
+</section>
+</main>
+<footer><span>RIPPLE　·　试听页内置音频，无需联网</span><a href="#home">返回试听 ↑</a></footer>
+<script type="application/json" id="metrics">{{metrics}}</script>
+<script type="application/json" id="audio">{{audio}}</script>
+<script>
+(()=>{
+'use strict';
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el('metrics').textContent), keys=Object.keys(data);
+const devices={headphones:'耳机',speakers:'音箱'},mixes={dry:'原声',old:'旧环绕',new:'新环绕'};
+const level=Math.min(...keys.map(k=>data[k].rmsDb));
+const formatDb=v=>(v>0?'+':'')+v.toFixed(2)+' dB';
+let mix='new',device='headphones',ctx=null,volume=null,buffers=null,running=false,offset=0,start=0,raf=0,nodes=[];
+const key=()=>mix==='dry'?'dry':mix+'-'+device;
+function levelFor(k){return el('match').checked?Math.pow(10,(level-data[k].rmsDb)/20):1}
+function ramp(param,value,duration){
+  if(!ctx)return;
+  const t=ctx.currentTime;
+  if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(t);
+  else{const now=param.value;param.cancelScheduledValues(t);param.setValueAtTime(now,t);}
+  param.linearRampToValueAtTime(value,t+duration);
+}
+function chart(){
+  const a=data['old-'+device].measurement,b=data['new-'+device].measurement;
+  const labels=['63','250','500','1k','2k','4k','8k'];
+  const x=i=>40+65*i,y=v=>38-v*8;
+  const dot=(i,v,c)=>'<circle r="3.9" cx="'+x(i)+'" cy="'+y(v)+'" fill="'+c+'"><title>'+a.hz[i]+' Hz　'+formatDb(v)+'</title></circle>';
+  const trace=(d,c)=>'<polyline stroke="'+c+'" fill="none" stroke-width="2.7" stroke-linejoin="round" points="'+d.db.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/>'+d.db.map((v,i)=>dot(i,v,c)).join('');
+  const text=(x,y,s)=>'<text x="'+x+'" y="'+y+'" font-size="12.4" text-anchor="middle" fill="#bcced7">'+s+'</text>';
+  el('graph').innerHTML=[0,-6,-12].map(v=>'<path d="M33 '+y(v)+'H451" stroke="#bfd9f42d"/>'+text(12,y(v)+4,v)).join('')+
+    labels.map((v,i)=>text(x(i),176,v)).join('')+text(14,16,'dB')+trace(a,'#f5d69c')+trace(b,'#82ddd6');
+  el('chartTitle').textContent='中置信号 · '+devices[device];
+  el('changeHz').textContent=formatDb(a.db[3])+'  →  '+formatDb(b.db[3]);
+  el('graph').setAttribute('aria-label',a.hz.map((f,i)=>f+' Hz 旧版 '+formatDb(a.db[i])+'，新版 '+formatDb(b.db[i])).join('。'));
+}
+function wave(){
+  const d=data[key()].envelope,scale=47/Math.max(1,...d);
+  const lines=d.map((v,i)=>{const h=Math.max(1.5,v*scale);return 'M'+(i*5+2.5)+' '+(54-h)+'v'+(2*h)}).join('');
+  el('wave').innerHTML='<defs><linearGradient id="ink"><stop stop-color="#f5d69c"/><stop offset="1" stop-color="#82ddd6"/></linearGradient><clipPath id="past"><rect width="0" height="108" id="until"/></clipPath><path id="bars" d="'+lines+'" stroke-width="2.8" stroke-linecap="round"/></defs><use href="#bars" stroke="#6f8897"/><use href="#bars" clip-path="url(#past)" stroke="url(#ink)"/><path id="cursor" d="M0 0V108" stroke="#fff7e8" stroke-width="3"/>';
+  paint();
+}
+function update(){
+  document.querySelectorAll('[data-mix]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mix===mix)));
+  document.querySelectorAll('[data-device]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.device===device)));
+  el('description').textContent=mix==='dry'?'保留原来的声像。先听琴键落下的位置，再切到两个版本的私人影院。':
+    mix==='old'?'旧版让五个虚拟声道共同参与空间处理。留意旋律与伴奏之间的距离。':
+    device==='headphones'?'主旋律留在中间。两侧加入轻微串音和后方定位，留意琴音的余韵。':
+    '保留中置声像，短反射只作用于两侧。留意拨弦的位置和空间的宽度。';
+  el('selected').textContent=mixes[mix]+(mix==='dry'?'':' · '+devices[device]);
+  el('change').textContent=el('match').checked?'试听调整 '+formatDb(level-data[key()].rmsDb):'原始电平 '+data[key()].rmsDb.toFixed(2)+' dBFS';
+  for(const n of nodes)ramp(n.gain.gain,n.name===key()?levelFor(n.name):0,.045);
+  chart();wave();
+}
+function position(){return running?(offset+Math.max(0,ctx.currentTime-start))%18:offset}
+function paint(){
+  const t=position(),x=t*50;
+  el('until').setAttribute('width',x);
+  el('cursor').setAttribute('transform','translate('+x+',0)');
+  el('seek').value=String(t);
+  el('elapsed').textContent='00:'+String(Math.floor(t)).padStart(2,'0');
+}
+function frame(){paint();if(running)raf=requestAnimationFrame(frame)}
+function stop(){
+  if(!nodes.length)return;
+  for(const n of nodes){
+    ramp(n.gain.gain,0,.008);
+    n.src.stop(ctx.currentTime+.012);
+    n.src.onended=()=>{n.src.disconnect();n.gain.disconnect()};
+  }
+  nodes=[];
+}
+function launch(){
+  stop();
+  start=ctx.currentTime+.017;
+  nodes=keys.map(name=>{
+    const src=ctx.createBufferSource(),gain=ctx.createGain();
+    src.buffer=buffers[name];src.loop=true;src.connect(gain).connect(volume);
+    gain.gain.value=0;
+    gain.gain.setValueAtTime(0,start).linearRampToValueAtTime(name===key()?levelFor(name):0,start+.012);
+    src.start(start,offset);
+    return {name,src,gain};
+  });
+}
+async function toggle(){
+  if(el('play').disabled)return;
+  if(running){
+    offset=position();running=false;stop();cancelAnimationFrame(raf);paint();
+  }else{
+    el('play').disabled=true;
+    try{
+      if(!ctx){ctx=new AudioContext({sampleRate:48000});volume=ctx.createGain();volume.connect(ctx.destination);}
+      await ctx.resume();
+      if(!buffers){
+        el('notice').textContent='正在载入本地试听片段…';
+        const files=JSON.parse(el('audio').textContent);
+        buffers=Object.fromEntries(await Promise.all(keys.map(async k=>{
+          const bytes=Uint8Array.from(atob(files[k]),s=>s.charCodeAt(0));
+          const buf=await ctx.decodeAudioData(bytes.buffer);
+          if(buf.numberOfChannels!==2||Math.abs(buf.duration-18)>.002)throw Error(k);
+          return [k,buf];
+        })));
+        el('audio').textContent='';
+      }
+      el('notice').textContent='';
+      volume.gain.value=Number(el('volume').value)/100;
+      launch();running=true;frame();
+    }catch(e){
+      el('notice').textContent='无法解码试听片段。请用电脑上的 Edge 或 Chrome 打开此文件。';
+      console.error(e);
+    }finally{el('play').disabled=false;}
+  }
+  el('play').setAttribute('aria-label',running?'暂停试听':'播放试听');
+  document.body.classList.toggle('is-playing',running);
+}
+document.querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>{device=b.dataset.device;update()});
+document.querySelectorAll('[data-mix]').forEach(b=>b.onclick=()=>{mix=b.dataset.mix;update()});
+el('seek').oninput=e=>{offset=Number(e.target.value)%18;if(running)launch();paint()};
+el('volume').oninput=e=>{if(volume)ramp(volume.gain,Number(e.target.value)/100,.025)};
+el('play').onclick=toggle;el('match').onchange=update;
+document.addEventListener('keydown',event=>{
+  if(event.altKey||event.metaKey||event.ctrlKey||event.repeat||event.isComposing||event.target.isContentEditable)return;
+  if(event.code==='Space'&&!event.target.closest?.('input,button,a')){event.preventDefault();void toggle()}
+  if(['1','2','3'].includes(event.key)){event.preventDefault();mix=['dry','old','new'][Number(event.key)-1];update()}
+});
+window.addEventListener('pagehide',()=>{if(running)void toggle()});
+update();
+})();
+</script>
+</body></html>

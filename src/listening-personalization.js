@@ -10,7 +10,13 @@
     document.getElementById('captionHaloControl').hidden=prefs.readability!=='halo';
     document.getElementById('captionCoverSizeControl').hidden=!prefs.showCover||prefs.captionLayout==='compact';
   }
-  function set(name,value){if(!Object.hasOwn(core.defaults,name))return;prefs=core.normalize({...prefs,[name]:value});try{localStorage.setItem(key,JSON.stringify(prefs));}catch{toast('本机设置暂时无法保存，本次调整仍然有效');}sync();window.AdvancedListening?.saveSnapshot?.();}
+  function set(name,value){
+    if(!Object.hasOwn(core.defaults,name))return;
+    prefs=core.normalize({...prefs,[name]:value});
+    if(name==='entrySound'&&!prefs.entrySound)window.EntryChime?.stop();
+    try{localStorage.setItem(key,JSON.stringify(prefs));}catch{toast('本机设置暂时无法保存，本次调整仍然有效');}
+    sync();window.AdvancedListening?.saveSnapshot?.();
+  }
   function track(name,node){if(!controls.has(name))controls.set(name,[]);controls.get(name).push(node);}
   function choices(parent,name,label,items,note){const field=document.createElement('div');field.className='personal-field';const text=document.createElement('label');text.textContent=label;const group=document.createElement('div');group.className='pref-choices';group.setAttribute('role','group');group.setAttribute('aria-label',label);for(const[value,title]of items){const b=document.createElement('button');b.type='button';b.dataset.value=String(value);b.dataset.pref=name;b.textContent=title;b.onclick=()=>set(name,value);group.append(b);track(name,b);}const hint=document.createElement('small');hint.textContent=note;field.append(text,group,hint);parent.append(field);return field;}
   function range(parent,name,label,min,max,step,note){const field=document.createElement('div');field.className='personal-field';const id='personal-'+name;const text=document.createElement('label');text.htmlFor=id;text.textContent=label;const row=document.createElement('div');row.className='pref-range';const n=document.createElement('input');n.type='range';n.id=id;n.min=min;n.max=max;n.step=step;n.setAttribute('aria-label',label);const out=document.createElement('output');out.htmlFor=id;n.oninput=()=>set(name,Number(n.value));row.append(n,out);track(name,n);const hint=document.createElement('small');hint.textContent=note;field.append(text,row,hint);parent.append(field);return field;}
@@ -41,12 +47,32 @@
     captionOptions.append(captionSummary,...Array.from(caption.children).slice(1));
     captionOptions.open=true;captionOptions.hidden=true;document.getElementById('studioSettings').append(captionOptions);
     caption.remove();
-    const entry=section('entryLayoutSettings','visual','进场与布局','界面就绪后，光粒从四周聚向真实的界面位置，内容随之浮现。动画不等待音乐加载，也不会阻止操作。');
+    const entry=section('entryLayoutSettings','visual','进场与布局','打开时光粒聚成界面，关闭时从右上角逐渐飘散。可在这里预览退场，音乐照常播放。');
     choices(entry,'entryStyle','进场方式',[['portal','唱纹辉光'],['assembly','粒子汇聚'],['fade','轻柔浮现'],['off','直接进入']],'点击或按键可立即结束进场；系统减少动态或舒适模式下直接进入。');
     choices(entry,'entryPace','进场节奏',[[900,'利落'],[1400,'自然'],[1900,'舒展']],'只影响打开软件和手动预览的时长，不改变切歌速度与音频。');
     choices(entry,'entryDensity','汇聚粒子',[['light','轻盈'],['rich','丰富'],['full','饱满']],'与全局粒子密度共同决定数量，所有交互仍共享数量上限。');
     toggle(entry,'entrySound','启动音 · 晨光','打开 Ripple 时播放一声轻柔和弦，跟随音量和静音。播放音乐时自动跳过。');
-    const preview=document.createElement('button');preview.type='button';preview.id='previewEntryMotion';preview.className='secondary-button';preview.textContent='收起设置并预览进场';preview.onclick=()=>{if(prefs.entryStyle==='off'){toast('进场已关闭，选择一种方式后可预览');return;}closePanel();EntryMotion.start({preview:true});};entry.append(preview);
+    const actions=document.createElement('div');actions.className='entry-preview-actions';
+    const sound=document.createElement('button');sound.type='button';sound.id='previewEntrySound';sound.className='secondary-button';
+    sound.title='仅试听一次，保留当前启动音设置';
+    const soundLabel=()=>{sound.textContent=window.EntryChime?.inspect().active?'停止试听':'试听启动音';};
+    soundLabel();window.addEventListener('ripple:chime',soundLabel);
+    sound.onclick=()=>{
+      if(window.EntryChime?.inspect().active)return EntryChime.stop();
+      if(state.muted||state.volume<=0)return toast('请先取消静音并调高音量');
+      if(!audio.paused)return toast('暂停音乐后就可以试听启动音');
+      if(!window.EntryChime?.play(true))toast('当前无法播放启动音');
+    };
+    const preview=document.createElement('button');preview.type='button';preview.id='previewEntryMotion';preview.className='secondary-button';
+    preview.textContent='预览进场';preview.title='收起设置并预览进场';
+    preview.onclick=()=>{if(prefs.entryStyle==='off'){toast('进场已关闭，选择一种方式后可预览');return;}closePanel();EntryMotion.start({preview:true});};
+    const exit=document.createElement('button');exit.type='button';exit.id='previewExitMotion';exit.className='secondary-button';
+    exit.textContent='预览消散';exit.title='预览窗口关闭动效，按 Esc 跳过，预览后自动返回';
+    exit.onclick=()=>{
+      if(!motionAllowed())return toast('当前已减少动态效果，关闭窗口时会跳过动画');
+      WindowMotion.previewExit();
+    };
+    actions.append(sound,preview,exit);entry.append(actions);
     const layout=group(entry,'控制栏与界面留白');layout.open=true;
     choices(layout,'controlDensity','播放栏布局',[['comfortable','舒适'],['compact','紧凑']],'紧凑布局缩短按钮间距，不缩小主要播放键；唱片室仍保留集成在唱机上的控制。');
     const dock=group(entry,'状态栏与菜单栏');
@@ -62,7 +88,11 @@
       row.append(select);dock.append(row);
     }
     reset(entry,['entryStyle','entryPace','entryDensity','entrySound','controlDensity']);
-    const focus=document.getElementById('focusLyric');new ResizeObserver(()=>document.body.style.setProperty('--caption-height',Math.ceil(focus.getBoundingClientRect().height)+'px')).observe(focus);
+    const focus=document.getElementById('focusLyric'),cover=document.getElementById('coverWrap');
+    new ResizeObserver(([entry])=>{
+      const height=entry.borderBoxSize?.[0]?.blockSize??focus.getBoundingClientRect().height;
+      cover.style.setProperty('--caption-height',Math.ceil(height)+'px');
+    }).observe(focus,{box:'border-box'});
     window.ListeningPersonalization={set,inspect:()=>({...prefs})};sync();UiLayout.tabChanged(state.panelTab);
   }
   document.addEventListener('DOMContentLoaded',install,{once:true});

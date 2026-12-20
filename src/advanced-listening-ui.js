@@ -53,7 +53,7 @@
     state.playbackEngine = window.PlaybackEngine.attach({ audio, context: state.audioContext, source, inputNode: state.fxBusIn,
       getTrack: current, getNextTrack: nextTrack, commitTrack,
       canAdvance: () => !window.ListeningTools.status().enabled && state.sleep?.mode !== 'end' && state.playbackWanted,
-      getEqHeadroomDb: () => Math.min(24, state.eqGains.reduce((sum, db) => sum + Math.max(0, Number(db) || 0), 0) + (state.audioFx !== 'off' ? 5 : 0)),
+      getEqHeadroomDb: () => window.SoundLab.headroom(),
       onStatus: status => {
         if (!ready) return;
         $('#transitionMode').textContent = status.message || '普通播放';
@@ -78,8 +78,10 @@
     if (!ready) return;
     const song = current();
     $('#matchCorrect').disabled = !song?.path;
-    $('#offlineAudioSave').disabled = !song?.source || !String(song.url || '').startsWith('stream://');
-    $('#offlineAudioCancel').disabled = !song?.source;
+    const managed = window.SourceCatalog?.isAdapter(song?.source);
+    $('#offlineAudioSave').disabled = managed || !song?.source || !String(song.url || '').startsWith('stream://');
+    $('#offlineAudioSave').title=managed?(song.source==='studio'?'原声已随软件保存在本机':'这个音源仅提供在线播放'):'保存到本机';
+    $('#offlineAudioCancel').disabled = managed || !song?.source;
     $('#advancedTrackName').textContent = song?.title || '选择歌曲后可用';
     $('#crossfadeValue').textContent = `${Number($('#crossfadeSeconds').value).toFixed(1)} 秒`;
   }

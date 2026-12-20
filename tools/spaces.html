@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Ripple · 潮光手记 · 声场试听</title>
+<style>
+:root{color-scheme:dark;--ivory:#f4f1e7;--gold:#f1cb91;--blue:#9ed8eb;--muted:#a4b3be;--hair:#dff0ff24;--field:1;--deep:1}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:
+radial-gradient(ellipse 55% 81% at 15% 22%,#193a54 1%,transparent 95%),
+radial-gradient(ellipse 38% 58% at 89% 80%,#4c372956,transparent 98%),#0c121b;
+color:var(--ivory);font:15px/1.52 "Segoe UI","Microsoft YaHei UI",sans-serif;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at bottom,#060a1188,transparent 70%);z-index:-1}
+button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;accent-color:var(--gold)}
+button{border:1px solid transparent;border-radius:999px;background:none;line-height:1.4;padding:9px 15px;transition:background .22s,border-color .22s,transform .22s}
+button:enabled:hover{background-color:#d2ebff14;border-color:#d2ebff30}
+button:active{transform:scale(.965)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button:disabled{opacity:.55;cursor:wait}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+main{width:min(100% - 80px,1000px);margin:36px auto}
+header,.switch,.headline,.timeline,.tools,.signature,.brand,footer,.devices,.turn,.volume,.mini{display:flex;align-items:center}
+header,.headline,.tools,footer,.switch{justify-content:space-between}
+header{margin:0 4px 29px;gap:20px}
+.brand{gap:12px;letter-spacing:.19em;font-size:16px;font-weight:650}
+.brand svg{color:var(--gold);width:36px;height:36px;stroke-width:2}
+.signature{gap:15px}
+small,.signature,footer,.switch label{font-size:13px;color:var(--muted)}
+.signature span{border-left:1px solid var(--hair);padding-left:15px}
+.version{font:12px/1.4 Consolas,monospace;letter-spacing:.06em;opacity:.82}
+.pane{position:relative;isolation:isolate;display:grid;grid-template-columns:42% 58%;align-items:center;
+border-radius:36px;border:1px solid #cae5ff27;background:
+linear-gradient(121deg,#ffffff09 5%,#44638409 39%,#0e152055 62%,#ffffff02),
+linear-gradient(20deg,#0b121bc4,#101c2bb8);
+box-shadow:0 38px 73px -50px #000,inset 0 1px #f4fcff15,inset 0 -1px #0004;overflow:hidden}
+.art{position:relative;isolation:isolate;display:grid;place-items:center;min-height:370px;margin:20px 0 20px 7%}
+#artwork{width:74%;aspect-ratio:1;border-radius:14%;object-fit:cover;object-position:56% center;box-shadow:0 24px 58px -20px #000c,0 0 0 1px #def3ff40;z-index:2}
+.art::before{content:"";position:absolute;inset:-34%;background:radial-gradient(ellipse 38% 39% at 38% 38%,#467eae62,transparent 99%),radial-gradient(ellipse 36% 38% at 64% 62%,#c7794b4f,transparent 99%);z-index:-1}
+#halo{height:120%;width:120%;inset:-10%;position:absolute;overflow:visible;z-index:-1;transform:scale(var(--field),var(--deep));transition:transform .88s cubic-bezier(.17,.85,.22,1)}
+#halo g{transform-origin:50% 50%;stroke-width:1;stroke:url(#shine)}
+.moving #halo g{animation:turn 19s linear infinite}
+.moving #halo g+g{animation-duration:26s;animation-direction:reverse}
+.moving #halo g+g+g{animation-duration:41s}
+@keyframes turn{to{transform:rotate(360deg)}}
+.panel{padding:48px clamp(26px,4vw,54px) 43px clamp(24px,3.6vw,48px);z-index:1}
+.eyebrow{color:var(--gold);font-size:12px;letter-spacing:.17em;font-weight:600}
+h1{font-size:clamp(36px,4.1vw,50px);line-height:1.23;margin:11px 0 6px;letter-spacing:.025em}
+p{margin:0}
+.artist{color:var(--muted);font-size:14px;letter-spacing:.02em}
+.switch{margin:33px 0 13px;gap:8px}
+.devices{border-radius:24px;padding:3px;gap:2px;background:#05090f56;border:1px solid #b6d3ea12}
+.devices button{font-size:14px;padding:6px 16px;color:var(--muted)}
+.devices button[aria-pressed=true]{color:var(--ivory);background:#d9eaff1f;box-shadow:inset 0 1px #fff2}
+#blind{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--blue);border-color:#a5d7ed2e}
+#blind svg{width:17px;height:17px}
+#blind[aria-pressed=true]{color:#0d192a;background:var(--blue)}
+.mixes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mixes button{display:grid;gap:5px;place-items:center;position:relative;overflow:hidden;min-width:0;
+  border-radius:17px;border-color:#dff0ff20;font-size:16px;padding:13px 2px 9px;background:#b6dbff05;isolation:isolate}
+.mixes button[aria-pressed=true]{color:var(--gold);border-color:#efcc9578;background:linear-gradient(137deg,#ecd39c2c,#e89f5511);box-shadow:inset 0 1px #ffecbc2b}
+.mixes button[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 49% 79% at 50% 20%,#f5cb8434,transparent)}
+.mixes svg{width:47px;height:25px;stroke-width:1.25}
+.mixes .blind svg{visibility:hidden}
+.mixes .blind::after{content:"?";position:absolute;inset:12px 0 auto;color:var(--blue);font-weight:600}
+.mix-copy{font-size:14px;color:#d6dce0;min-height:52px;padding:13px 2px 8px}
+#round{margin-top:8px;font-size:14px;letter-spacing:.03em}
+.timeline{gap:11px;margin:10px 0 24px;font-variant-numeric:tabular-nums}
+.timeline time{font-size:13px;color:#bccbd5}
+.track{position:relative;flex:1;height:40px}
+.track input{position:absolute;inset:0;opacity:.0001;width:100%;height:100%;margin:0;cursor:pointer;touch-action:none}
+.track:focus-within{outline:1px solid var(--blue);outline-offset:5px;border-radius:6px}
+#wave{width:100%;height:100%;stroke-width:2.4;stroke-linecap:round}
+#play{padding:0;display:grid;place-items:center;width:56px;height:56px;flex:none;background:linear-gradient(144deg,#ffecc6,#dda755);
+color:#291c11;border:0;box-shadow:0 8px 28px -9px #efb66970,inset 0 1px 1px #fff9}
+#play svg{width:24px;height:24px;fill:currentColor;stroke-width:1}
+body:not(.moving) #pauseGlyph,.moving #playGlyph{display:none}
+.turn,.volume{gap:12px}
+.volume svg{width:19px;height:19px;color:var(--muted)}
+.volume input{width:96px;margin:0}
+.match{display:flex;align-items:center;gap:4px;cursor:pointer;font-size:13px;white-space:nowrap;color:#c6d0d6}
+.match input{margin:0 4px 0 0;width:16px;height:16px}
+#notice{font-size:13px;color:var(--gold);margin-top:12px}
+#notice:empty{display:none}
+footer{gap:12px;align-items:baseline;margin:23px 6px 0;line-height:1.8}
+summary{cursor:pointer;color:#c5d7e3;text-align:right}
+details{flex:1;text-align:right}details[open]{max-width:58%}
+details p{margin:8px 0;text-align:left;line-height:1.85}
+kbd{font:12px Consolas,monospace;background:#dff3ff09;border:1px solid var(--hair);border-radius:5px;padding:2px 5px}
+@media(max-width:920px){main{width:min(100% - 40px,910px)}.pane{grid-template-columns:39% 61%}.panel{padding:34px 26px}.art{min-height:280px}.turn,.volume{gap:8px}.volume input{width:80px}}
+@media(max-width:720px){
+  main{width:min(100% - 26px,496px);margin:20px auto}header{margin:0 5px 15px}.version{display:none}
+  .pane{display:block;border-radius:28px}.art{margin:31px auto 0;width:68%;min-height:auto}#artwork{width:74%}
+  .panel{padding:28px 20px 26px}.headline,.artist,.eyebrow,h1{text-align:center}
+  .switch{margin-top:22px}.artist,.mix-copy{font-size:13px}.mix-copy{min-height:64px}.devices button{padding:6px 12px}
+  .mixes{gap:5px}.mixes button{font-size:15px}.volume input{width:72px}#play{width:48px;height:48px}
+  footer{display:block;text-align:center}details[open]{max-width:100%}summary{text-align:center;margin-top:8px}
+}
+@media(prefers-reduced-motion:reduce){*,#halo{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12v8m6-14v20M16 3v26m6-20v14m6-11v8"/></svg>RIPPLE</div><div class="signature">声场试听<span class="version">V {{version}}</span></div></header>
+<section class="pane">
+<div class="art">
+<svg id="halo" viewBox="0 0 450 450" aria-hidden="true"><defs>
+<linearGradient id="shine" x1="0" x2=".83" y1=".1" y2="1"><stop stop-color="#c1e9ff" stop-opacity=".06"/><stop offset=".35" stop-color="#97cde6"/><stop offset=".64" stop-color="#f6c697" stop-opacity=".83"/><stop offset="1" stop-color="#ffa77d" stop-opacity=".03"/></linearGradient>
+<radialGradient id="star"><stop stop-color="#fff"/><stop offset=".22" stop-color="#a6e2ff" stop-opacity=".66"/><stop offset="1" stop-color="#a6e2ff" stop-opacity="0"/></radialGradient></defs>
+<g><ellipse cx="225" cy="225" rx="201" ry="156" transform="rotate(-28 225 225)"/><circle cx="402" cy="131" r="15" stroke="none" fill="url(#star)"/></g>
+<g><circle cx="225" cy="225" r="171"/><circle cx="225" cy="225" r="174" opacity=".25"/><circle cx="225" cy="54" r="3" fill="#ffe5c0"/></g>
+<g><ellipse cx="225" cy="225" rx="196" ry="159" transform="rotate(34 225 225)"/><circle cx="65" cy="111" r="11" fill="url(#star)" stroke="none"/></g>
+</svg><img id="artwork" src="data:image/jpeg;base64,{{cover}}" alt="暮色下临海的灯塔"></div>
+<div class="panel">
+<p class="eyebrow">RIPPLE ORIGINAL　/　01</p>
+<h1>潮光手记</h1>
+<p class="artist">Ripple　·　原创器乐　·　48 kHz 立体声</p>
+<div class="switch">
+<div class="devices" role="group" aria-label="设备调音">
+<button data-device="headphones" aria-pressed="true">耳机</button><button data-device="speakers" aria-pressed="false">音箱</button>
+</div>
+<button id="blind" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10c4 7 16 7 20 0M5 13l-2 3m7-1-1 4m6-4 1 4m3-6 2 3"/></svg><span>盲听</span></button>
+</div>
+<div class="mixes" role="group" aria-label="切换声场">
+<button data-mix="0" aria-pressed="false"><svg viewBox="0 0 46 26" aria-hidden="true"><path d="M5 13h36M11 9v8m7-12v16m10-16v16m7-12v8"/></svg><b>原声</b></button>
+<button data-mix="1" aria-pressed="true"><svg viewBox="0 0 46 26" aria-hidden="true"><ellipse cx="23" cy="13" rx="15" ry="8"/><ellipse cx="23" cy="13" rx="9" ry="5"/><circle cx="23" cy="13" r="1.6"/></svg><b>自然</b></button>
+<button data-mix="2" aria-pressed="false"><svg viewBox="0 0 46 26" aria-hidden="true"><ellipse cx="23" cy="13" rx="21" ry="7"/><ellipse cx="23" cy="13" rx="14" ry="5"/><ellipse cx="23" cy="13" rx="7" ry="2.5"/></svg><b>现场</b></button>
+<button data-mix="3" aria-pressed="false"><svg viewBox="0 0 46 26" aria-hidden="true"><ellipse cx="23" cy="9" rx="17" ry="7"/><ellipse cx="23" cy="13" rx="17" ry="7"/><ellipse cx="23" cy="17" rx="17" ry="7"/></svg><b>影院</b></button>
+</div>
+<p class="mix-copy" id="caption" aria-live="polite"></p>
+<div class="timeline"><time id="current">00:00</time>
+<div class="track"><svg id="wave" viewBox="0 0 800 60" preserveAspectRatio="none" aria-hidden="true">
+<defs><clipPath id="played"><rect id="past" x="0" y="0" width="0" height="60"/></clipPath><path id="bars"/></defs>
+<use href="#bars" stroke="#8197a96b"/><use href="#bars" clip-path="url(#played)" stroke="#f5cf94"/>
+<path id="needle" d="M0 0v60" stroke="#f4f8ff" stroke-width="4"/></svg>
+<input type="range" min="0" max="17.99" step=".01" value="0" id="seek" aria-label="试听进度"></div><time>00:18</time></div>
+<div class="tools"><div class="turn">
+<button type="button" id="play" aria-label="播放试听"><svg viewBox="0 0 24 24"><path id="playGlyph" d="M6 3.5 21 12 6 20.5Z"/><path id="pauseGlyph" d="M5 4h4v16H5zM15 4h4v16h-4z"/></svg></button>
+<label class="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zm13 0q3 3 0 6m3-9q6 6 0 12"/></svg><input id="gain" type="range" min="0" max="100" value="45" aria-label="试听音量"></label></div>
+<label class="match"><input id="equal" type="checkbox" checked>匹配平均电平</label></div>
+<p id="notice" role="status"></p>
+</div>
+</section>
+<footer><div><kbd>1</kbd> – <kbd>4</kbd>　切换听感　·　点按波形跳转　·　18 秒循环</div>
+<details><summary>这段试听怎么做的</summary>
+<p>取自《潮光手记》00:24 至 00:42。原声和两种设备各三档声场都沿用同一份录音，由 Ripple {{version}} 渲染。请先选设备，再按播放。设备按钮仅切换调音，实际输出仍由系统决定。</p>
+<p>七路 48 kHz 双声道 FLAC 在同一时钟启动。切换时用 45 毫秒交叉淡化，保持播放位置。匹配电平时，按整段均方根把较响的版本轻微调低。实际听感还会受耳机、音箱和房间影响。</p>
+<p>点盲听会打乱三个声场的顺序，保留原声作参照。选中喜欢的声音再点揭晓，播放会继续。整个页面可离线使用，不读取个人曲库或保存选择。</p>
+</details></footer>
+</main>
+<script type="application/json" id="sound">{{sound}}</script>
+
+<script>
+(()=>{
+  'use strict';
+  const meta={{meta}},keys=Object.keys(meta);
+  const $=id=>document.getElementById(id),all=s=>Array.from(document.querySelectorAll(s));
+  const labels=['原声','自然','现场','影院'],rooms=['dry','natural','stage','cinema'];
+  const buttons=all('[data-mix]'),devices=all('[data-device]');
+  const level=Math.min(...keys.map(id=>meta[id].level)),naturalOrder=[0,1,2,3];
+  let ctx,master,stems=null,group=[],start=0,offset=0,raf=0,loading=false,running=false;
+  let device='headphones',index=1,blind=false,order=naturalOrder;
+  const picked=()=>order[index];
+  const key=()=>picked()===0?'dry':device+'-'+rooms[picked()];
+  const position=()=>running?(offset+Math.max(0,ctx.currentTime-start))%18:offset;
+  const amount=id=>$('equal').checked?10**((level-meta[id].level)/20):1;
+  const wave=meta.dry.wave,peak=Math.max(...wave);
+  $('bars').setAttribute('d',wave.map((v,i)=>{const size=Math.max(2,26*v/peak);return 'M'+(2+i*4)+','+(30-size)+'v'+(size*2)}).join(''));
+  function adjust(param,value,seconds){
+    const now=ctx.currentTime;
+    if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(now);
+    else{param.cancelScheduledValues(now);param.setValueAtTime(param.value,now);}
+    param.linearRampToValueAtTime(value,now+seconds);
+  }
+  function sync(){
+    const active=key();
+    for(const b of devices)b.setAttribute('aria-pressed',String(b.dataset.device===device));
+    buttons.forEach((b,i)=>{
+      b.setAttribute('aria-pressed',String(i===index));
+      b.classList.toggle('blind',blind&&i>0);
+      b.querySelector('b').textContent=blind&&i>0?'ABC'[i-1]:labels[i];
+    });
+    $('blind').setAttribute('aria-pressed',String(blind));
+    $('blind').querySelector('span').textContent=blind?'揭晓':'盲听';
+    const captions=['以原录音为参照。留意中央旋律的距离和两侧的细节。',
+      '近场聆听。留意中央的旋律和低音落点。',
+      '左右展开。听两侧的拨弦和铺底的和声。',
+      device==='speakers'?'后侧反射拉开纵深，听乐句末尾的空间。':'双耳后侧定位。听旋律两侧和身后的短反射。'];
+    $('caption').textContent=blind?'三个声场已打乱。选中喜欢的声音，再点「揭晓」。':captions[picked()];
+    const [w,h]=blind?[1,1]:[[.9,.9],[.98,.97],[1.22,.94],[1.11,1.18]][picked()];
+    document.documentElement.style.setProperty('--field',w);
+    document.documentElement.style.setProperty('--deep',h);
+    for(const n of group)adjust(n.gain.gain,n.id===active?amount(active):0,.045);
+  }
+  function paint(){
+    const t=position(),x=800*t/18;
+    $('past').setAttribute('width',x);$('needle').setAttribute('transform','translate('+x+' 0)');
+    $('seek').value=String(t);
+    $('current').textContent='00:'+String(Math.floor(t)).padStart(2,'0');
+  }
+  function frame(){paint();if(running)raf=requestAnimationFrame(frame);}
+  function clear(){
+    for(const n of group){
+      adjust(n.gain.gain,0,.009);
+      n.src.onended=()=>{n.src.disconnect();n.gain.disconnect();};
+      n.src.stop(ctx.currentTime+.015);
+    }
+    group=[];
+  }
+  function begin(){
+    clear();const active=key();
+    start=ctx.currentTime+.016;
+    group=keys.map(id=>{
+      const src=ctx.createBufferSource(),gain=ctx.createGain();
+      src.buffer=stems[id];src.loop=true;
+      gain.gain.value=0;src.connect(gain).connect(master);
+      gain.gain.setValueAtTime(0,start).linearRampToValueAtTime(id===active?amount(id):0,start+.018);
+      src.start(start,offset);
+      return {id,gain,src};
+    });
+  }
+  async function toggle(){
+    if(loading)return;
+    if(running){
+      offset=position();running=false;clear();cancelAnimationFrame(raf);paint();
+    }else{
+      $('play').disabled=loading=true;
+      try{
+        if(!ctx){ctx=new AudioContext({sampleRate:48000});master=ctx.createGain();master.connect(ctx.destination);}
+        await ctx.resume();
+        if(!stems){
+          $('notice').textContent='正在解码本地录音…';
+          const files=JSON.parse($('sound').textContent);
+          stems=Object.fromEntries(await Promise.all(keys.map(async id=>{
+            const raw=atob(files[id]),bytes=new Uint8Array(raw.length);
+            for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+            const data=await ctx.decodeAudioData(bytes.buffer);
+            if(data.numberOfChannels!==2||Math.abs(data.duration-18)>.001)throw Error('解码长度异常');
+            return [id,data];
+          })));
+          $('sound').textContent='';
+        }
+        $('notice').textContent='';
+        master.gain.value=Number($('gain').value)/100;
+        begin();running=true;frame();
+      }catch(e){
+        $('notice').textContent='当前浏览器未能播放。请用桌面版 Edge 或 Chrome 打开本地 HTML 文件。';
+        console.error(e);
+      }finally{$('play').disabled=loading=false;}
+    }
+    document.body.classList.toggle('moving',running);
+    $('play').setAttribute('aria-label',running?'暂停试听':'播放试听');
+  }
+  devices.forEach(b=>b.onclick=()=>{device=b.dataset.device;sync();});
+  buttons.forEach((b,i)=>b.onclick=()=>{index=i;sync();});
+  $('blind').onclick=()=>{
+    if(blind){
+      index=picked();order=naturalOrder;blind=false;sync();
+      if(index)$('caption').textContent='你刚才选的是「'+labels[index]+'」。'+$('caption').textContent;
+    }else{
+      const mix=naturalOrder.slice();
+      for(let i=3;i>1;i--){const j=1+Math.floor(Math.random()*i);[mix[i],mix[j]]=[mix[j],mix[i]];}
+      order=mix;index=1;blind=true;sync();
+    }
+  };
+  $('play').onclick=toggle;
+  $('gain').oninput=()=>{if(master)adjust(master.gain,Number($('gain').value)/100,.024);};
+  $('equal').onchange=sync;
+  $('seek').oninput=e=>{offset=Number(e.target.value);if(running)begin();paint();};
+  document.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.repeat)return;
+    if(e.code==='Space'&&!e.target.closest('input,button,summary')){e.preventDefault();void toggle();}
+    if(['1','2','3','4'].includes(e.key)){index=Number(e.key)-1;e.preventDefault();sync();}
+  });
+  window.addEventListener('pagehide',()=>{if(running)void toggle();});
+  sync();paint();
+})();
+</script></body></html>

@@ -136,17 +136,24 @@
     const output = [];
     const count = [92, 152, 198][quality];
     const outcrops = [[-1,4.5,4.1],[1,17,5],[-1,22,3.8],[1,32,6.3],[-1,39,8],[1,53,6.8],[-1,57,7.6]];
-    for (let i = 0; i < count; i++) {
+    // Pieces broken off the colonnade collect along the cooling margin.
+    // Keep the large silhouettes and the first talus deposits in every LOD.
+    const talus = [62,134,232][quality];
+    for (let index = 0; index < count+talus; index++) {
+      const chip = index >= count;
+      const i = chip ? 1000+index-count : index;
       const grouped = i < outcrops.length*8;
       const [side, ledgeDepth, ledgeOffset] = grouped ? outcrops[i % outcrops.length] : [i % 2 ? -1 : 1,0,0];
-      const d = grouped ? ledgeDepth + (hash(i*8+1)-.5)*4.7 : mix(-4.7,80,hash(i*13+3)**1.58);
+      const d = grouped ? ledgeDepth + (hash(i*8+1)-.5)*4.7 : mix(-4.7,chip?42:80,hash(i*13+3)**1.58);
       const scatter = hash(i * 13 + 11);
       const column = grouped && scatter > .105;
-      const radius = (column ? .42 : .24) + hash(i * 13 + 7) ** 1.35 * (column ? 1.02 : 1.77);
-      const distance = grouped ? ledgeOffset+(hash(i*10+3)-.5)*3.6 : .62 + 11 * scatter ** 2.7 + radius * .84;
+      const radius = chip ? .068 + .46 * hash(i*7+4)**2.2 :
+        (column ? .42 : .24) + hash(i * 13 + 7) ** 1.35 * (column ? 1.02 : 1.77);
+      const distance = chip ? -.052 + radius*.37 + 3.4*scatter**2.45 :
+        grouped ? ledgeOffset+(hash(i*10+3)-.5)*3.6 : .62 + 11 * scatter ** 2.7 + radius * .84;
       const x = channel(d) + side * (channelWidth(d) + distance);
-      const ground = terrainAt(x, d) - radius * .37;
-      const height = radius * (column ? 1.75 + 2.18 * hash(i * 13 + 15) : .37 + .71 * hash(i * 13 + 15));
+      const ground = terrainAt(x, d) - radius * (chip?.21:.37);
+      const height = radius * (column ? 1.75 + 2.18 * hash(i * 13 + 15) : .45 + .82 * hash(i * 13 + 15));
       const sides = column ? 6 : 5 + Math.floor(hash(i * 17 + 15) * 3);
       const angle = hash(i * 5 + 10) * Math.PI * 2;
       const lean = (hash(i * 7 + 13) - .5) * radius * .48;
@@ -156,7 +163,8 @@
         const r = radius * (.69 + .37 * hash(i * 11 + j * 2));
         const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
         const tip = (.88 + .22 * hash(i * 31 + j * 3)) * height;
-        rings[0].push([x + dx, ground - .22, -d + dz]);
+        const foot=Math.min(ground-.14,terrainAt(x+dx, d-dz)-.105);
+        rings[0].push([x + dx, foot, -d + dz]);
         rings[1].push([x + dx * .91 + lean, ground + tip * .79, -d + dz * .91 + lean * .38]);
         rings[2].push([x + dx * .69 + lean, ground + tip, -d + dz * .72 + lean * .45]);
       }
@@ -262,7 +270,7 @@
   function createMotion() {
     const flakes = Array.from({ length: BUDGETS[2] }, () => ({ age: Infinity }));
     let lifetime = 0, flow = 0, cursor = 0, sequence = 0, lastTime = null, emissionClock = 0;
-    let lastEvent = 0, track = '', lastPacket = -Infinity, idlePacket = 1.8;
+    let lastPacket = -Infinity, nextFlake = 0, transport = 0;
     let staged = 0, peak = 0, pulse = null, lastClick = -Infinity;
     const instances = new Float32Array(BUDGETS[2] * 9);
     const info = { time: 0, flow: 0, count: 0, peak: 0, staged: 0, low: 0, mid: 0, high: 0, pulse };
@@ -302,13 +310,6 @@
       const dt = lastTime === null ? 0 : clamp((input.now - lastTime) / 1000, 0, .055);
       lastTime = input.now;
       const features = input.features || {};
-      const trackKey = (features.trackId || '') + ':' + (features.generation || 0);
-      if (trackKey !== track) { track = trackKey; lastEvent = features.eventSequence || 0; }
-      let onset = 0;
-      if (lastEvent !== features.eventSequence) {
-        lastEvent = features.eventSequence;
-        if (features.playing && features.silence < .55 && features.onsetConfidence >= .18) onset = clamp(features.onset);
-      }
       const playing = Boolean(features.playing && !input.reduced);
       const pace = input.reduced ? 0 : clamp(input.pace ?? .68, 0, 1.8);
       const speed = input.reduced ? 0 : clamp(input.speed ?? 1, 0, 1.8);
@@ -326,21 +327,21 @@
       const high = playing && pace > 0 ? shapeBand(features.high,3.6) : 0;
       lifetime += step;
       emissionClock += dt;
-      flow += step * (.79 + .37 * low);
+      flow += step * (.79 + .78 * low);
+      // Release crust from changing reaches of the flow. Transport distance
+      // advances continuously, with no dependency on beat/event counters.
+      const carry=playing?clamp(input.material?.swell??(1-(features.silence??1))):0;
+      transport+=step*(.49+.74*carry+.36*low);
       if (pulse && lifetime - pulse.born > 2.6) pulse = null;
       if (input.reduced) pulse = null;
       if (step && flakeStep && cap) {
         if (pulse && !pulse.spawned) {
           emit(pulse.d, pulse.x < channel(pulse.d) ? -1 : 1, 2, .45, cap);
           pulse.spawned = true;
-        } else if (onset > .09 && emissionClock - lastPacket > .49) {
-          const d = 4.5 + hash(sequence + lastEvent * 19) * 19;
-          const burst = 1 + Math.min(3, Math.round(onset * (1.6 + density)));
-          emit(d, hash(lastEvent * 7 + 2) > .46 ? 1 : -1, burst, onset, cap);
-        } else if (lifetime >= idlePacket && emissionClock - lastPacket > .8) {
+        } else if (transport >= nextFlake && emissionClock - lastPacket > .56) {
           const d = 4 + hash(sequence + 81) * 24;
-          emit(d, hash(sequence + 84) > .46 ? 1 : -1, Math.round(Math.max(1,density)), .12, cap);
-          idlePacket = lifetime + (1.25 + hash(sequence + 63) * 1.8) / Math.sqrt(Math.max(.23,density));
+          emit(d, hash(sequence + 84) > .46 ? 1 : -1, 1, .12+.32*mid, cap);
+          nextFlake = transport + (.86 + hash(sequence + 63) * 1.31) / Math.sqrt(Math.max(.23,density));
         }
       }
       let count = 0;
@@ -354,7 +355,7 @@
           flake.d += flakeStep * flake.vd;
           flake.y += flakeStep * flake.vy;
           flake.vx += flakeStep * (.04 * Math.sin(flake.angle + lifetime * .23) - flake.vx * .28);
-          flake.angle += flakeStep * flake.spin;
+          flake.angle += flakeStep * flake.spin * (1+.66*high);
           const floor = Math.max(terrainAt(flake.x, flake.d), lavaHeight(flake.d)) + .026;
           if (flake.y < floor) { flake.y = floor; flake.settled = true; }
         }

@@ -62,11 +62,15 @@ body[data-view="player"]:is([data-studio-stage="pv"][data-single-mode="stage"],.
   background:rgba(10,12,11,.075);
   backdrop-filter:none;
 }
-.pv-tuning { display:grid; gap:12px; margin:4px 0 12px; }
-.pv-tuning .setting-note { margin:0; }
-.pv-tuning label { display:flex; justify-content:space-between; gap:8px; }
+.pv-tuning {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,141px),1fr));
+  gap:14px 18px; margin:4px 0 14px;
+}
+.pv-tuning .setting-note { margin:0; grid-column:1/-1; }
+.pv-tuning label { display:flex; justify-content:space-between; align-items:baseline; gap:5px; font-size:13px; }
 .pv-tuning output { color:var(--text-secondary); font-variant-numeric:tabular-nums; }
-.pv-tuning input[type="range"] { width:100%; margin:0; }
+.pv-tuning input[type="range"] { width:100%; min-width:0; margin:0; }
+.pv-tuning > div:focus-within output { color:var(--accent); }
 @media(min-width:800px) {
   body[data-studio-stage="pv"][data-single-mode="stage"]:has(#effectPanel.open:is([data-settings-destination="#studioSettings"],[data-settings-destination=".visual-basics-setting"])) {
     --pv-adjust-width:clamp(344px,42vw,var(--ui-sheet-width,560px));

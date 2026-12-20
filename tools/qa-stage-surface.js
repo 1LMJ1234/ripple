@@ -72,8 +72,15 @@ module.exports=async({evaluate,call,assert,capture,wait,report,click,seek})=>{
     const css=getComputedStyle(stage);
     return a.x===b.x&&a.y===b.y&&a.width===b.width&&a.height===b.height&&css.backgroundImage==='none'&&css.boxShadow==='none'&&css.overflow==='visible';
   })()`),'PV light reaches the entire player surface through a transparent lyric section');
-  const paused=await evaluate(`${pv}.wordProgress.progress`);await wait(180);
-  assert(await evaluate(`${pv}.wordProgress.progress===${paused}`),'the paused word stays at the exact media position');
+  const pausedSnapshot=()=>evaluate(`(()=>{const frame=${pv};
+    return {word:frame.wordProgress,time:audio.currentTime,index:frame.index,line:state.lyrics[frame.index]?.text,
+      appearance:frame.appearance,transition:frame.transitioning,paused:audio.paused};})()`);
+  const beforePause=await pausedSnapshot();await wait(180);
+  const afterPause=await pausedSnapshot();
+  report.pausedSamples=[beforePause,afterPause];
+  const paused=beforePause.word?.progress;
+  assert(beforePause.word?.text==='love'&&afterPause.word?.text==='love'&&beforePause.word.progress===afterPause.word.progress,
+    'the paused word stays at the exact media position');
   await capture('01-PV-ambient-and-lyrics');
 
   await click('#stageDesign');

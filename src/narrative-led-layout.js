@@ -75,8 +75,9 @@
    return {text,offset:at,font,left,y,width:span,rtl:direction(text)==='rtl'};
   });
  }
- function boardRamp(ctx,row,ranges,start,duration,first,last){
-  const gradient=ctx.createLinearGradient(row.left,0,row.left+row.width,0);
+ function boardRamp(ctx,row,ranges,start,duration,first,last,anchors,tube=false){
+  const a=row.left,b=a+row.width;
+  const gradient=ctx.createLinearGradient(row.rtl?b:a,0,row.rtl?a:b,0);
   const segments=[...glyphs.segment(row.text)];
   if(!segments.length){gradient.addColorStop(0,'red');return gradient;}
   let cursor=0;
@@ -90,11 +91,19 @@
     from=(engine().sweepTimeAt(range,at)-start)/duration;
     to=(engine().sweepTimeAt(range,at+segment.length,true)-start)/duration;
    }
-   const color=`rgb(255,${Math.round(clamp(from)*252)},${Math.round(clamp(to)*252)})`;
+   // On the storefront, current travels along a tube. The station's
+   // split flap instead switches the entire printed glyph in one pass.
+   const color=at=>`rgb(255,${Math.round(clamp(at)*252)},${Math.round(clamp(to)*252)})`;
    const x0=clamp(ctx.measureText(row.text.slice(0,index)).width/row.width);
    const x1=Math.max(x0,clamp(ctx.measureText(row.text.slice(0,index+segment.length)).width/row.width));
-   gradient.addColorStop(row.rtl?1-x1:x0,color);
-   gradient.addColorStop(row.rtl?1-x0:x1,color);
+   if(anchors&&x1>x0&&segment.trim()&&anchors.length<96){
+     // The same glyph advances and bidi direction as the panel mask.
+     // Keep joined scripts intact. Nothing is split into separate draws.
+     const x=row.left+row.width*(row.rtl?1-(x0+x1)*.5:(x0+x1)*.5);
+     anchors.push({x,y:row.y,span:row.width*(x1-x0),from:clamp(from),to:clamp(to)});
+   }
+   gradient.addColorStop(x0,color(from));
+   gradient.addColorStop(x1,color(tube?from+.69*(to-from):from));
   }
   return gradient;
  }

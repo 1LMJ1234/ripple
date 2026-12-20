@@ -1,15 +1,38 @@
 # Ripple
 
-Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.45**。
+[8.100.77 更新说明](RELEASE-8.100.77.md) · [场景与切换改动](docs/experience-8.100.77.md)
 
-[下载 Windows x64 便携版](https://github.com/1LMJ1234/ripple/releases/latest)。运行前先正常退出托盘中的 Ripple 实例。
+Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.77**。
+
+本机执行 `npm.cmd run build` 后，Windows x64 便携版位于 `dist/release-8.100.77/`。运行前先正常退出托盘中的 Ripple 实例。[已公开的版本](https://github.com/1LMJ1234/ripple/releases/latest) 以 GitHub 发布页为准。
+
+「在线音乐 → 一起搜」首页有每日推荐、热歌、新歌、飙升和网易云日推。点歌名播放，点歌旁的小按钮放到下一首。下方保留了随附的原声《潮光手记》。输入歌名，按回车查网易云、QQ 音乐、酷狗。点平台名筛选，点「核时长」或「核对前 3 首」检查媒体长度。登录与播放权限由平台决定。其余服务收在「更多音源」。
+
+在本地曲库、歌单或在线音乐页，点底栏的歌词或「时间轴」找一句歌，保存书签或返回刚才听到的地方。主页面和底栏共用播放进度、音量与静音状态。
+
+单曲页右上角的下箭头可在自然、现场、影院之间切换，音色留给你调。在「设置 → 画面」里搜索「暮屿」预览灯塔，在「进场与布局」预览粒子消散。在「千羽星图」看字随鸟群起落，在「鎏金时差」听音节落进表盘，在「追光剧院」看聚光灯追着歌词走。进入「音乐空间 → 场景舞台」，或在「设置 → 画面 → 场景浏览 → 演出」里选一张预览图。点「观景」收起控制，再按 Esc 返回。「天际灯谱」沿用棕红夜幕、暖窗和米白歌词。可看[25 景五个时刻的对照](dist/release-8.100.77/Ripple-8.100.72-guide.html)和[四景实录](dist/release-8.100.77/Ripple-8.100.72-preview.mp4)。
 
 - [AI 开发总交接](AI_DEVELOPMENT_PROMPT.md) 汇总产品入口、源码位置、设计约定和验收命令。
 - [总更新日志](CHANGELOG.md) 收录版本记录。[历史审计归档](docs/archive/history/INDEX.md) · [移动端说明](mobile/README.md)
+- [雨夜与纸页](docs/experience-8.100.72.md) 记录楼窗、雾玻璃和画质切换的闪烁修复，以及环绕镜头和纸页排版。
+- [歌词与舞台](docs/experience-8.100.71.md) 介绍逐字编排、连切和复测方法。
+- [歌声入景](docs/experience-8.100.70.md) 介绍三座歌词舞台和声部重心移动。
+- [雾窗里的节奏](docs/experience-8.100.69.md) 介绍新的音色响应、车窗磨砂和旧版场景迁移。
+- [月下航线](docs/experience-8.100.68.md) 记录 8.100.68 的 31 景的构图与观察位置。[灯塔实录](dist/release-8.100.68/Ripple-8.100.68-lighthouse.mp4) · [新旧实图](dist/release-8.100.68/Ripple-8.100.68-compare.html)
+- [再听一遍](docs/experience-8.100.67.md) 介绍乐段回落后的景物痕迹和再次高潮时的变化。
+- [主歌与高潮](docs/experience-8.100.66.md) 介绍持续乐段判断和同一机位的画面对照。
+- [景物随乐](docs/experience-8.100.65.md) 介绍频段变化如何带动景物与各场景的验证方式。
+- [音乐里的光](docs/experience-8.100.62.md) 介绍 31 个场景的频段、节拍与乐段响应，天际灯谱、唱片室、每日推荐和声场实测。
+- [播放栏、歌词时间轴和暮光苇原](docs/experience-8.100.61.md) 介绍底栏交互、主播放时钟、场景绘制优化与便携版复验。
+- [版本核对、场景预览与界面性能](docs/experience-8.100.60.md) 介绍连续核对、紧凑网格、输入法与绘制选项。
+- [一起搜、声场与封面光影](docs/experience-8.100.59.md) 介绍整曲和试听标识、三档空间听感、原声盲听、段落联动及技术验证。
+- [光粒消散与触摸](docs/interaction-8.100.58.md) 介绍退出预览、单曲页光痕、灯塔海面、声场对比和打包验收。
+- [光潮、耳机和音箱、音源接入](docs/listening-8.100.57.md) 介绍调音、内置原声、公开曲库、播客、电台、家庭服务器与设备限制。
+- [雾窗手写和场景观景](docs/scene-motion-8.100.56.md) 介绍 31 个场景、交互入口、歌词动效和本机检查方法。
 - 「在线」可连接 Navidrome 私有曲库，支持搜索、封面、同步歌词和混合待播队列。[连接与取流说明](docs/folia-audio-source-study.md#navidrome-私有曲库)
 
 ## 开发
 
-`npm.cmd ci` 从锁文件安装依赖。`npm.cmd start` 启动源码版。`npm.cmd test` 运行测试。`npm.cmd run build` 构建便携版。扩展验收入口和环境说明见开发总交接。
+`npm.cmd ci` 从锁文件安装依赖。`npm.cmd start` 启动源码版。`npm.cmd test` 运行测试。`npm.cmd run build` 构建便携版。`npm.cmd run test:desktop -- --list` 查看桌面离线检查。扩展验收入口和环境说明见开发总交接。
 
-素材、模型和音频依赖见 [3D 声明](THIRD-PARTY-3D.md) 和 [历史音频模型声明](THIRD-PARTY-AUDIO.md)。
+素材、模型和音频依赖见 [3D 声明](THIRD-PARTY-3D.md) 和 [音频组件与原声说明](THIRD-PARTY-AUDIO.md)。

@@ -33,6 +33,27 @@
     const ink=material('ink',{color:0x364541,metalness:.42,roughness:.3});
     const light=material('indicator',{color:0xa9d4bc,emissive:0x50916a,emissiveIntensity:.7,metalness:.2,roughness:.34});
     const art=material('recordArt',{color:0xffffff,metalness:.12,roughness:.42},true);art.clearcoat=.24;
+    // The printed label turns, while the grazing highlight on the lacquer follows
+    // the light in world space. Fade the fine concentric lines at grazing angles.
+    const polish={value:0};
+    art.onBeforeCompile=shader=>{
+      shader.uniforms.waxLevel=polish;
+      shader.vertexShader='varying vec2 waxRadial;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n waxRadial=(mat3(modelMatrix)*position).xz;');
+      shader.fragmentShader='varying vec2 waxRadial; uniform float waxLevel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float distOnWax = length(waxRadial)/.138;
+        float groove=distOnWax*56.;
+        float resolved=1.-smoothstep(.15,.7,fwidth(groove));
+        float lathe=cos(groove*6.2831853)*resolved;
+        float playable=smoothstep(.165,.19,distOnWax);
+        vec2 normalRadial = waxRadial/max(.00001,length(waxRadial));
+        vec2 shineDirection=normalize(vec2(-.9,.62)+cameraPosition.xz*.63);
+        float incidence=abs(dot(normalRadial,shineDirection));
+        float gleam=.56*pow(incidence,16.)+.44*pow(incidence,145.);
+        outgoingLight*=mix(1.,.848+.13*lathe,playable);
+        outgoingLight+=vec3(1.,.94,.78)*gleam*(.115+.13*waxLevel)*playable*(1.+lathe*.6);
+        #include <opaque_fragment>`);
+    };
     const groove=material('grooves',{color:0xced8cd,metalness:.65,roughness:.37,transparent:true,opacity:.11,depthWrite:false});
     const mesh=(name,g,m,parent=group)=>{
       const object=new THREE.Mesh(geometry(g),m);object.name=name;object.castShadow=true;object.receiveShadow=true;parent.add(object);return object;
@@ -67,6 +88,24 @@
       const ribbon=Math.sin(a*3+r*8+Math.sin(a*2)*1.5),edge=Math.exp(-Math.pow(r-.53,2)*9);
       return [34+edge*75+(ribbon+1)*24,55+edge*80+(ribbon+1)*20,63+edge*63+(ribbon+1)*11];
     });
+    // Remap the board's cut edges continuously across both front corners.
+    side.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
+        '#include <uv_vertex>\n vMapUv=vec2(position.y*26.,(position.x+position.z)*.66);');
+    };
+    ivory.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 localDeck;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n localDeck=position;');
+      shader.fragmentShader='varying vec3 localDeck;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec2 milling = localDeck.xz;
+        float dx = 2.75*milling.x + 1.1*milling.y;
+        float reflection = .9+.17*exp(-pow(abs(dx+.22)*3.,2.))-.14*smoothstep(.1,.6,dx);
+        float fine = milling.y*2270.+milling.x*1.4;
+        float brushing = sin(fine)*.06*(1.-smoothstep(1.,4.,fwidth(fine)));
+        float shadow = smoothstep(.135,.16,length(milling-vec2(-.045,-.015)));
+        outgoingLight *= (reflection+brushing)*mix(.4,1.,shadow);
+        #include <opaque_fragment>`);
+    };
     const plinth=slab('Walnut chassis / removable lower plinth',.436,.336,.016,.018,side);plinth.position.y=.022;
     const body=slab('Bead blasted aluminium / rounded deck',.44,.34,.036,.018,ivory);body.position.y=.045;
     const underlay=slab('Rubber isolation seam',.433,.333,.002,.016,dark);underlay.position.y=.029;
@@ -157,6 +196,36 @@
       const a=i*Math.PI*2/28,notch=box('Volume knurl '+(i+1),.0006,.0035,.0012,silver);
       notch.position.set(.187+Math.sin(a)*.0157,.069,.087+Math.cos(a)*.0157);notch.rotation.y=a;
     }
+    // Twelve lamps share one draw call. The volume index follows the physical
+    // control rather than pointing straight ahead at every volume.
+    const meterBed=slab('Recessed frequency display',.133,.020,.0015,.003,dark);
+    meterBed.position.set(.022,.0658,.145);
+    const lampMaterial=new THREE.MeshBasicMaterial({toneMapped:false});
+    materials.meter=lampMaterial;
+    const lamps=new THREE.InstancedMesh(geometry(new THREE.BoxGeometry(.0066,.0005,.014)),lampMaterial,12);
+    lamps.frustumCulled=false;lamps.name='Twelve-band illuminated scale';group.add(lamps);
+    lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const lampMatrix=new THREE.Matrix4(),lampColor=new THREE.Color(),under=new THREE.Color(0xffcd80);
+    const underglow=material('uplight',{color:0x3f3531,emissive:0xfdb965,emissiveIntensity:.36,metalness:.45,roughness:.3});
+    const trim=slab('Light seam / recessed brass',.4404,.3404,.0022,.018,underglow);
+    trim.position.y=.0272;
+    function setMeters(levels,volume){
+      const heat=clamp(levels?.warm),shimmer=clamp(levels?.cool),bands=levels?.bands;
+      polish.value=shimmer;
+      underglow.emissiveIntensity=.06+heat*.94;
+      light.emissiveIntensity=.52+heat*2.4;
+      for(let i=0;i<12;i++){
+        const a=clamp(bands?.[i]),v=.07+.93*a;
+        lampMatrix.makeScale(1,1,v).setPosition(-.033+i*.010,.06694,.152-v*.007);
+        lamps.setMatrixAt(i,lampMatrix);
+        lampColor.set(i<7?0x91f4d4:0xffd186).lerp(under,a*.35).multiplyScalar(.34+.66*a);
+        lamps.setColorAt(i,lampColor);
+      }
+      lamps.instanceColor.needsUpdate=lamps.instanceMatrix.needsUpdate=true;
+      const theta=(clamp(volume,0,100)/100-.5)*4.71;
+      knobLine.rotation.y=-theta;knobLine.position.set(.187+Math.sin(theta)*.009,.0718,.087-Math.cos(theta)*.009);
+    }
+    setMeters(null,50);
     // The three machined bars are Ripple's mark, modelled rather than painted.
     for(let i=0;i<3;i++){
       const brand=slab('Ripple engraved mark '+(i+1),.0028,[.014,.023,.017][i],.0004,.001,ink);
@@ -172,10 +241,10 @@
     const ground=cylinder('Ground terminal',.0027,.007,satin,group,20);ground.rotation.x=Math.PI/2;ground.position.set(.168,.039,-.172);
     function setTheme(value){
       theme=value==='dark'?'dark':'light';const night=theme==='dark';
-      ivory.color.set(night?0x263733:0xe7e0cf);ivory.metalness=night?.64:.48;ivory.roughness=night?.31:.29;
+      ivory.color.set(night?0x233030:0xd5c5ac);ivory.metalness=night?.64:.48;ivory.roughness=night?.31:.29;
       button.color.set(night?0x3e5049:0xe3dfce);ink.color.set(night?0xd5d5ba:0x364541);
-      satin.color.set(night?0x758c80:0xaab0a5);silver.color.set(night?0xa9bdb1:0xc3cdc7);gold.color.set(night?0xc9ab6c:0xc0a66c);
-      side.color.set(night?0x46342b:0x70513a);return theme;
+      satin.color.set(night?0x758c80:0xaab0a5);silver.color.set(night?0xbac5c6:0xc3cdc7);gold.color.set(night?0xc9ab6c:0xc0a66c);
+      side.color.set(night?0xbd9679:0xf9d6a5);return theme;
     }
     function setProgress(value){progress=clamp(value);armPivot.rotation.y=ARM.start+(ARM.end-ARM.start)*progress;return progress;}
     function setArmLift(value){lift=clamp(value);arm.position.y=lift*.018;arm.rotation.z=lift*-.035;return lift;}
@@ -200,12 +269,12 @@
       return {disposed,theme,progress,lift,meshes,vertices,triangles,geometries:geometries.size,materials:Object.keys(materials).length,ownedTextures:textures.size,controls:controls.map(item=>item.userData.action),armAngle:armPivot.rotation.y};
     }
     function dispose(){
-      if(disposed)return;disposed=true;for(const g of geometries)g.dispose();for(const m of Object.values(materials))m.dispose();for(const t of textures)t.dispose();
+      if(disposed)return;disposed=true;lamps.dispose();for(const g of geometries)g.dispose();for(const m of Object.values(materials))m.dispose();for(const t of textures)t.dispose();
       group.removeFromParent();group.clear();controls.length=0;
     }
     setTheme(options.theme);setProgress(0);setArmLift(0);group.updateMatrixWorld(true);
     return {group,record,recordFace:face,recordCenter:Object.freeze({x:SIZE.recordX,y:.083,z:SIZE.recordZ}),recordRadius:SIZE.recordRadius,recordSurfaceY:.0845,
-      arm,armPivot,controls,materials,setTheme,setProgress,setArmLift,setArmAngle,needlePosition,progressForPoint,dispose,inspect};
+      arm,armPivot,controls,materials,setMeters,setTheme,setProgress,setArmLift,setArmAngle,needlePosition,progressForPoint,dispose,inspect};
   }
   return Object.freeze({build,SIZE,ARM});
 });

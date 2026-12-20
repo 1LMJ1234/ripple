@@ -2,5 +2,12 @@ node_modules
 dist/
 artifacts/
 outputs/
+mobile/.toolchain/
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
 *.tgz
 .DS_Store
+
+# Local design references
+/docs/folia-reference/

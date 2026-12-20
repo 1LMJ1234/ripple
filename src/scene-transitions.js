@@ -3,7 +3,11 @@
   const running = new Map();
   let mode = '';
   let snapshot=null,snapshotAnimation=null,snapshotAt=0,snapshotDirection=1;
-  let snapshotDeadline=0;
+  let snapshotDeadline=0, drift=null,waitingForCanvas=false;
+  // A renderer with an explicit canvas may still be linking a shader or
+  // uploading the first set of maps. A generic animation can fall back
+  // earlier. Bound both waits, including when no further RAF is delivered.
+  const releaseAfter=()=>waitingForCanvas?5000:750;
   let incomingScene=[];
   let atmosphereSnapshot=null,atmosphereAnimation=null,atmosphereDeadline=0;
   let stageCopy=null,stageAnimations=[],stagePending=null,stageDeadline=0,lastStageCue='';
@@ -185,7 +189,7 @@
     window.clearTimeout?.(snapshotDeadline);snapshotDeadline=0;
     if(snapshotAnimation){snapshotAnimation.onfinish=null;snapshotAnimation.cancel();snapshotAnimation=null;}
     stopIncomingScene();
-    if(snapshot){snapshot.remove();snapshot.width=1;snapshot.height=1;snapshot=null;}
+    if(snapshot){drift?.cancel();drift=null;snapshot.remove();snapshot.width=1;snapshot.height=1;snapshot=null;}
   }
   function prepare(elements,enabled=true,direction=1){
     if(!enabled||typeof document==='undefined'){clearSnapshot();return;}
@@ -216,17 +220,29 @@
     // current transform and opacity into the new snapshot.
     if(snapshot)composite(snapshot,getComputedStyle(snapshot));
     clearSnapshot();snapshot=next;snapshotAt=performance.now();snapshotDirection=Math.sign(direction)||1;
+    waitingForCanvas=!!document.body?.classList?.contains('narrative-active');
     next.className='scene-transition-snapshot';next.setAttribute('aria-hidden','true');
     Object.assign(next.style,{position:'fixed',left:rect.x+'px',top:rect.y+'px',width:rect.width+'px',height:rect.height+'px',zIndex:'0',pointerEvents:'none'});
     (document.getElementById('visualizer')||document.getElementById('rainVisualizer')||first).after(next);
+    // A short compositor-only dolly bridges shader preparation. Scale is
+    // independent of the transform used by the handoff, so the fade can
+    // start at any point without resetting the camera.
+    drift=next.animate?.([{scale:'1'},{scale:'1.033'}],
+      {duration:1260,easing:'cubic-bezier(.22,.35,.33,1)',fill:'forwards'});
     // A dormant or delayed destination must release the retained image as well.
-    snapshotDeadline=window.setTimeout?.(()=>{
-      if(snapshot===next&&!snapshotAnimation)start([],'scene',true);
-    },750);
+    function expire(){
+      if(snapshot!==next||snapshotAnimation)return;
+      const remaining=releaseAfter()-(performance.now()-snapshotAt);
+      if(remaining>0)snapshotDeadline=window.setTimeout?.(expire,remaining);
+      else start([],'scene',true);
+    }
+    snapshotDeadline=window.setTimeout?.(expire,releaseAfter());
   }
   function resume(enabled=true,ready=true,targets=[]){
     if(!enabled){if(snapshot)cancelScene();return;}
-    if(snapshot&&!snapshotAnimation&&(ready||performance.now()-snapshotAt>=750))start(ready?targets:[],'scene',true);
+    if(!snapshot||snapshotAnimation)return;
+    if(!ready&&targets.some(node=>node?.tagName==='CANVAS'))waitingForCanvas=true;
+    if(ready||performance.now()-snapshotAt>=releaseAfter())start(ready?targets:[],'scene',true);
   }
   function cancelScene() {
     for (const { animation } of running.values()) {

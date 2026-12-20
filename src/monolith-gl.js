@@ -15,22 +15,20 @@
     uniform mat4 uView;
     uniform float uTime;
     uniform float uMid;
+    uniform float uDepthScale,uReflecting;
 
     out vec3 vWorld;
     out vec3 vNormal;
     out float vType;
     out float vSeed;
     out float vSide;
-    out float vWallBreath;
     out vec3 vLocal;
 
     void main() {
       vec3 scale = max(aScale, vec3(0.001));
       vec3 offset = aOffset;
       float isWall = 1.0 - step(0.45, abs(aMeta.x - 1.0));
-      float breath = sin(uTime * 0.62 + aMeta.y * 11.7) * 0.5 + 0.5;
-      offset.x += aMeta.z * isWall * uMid * (0.09 + breath * 0.18);
-      scale.x *= 1.0 + isWall * uMid * (0.018 + breath * 0.026);
+      // Walls and columns stay rigid. The light moves across the masonry.
 
       float sculpture = 1.0 - step(0.45, abs(aMeta.x - 5.0));
       float kinetic = sculpture * aMeta.w;
@@ -54,14 +52,16 @@
       local.xy = mat2(cosZ, sinZ, -sinZ, cosZ) * local.xy;
       normal.xy = mat2(cosZ, sinZ, -sinZ, cosZ) * normal.xy;
       vec3 world = offset + local;
+      world.z *= uDepthScale;
+      normal.z /= max(.5,uDepthScale);
       vWorld = world;
       vNormal = normalize(normal);
       vType = aMeta.x;
       vSeed = aMeta.y;
       vSide = aMeta.z;
-      vWallBreath = breath * isWall;
       vLocal = aPosition;
       gl_Position = uProjection * uView * vec4(world, 1.0);
+      if(uReflecting>.5&&(abs(aMeta.x-2.)<.1||abs(aMeta.x-4.)<.1))gl_Position=vec4(2.,2.,2.,1.);
     }
   `;
 
@@ -69,7 +69,11 @@
     precision highp float;
 
     uniform float uTime;
-    uniform float uBandPhase;
+    uniform float uSkylight;
+    uniform vec3 uSunPath;
+    uniform float uCrest;
+    uniform vec4 uStory;
+    uniform vec3 uGroove;
     uniform float uLow;
     uniform float uMid;
     uniform float uHigh;
@@ -88,7 +92,6 @@
     in float vType;
     in float vSeed;
     in float vSide;
-    in float vWallBreath;
     in vec3 vLocal;
 
     out vec4 outColor;
@@ -107,9 +110,14 @@
       return smoothstep(0.452 - antialias, 0.492 + antialias, distanceToEdge);
     }
 
+    ${window.Sanctum.shader}
     void main() {
       vec3 normal = normalize(vNormal);
       vec3 viewDirection = normalize(uCamera - vWorld);
+      if(abs(uVariant-1.)<.1){
+        outColor=vec4(hall(normal,viewDirection,length(uCamera-vWorld)),1.);
+        return;
+      }
       vec3 lightDirection = normalize(vec3(-0.38, 0.88, 0.28));
       vec3 halfDirection = normalize(lightDirection + viewDirection);
 
@@ -144,15 +152,17 @@
       float grazing = pow(1.0 - max(dot(normal, viewDirection), 0.0), 3.6);
       float edge = grazing * (0.07 + sideSurface * 0.15);
 
-      float bandPhase = vWorld.z * 0.39 + uBandPhase;
-      float movingBand = pow(max(0.0, cos(bandPhase)), 22.0);
-      float lowerArchitecture = 1.0 - smoothstep(-2.4, 5.6, vWorld.y);
-      float bandReach = mix(0.42, 1.0, floorMask + guideMask);
-      float lowBand = movingBand * (0.035 + uLow * 0.5 + uBeat * 0.08)
-        * lowerArchitecture * bandReach;
-
-      float wallPulse = wallMask * vWallBreath * uMid * (0.035 + sideSurface * 0.075);
-      float ceilingLine = lintelMask * topSurface * (0.025 + uMid * 0.045);
+      // The roof openings admit broad pools of indirect light. Local
+      // material and face normals determine which edges catch the sky.
+      float opening = smoothstep(-.6,.92,cos(vWorld.z*.39+.28*sin(vWorld.x*.8)));
+      float columnMask = typeMask(0.0) * sideSurface;
+      float sideWash = .19+.81*opening;
+      float wallWash = wallMask*sideWash*(.026+.22*sideSurface)*uMid;
+      float ceilingLine = lintelMask*topSurface*(.025+.10*uHigh);
+      float reflected = floorMask*topSurface*sideWash*(.024+.185*uLow)
+        *(.28+.72*pow(grazing,.45))*(1.+.52*uSkylight);
+      float indirect = (wallMask+.6*columnMask)*(.025+.13*uSkylight)
+        *(.36+.64*opening)*smoothstep(-4.5,5.0,vWorld.y);
 
       float detailStrength = clamp(uDetail, 0.0, 1.8);
       float floorJoint = floorMask * topSurface * max(
@@ -163,7 +173,6 @@
         seam(vWorld.y * 0.145 + vSeed),
         seam(vWorld.z * 0.092 + vSeed * 1.7)
       );
-      float columnMask = typeMask(0.0) * sideSurface;
       float sculptureMask = typeMask(5.0);
       float fluting = columnMask * pow(
         0.5 + 0.5 * sin((vLocal.x + vLocal.z) * 31.0 + vSeed * 18.0),
@@ -187,10 +196,10 @@
       color += uCold*(edge*.48+bounce*.035);
       color += mix(uCold, uAccent, 0.08) * areaLight * fresnel * (floorMask * 0.18 + sculptureSurface * 0.16);
       color *= 1.0 - floorMask * (1.0 - smoothstep(5.5, 9.0, abs(vWorld.x))) * 0.018;
-      color += uAccent * (lowBand + wallPulse + ceilingLine);
+      color += uAccent * (reflected + wallWash + ceilingLine) + uCold * indirect;
       color += mix(uCold, uAccent, 0.32) * ripple * 0.72;
-      color += guideMask * uCold * (0.055 + uLow * 0.12 + movingBand * 0.09);
-      color += uCold * craftLine * (0.036 + uHigh * 0.045);
+      color += guideMask * uCold * (0.055 + uLow * 0.14 + opening * 0.045);
+      color += uCold * craftLine * (0.036 + uHigh * 0.115);
       color *= 1.0 - (floorJoint + wallJoint) * 0.028 * detailStrength;
 
       vec2 grainPoint = vWorld.xz * 11.0 + vec2(vWorld.y * 4.0, vSeed * 29.0);
@@ -258,13 +267,18 @@
     uniform float uDpr;
     uniform float uVariant;
 
+    uniform float uDepthScale;
+    uniform vec3 uSunPath, uGroove;
+    uniform vec4 uStory;
+    uniform float uCrest;
+    ${window.Sanctum.shafts}
     out float vAlpha;
     out float vTemperature;
     out float vVariant;
 
     void main() {
       float activity = smoothstep(0.09, 0.64, uHigh + uBeat * 0.34);
-      float flicker = pow(max(0.0, sin(uTime * (5.2 + aSeed * 6.8) + aSeed * 47.0)), 11.0);
+      float flicker = pow(max(0.0, sin(uTime * (.36 + aSeed * .57) + aSeed * 47.0)), 3.0);
       float threshold = 0.34 + aSeed * 0.28;
       float gate = smoothstep(threshold - 0.14, threshold + 0.14, activity + flicker * 0.42);
       vec3 position = aPosition;
@@ -276,6 +290,23 @@
       position.y += abyssMask * sin(uTime * 0.34 + aSeed * 23.0) * (0.12 + activity * 0.22);
       position.x += museumMask * sin(uTime * 0.21 + aSeed * 37.0) * 0.32;
       position.z += museumMask * cos(uTime * 0.16 + aSeed * 19.0) * 0.24;
+      position.y+=sanctumMask*.29*sin(uTime*.43+aSeed*93.);
+      float direct=0.,east=0.;
+      if(sanctumMask>.5){
+        // Particles move in world space. They catch different colours as
+        // they pass through the window projections, never a screen overlay.
+        position.x+=.43*sin(uTime*.29+aSeed*74.)+.53*uGroove.y;
+        position.y+=.25*uGroove.x*cos(19.*aSeed);
+        position.z+=.24*cos(uTime*.38+aSeed*99.);
+        vec2 west=position.yz+westLight()*(position.x+17.6);
+        vec2 other=position.yz+eastLight()*(17.6-position.x);
+        west-=vec2(3.17,1.4);other-=vec2(3.17,1.4);
+        west.y=mod(west.y+4.1,8.2)-4.1;
+        other.y=mod(other.y+4.1,8.2)-4.1;
+        direct=exp(-dot(west,west)*.54)*(.23+.81*uCrest);
+        east=exp(-dot(other,other)*.54)*smoothstep(.08,.84,uCrest);
+      }
+      position.z*=uDepthScale;
       vec4 clip = uProjection * uView * vec4(position, 1.0);
       gl_Position = clip;
       float perspectiveScale = clamp(82.0 / max(16.0, clip.w), 0.62, 1.7);
@@ -283,6 +314,13 @@
       gl_PointSize = (0.75 + flicker * 2.15 + uBeat * 0.55) * uDpr * perspectiveScale * variantScale;
       vAlpha = gate * activity * (0.2 + flicker * 0.8) * uIntensity;
       vTemperature = aSeed;
+      if(sanctumMask>.5){
+        float lit=min(1.,direct+east);
+        float sheen=.59+.41*cos(uTime*.64+72.*aSeed+uGroove.z*.57);
+        gl_PointSize=(1.7+1.31*sheen+1.67*lit)*uDpr*clamp(13./max(5.,clip.w),.62,2.);
+        vAlpha=(.032+lit*(.43+sheen*.53))*uIntensity;
+        vTemperature=east/(.0001+direct+east);
+      }
       vVariant = uVariant;
     }
   `;
@@ -309,6 +347,7 @@
       core = mix(core, diamond, museumMask);
       float halo = (1.0 - smoothstep(0.08, 1.0, radius)) * 0.22;
       vec3 color = mix(uColor, vec3(0.76, 0.9, 1.0), vTemperature * 0.32);
+      if(abs(vVariant-1.)<.5)color=mix(vec3(1.,.79,.43),vec3(.62,.87,1.),vTemperature);
       outColor = vec4(color, (core + halo) * vAlpha);
     }
   `;
@@ -516,10 +555,14 @@
       this.smoothedLow = 0;
       this.smoothedMid = 0;
       this.smoothedHigh = 0;
+      this.mirror=null;
+      this.viewState=null;
       this.ripple = { x: 0, z: 0, born: -1, strength: 0 };
 
       this.handleContextLost = (event) => {
         event.preventDefault();
+        this.mirror=null;
+        this.viewState=null;
         this.ready = false;
         this.hasFrame = false;
         this.lastRenderAt = 0;
@@ -635,11 +678,12 @@
     cacheUniforms() {
       const gl = this.gl;
       const architectureNames = [
-        'uProjection', 'uView', 'uTime', 'uBandPhase', 'uLow', 'uMid', 'uHigh', 'uBeat',
-        'uIntensity', 'uDetail', 'uVariant', 'uCamera', 'uCold', 'uAccent', 'uDeep', 'uRipple'
+        'uProjection', 'uView', 'uTime', 'uSkylight', 'uSunPath', 'uCrest', 'uStory', 'uGroove', 'uLow', 'uMid', 'uHigh', 'uBeat',
+        'uIntensity', 'uDetail', 'uVariant', 'uCamera', 'uCold', 'uAccent', 'uDeep', 'uRipple',
+        'uDepthScale','uReflecting','uPolish','uMirror','uViewport'
       ];
       const sparkNames = [
-        'uProjection', 'uView', 'uTime', 'uHigh', 'uBeat', 'uIntensity', 'uDpr', 'uVariant', 'uColor'
+        'uProjection', 'uView', 'uTime', 'uHigh', 'uBeat', 'uIntensity', 'uDpr', 'uVariant', 'uColor','uDepthScale','uGroove','uStory','uCrest','uSunPath'
       ];
       this.architectureUniforms = {};
       this.sparkUniforms = {};
@@ -714,47 +758,8 @@
           if (index % 2 === 0) addInstance(0, 13.78, z - 2.15, 3.1, .075, 2.7, 4, seed + .68);
         }
       } else if (sceneVariant === 'sanctum') {
-        addInstance(0, -4.7, centerZ, 40, .7, depth, 2, .12);
-        addInstance(0, 8.1, nearZ - depth - 1.2, 40, 26, 1.1, 1, .46);
-        addInstance(0, -4.27, centerZ, .15, .045, depth * .98, 4, .7);
-        addInstance(-4.7, -4.29, centerZ, .07, .035, depth * .97, 4, .3);
-        addInstance(4.7, -4.29, centerZ, .07, .035, depth * .97, 4, .6);
-        for (let index = 0; index < profile.pairs; index += 1) {
-          const z = nearZ - index * spacing;
-          const seed = deterministic(index, 3.2);
-          const height = 15.2 + seed * 2.6;
-          for (const side of [-1, 1]) {
-            const x = side * 10.6;
-            addInstance(x, -3.91, z, 2.75, .72, 2.72, 3, seed + .04, side);
-            addInstance(x, -3.52 + height * .5, z, 1.34, height, 1.55, 0, seed + .18, side);
-            addInstance(x, -3.12 + height, z, 2.52, .66, 2.5, 3, seed + .31, side);
-            addInstance(side * 17.9, 3.0, z, .72, 14.6, 4.8, 1, seed + .47, side);
-          }
-          if (index % 2 === 0) {
-            // Exact ellipse chords keep joints closed without oversized blocks.
-            // Distant arches need fewer segments at the same screen-space quality.
-            const segments = Math.max(9, (level === 0 ? 13 : level === 1 ? 21 : 29) - Math.floor(index / 4) * 4);
-            for (let segment = 0; segment < segments; segment += 1) {
-              const start = segment / segments * Math.PI;
-              const end = (segment + 1) / segments * Math.PI;
-              const x0 = Math.cos(start) * 10.55;
-              const y0 = 6 + Math.sin(start) * 8.5;
-              const x1 = Math.cos(end) * 10.55;
-              const y1 = 6 + Math.sin(end) * 8.5;
-              const x = (x0 + x1) * .5;
-              const y = (y0 + y1) * .5;
-              const tangent = Math.atan2(y1 - y0, x1 - x0);
-              const segmentLength = Math.hypot(x1 - x0, y1 - y0) + .09;
-              addInstance(x, y, z - .38, segmentLength, .46, .72, 3, seed + segment * .037, 0, 0, tangent);
-            }
-          }
-          if (index % 3 === 0) addInstance(0, 15.2, z - .7, 5.4, .12, 3.2, 4, seed + .76);
-        }
-        const altarZ = nearZ - depth * .72;
-        addInstance(0, -3.76, altarZ, 9.2, .42, 7.2, 2, .71);
-        addInstance(0, -3.34, altarZ - .5, 6.7, .42, 4.8, 2, .74);
-        addInstance(0, -1.5, altarZ - 1.1, 2.5, 3.1, 1.35, 0, .81);
-        addInstance(0, 1.2, altarZ - 1.1, 4.2, .28, 1.9, 4, .83);
+        window.Sanctum.build(addInstance,level);
+        this.corridorDepth=nearZ-window.Sanctum.apse;
       } else if (sceneVariant === 'museum') {
         addInstance(0, -4.72, centerZ, 43, .66, depth, 2, .11);
         addInstance(0, 13.9, centerZ, 43, .42, depth, 2, .84);
@@ -846,17 +851,26 @@
         addInstance(0, -3.98, portalZ + .4, 9.6, .16, 2.8, 4, .87);
       }
 
-      for (let index = 0; index < profile.sparks; index += 1) {
-        const pair = index % profile.pairs;
+      const dust=sceneVariant==='sanctum';
+      const count=dust?profile.sparks*9:profile.sparks;
+      for (let index = 0; index < count; index += 1) {
+        const pair = index % (sceneVariant==='sanctum'?8:profile.pairs);
         const side = index % 2 ? 1 : -1;
         const seed = deterministic(index, 12.4 + (sceneVariant === 'abyss' ? 4.2 : sceneVariant === 'sanctum' ? 2.1 : sceneVariant === 'museum' ? 6.7 : 0));
         const z = nearZ - pair * spacing + (deterministic(index, 2.2) - .5) * 2.2;
         const xRange = sceneVariant === 'sanctum' ? 9.6 : sceneVariant === 'abyss' ? 13.8 : sceneVariant === 'museum' ? 12.2 : 12.8;
-        const x = side * (xRange * .72 + deterministic(index, 7.9) * xRange * .28);
+        const x = side * xRange * (sceneVariant==='sanctum'?deterministic(index,7.9):.72+deterministic(index,7.9)*.28);
         const yBase = sceneVariant === 'sanctum' ? -1.6 : sceneVariant === 'museum' ? -2.1 : -2.8;
         const yRange = sceneVariant === 'sanctum' ? 14.8 : sceneVariant === 'abyss' ? 12.5 : sceneVariant === 'museum' ? 13.8 : 8.4;
         const y = yBase + deterministic(index, 5.6) * yRange;
-        sparks.push(x, y, z, seed);
+        if(dust){
+          // Sample the first four bays on either side, including the
+          // volumes between the beams so the grains enter and leave them.
+          const reach=17.6-Math.abs(x);
+          const layer=1.4-8.2*(Math.floor(index/2)%4);
+          sparks.push(x,3.17-.32*reach+(deterministic(index,5.6)-.5)*5.6,
+            layer+side*.23*reach+(deterministic(index,2.2)-.5)*5.4,seed);
+        }else sparks.push(x, y, z, seed);
       }
 
       const gl = this.gl;
@@ -899,6 +913,12 @@
     triggerRipple(normalizedX = .5, normalizedY = .72, strength = 1) {
       const x = clamp(normalizedX, 0, 1);
       const y = clamp(normalizedY, 0, 1);
+      if(this.sceneVariant==='sanctum'&&this.viewState){
+        const {view,projection,eye,depth}=this.viewState;
+        const [px,pz]=window.Sanctum.floorPoint(x,y,view,projection,eye,depth);
+        this.triggerRippleWorld(px,pz,strength);
+        return;
+      }
       const nearZ = 6;
       const z = nearZ - (1 - y) * this.corridorDepth * .9;
       const perspectiveWidth = 4.5 + Math.pow(y, .72) * 10.5;
@@ -940,7 +960,7 @@
       // using the elapsed time since its own last draw, not the host frame's
       // delta, or camera/audio motion slows whenever internal FPS is capped.
       const rawDt = this.lastRenderAt ? (now - this.lastRenderAt) / 1000 : 1 / internalFps;
-      const dt = clamp(rawDt, 1 / 240, .05);
+      const dt = rawDt===0?0:clamp(rawDt, 1 / 240, .05);
       this.lastRenderAt = now;
       const bands = params.bands || [];
       const targetLow = clamp(params.low ?? averageRange(bands, 0, 3), 0, 1);
@@ -959,9 +979,15 @@
       const detail = clamp(params.detail ?? 1, 0, 1.8);
       // Integrate speed instead of multiplying absolute time: live tuning and
       // changing bass energy must never teleport sculptures or travelling light.
-      const motionStep = dt * (.58 + pace * .42);
+      const motionStep = (params.paused||params.comfortMotion?0:dt) * (.58 + pace * .42);
+      this.sunPath??=new Float32Array(3);
+      if(params.comfortMotion||params.musicOff)this.sunPath.fill(0);
+      else if(motionStep>0){
+        this.sunPath[0]+=motionStep*this.smoothedLow*.62;
+        this.sunPath[1]+=motionStep*this.smoothedMid*.91;
+        this.sunPath[2]+=motionStep*this.smoothedHigh*1.27;
+      }
       this.motionTime = (this.motionTime || 0) + motionStep;
-      this.bandPhase = ((this.bandPhase || 0) + motionStep * (3.6 + this.smoothedLow * 10.5) * .39) % (Math.PI * 2);
       const architecturalTime = this.motionTime;
       const seconds = architecturalTime;
       const width = Math.max(1, this.canvas.width);
@@ -970,29 +996,29 @@
       const variantCode = variant === 'sanctum' ? 1 : variant === 'abyss' ? 2 : variant === 'museum' ? 3 : 0;
       const desiredCamera = variant === 'sanctum'
         ? [
-            Math.sin(seconds * .042) * .58 * drift,
-            3.35 + Math.sin(seconds * .072) * .16 * drift + this.smoothedMid * .14,
-            21.4 + this.smoothedLow * .72
+            -3.06 + Math.sin(seconds * .042) * .41 * drift,
+            -1.38 + Math.sin(seconds * .072) * .11 * drift,
+            13.66 - .94*Math.sin(seconds*.14)*drift
           ]
         : variant === 'abyss'
           ? [
               Math.sin(seconds * .036) * 1.05 * drift,
-              1.75 + Math.sin(seconds * .058) * .3 * drift + this.smoothedMid * .2,
-              22.4 + this.smoothedLow * 1.05
+              1.75 + Math.sin(seconds * .058) * .3 * drift,
+              22.4
             ]
           : variant === 'museum'
             ? [
                 Math.sin(seconds * .047) * .76 * drift,
-                2.75 + Math.sin(seconds * .066) * .2 * drift + this.smoothedMid * .17,
-                21.8 + this.smoothedLow * .82
+                2.75 + Math.sin(seconds * .066) * .2 * drift,
+                21.8
               ]
             : [
               Math.sin(seconds * .055) * .72 * drift,
-              4.6 + Math.sin(seconds * .09) * .12 * drift + this.smoothedMid * .18,
-              20.5 + this.smoothedLow * .85
+              4.6 + Math.sin(seconds * .09) * .12 * drift,
+              20.5
             ];
       const desiredTarget = variant === 'sanctum'
-        ? [0, 4.1, -Math.min(50, this.corridorDepth * .5)]
+        ? [1.71, 4.74, -Math.min(50, this.corridorDepth * .5)]
         : variant === 'abyss'
           ? [0, .35, -Math.min(52, this.corridorDepth * .48)]
           : variant === 'museum'
@@ -1010,6 +1036,8 @@
       const fov = variant === 'sanctum' ? 60 : variant === 'abyss' ? 62 : variant === 'museum' ? 58 : 57;
       const projection = perspective(fov * Math.PI / 180, width / height, .1, 190);
       const view = lookAt(camera, target);
+      const depth=variant==='sanctum'?clamp(.47+.47*(params.depth??1.12),.72,1.32):1;
+      this.viewState={view,projection,eye:camera,depth};
       const rippleAge = this.ripple.born >= 0 ? Math.max(0, (performance.now() - this.ripple.born) / 1000) : -1;
       if (rippleAge > 3.35) {
         this.ripple.born = -1;
@@ -1033,7 +1061,13 @@
       gl.uniformMatrix4fv(uniforms.uProjection, false, projection);
       gl.uniformMatrix4fv(uniforms.uView, false, view);
       gl.uniform1f(uniforms.uTime, architecturalTime);
-      gl.uniform1f(uniforms.uBandPhase, this.bandPhase);
+      gl.uniform3fv(uniforms.uSunPath,this.sunPath);
+      const story=params.musicOff||params.comfortMotion?null:params.story;
+      const g=params.musicOff||params.comfortMotion?null:params.groove;
+      gl.uniform3f(uniforms.uGroove,g?.low||0,g?.mid||0,g?.high||0);
+      gl.uniform4f(uniforms.uStory,story?.lead||0,story?.travel||0,story?.encore||0,story?.wake||0);
+      gl.uniform1f(uniforms.uCrest,params.musicOff||params.comfortMotion?0:clamp(params.crest||0,0,1));
+      gl.uniform1f(uniforms.uSkylight, clamp(params.music?.swell||0,0,1));
       gl.uniform1f(uniforms.uLow, this.smoothedLow);
       gl.uniform1f(uniforms.uMid, this.smoothedMid);
       gl.uniform1f(uniforms.uHigh, this.smoothedHigh);
@@ -1052,9 +1086,24 @@
         this.ripple.born >= 0 ? rippleAge : -1,
         this.ripple.strength
       );
+      gl.uniform1f(uniforms.uDepthScale,depth);
+      gl.uniform1f(uniforms.uReflecting,0);
+      gl.uniform2f(uniforms.uViewport,width,height);
+      const mirror=variant==='sanctum'&&qualityLevel>0;
+      gl.uniform1f(uniforms.uPolish,mirror?1:0);
+      gl.uniform1i(uniforms.uMirror,0);
       const timer = typeof window !== 'undefined' && window.SceneGpuTiming;
       const query = timer ? timer.begin(gl, '场景建筑网格') : null;
-      try { gl.drawElementsInstanced(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0, this.instanceCount); }
+      try {
+        const render=()=>gl.drawElementsInstanced(gl.TRIANGLES,this.indexCount,gl.UNSIGNED_SHORT,0,this.instanceCount);
+        if(mirror){
+          if(!this.mirror)this.mirror=new window.Sanctum.Floor(gl);
+          this.mirror.draw({width,height,view,camera,uniforms,quality:qualityLevel,render});
+        }else if(this.mirror){
+          this.mirror.destroy();this.mirror=null;
+        }
+        render();
+      }
       finally { if (query) timer.end(query); }
       gl.bindVertexArray(null);
 
@@ -1068,11 +1117,16 @@
         gl.uniformMatrix4fv(sparkUniforms.uProjection, false, projection);
         gl.uniformMatrix4fv(sparkUniforms.uView, false, view);
         gl.uniform1f(sparkUniforms.uTime, architecturalTime);
+        gl.uniform3fv(sparkUniforms.uSunPath,this.sunPath);
+        gl.uniform3f(sparkUniforms.uGroove,g?.low||0,g?.mid||0,g?.high||0);
+        gl.uniform4f(sparkUniforms.uStory,story?.lead||0,story?.travel||0,story?.encore||0,story?.wake||0);
+        gl.uniform1f(sparkUniforms.uCrest,params.musicOff||params.comfortMotion?0:clamp(params.crest||0,0,1));
         gl.uniform1f(sparkUniforms.uHigh, this.smoothedHigh);
         gl.uniform1f(sparkUniforms.uBeat, beat);
         gl.uniform1f(sparkUniforms.uIntensity, intensity);
         gl.uniform1f(sparkUniforms.uDpr, this.lastResize?.dpr || 1);
         gl.uniform1f(sparkUniforms.uVariant, variantCode);
+        gl.uniform1f(sparkUniforms.uDepthScale,depth);
         gl.uniform3fv(sparkUniforms.uColor, cold);
         gl.drawArrays(gl.POINTS, 0, this.sparkCount);
         gl.bindVertexArray(null);
@@ -1095,6 +1149,7 @@
       this.canvas?.removeEventListener('pointerdown', this.handlePointerDown);
       const gl = this.gl;
       if (gl && !gl.isContextLost?.()) {
+        this.mirror?.destroy();this.mirror=null;
         if (this.architectureVao) gl.deleteVertexArray(this.architectureVao);
         if (this.sparkVao) gl.deleteVertexArray(this.sparkVao);
         for (const buffer of [

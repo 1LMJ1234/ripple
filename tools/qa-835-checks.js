@@ -3,29 +3,42 @@ async function renderDSP() {
  const result={};
  async function render(name,prefs,kind='music',speaker) {
   const c=new OfflineAudioContext(2,96000,48000),b=c.createBuffer(2,96000,48000);
-  for(let i=0;i<96000;i++) {
-   const t=i/48000,l=b.getChannelData(0),r=b.getChannelData(1);
-   if(kind==='impulse'){l[i]=r[i]=i===100?.5:0;}
+  // Reuse channel views within each pass. Reacquire after rendering as
+  // AudioBufferSourceNode.start() may detach the original views.
+  for(let i=0,l=b.getChannelData(0),r=b.getChannelData(1);i<96000;i++) {
+   const t=i/48000;
+   if(kind==='impulse'||kind==='side-impulse'){l[i]=i===100?.5:0;r[i]=kind==='impulse'?l[i]:-l[i];}
    else if(kind==='dynamic'){l[i]=r[i]=(t<1?.04:.5)*Math.sin(2*Math.PI*440*t);}
    else {l[i]=.2*Math.sin(2*Math.PI*70*t)+.12*Math.sin(2*Math.PI*1800*t)+.08*Math.sin(2*Math.PI*6500*t);r[i]=kind==='mono'?l[i]:.15*Math.sin(2*Math.PI*110*t)+.1*Math.sin(2*Math.PI*600*t)+.09*Math.sin(2*Math.PI*9000*t);}
   }
   const g=SoundLabCore.create(c);g.configure(prefs);
   if(speaker===undefined){const s=c.createBufferSource();s.buffer=b;s.connect(g.input);s.start();}else g.audition(speaker);
-  g.output.connect(c.destination);const out=await c.startRendering(),l=out.getChannelData(0),r=out.getChannelData(1);
-  let error=0,difference=0,tail=0;
-  for(let i=8000;i<96000;i++){error=Math.max(error,Math.abs(l[i]-b.getChannelData(0)[i]));difference=Math.max(difference,Math.abs(l[i]-r[i]));}
+  g.output.connect(c.destination);
+  let deadline,out;
+  try{
+   out=await Promise.race([c.startRendering(),new Promise((_,fail)=>{
+    deadline=setTimeout(()=>fail(Error('Offline render stalled in '+name+' ('+c.state+')')),25000);
+   })]);
+  }finally{clearTimeout(deadline);}
+  const l=out.getChannelData(0),r=out.getChannelData(1),ref=b.getChannelData(0);
+  let error=0,difference=0,tail=0,midError=0;
+  for(let i=0;i<6000;i++)midError=Math.max(midError,Math.abs((l[i]+r[i])/2-ref[i]));
+  for(let i=8000;i<96000;i++){error=Math.max(error,Math.abs(l[i]-ref[i]));difference=Math.max(difference,Math.abs(l[i]-r[i]));}
   for(let i=400;i<6000;i++)tail+=l[i]*l[i]+r[i]*r[i];
   const windowRms=(start,end)=>{let sum=0;for(let i=start;i<end;i++)sum+=l[i]*l[i];return Math.sqrt(sum/(end-start));};
-  const spectrum={};if(['neutral','bass','clarity','warmth'].includes(name))for(const f of [70,1800,6500]){let re=0,im=0;for(let i=24000;i<96000;i++){const phase=2*Math.PI*f*i/48000;re+=l[i]*Math.cos(phase);im+=l[i]*Math.sin(phase);}spectrum[f]=Math.hypot(re,im)/72000;}
-  result[name]={spectrum,...SoundLabCore.metrics(l,r),error,difference,tail,quiet:windowRms(24000,40000),loud:windowRms(65000,85000),graph:g.inspect()};g.dispose();
+  const spectrum={};if(['neutral','bass','clarity','warmth','impact','air'].includes(name))for(const f of [70,1800,6500,9000]){let re=0,im=0;for(let i=24000;i<96000;i++){const phase=2*Math.PI*f*i/48000;re+=l[i]*Math.cos(phase);im+=l[i]*Math.sin(phase);}spectrum[f]=Math.hypot(re,im)/72000;}
+  result[name]={spectrum,midError,...SoundLabCore.metrics(l,r),error,difference,tail,quiet:windowRms(24000,40000),loud:windowRms(65000,85000),graph:g.inspect()};g.dispose();
  }
  await render('bypass',{});
  await render('neutral',{enabled:true});
- await render('surround',{enabled:true,surround:true,intensity:100});
+ await render('surround',{enabled:true,surround:true,intensity:100,device:'headphones'});
+ await render('speakers',{enabled:true,surround:true,intensity:100,device:'speakers'});
  await render('mono',{enabled:true,mono:true,surround:true,spread:100,ambience:100});
  await render('monoSpread',{enabled:true,spread:100},'mono');
- for(const key of ['ambience','clarity','bass','warmth','spread','night'])await render(key,{enabled:true,[key]:100});
- await render('impulseDry',{enabled:true},'impulse');await render('impulseRoom',{enabled:true,ambience:100},'impulse');
+ for(const key of ['ambience','clarity','bass','warmth','spread','night','impact','air'])await render(key,{enabled:true,[key]:100});
+ await render('impulseDry',{enabled:true},'impulse');await render('impulseRoom',{enabled:true,ambience:100},'side-impulse');
+ await render('centerRoom',{enabled:true,ambience:100,surround:true},'impulse');
+ await render('centerDirect',{enabled:true,ambience:100,surround:true,envelope:0},'impulse');
  await render('dynamicDry',{enabled:true},'dynamic');await render('dynamicNight',{enabled:true,night:100},'dynamic');
  await render('extreme',{enabled:true,surround:true,intensity:100,depth:100,center:100,sub:100,ambience:100,spread:100,bass:100,clarity:100,warmth:100,night:100,left:[6,6,6,6,6,6],right:[6,6,6,6,6,6]});
  for(const [name,speaker] of [['probeLeft',0],['probeCenter',1],['probeRight',2],['probeLFE',5]])await render(name,{enabled:true,surround:true,intensity:100},'music',speaker);
@@ -35,12 +48,17 @@ exports.run=async({evaluate,call,click,capture,assert,wait,report})=>{
  await evaluate('CreativeStudio.close();ListeningStudio.closeMenu();closePanel();state.autoHide=false;setFocusHidden(false);ensureAudioAnalysis();SoundLab.set({enabled:false});setPlaybackIntent(true);audio.loop=true;');await evaluate('(async()=>{await playAudio();})()');
  const r=await evaluate('('+renderDSP.toString()+')()');report.sound835={rendered:r,layouts:[]};
  assert(r.bypass.error<1e-6,'Disabled lab is sample-accurate bypass',r.bypass);
- assert(r.surround.left>.001&&r.surround.right>.001&&r.surround.graph.panners===5&&r.surround.error>.01,'Real HRTF virtual surround produces audio',r.surround);
- for(const key of ['ambience','clarity','bass','warmth','spread','night'])assert(Math.abs(r[key].left-r.neutral.left)+Math.abs(r[key].right-r.neutral.right)>.0001&&Number.isFinite(r[key].peak),'Actual sample processing changes '+key,r[key]);
+ assert(r.surround.left>.001&&r.surround.right>.001&&r.surround.graph.panners===2&&r.speakers.graph.panners===0&&r.speakers.error>.005&&r.surround.error>.01,'Rear HRTF is active only in the headphone path, speakers use the direct matrix',r.surround);
+ for(const key of ['ambience','clarity','bass','warmth','spread','night','impact','air'])assert(Math.abs(r[key].left-r.neutral.left)+Math.abs(r[key].right-r.neutral.right)>.0001&&Number.isFinite(r[key].peak),'Actual sample processing changes '+key,r[key]);
  assert(r.bass.spectrum[70]/r.bass.spectrum[1800]>r.neutral.spectrum[70]/r.neutral.spectrum[1800]*1.2,'Bass effect changes measured low/mid spectral balance');
  assert(r.clarity.spectrum[1800]/r.clarity.spectrum[70]>r.neutral.spectrum[1800]/r.neutral.spectrum[70]*1.1,'Clarity changes measured mid/low spectral balance');
  assert(r.warmth.spectrum[70]/r.warmth.spectrum[6500]>r.neutral.spectrum[70]/r.neutral.spectrum[6500]*1.1,'Warmth changes measured low/high spectral balance');
+ assert(r.impact.spectrum[70]/r.impact.spectrum[1800]>r.neutral.spectrum[70]/r.neutral.spectrum[1800]*1.5,'The new kick control selectively boosts 70 Hz');
+ assert(r.air.spectrum[6500]/r.air.spectrum[1800]>r.neutral.spectrum[6500]/r.neutral.spectrum[1800]*1.03,'Air brightens upper harmonics relative to midrange');
  assert(r.mono.difference<1e-6&&r.monoSpread.difference<1e-6,'Mono fold-down is equal and mid/side widening preserves a mono centre');
+ assert(r.impulseDry.midError<1e-6&&r.centerRoom.midError<1e-6&&r.centerRoom.tail>1e-5&&r.centerRoom.tail<.001,
+   'Both ears start on the first audio block. New lateral arrivals cancel at the centre',r.centerRoom);
+ assert(r.centerDirect.midError<1e-6&&r.centerDirect.tail<1e-10,'With lateral arrivals off centre impulses remain dry',r.centerDirect);
  assert(r.impulseRoom.tail>r.impulseDry.tail+1e-5,'Room reflections produce an actual finite impulse tail',{dry:r.impulseDry.tail,room:r.impulseRoom.tail});
  assert(r.dynamicNight.loud/r.dynamicNight.quiet<r.dynamicDry.loud/r.dynamicDry.quiet*.6,'Night dynamics reduce measured loud/quiet ratio',{dry:r.dynamicDry.loud/r.dynamicDry.quiet,night:r.dynamicNight.loud/r.dynamicNight.quiet});
  assert(r.extreme.peak<1&&r.extreme.peak>0&&Object.values(r).every(v=>Number.isFinite(v.peak)&&v.peak<1),'Maximum combined effects and EQ stay finite within tested sample bounds',r.extreme);
@@ -48,15 +66,27 @@ exports.run=async({evaluate,call,click,capture,assert,wait,report})=>{
  assert(await evaluate('!Object.keys(ripple).some(k=>/audioAI/i.test(k))&&!document.querySelector("#soundAIInstall")&&!SoundLab.visualPaused'),'Packaged app has no retired AI bridge, interface or renderer hook');
  await evaluate('openPanel("audio");');await wait(450);await click('#soundLabOpen');assert(await evaluate('SoundLab.inspect().opened'),'Sound settings open the lab');
  const before=await evaluate('({track:state.tracks[state.current].id,volume:state.volume,time:MusicSpace.clock()})');
- await click('#soundLab [data-sound-tab="field"]');await click('#soundLab [data-sound="surround"]');await evaluate('window.__835paint=SoundLab.inspect().paints');await wait(500);
- assert(await evaluate('SoundLab.inspect().prefs.surround&&SoundLab.inspect().graph.panners===5&&SoundLab.inspect().paints>window.__835paint&&!audio.paused'),'Surround slider graph and meters run with music');
+ await click('#soundLab [data-sound-tab="field"]');await click('#soundLab [data-tune="headphones"]');await evaluate('window.__835paint=SoundLab.inspect().paints');await wait(500);
+ assert(await evaluate('SoundLab.inspect().prefs.surround&&SoundLab.inspect().graph.panners===2&&SoundLab.inspect().paints>window.__835paint&&!audio.paused'),'Surround slider graph and meters run with music');
  for(const width of [0,100]){
   await evaluate('SoundLab.set({width:'+width+'})');
   const g=await evaluate('(()=>{const p=SoundLab.inspect().graph.geometry;return p.map((a,i)=>{const e=document.querySelector("[data-sound-meter=\\""+i+"\\"]").transform.baseVal.getItem(0).matrix;return {...a,uiX:e.e,uiY:e.f};});})()');
   assert(g.slice(0,3).every(p=>p.z<0)&&g.slice(3,5).every(p=>p.z>0)&&g.every(p=>Math.abs(p.uiX-(300+p.x*180))<.001&&Math.abs(p.uiY-(155+p.z*112))<.001),'UI and DSP share accurate front/rear geometry at width '+width,g);
  }
  await click('#soundLab [data-sound-audition="3"]');assert(await evaluate('SoundLab.inspect().graph.audition'),'Native speaker button starts a bounded audition');await wait(700);assert(await evaluate('!SoundLab.inspect().graph.audition&&document.querySelector("#soundAuditionStatus").textContent.includes("结束")'),'Short audition cleans itself up and clears its status');
- const reuse=await evaluate('(()=>{const before=SoundLab.inspect().graph.created,start=performance.now();for(let i=0;i<100;i++)SoundLab.set({depth:i,width:100-i,yaw:i-50,bass:i,ambience:i});return{before,after:SoundLab.inspect().graph.created,nodes:SoundLab.inspect().graph.nodes,ms:performance.now()-start};})()');
+ const reuse=await evaluate(`(()=>{
+   const before=SoundLab.inspect().graph.created;
+   const observe=new MutationObserver(()=>{});
+   const fixed=['#soundSignalRate','#soundSignalProfile','[data-sound-out=warmth]','[data-ear-out]','#soundLabToggle'];
+   for(const selector of fixed)observe.observe(document.querySelector(selector),{childList:true,attributes:true,subtree:true,characterData:true});
+   const start=performance.now();
+   for(let i=0;i<100;i++)SoundLab.set({depth:i,width:100-i,yaw:i-50,bass:i,ambience:i});
+   const ms=performance.now()-start,mutations=observe.takeRecords().length;
+   observe.disconnect();
+   return {before,after:SoundLab.inspect().graph.created,nodes:SoundLab.inspect().graph.nodes,ms,mutations,
+     depth:document.querySelector('[data-sound-out=depth]').textContent,width:document.querySelector('[data-sound-out=width]').textContent};
+ })()`);
+ assert(reuse.mutations===0&&reuse.depth==='99%'&&reuse.width==='1%','Sliders update the changed values without rewriting unrelated signal, tone or ear controls',reuse);
  assert(reuse.before===reuse.after&&reuse.nodes<150,'One hundred full updates reuse one bounded audio graph',reuse);report.sound835.adjustment=reuse;
  await click('#soundLab [data-sound-tab="effects"]');await evaluate('window.__835paint=SoundLab.inspect().paints');await wait(200);assert(await evaluate('!SoundLab.inspect().frame&&SoundLab.inspect().paints===window.__835paint'),'Hidden meters stop scheduling');
  await evaluate('SoundLab.set({device:"headphones",left:[0,0,0,2.5,0,0],balance:12});');
@@ -87,5 +117,5 @@ exports.run=async({evaluate,call,click,capture,assert,wait,report})=>{
  await evaluate('SoundLab.applyPreset("cinema");SoundLab.set({enabled:false,yaw:25,device:"headphones",left:[0,0,0,2.5,0,0]});ListeningStudio.set("fontSize",120);');await wait(350);
 };
 exports.restart=async({evaluate,assert})=>{
- assert(await evaluate('(()=>{const p=SoundLab.inspect().prefs;return !p.enabled&&p.surround&&p.yaw===25&&p.ambience===30&&p.sub===70&&p.left[3]===2.5&&p.device==="headphones";})()'),'Native restart restores extended sound settings and leaves bypass disabled');
+ assert(await evaluate('(()=>{const p=SoundLab.inspect().prefs;return !p.enabled&&p.surround&&p.yaw===25&&p.ambience===SoundLabCore.preset("cinema").ambience&&p.sub===SoundLabCore.preset("cinema").sub&&p.left[3]===2.5&&p.device==="headphones";})()'),'Native restart restores extended sound settings and leaves bypass disabled');
 };

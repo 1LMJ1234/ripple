@@ -176,7 +176,7 @@
       if(quiet()||moved||(illuminated&&!isControl(illuminated)))reset();
     }).observe(document.body,{attributes:true,attributeFilter:[...route,'data-scene','data-studio-stage','class']});
     syncLighting();
-    const surfaces='.titlebar-tools,.sidebar,.effect-panel,.queue-drawer,.transport,.mini-player,.deck-console,.performance-footer,.narrative-toolbar,[data-optical-popup]:popover-open,.room-submenu-body';
+    const surfaces='.titlebar-tools,.sidebar,.effect-panel,.queue-drawer,.transport,.mini-player,.deck-console,.performance-footer,.narrative-toolbar,.library-explorer,.library-card,.command-dialog,.track-detail,.room-views,[data-optical-popup]:popover-open,.room-submenu-body';
     function cancelPointerFrame(){pending?.();pending=null;}
     function stopReflection(detach=false){
       cancelPointerFrame();target=null;
@@ -210,7 +210,7 @@
       }
       if(event.pointerType==='touch'&&!press)return;
       const hit=press&&event.pointerType!=='mouse'?document.elementFromPoint(event.clientX,event.clientY):event.target;
-      const node=document.body.classList.contains('mat-liquid')&&event.pointerType!=='touch'?hit?.closest?.(surfaces):null;
+      const node=document.body.matches('.mat-liquid,.mat-frosted')&&event.pointerType!=='touch'?hit?.closest?.(surfaces):null;
       const inside=controlAt(hit);
       const contact=press&&inside!==press.node?null:inside;
       if(press)markPress(contact===press.node);
@@ -224,7 +224,8 @@
         else clearGlint();
         if(target?.isConnected){
           const r=target.getBoundingClientRect();
-          const x=Math.round((point.x-r.x)/8)*8+'px',y=Math.round((point.y-r.y)/8)*8+'px';
+          const step=target.matches('.transport,.mini-player,.room-views')?1:3;
+          const x=Math.round((point.x-r.x)/step)*step+'px',y=Math.round((point.y-r.y)/step)*step+'px';
           if(target.style.getPropertyValue('--glass-light-x')!==x)target.style.setProperty('--glass-light-x',x);
           if(target.style.getPropertyValue('--glass-light-y')!==y)target.style.setProperty('--glass-light-y',y);
         }
@@ -292,10 +293,12 @@
       stopReflection();
     },{passive:true});
     window.addEventListener('ripple:appearance',reset);
+    window.addEventListener('ripple:material',reset);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',()=>{if(!motionAllowed())reset();});
     forcedColors.addEventListener('change',reset);
     window.SurfaceSystem={
+      syncLighting,
       dismissPopovers(){
         dismissing=true;
         try{

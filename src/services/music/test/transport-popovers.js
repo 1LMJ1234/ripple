@@ -39,7 +39,7 @@ function element(id, rect = {}) {
 }
 const body = element('body'); body.dataset.view = 'player';
 const transport = element('transport'); transport.parentElement = body;
-const nodes = Object.fromEntries(['noiseMenu', 'noiseQuick', 'sleepMenu', 'sleepTimer', 'abMenu', 'listeningToolsButton', 'playbackTimelineMenu', 'currentTime'].map(id => [id, element(id, id.endsWith('Menu') ? { height: 200 } : {})]));
+const nodes = Object.fromEntries(['noiseMenu', 'noiseQuick', 'sleepMenu', 'sleepTimer', 'abMenu', 'listeningToolsButton', 'playbackTimelineMenu', 'currentTime', 'miniCue'].map(id => [id, element(id, id.endsWith('Menu') ? { height: 200 } : {})]));
 nodes.noiseQuick.parentElement = transport; nodes.sleepTimer.parentElement = transport;
 const document = {
   body, hidden: false, activeElement: null,
@@ -64,7 +64,7 @@ context.SurfaceGeometry=context.window.SurfaceGeometry;
 vm.runInNewContext(source, context);
 const menus = window.UiTransportMenus;
 menus.install(); menus.install();
-assert.equal(sizeObservers.length, 8, 'installation observes each trigger and menu once');
+assert.equal(sizeObservers.length, 9, 'installation observes each trigger and menu once');
 nodes.noiseMenu.hidden = false; flush();
 assert(nodes.noiseMenu._open); assert.equal(nodes.noiseQuick.attributes['aria-expanded'], 'true');
 frame(); assert.equal(frames.size, 0, 'a static menu leaves no positioning loop');
@@ -115,4 +115,24 @@ assert.equal(nodes.noiseQuick.attributes['aria-expanded'], 'false');
 nodes.noiseQuick.rect.width = 36; nodes.noiseMenu.hidden = false; flush();
 overlay = true; attribute(body, 'class'); flush(); frame();
 assert(!nodes.noiseMenu._open && nodes.noiseMenu.hidden && frames.size === 0, 'opening a higher menu cancels transport positioning');
+overlay=false;
+body.dataset.view='library';
+const timeline=nodes.playbackTimelineMenu;
+assert(!menus.openFrom(timeline,nodes.sleepTimer),'only a registered owner can show the timeline');
+assert(menus.openFrom(timeline,nodes.miniCue));flush();frame();
+assert(timeline._open);
+assert.equal(nodes.miniCue.attributes['aria-expanded'],'true');
+assert.equal(nodes.currentTime.attributes['aria-expanded'],'false');
+dispatch(windowEvents,'keydown',escape);
+assert.equal(document.activeElement,nodes.miniCue);
+assert(menus.openFrom(timeline,nodes.miniCue));flush();
+body.dataset.view='online';attribute(body,'data-view');flush();frame();
+assert(timeline.hidden&&!timeline._open,'browsing to a different page dismisses the timeline');
+body.dataset.view='player';
+assert(menus.openFrom(timeline,nodes.currentTime));flush();frame();
+assert.equal(nodes.currentTime.attributes['aria-expanded'],'true');
+assert.equal(nodes.miniCue.attributes['aria-expanded'],'false');
+menus.dismiss();flush();
+assert.equal(document.activeElement,nodes.currentTime);
+console.log('[PASS] a single timeline follows its opening control and returns focus across pages');
 console.log('[PASS] transport popovers: animated anchor tracking, idle cleanup, decorative animation exclusion, resize/scroll, visibility, Escape and missing-anchor dismissal');

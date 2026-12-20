@@ -35,19 +35,50 @@
   document.fonts.load(fonts[font],'雨落 Blue hour').catch(()=>[]).then(()=>{
    bundledFonts.set(font,'ready');
    revision++;
+   if(typeof requestVisualPreview==='function')requestVisualPreview();
   });
   return false;
  }
  function glyph(ch,font,family){const key=(family||font)+'|'+ch;if(glyphs.has(key))return glyphs.get(key);const c=document.createElement('canvas');c.width=c.height=104;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.font=family?'82px '+family:fonts[font]||(/[\u2e80-\uffff]/u.test(ch)?'82px KaiTi, STKaiti, serif':'76px "Segoe Print", "Comic Sans MS", cursive');g.textBaseline='alphabetic';g.fillText(ch,8,84);const pixels=g.getImageData(0,0,104,104).data,bits=new Uint8Array(104*104);for(let i=0;i<bits.length;i++)bits[i]=pixels[i*4+3]>80?1:0;
  const strokes=paths(thin(bits,104,104),104,104);strokes.sort((a,b)=>(a[0][1]*.7+a[0][0])-(b[0][1]*.7+b[0][0]));for(const p of strokes)if(p[0][0]+p[0][1]>p.at(-1)[0]+p.at(-1)[1])p.reverse();const value={strokes,advance:g.measureText(ch).width};glyphs.set(key,value);if(glyphs.size>256)glyphs.delete(glyphs.keys().next().value);return value;}
- // Keep the old font skeleton only as a fallback for characters absent from the dataset.
+ const letter=typeof module==='object'&&module.exports?require('./narrative-letterforms'):root.NarrativeLetter;
+ // Preserve explicit typefaces. Only the finger style uses authored paths.
  function penGlyph(ch,font='finger',family){
-  const medians=font==='finger'?strokeData?.[ch]:null;
+  const native=font==='finger'&&!family;
+  const medians=native?strokeData?.[ch]:null;
   if(medians)return{source:'ordered',advance:1.04,strokes:medians.map(st=>st.map(([x,y])=>[x/1024,(900-y)/1024]))};
   if(!ch.trim())return{source:'space',advance:.38,strokes:[]};
+  const hand=native&&letter(ch);
+  if(hand)return hand;
   const g=glyph(ch,font,family);return{source:'estimated',advance:Math.max(.28,g.advance/82),strokes:g.strokes.map(st=>st.map(([x,y])=>[(x-8)/82,(y-10)/82]))};
  }
  function penLayout(text,w,h,seed,options){return NarrativePen.plan(text,w,h,seed,ch=>penGlyph(ch,options?.font,options?.fontFamily),options);}
+ const ribbons=new WeakMap();
+ function fingerPath(stroke,distance){
+  const full=distance>=stroke.length,points=stroke.contact;
+  if(full&&ribbons.has(stroke))return ribbons.get(stroke);
+  const path=new Path2D(),head=points[0];
+  path.moveTo(head.x+head.nx*head.radius,head.y+head.ny*head.radius);
+  let i=1;
+  for(;i<points.length-1&&points[i].d<distance;i++){
+   const p=points[i];
+   path.lineTo(p.x+p.nx*p.radius,p.y+p.ny*p.radius);
+  }
+  const a=points[i-1],b=points[i];
+  const t=clamp((distance-a.d)/(b.d-a.d)),r=a.radius+(b.radius-a.radius)*t;
+  const angle=Math.atan2(a.ny+(b.ny-a.ny)*t,a.nx+(b.nx-a.nx)*t);
+  const [x,y]=full?stroke.points.at(-1):NarrativePen.point(stroke,distance);
+  path.arc(x,y,r,angle,angle-Math.PI,true);
+  for(i--;i>=0;i--){
+   const p=points[i];
+   path.lineTo(p.x-p.nx*p.radius,p.y-p.ny*p.radius);
+  }
+  const start=Math.atan2(head.ny,head.nx);
+  path.arc(head.x,head.y,head.radius,start+Math.PI,start,true);
+  path.closePath();
+  if(full)ribbons.set(stroke,path);
+  return path;
+ }
  function paint(g,frame,alpha=1,softEdge=false,layout){g.save();g.lineCap=g.lineJoin='round';g.strokeStyle='#fff';
   let glyphOpacity;
   if(layout?.fontFamily){
@@ -61,6 +92,15 @@
    if(distance<=0)continue;
    const opacity=alpha*frame.alpha*(1-(glyphOpacity?.[stroke.glyph]||0));
    if(opacity<=0)continue;
+   if(stroke.contact){
+    const path=fingerPath(stroke,distance);
+    if(softEdge){
+     g.globalAlpha=opacity*.24;
+     g.lineWidth=stroke.width*.42;g.stroke(path);
+    }
+    g.fillStyle='#fff';g.globalAlpha=opacity;g.fill(path);
+    continue;
+   }
    g.beginPath();g.moveTo(...stroke.points[0]);
    for(let i=1;i<stroke.points.length;i++){
     if(stroke.cumulative[i]<=distance)g.lineTo(...stroke.points[i]);

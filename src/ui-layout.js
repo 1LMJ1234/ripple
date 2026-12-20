@@ -128,7 +128,7 @@
       const section = document.createElement('div'); section.className = 'setting preset-setting'; section.dataset.panelSection = 'visual';
       themes.before(section); section.append(firstLabel, presets);
     }
-    group('基础音乐响应', 'visual-basics-setting', 'visual', ['#intensity', '#response', '#glow', '#density', '#hue']);
+    group('基础音乐响应', 'visual-basics-setting', 'visual', ['#musicGlow', '#intensity', '#response', '#glow', '#density', '#hue']);
     const appearance=themes?.querySelector('.appearance-setting');
     if(appearance){appearance.classList.add('setting');themes.before(appearance);}
     group('外观、材质与动效', 'material-layout-setting', 'visual', ['.appearance-setting', '#materialSwitch', '#materialLevelSwitch', '#motionStyleSwitch', '#matStrength', '#spatialDepth']);

@@ -109,7 +109,7 @@ assert.equal(voxel.uvs.length, voxel.positions.length / 3 * 2);
 assert.ok(Array.from(voxel.normals).some(value => value > .6 && value < .8));
 console.log('[PASS] voxel bevel has diagonal surface normals within the ten-quad budget');
 
-const trace = extract('renderer.js', 'function traceSceneCurve(', 'function drawPrism(', 'traceSceneCurve');
+const trace = extract('renderer.js', 'function traceSceneCurve(', 'function drawLightSea(', 'traceSceneCurve');
 const calls = [];
 const pen = Object.fromEntries(['moveTo', 'lineTo', 'quadraticCurveTo', 'closePath'].map(name => [name, (...args) => calls.push([name, ...args])]));
 trace(pen, []);

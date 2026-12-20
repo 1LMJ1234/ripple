@@ -68,6 +68,9 @@ html[data-theme] body .pref-choices button[aria-pressed="true"] { background:var
 .pref-range { display:flex; align-items:center; gap:16px; }.pref-range input { flex:1; min-width:0; accent-color:var(--accent); }.pref-range output { width:52px; text-align:right; font-size:12px; color:var(--accent); }
 .pref-toggle { display:flex; align-items:flex-start; gap:12px; margin:18px 0; cursor:pointer; }.pref-toggle input { margin-top:4px; width:16px; height:16px; accent-color:var(--accent); flex-shrink:0; }.pref-toggle strong { display:block; font-size:13px; margin-bottom:4px; font-weight:550; }
 .personal-reset { margin-top:22px; }
+.entry-preview-actions { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+#entryLayoutSettings .entry-preview-actions .secondary-button { width:auto;flex:1 0 max-content;min-height:38px;margin:0;padding-inline:12px; }
+#entryLayoutSettings #previewEntrySound { min-width:106px; }
 body.entry-materializing :is(.titlebar,.sidebar,.content,#coverWrap,.track-copy,.focus-lyric,.transport) { animation:none!important; }
 @media(prefers-reduced-motion:reduce) { html[data-theme] body #playerView :is(#coverWrap,#focusLyric),html[data-theme] body #focusLyric { transition:none!important; } }
 body.comfort-motion #focusLyric,body.comfort-motion #coverWrap { transition:none!important; }

@@ -261,7 +261,7 @@
     return 'gallery';
   }
   const clock=()=>state.playbackEngine?.clock() ?? (Number(audio.currentTime)||0);
-  const duration=()=>state.playbackEngine?.bufferState?.buffer?.duration || (Number.isFinite(audio.duration)?audio.duration:0);
+  const duration=()=>state.tracks[state.current]?.live?0:state.playbackEngine?.bufferState?.buffer?.duration || (Number.isFinite(audio.duration)?audio.duration:0);
   function seek(seconds) { if(!duration())return false; audio.currentTime=Math.max(0,Math.min(duration(),seconds)); updateProgress(); updateLyricsDisplay(); frame(); return true; }
   function escape(s){return escapeHtml(String(s||''));}
   function projection() {

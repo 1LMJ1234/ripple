@@ -6,21 +6,22 @@
   const segmenter=new Intl.Segmenter(undefined,{granularity:'word'});
   const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const fonts={
-    sans:['"Microsoft YaHei","Segoe UI",sans-serif',650],
+    sans:['"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif',400],
     serif:['SimSun,"Songti SC",Georgia,serif',700],
     brush:['KaiTi,STKaiti,"Segoe Print",serif',600],
     mono:['Consolas,"Microsoft YaHei",monospace',700]
   };
 
-  function tour(p,base,t,amount) {
-    const flight=p.cityCameraStyle==='flight',phase=t*(flight?.205:.11);
-    const tilt=(Math.min(88-base.tilt,8)+Math.min(base.tilt-53,8))/2;
+  function tour(p,base,t,amount,lift=0) {
+    const flight=p.cityCameraStyle==='flight',street=1-smooth((base.tilt-28)/25);
+    const phase=t*(flight?.205-.145*street:.11-.069*street);
+    const tilt=(Math.min(88-base.tilt,8)+Math.min(base.tilt-15,8))*.5*(1-.54*street);
     return {...base,
-      yaw:base.yaw+Math.sin(phase)*(flight?44:23)*amount,
-      tilt:clamp(base.tilt+Math.sin(phase*.79)*tilt*amount,53,88),
-      x:base.x+Math.sin(phase*1.07)*(flight?360:160)*amount,
-      y:base.y+Math.sin(phase*.65)*(flight?270:95)*amount,
-      zoom:base.zoom*(1-Math.sin(phase*.92)**2*(flight?.29:.13)*amount)
+      yaw:base.yaw+(Math.sin(phase)*(flight?44-25*street:23-11*street)+lift*(4.7-1.8*street))*amount,
+      tilt:clamp(base.tilt+Math.sin(phase*.79)*tilt*amount,15,88),
+      x:base.x+Math.sin(phase*1.07)*(flight?360-250*street:160-95*street)*amount,
+      y:base.y+Math.sin(phase*.65)*(flight?270-190*street:95-46*street)*amount,
+      zoom:base.zoom*(1-Math.sin(phase*.92)**2*(flight?.29-.16*street:.13-.06*street)*amount-lift*.087*amount)
     };
   }
 
@@ -28,13 +29,16 @@
     const T=G.T,view=G.camera;
     const bounds=G.cityBounds||{left:-1070,right:1070,top:-1100,bottom:1150};
     const yaw=pose.yaw*radians,angle=pose.tilt*radians;
+    const flight=1-smooth((pose.tilt-31)/22);
     const viewOffset=G.viewOffset??=new T.Vector3();
     const point=G.cameraRay??=new T.Vector3();
     const orbit=(G.cameraOrbit??=new T.Vector3()).set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle));
     view.fov=43;view.updateProjectionMatrix();
     view.position.copy(orbit);view.lookAt(0,0,0);view.updateMatrixWorld();
     let left=0,right=0,top=0,bottom=0;
-    for(const [x,y]of corners){
+    // At a shallow angle the top rays can clear the horizon entirely.
+    // Constrain only the overhead pass to the orthophoto footprint.
+    if(flight<1)for(const [x,y]of corners){
       point.set(x,y,.5).unproject(view).sub(view.position);
       const distance=-view.position.y/point.y;
       left=Math.min(left,view.position.x+point.x*distance);
@@ -43,25 +47,48 @@
       bottom=Math.max(bottom,view.position.z+point.z*distance);
     }
     const limit=Math.min((bounds.right-bounds.left)/(right-left),(bounds.bottom-bounds.top)/(bottom-top));
-    const radius=Math.min(1530*pose.zoom,limit*.97);
+    const overhead=Math.min(1530*pose.zoom,limit*.97);
+    const radius=T.MathUtils.lerp(overhead,1260*pose.zoom,flight);
+    const reach=Math.min(575,radius*.48);
     viewOffset.set(
-      clamp(pose.x,bounds.left-left*radius,bounds.right-right*radius),
-      0,
-      clamp(pose.y,bounds.top-top*radius,bounds.bottom-bottom*radius)
+      T.MathUtils.lerp(clamp(pose.x,bounds.left-left*overhead,bounds.right-right*overhead),clamp(pose.x,-reach,reach),flight),
+      flight*Math.max(148,398-Math.sin(angle)*radius),
+      T.MathUtils.lerp(clamp(pose.y,bounds.top-top*overhead,bounds.bottom-bottom*overhead),clamp(pose.y-195,-reach,reach),flight)
     );
     view.position.copy(orbit).multiplyScalar(radius).add(viewOffset);
+    // At the western waterfront a shallow flight sees both tracks and
+    // their piers. Manual and overhead views keep the original orbit.
+    // A low long-lens view across the Hudson. Keep the skyline off the
+    // centre of the image, with room for a long reflection in front.
+    const waterfront=flight*smooth((G.cityAuto||0)*1.13)*smooth((57-Math.abs(pose.yaw+102))/23);
+    if(waterfront){
+      const u=-2368.+pose.x*.18,v=-490.+pose.y*.38;
+      const bank=G.bankCamera??=new T.Vector3();
+      bank.set(.87462*u+.48481*v,102.+34.*(pose.zoom-1),.48481*u-.87462*v);
+      view.position.lerp(bank,waterfront);
+      const lens=G.bankAxis??=new T.Vector3();
+      const turn=(-108.+(pose.yaw+102.)*.42)*radians;
+      lens.set(Math.sin(turn),-.029+.002*(pose.tilt-18),Math.cos(turn)).normalize();
+      orbit.lerp(lens,waterfront).normalize();
+      viewOffset.copy(view.position).addScaledVector(orbit,-radius);
+      view.fov=T.MathUtils.lerp(43,32+8*(pose.zoom-1),waterfront);view.updateProjectionMatrix();
+    }
+    G.cityDome?.position.copy(view.position);
     view.lookAt(viewOffset);view.updateMatrixWorld();
     G.cityCameraStats={x:viewOffset.x,z:viewOffset.z,angle:pose.tilt,azimuth:pose.yaw,distance:radius,
-      footprint:[viewOffset.x+left*radius,viewOffset.z+top*radius,viewOffset.x+right*radius,viewOffset.z+bottom*radius],bounds};
+      footprint:flight>0?null:[viewOffset.x+left*radius,viewOffset.z+top*radius,viewOffset.x+right*radius,viewOffset.z+bottom*radius],bounds};
     return G.cityCameraStats;
   }
 
   function rowsWithTiming(ctx,rows,line,duration,page,pageCount,offset=0) {
     const source=line?.text||rows.join(' ');
     const ranges=line?ListeningEngine.sweepPlan(line,{t:line.t+duration}).ranges:[];
-    const starts=[];
+    const starts=[],ends=[];
     for(const range of ranges){
-      for(let i=range.at;i<range.end;i++)starts[i]=(range.startTime-line.t)/duration;
+      for(let i=range.at;i<range.end;i++){
+        starts[i]=(range.startTime-line.t)/duration;
+        ends[i]=(range.endTime-line.t)/duration;
+      }
     }
     let search=offset;
     return rows.map(row=>{
@@ -83,9 +110,10 @@
         const index=rowStart<0?-1:rowStart+boundaries[i];
         const estimated=(page+(index>=0?index/Math.max(1,source.length):from)*.78)/pageCount;
         const onset=starts[index]??estimated;
-        const channel=Math.round(clamp(onset)*238);
-        const color='rgb(255,'+channel+',0)';
-        stops.push([from,color],[to,color]);
+        // The onset travels inside each shaped word. Keep its final third
+        // fully lit, even on a long note with no following lyric.
+        const release=onset+.67*((ends[index]??onset)-onset);
+        stops.push([from,ink(onset)],[to,ink(release)]);
       }
       if(!stops.length)stops.push([0,'red']);
       return {width,stops};
@@ -104,8 +132,9 @@
 
   function layout(ctx,text,w,h,p){
     const vertical=p.cityLayout==='vertical'&&!ListeningEngine.joinsLetters(text), stagger=p.cityLayout==='stagger';
-    const [family,weight]=p.cityFontFamily?[p.cityFontFamily,650]:fonts[p.cityFont]||fonts.sans;
-    const size=Math.min(vertical?82:120,h*(vertical?.13:.17))*p.citySize/100;
+    const [family,weight]=p.cityFontFamily?[p.cityFontFamily,500]:fonts[p.cityFont]||fonts.sans;
+    // Keep the upper sky between the moon and the tower clear of large type.
+    const size=Math.min(vertical?65:61,h*(vertical?.083:.061))*p.citySize/100;
     const fit=(stagger?NarrativeLEDLayout.boardLayout:NarrativeLEDLayout.layout)(ctx,text,vertical?h*.64:w*(stagger?.58:.72),vertical?h*.48:h*.43,{
       size,min:Math.min(size,vertical?28:34),maxLines:vertical?3:2,weight,family
     });
@@ -169,7 +198,7 @@
       const found=text.indexOf(prior,offset);
       if(found>=0)offset=found+prior.length;
     }
-    const centerX=fit.vertical?w*(.54+place*.15):w*.54,centerY=fit.vertical?h*.5:h*(.48+place*.17);
+    const centerX=fit.vertical?w*(.54+place*.15):w*.5,centerY=fit.vertical?h*.5:h*(place===0?.538:place<0?.207:rows.length>1?.839:.879);
     rows.forEach((row,ri)=>{
       const rowStart=text.indexOf(row,offset);
       offset=Math.max(offset,rowStart+row.length);
@@ -177,12 +206,17 @@
       const xCenter=centerX+(fit.stagger?(ri%2===0?-1:1)*w*.086:0);
       const font=fit.stagger&&ri>0?fit.secondaryFont:fit.font;
       ctx.font=font;
+      // Measure the sweep with the same spacing as the painted glyphs.
+      if('letterSpacing' in ctx){
+        ctx.letterSpacing=!fit.vertical&&!stroke&&row.length<10&&/^[\p{Script=Han}，。！？、]+$/u.test(row)
+          ? (fit.size*.085)+'px' : '0px';
+      }
       if(!fit.vertical&&!stroke){
         const [{width,stops}]=rowsWithTiming(ctx,[row],s.line,s.duration,page,fit.pages.length,Math.max(0,rowStart));
         const x=xCenter-width/2;
-        const gradient=ctx.createLinearGradient(x,0,x+width,0);
         const rtl=ListeningEngine.textDirection(row)==='rtl';
-        for(const [stop,color]of stops)gradient.addColorStop(rtl?1-stop:stop,color);
+        const gradient=ctx.createLinearGradient(rtl?x+width:x,0,rtl?x:x+width,0);
+        for(const [stop,color]of stops)gradient.addColorStop(stop,color);
         ctx.direction=rtl?'rtl':'ltr';ctx.fillStyle=gradient;ctx.fillText(row,xCenter,centerY+cross);return;
       }
       const units=[...graphemes.segment(row)].map(({segment,index})=>{
@@ -212,6 +246,7 @@
         ctx.restore();
       }
     });
+    if('letterSpacing' in ctx)ctx.letterSpacing='0px';
     return place;
   }
   window.NarrativeCityDirection={camera,tour,layout,paint,rowsWithTiming,lane,motion};

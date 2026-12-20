@@ -1,0 +1,28 @@
+/* The canvas follows the text box, including when the sidebar retracts.
+   Keep it outside the scrollable caption, away from controls and hit tests. */
+#focusLyricMain[data-verse] {
+  position:relative;
+  anchor-name:--verse-anchor;
+}
+.verse-particles {
+  position:fixed; position-anchor:--verse-anchor; left:anchor(left); top:anchor(top);
+  z-index:24; pointer-events:none; contain:strict; user-select:none;
+}
+.verse-particles[hidden],
+body:is(.scene-observing,.studio-scene-off,.narrative-active,.listening-collage,.reduced-motion,.comfort-motion) .verse-particles,
+body:not([data-single-mode="immersive"][data-view="player"]) .verse-particles {display:none!important}
+#focusLyricMain[data-verse] .lyric-unit {
+  display:inline-block; max-width:100%; vertical-align:baseline; transform-origin:50% 75%;
+  transform:var(--verse-pose, none);
+}
+body[data-caption-ink="auto"] #focusLyricMain[data-verse] .lyric-unit {
+  --sweep-light:color-mix(in srgb,var(--verse-hue) 82%,#fff);
+}
+body[data-caption-ink="auto"] #focusLyricMain[data-verse]:not([data-reveal="words"]) .lyric-unit {
+  color:color-mix(in srgb,var(--verse-hue) var(--verse-ink,0%),var(--text-primary))!important;
+}
+#focusLyricMain[data-verse="reeds"] .lyric-unit,
+#focusLyricMain[data-verse="bamboo_dawn"] .lyric-unit { transform-origin:50% 95%; }
+#focusLyricMain[data-verse="sanctum"] .lyric-unit,
+#focusLyricMain[data-verse="orrery"] .lyric-unit { transform-origin:50% 15%; }
+@media (prefers-reduced-motion:reduce){.verse-particles {display:none!important}}

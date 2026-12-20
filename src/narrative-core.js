@@ -44,7 +44,8 @@
    if(!enabled||!features?.playing)return 0;
    const fast=clamp(features.fastEnergy),slow=clamp(features.slowEnergy??fast);
    const energy=slow+(fast-slow)*clamp(response),rhythm=clamp(features.onset)*clamp(features.onsetConfidence);
-   return clamp(amount)*(1-clamp(features.silence))*(.76*smooth((energy-.018)/.19)+.24*rhythm);
+   const light=.76*smooth((energy-.018)/.19)+.24*rhythm;
+   return clamp(amount)*(1-clamp(features.silence))*(light+.33*(1-light)*clamp(features.passage?.lift));
  }
  function traceCondensation(section,time,end,duration,reduced){
    if(!['interlude','outro'].includes(section)||!Number.isFinite(end))return 0;

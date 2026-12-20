@@ -6,7 +6,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const outDir = path.join(root, pkg.build.directories.output);
+const outDir = path.join(root, pkg.build.directories.output.replaceAll('${version}', pkg.version));
 const exe = path.join(outDir, `Ripple-${pkg.version}-Windows-x64.exe`);
 const unpacked = path.join(outDir, 'win-unpacked', 'Ripple.exe');
 

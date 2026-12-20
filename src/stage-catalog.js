@@ -3,6 +3,12 @@
   'use strict';
   const groups=Object.freeze([{id:'all',label:'全部'},{id:'folio',label:'歌词排演'},{id:'light',label:'光影演出'},{id:'type',label:'文字空间'},{id:'intimate',label:'安静与对话'},{id:'scenic',label:'场景舞台'}].map(Object.freeze));
   const stages=Object.freeze([
+    ['hanabi','花火渡口','scenic','烟火沿着字尾升空，流光落在江面'],
+    ['pixelport','像素夜航','scenic','云海之上，戴耳机的猫跟着旋律点头'],
+    ['giltwood','金箔长卷','scenic','唱词拂开金线，白鹤越过黛青远山'],
+    ['murmuration','千羽星图','scenic','歌字随雁阵掠过山脊，群鸟在暮空聚成鲸影'],
+    ['chronograph','鎏金时差','scenic','唱词随擒纵轮落位，金色刻度跟着音节走'],
+    ['marquee','追光剧院','scenic','追光逐词移位，唱词倒映在舞台地板上'],
     ['lyric_book','纸页长歌','scenic','书页正文 · 横竖阅读与随唱大字'],
     ['lyric_paper','旋律日报','scenic','歌名报头 · 三栏随唱正文'],
     ['bound_book','灯下诗卷','scenic','双页装帧 · 逐词落墨与书脊翻页'],
@@ -10,6 +16,9 @@
     ['fogged_car','雾痕旅途','scenic','湿玻璃 · 随歌书写与车灯掠影'],
     ['rain_platform','末班雨站','scenic','雨夜车站 · 湿地倒影与逐字亮屏'],
     ['neon_alley','霓虹后巷','scenic','冷暖霓虹 · 巷口灯牌与湿街倒影'],
+    ['folio_contact','唱片侧写','folio','唱片封面与歌词相映，乐段展开时缓缓推近'],
+    ['folio_arcade','弦上诗笺','folio','七根细弦沿歌声舒展，长音留出余白'],
+    ['folio_cut','对白分镜','folio','按整句切换构图，用一线微光标记进度'],
     ['folio_still','静读','folio','定幅 · 当前句与后续诗行'],
     ['folio_glow','流光唱词','folio','大字逐词扫亮 · 微光和低对比后续行'],
     ['folio_steps','分栏云阶','folio','三栏错落 · 按阅读方向展开'],

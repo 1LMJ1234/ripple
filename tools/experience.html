@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Ripple · 体验图册 · {{version}}</title>
+<style>
+:root{color-scheme:dark;--light:#8ac9ed;--ink:#f5f2eb;--quiet:#a6b6c2;--hair:#d4e5ed26;--slow:cubic-bezier(.18,.72,.2,1)}
+*{box-sizing:border-box}
+body{margin:0;background:#0a1017;color:var(--ink);font:15px/1.67 'Segoe UI','Microsoft YaHei UI',sans-serif}
+body:before,body:after{content:"";z-index:-1;position:fixed;inset:0;pointer-events:none}
+body:before{background:radial-gradient(ellipse 70% 69% at 87% 26%,#29445477,transparent),linear-gradient(40deg,#0a0e14 12%,#101923 82%)}
+body:after{background:radial-gradient(ellipse 70% 81% at 62% 84%,currentColor,transparent 80%);opacity:.105;color:var(--light);transition:color .68s}
+h1,h2,p,figure{margin:0}
+a,button{color:inherit;font:inherit;background:none;border:0;cursor:pointer;padding:0;text-decoration:none;touch-action:manipulation}
+button,a{transition:color .25s,background .25s,transform .24s,border-color .25s}
+:focus-visible{outline:2px solid var(--light);outline-offset:4px}
+button:active,a:active{transform:scale(.978)}
+main{width:min(1500px,92%);margin:auto;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto}
+header,nav,.brand,.actions,.control,.steps{display:flex;align-items:center}
+header,nav,.control{justify-content:space-between}
+header{padding:clamp(14px,2.4vh,34px) 0;border-bottom:1px solid var(--hair)}
+.brand{gap:13px}
+.brand svg{width:29px;color:var(--light);transition:color .6s}
+.brand b{font:620 15px 'Segoe UI',sans-serif;letter-spacing:.28em}
+.brand span{font-size:13px;color:var(--quiet);letter-spacing:.12em;margin-left:7px}
+.actions{gap:11px}
+.actions a{display:flex;align-items:center;gap:9px;border:1px solid var(--hair);border-radius:26px;padding:8px 15px;color:#d3dfe9;background:#e7f1ff06;font-size:14px}
+.actions a:last-child{background:var(--light);color:#10222b;border-color:transparent;font-weight:570}
+.actions a:hover{transform:translateY(-2px);border-color:var(--quiet)}
+.actions svg{width:16px;height:16px}
+section{display:grid;grid-template-columns:minmax(238px,.36fr) minmax(0,1fr);gap:clamp(28px,4.3vw,88px);align-items:center;padding:clamp(18px,3vh,70px) 0}
+.kicker{color:var(--light);font-size:13px;letter-spacing:.095em;transition:color .4s}
+.kicker b{font:italic 22px/1.4 Georgia,serif;letter-spacing:0}
+.kicker i{display:inline-block;vertical-align:4px;width:26px;height:1px;margin:0 11px;background:currentColor;opacity:.48}
+h1{font:530 clamp(28px,2.57vw,42px)/1.38 'Songti SC','SimSun',serif;letter-spacing:.035em;margin:14px 0 17px;text-wrap:balance}
+article>p{color:#c5d1da;text-wrap:balance;font-size:clamp(14px,1.12vw,17px);line-height:1.85;min-height:5.5em}
+.steps{flex-wrap:wrap;gap:7px;margin:22px 0 14px}
+.steps button{border:1px solid var(--hair);font-size:13px;border-radius:11px;padding:8px 11px;color:#d8e4ef;line-height:1.45}
+.steps button:hover,.control button:hover{background:#d8eaff12}
+.steps button[aria-pressed=true]{color:var(--light);background:color-mix(in srgb,var(--light) 10%,transparent);border-color:color-mix(in srgb,var(--light) 36%,transparent)}
+#tip{font-size:14px;min-height:5em;color:var(--quiet);line-height:1.7;text-wrap:balance}
+.control{margin-top:20px;justify-content:flex-start;gap:13px}
+.control button{border:1px solid var(--hair);width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--light)}
+.control svg{width:18px}
+.control span{font-size:12px;color:#91a6b5;letter-spacing:.065em}
+figure{width:min(100%,max(550px,100vh - 240px));justify-self:center;position:relative;isolation:isolate}
+#screen{width:100%;aspect-ratio:1180/780;display:block;position:relative;overflow:hidden;cursor:zoom-in;box-shadow:0 32px 70px -18px #0009,inset 0 0 0 1px #fff4;border-radius:clamp(10px,1.3vw,22px);background:#111b22}
+#screen:after{content:"";position:absolute;inset:0;border:1px solid #ffffff30;border-radius:inherit}
+#screen img{display:block;width:100%;height:100%;object-fit:contain}
+#mark,#zoomMark{position:absolute;pointer-events:none;display:block;border:1.7px solid var(--light);border-radius:9px;box-shadow:0 0 0 2px #060e1980,0 0 18px color-mix(in srgb,var(--light) 32%,transparent);transition:inset .5s var(--slow),opacity .22s}
+#mark[hidden],#zoomMark[hidden]{display:none}
+figcaption{display:flex;justify-content:space-between;margin:10px 3px;color:#a9b9c6;font-size:12px;letter-spacing:.055em}
+figcaption a{color:var(--light);border-bottom:1px solid currentColor;font-weight:600}
+figcaption a:hover{color:#fff}
+figcaption{align-items:center}
+@media(min-width:1001px){figcaption:has(#cases:not([hidden])){margin-block:5px 1px}}
+#cases:not([hidden]){display:flex;gap:3px;border:1px solid var(--hair);border-radius:50px;padding:2px;background:#0b172494}
+#cases button{padding:3px 12px;min-height:28px;color:#c6d7e0;font-size:13px;border-radius:30px}
+#cases button[aria-pressed=true]{background:var(--light);color:#10222b;font-weight:600}
+#cases button[aria-pressed=false]:hover{background:#f5fbff1c}
+@media(max-width:530px){#cases button{min-height:36px}#cases:not([hidden])~span{display:none}}
+nav{border-top:1px solid var(--hair);padding:clamp(12px,2.2vh,28px) 0;gap:clamp(9px,1vw,18px);display:grid;grid-template-columns:repeat(var(--pages,10),minmax(0,1fr))}
+nav button{display:flex;flex-direction:column;gap:7px;font-size:13px;min-width:0;align-items:flex-start;position:relative;text-align:left;color:#a7b8c5}
+nav button:hover{color:#fff;transform:translateY(-3px)}
+nav img{width:100%;height:clamp(40px,7vh,88px);object-fit:cover;object-position:50% 46%;border-radius:9px;opacity:.59;box-shadow:0 4px 11px #0002;transition:opacity .32s}
+nav button[aria-current=true]{color:var(--light)}
+nav button[aria-current=true] img{outline:1.5px solid var(--light);outline-offset:2px;opacity:1}
+nav button:hover img{opacity:1}
+nav b{font:italic 15px Georgia,serif;padding-right:7px;opacity:.67}
+dialog{padding:0;border:0;overflow:visible;background:none;color:white;max-width:96vw;max-height:none;}
+dialog::backdrop{background:#03080ef5}
+dialog .zoom{position:relative;width:min(1180px,96vw,(100svh - 84px) * 1180 / 780);aspect-ratio:1180/780}
+dialog img{display:block;width:100%;border-radius:9px;object-fit:contain;cursor:zoom-out}
+#pan{overflow:auto;overscroll-behavior:contain;max-width:96vw;max-height:calc(100svh - 84px);border-radius:9px;scrollbar-color:#8ba5ba5e transparent;scrollbar-width:thin}
+#pan.original{width:min(1180px,96vw)}
+#pan.original .zoom{width:1180px}
+#pan.original img{cursor:grab;user-select:none}
+#pan.original.moving img{cursor:grabbing}
+.zoomTools{display:flex;justify-content:center;gap:10px;margin:14px auto 0}
+#viewer button{border:1px solid #d5eafe52;border-radius:32px;min-height:42px;padding:6px 19px;background:#0c141e;color:var(--ink);font-size:14px}
+#viewer button:hover{background:#213341}
+#viewer #scale{background:var(--light);color:#101c24;border-color:transparent}
+@media(max-width:390px),(max-height:380px){#viewer button{padding:5px 14px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){#pan{scroll-behavior:auto}}
+@media(min-width:1001px){figure{width:min(100%,max(480px,(77.8svh - 120px) * 1180 / 780))}}
+@media(min-width:1001px) and (max-height:715px){
+ header{padding:10px 0}section{padding:10px 0}nav{padding:10px 0}nav img{height:40px}
+ .steps{margin:13px 0 9px}.control{margin-top:10px}h1{font-size:28px;margin:8px 0 10px}
+ article>p{font-size:14px;min-height:0}#tip{min-height:3.4em}
+}
+@media(max-width:1440px){nav b{display:none}}
+@media(min-width:1001px) and (max-width:1100px){nav{gap:8px}nav button{font-size:12px}}
+@media(min-width:761px) and (max-width:1000px){
+ nav{grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
+ nav button{gap:4px}
+ nav img{height:50px}
+}
+@media(max-width:1000px){
+ main{width:94%}section{gap:22px;grid-template-columns:minmax(225px,.4fr) minmax(0,1fr)}
+ .steps{margin:14px 0 11px}.steps button{padding:6px 9px}.control{margin-top:10px}nav b{display:none}nav button{font-size:12px}
+}
+@media(max-width:760px){
+ .brand span,.actions a svg{display:none}.actions a{font-size:13px;padding:7px 11px}.actions{gap:7px}
+ main{width:92%}section{display:flex;flex-direction:column-reverse;padding:18px 0;gap:8px;justify-content:center}figure{width:100%;flex:none}article{width:100%}
+ h1{font-size:29px;margin:7px 0 8px}article>p,#tip{min-height:0}nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 10px}nav button{gap:4px}
+ .control{margin:16px 0 0}.steps{margin-top:16px}figcaption{font-size:11px;letter-spacing:0;margin:6px 1px}
+}
+@media(max-width:480px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{flex-direction:row;align-items:center;gap:9px}nav img{width:43%;height:auto;aspect-ratio:1.51}.steps button{min-height:40px}.control span{display:none}.control{justify-content:space-between}}
+@media(max-width:385px){.actions a{font-size:12px;padding:6px 9px}.brand{gap:8px}.brand b{font-size:13px}.brand svg{width:22px}}
+dialog[open] {overscroll-behavior:contain}
+body:has(dialog[open]){overflow:hidden}
+#browse{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:#d4e0e9;padding:8px}
+#browse svg{height:16px;width:16px}
+#browse:hover{color:var(--light)}
+#collection,#study{width:100%;max-width:none;height:100svh;margin:0;overflow:auto;background:radial-gradient(ellipse 65% 530px at 10% 0,#203846,#0b111a 96%);color:#faf7f0}
+#collection .shelf{position:sticky;top:0;z-index:1;background:linear-gradient(156deg,#172934ed,#101b27f5);backdrop-filter:blur(22px);border-bottom:1px solid var(--hair)}
+.shelf>div,.shelf>p,#tiles{width:min(1420px,92%);margin:auto}
+.shelf>div,.shelf>p,#filters,#study footer,#study footer>div,.turn{display:flex;align-items:center;gap:10px}
+.shelf>div:first-child{justify-content:space-between;padding:22px 0 2px}
+.shelf h2,#study h2{font:520 28px/1.42 'Songti SC','SimSun',serif;letter-spacing:.06em}
+.shelf p,#study p,#number{color:#acc1ce;font-size:14px}
+.shelf span{font:italic 20px Georgia,serif;letter-spacing:.02em;color:#b9d4dc;padding-left:12px}
+.shelf button,#study button{border-radius:40px;color:#d7e5ef;border:1px solid var(--hair);min-height:40px;padding:7px 17px;font-size:14px}
+#filters{gap:5px;flex-wrap:wrap;padding:14px 0 18px}
+#filters button{border-color:transparent;min-height:36px;padding:5px 15px}
+#filters button[aria-pressed=true]{color:#16212a;background:#c6e3e7}
+#collection .shelf button:hover,#study button:hover{border-color:#c6e3e7}
+#tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px;padding:24px 0 48px}
+#tiles button{display:block;text-align:left;scroll-margin-block:214px 36px;border-radius:15px 15px 6px 6px}
+#tiles img{cursor:zoom-in;aspect-ratio:118/78;object-fit:cover;border-radius:15px;box-shadow:0 8px 20px #0004;outline:1px solid #ffffff20;outline-offset:-1px;transition:outline-color .25s,transform .35s var(--slow)}
+#tiles button:hover img{outline-color:#d7f4f9bb;transform:translateY(-3px)}
+#tiles strong{display:block;margin:10px 0 1px 3px;font-size:16px;font-weight:560;letter-spacing:.08em}
+#tiles small{display:block;margin-left:3px;color:#a3b8c8;font-size:13px}
+#study{background:#050a11}
+#study[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px 0 20px}
+#study img,#study footer,.turn{width:min(94%,1180px,calc((100svh - 200px) * 1180 / 780))}
+#study img{aspect-ratio:1180/780;border-radius:12px;touch-action:pan-y;cursor:zoom-out;box-shadow:0 0 72px -16px #38678c45}
+#study footer,.turn{justify-content:space-between;gap:12px}
+#study h2{font-size:25px;user-select:all;letter-spacing:.1em}
+#study p{margin-top:2px}
+#number{margin-right:auto}
+.turn{order:-1}
+#study button{min-height:40px;white-space:nowrap}
+#study .arrow{width:42px;height:42px;padding:0;font-size:22px;line-height:1}
+@media(max-width:1100px){#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+ #browse{padding:7px;font-size:13px}#browse svg{display:none}
+ #tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:19px 12px;padding-top:17px}
+ .shelf>div:first-child{padding-top:14px}.shelf h2{font-size:23px}.shelf p,#study p{font-size:13px}
+ #filters{gap:2px;padding:10px 0 12px}#filters button{padding:4px 10px;font-size:13px}
+ .shelf button,#study button{padding:6px 12px;font-size:13px}
+ #tiles strong{font-size:15px;margin-top:6px}#tiles small{font-size:12px}
+ #tiles img{border-radius:10px}#study footer,#study img,.turn{width:94%}
+ #study footer{flex-wrap:wrap}#study h2{font-size:22px}
+ #study footer>div{width:100%;margin-top:4px}#study #copyName{margin-right:auto}
+}
+@media(max-width:490px){
+ .brand b{display:none}
+ #filters{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px 4px}
+ #filters button{grid-column:span 3;min-height:40px;padding:4px}
+ #filters button:nth-child(n+5){grid-column:span 4}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #collection .shelf{position:static}.turn{order:0}
+ #study[open]{display:grid;grid-template-columns:min(64vw,142vh) minmax(0,28vw);grid-template-rows:auto 1fr;gap:10px 2vw;padding:8px}
+ #study img{width:100%;grid-row:span 2}.turn,#study footer{width:100%;flex-wrap:wrap}
+ #study footer>div{flex-wrap:wrap;gap:6px}#study #copyName{width:100%}#study h2{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 34 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M2 15v3M8 9v15M14 3v26M20 6v18M26 10v12M32 14v4"/></svg><b>RIPPLE</b><span>体验图册 · {{version}}</span></div>
+<div class="actions">
+<button id="browse" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="1.5" y="1.5" width="15" height="15" rx="3.7"/><path d="M2 12l4-4 4 4 2-2 4 4"/><circle cx="11.6" cy="5.8" r="1.2"/></svg>31 个场景</button>
+<a href="Ripple-{{version}}-preview.mp4"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 3 11 7-11 7Z" fill="currentColor"/></svg>24 秒实录</a>
+<a href="Ripple-{{version}}-listen.html">声场盲听 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17 17 3M5 3h12v12" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></a>
+</div>
+</header>
+<section>
+<article>
+<div class="kicker" id="part"></div>
+<h1 id="title" aria-live="polite"></h1>
+<p id="body"></p>
+<div class="steps" id="steps" role="group" aria-label="标出操作位置"></div>
+<div id="tip" aria-live="polite"></div>
+<div class="control">
+<button aria-label="上一张" id="prev"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H3m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+<button aria-label="下一张" id="next"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h13m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+<span>← →　切换画面</span>
+</div>
+</article>
+<figure>
+<button id="screen" aria-label="放大实机截图"><img alt="" id="photo"><i id="mark" hidden></i></button>
+<figcaption><span id="kind"></span><div id="cases" hidden role="group" aria-label="切换实搜示例"><button id="pop">晴天</button><button id="folk">茉莉花</button></div><a hidden id="reel" href="Ripple-{{version}}-dissolve.mp4">深浅消散 · 半速</a><span>点击图片放大　＋</span></figcaption>
+</figure>
+</section>
+<nav id="chapters" aria-label="画面目录"></nav>
+</main>
+<dialog aria-label="实机大图" id="viewer">
+  <div id="pan" tabindex="0" role="region" aria-label="截图区域，原图下可以拖动或使用方向键移动">
+    <div class="zoom"><img alt="" id="large" draggable="false"><i id="zoomMark" hidden></i></div>
+  </div>
+  <div class="zoomTools">
+    <button id="scale" aria-controls="pan">原图大小</button>
+    <button id="return" autofocus>返回图册　Esc</button>
+  </div>
+</dialog>
+<dialog id="collection" aria-labelledby="sceneTitle">
+  <div class="shelf">
+    <div><h2 id="sceneTitle">场景选集<span id="sceneTotal"></span></h2><button id="exitCollection" autofocus>返回图册　×</button></div>
+    <p>点开看大图。在 Ripple 的「设置 → 画面 → 场景浏览」里搜索场景名。</p>
+    <div id="filters" role="group" aria-label="按类别筛选场景"></div>
+  </div>
+  <div id="tiles"></div>
+</dialog>
+<dialog id="study" aria-labelledby="sceneName">
+  <img id="landscape" alt="">
+  <div class="turn"><span id="number"></span><button id="backToGrid" autofocus>返回选集　×</button></div>
+  <footer>
+    <aside aria-live="polite"><h2 id="sceneName" tabindex="-1"></h2><p id="detail"></p></aside>
+    <div><button id="copyName" aria-live="polite">复制场景名</button>
+      <button id="previousScene" class="arrow" aria-label="上一个场景">←</button>
+      <button id="followingScene" class="arrow" aria-label="下一个场景">→</button></div>
+  </footer>
+</dialog>
+<script>
+'use strict';
+const slides={{slides}};
+const scenes={{scenes}};
+const $=id=>document.getElementById(id),total=slides.length;
+const two=n=>String(n+1).padStart(2,'0');
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+document.documentElement.style.setProperty('--pages',String(total));
+let page=0,selected=-1,active,displayed;
+$('pop').onclick=()=>go(page);
+$('folk').onclick=()=>go(page,true);
+function hint(i,outline=true){
+  const pin=active.pins[i];
+  selected=outline?i:-1;
+  const shot=outline&&pin[3];
+  if(displayed!==(shot||active)){
+    displayed=shot||active;
+    $('photo').src=displayed.src;
+    $('photo').alt=shot?active.tab+' · '+shot.label:active.tab==='一起搜'?'一起搜 · 茉莉花':active.title;
+    $('kind').textContent='实机截图 · '+(shot?shot.label:active.kind);
+    if(!calm.matches){
+      $('photo').getAnimations().forEach(a=>a.cancel());
+      $('photo').animate([{opacity:.48},{opacity:1}],{duration:300,easing:'ease-out'});
+    }
+  }
+  $('tip').textContent=pin[3]&&!outline?(active.tab==='播放栏'?'点「查歌词」展开时间轴，点照片看大图。':'点平台名查看这一版的播放界面。'):pin[1];
+  for(const [n,b] of Array.from($('steps').children).entries())b.setAttribute('aria-pressed',String(n===selected));
+  const [x,y,w,h]=shot?.rect||pin[2];
+  for(const mark of [$('mark'),$('zoomMark')]){
+    mark.hidden=!outline;
+    mark.style.inset=[y/780,1-(x+w)/1180,1-(y+h)/780,x/1180].map(n=>(n*100).toFixed(3)+'%').join(' ');
+  }
+}
+function go(n,secondary=false){
+  page=(n+total)%total;
+  const entry=slides[page],hasOther=!!entry.other;
+  const focusCase=$('cases').contains(document.activeElement);
+  active=secondary&&hasOther?entry.other:entry;
+  $('cases').hidden=!hasOther;
+  $('pop').setAttribute('aria-pressed',String(active===entry));
+  $('folk').setAttribute('aria-pressed',String(active!==entry));
+  if(focusCase&&!hasOther)$('screen').focus({preventScroll:true});
+  const {tab,title,body,color,pins,src,kind,reel,outline}=active;
+  document.documentElement.style.setProperty('--light',color);
+  $('part').innerHTML='<b>'+two(page)+'</b><i></i>'+tab;
+  $('title').textContent=title;
+  $('body').textContent=body;
+  $('kind').textContent='实机截图 · '+kind;
+  $('reel').hidden=!reel;
+  if(active!==displayed){displayed=active;$('photo').src=src;}
+  $('photo').alt=hasOther?tab+' · '+(active===entry?'晴天':'茉莉花'):tab+'的界面';
+  if($('viewer').open){showOriginal(false);$('large').src=src;$('large').alt=$('photo').alt;}
+  const refocus=$('steps').contains(document.activeElement);
+  $('steps').replaceChildren(...pins.map(([label],index)=>{
+    const b=document.createElement('button');b.textContent=label;
+    b.addEventListener('click',()=>hint(index,index!==selected));return b;
+  }));
+  hint(0,outline);
+  if(refocus)$('steps').firstElementChild.focus({preventScroll:true});
+  for(const [index,b] of Array.from($('chapters').children).entries())b.setAttribute('aria-current',String(index===page));
+  if(!calm.matches)for(const el of [$('photo'),$('body'),$('title')]){
+    el.getAnimations().forEach(a=>a.cancel());
+    el.animate([{opacity:.52,translate:'0 3px'},{opacity:1,translate:'0 0'}],{duration:380,easing:'cubic-bezier(.18,.72,.20,1)'});
+  }
+}
+for(const [index,{tab,src}]of slides.entries()){
+  const b=document.createElement('button'),thumb=document.createElement('img');
+  thumb.src=src;thumb.alt='';thumb.draggable=false;
+  if(tab==='播放栏')thumb.style.objectPosition='50% 100%';
+  const label=document.createElement('span');
+  label.innerHTML='<b>'+two(index)+'</b>'+tab;
+  b.append(thumb,label);
+  b.onclick=()=>{
+    go(index);
+    if(matchMedia('(max-width:760px)').matches)window.scrollTo({top:0,behavior:calm.matches?'instant':'smooth'});
+  };
+  $('chapters').append(b);
+}
+$('prev').onclick=()=>go(page-1);
+$('next').onclick=()=>go(page+1);
+const viewer=$('viewer'),pan=$('pan');
+let grab=null;
+function showOriginal(full){
+  pan.classList.toggle('original',full);
+  $('scale').textContent=full?'适应窗口':'原图大小';
+  const pin=active.pins[selected];
+  const [x,y,w,h]=pin?.[3]?.rect||pin?.[2]||[0,0,1180,780];
+  pan.scrollLeft=full?x+w/2-pan.clientWidth/2:0;
+  pan.scrollTop=full?y+h/2-pan.clientHeight/2:0;
+}
+$('screen').onclick=()=>{
+  $('screen').focus({preventScroll:true});
+  $('large').src=displayed.src;
+  $('large').alt=$('photo').alt;
+  viewer.showModal();
+  showOriginal(innerWidth<=760&&selected>=0);
+};
+function closeViewer(){
+  grab=null;pan.classList.remove('moving');
+  viewer.close();
+  showOriginal(false);
+  $('screen').focus({preventScroll:true});
+}
+$('scale').onclick=()=>showOriginal(!pan.classList.contains('original'));
+$('return').onclick=closeViewer;
+viewer.onclick=e=>{
+  if(e.target===viewer||(!pan.classList.contains('original')&&e.target===$('large')))closeViewer();
+};
+pan.onpointerdown=e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||!pan.classList.contains('original')||e.target!==$('large'))return;
+  pan.setPointerCapture(e.pointerId);
+  grab={id:e.pointerId,x:e.clientX+pan.scrollLeft,y:e.clientY+pan.scrollTop};
+  pan.classList.add('moving');e.preventDefault();
+};
+pan.onpointermove=e=>{
+  if(!grab||grab.id!==e.pointerId)return;
+  pan.scrollLeft=grab.x-e.clientX;pan.scrollTop=grab.y-e.clientY;
+};
+pan.onlostpointercapture=()=>{grab=null;pan.classList.remove('moving');};
+let subset=[],position=0,drag;
+const cardCache=new Map();
+const collection=$('collection'),study=$('study');
+function inspectScene(n){
+  position=(n+subset.length)%subset.length;
+  const item=subset[position],image=$('landscape');
+  image.src=item.src;
+  image.alt=item.name+' · '+item.detail;
+  $('sceneName').textContent=item.name;
+  $('detail').textContent=(item.stage?'歌词舞台':'动态背景')+' · '+item.detail;
+  $('number').textContent=item.group+'　'+two(position)+' / '+String(subset.length).padStart(2,'0');
+  $('copyName').textContent='复制场景名';
+  for(const id of ['previousScene','followingScene'])$(id).hidden=subset.length<2;
+  if(!study.open)study.showModal();
+  if(study.scrollTop)study.scrollTop=0;
+  if(!calm.matches){
+    image.getAnimations().forEach(a=>a.cancel());
+    image.animate([{opacity:.45},{opacity:1}],{duration:280,easing:'ease-out'});
+  }
+}
+function selectGroup(group){
+  subset=scenes.filter(s=>group==='全部'||s.group===group);
+  $('sceneTotal').textContent=String(subset.length).padStart(2,'0');
+  for(const b of $('filters').children)b.setAttribute('aria-pressed',String(b.textContent===group));
+  $('tiles').replaceChildren(...subset.map(item=>{
+    const {name,detail,src,group,stage}=item;
+    if(cardCache.has(item))return cardCache.get(item);
+    const b=document.createElement('button'),img=document.createElement('img');
+    img.loading='lazy';img.src=src;img.alt='';img.draggable=false;
+    const label=document.createElement('strong'),info=document.createElement('small');
+    label.textContent=name;
+    info.textContent=(stage?'歌词舞台':group)+' · '+detail;
+    b.append(img,label,info);b.onclick=()=>inspectScene(subset.indexOf(item));
+    cardCache.set(item,b);
+    return b;
+  }));
+  collection.scrollTop=0;
+}
+function openShelf(){
+  if(!subset.length){
+    for(const group of new Set(['全部',...scenes.map(s=>s.group)])){
+      const b=document.createElement('button');b.textContent=group;
+      b.onclick=()=>selectGroup(group);$('filters').append(b);
+    }
+    selectGroup('全部');
+  }
+  $('browse').focus({preventScroll:true});collection.showModal();
+}
+$('browse').onclick=openShelf;
+$('exitCollection').onclick=()=>collection.close();
+collection.addEventListener('close',()=>$('browse').focus({preventScroll:true}));
+// Browsers can defer 'close' for a frame. Restore focus before the next key.
+function leaveScene(){
+  if(!study.open)return;
+  study.close();
+  drag=null;
+  const target=$('tiles').children[position];
+  if(!collection.open||!target)return;
+  target.focus({preventScroll:true});
+  const rect=target.getBoundingClientRect();
+  if(rect.top<collection.querySelector('.shelf').getBoundingClientRect().bottom||rect.bottom>innerHeight)
+    target.scrollIntoView({block:'center'});
+}
+$('backToGrid').onclick=leaveScene;
+study.addEventListener('cancel',e=>{e.preventDefault();leaveScene();});
+$('copyName').onclick=async()=>{
+  const name=$('sceneName').textContent;
+  try{
+    await navigator.clipboard.writeText(name);
+    if($('sceneName').textContent===name)$('copyName').textContent='已复制';
+  }catch{
+    if(!study.open||$('sceneName').textContent!==name)return;
+    $('sceneName').focus();
+    const range=document.createRange();range.selectNodeContents($('sceneName'));
+    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    $('copyName').textContent='已选中，请复制';
+  }
+};
+$('previousScene').onclick=()=>inspectScene(position-1);
+$('followingScene').onclick=()=>inspectScene(position+1);
+$('landscape').draggable=false;
+$('landscape').onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);
+};
+$('landscape').onpointercancel=()=>drag=null;
+$('landscape').onpointerup=e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag=null;
+  if(Math.hypot(dx,dy)<9)leaveScene();
+  else if(Math.abs(dx)>36&&Math.abs(dx)>1.2*Math.abs(dy)&&subset.length>1)inspectScene(position+(dx<0?1:-1));
+};
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+  if(collection.open){
+    if(e.key==='Escape'){
+      e.preventDefault();if(study.open)leaveScene();else collection.close();return;
+    }
+    if(study.open&&subset.length>1&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();inspectScene(position+(e.key==='ArrowRight'?1:-1));
+    }
+    return;
+  }
+  if(e.key==='Escape'){
+    if($('viewer').open){e.preventDefault();closeViewer();}
+    else hint(0,false);
+    return;
+  }
+  if(viewer.open&&pan.classList.contains('original')){
+    const step={ArrowLeft:[-70,0],ArrowRight:[70,0],ArrowUp:[0,-60],ArrowDown:[0,60]}[e.key];
+    if(step){e.preventDefault();pan.scrollBy(...step);}
+    return;
+  }
+  if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+  e.preventDefault();go(page+(e.key==='ArrowRight'?1:-1));
+  if($('chapters').contains(document.activeElement))$('chapters').children[page].focus({preventScroll:true});
+});
+go(0);
+if(location.hash==='#scenes')openShelf();
+</script>
+</body>
+</html>

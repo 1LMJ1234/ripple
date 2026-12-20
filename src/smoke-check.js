@@ -14,15 +14,15 @@ exports.run = async () => {
   new vm.Script(fs.readFileSync(path.join(__dirname, 'library-order.js'), 'utf8'), { filename: 'library-order.js' });
   assert.deepEqual(require('./library-order').normalize({ key: 'invalid', direction: 'desc' }), { key: 'default', direction: 'asc' });
   checks.push('library-order.js: packaged source parses and malformed preference recovers');
-  for (const file of ['ui-motion.js', 'ui-navigation.js','scene-cinema.js','reed-meadow.js']) {
+  for (const file of ['ui-motion.js', 'ui-navigation.js','scene-cinema.js','browse-player.js','spectrum-line.js','reed-batch.js','reed-meadow.js']) {
     new vm.Script(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
     checks.push(`${file}: packaged source parses`);
   }
   const tools = require('./listening-tools');
   const materials = require('./scene-materials');
-  assert.equal(Object.keys(materials.profiles).length, 22);
+  assert.equal(Object.keys(materials.profiles).length, 25);
   assert.ok(['echo','museum','noir','abyss','refraction','iridescence'].every(id => !materials.profile(id)));
-  checks.push('all 22 retained scene materials load and retired entries remain absent');
+  checks.push('all 25 scene materials load and retired entries remain absent');
   assert.equal(tools.validSegment(1, 2, 10), true);
   assert.equal(tools.validSegment(2, 1, 10), false);
   checks.push('packaged listening tools validate segments');

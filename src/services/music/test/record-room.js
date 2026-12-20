@@ -38,6 +38,25 @@ async function main(){
   assert.deepEqual(cacheReads,['rack:qq:C:same']);assert.equal(context.state.tracks.length,1);assert.match(get('#rackStatus').textContent,/没有本机快照/);
   context.navigator.onLine=true;const leaving=remote().fire('click');context.RecordRoom.leave();responses[2]({tracks:[{id:'C-late',title:'Late hidden reply'}]});await leaving;
   assert.equal(context.state.tracks.length,1);assert.equal(context.RecordRoom.inspect().pendingTimers,0);
+  // A title can find the whole record. Keep existing queue entries and reject
+  // an insert atomically if all eligible tracks will not fit.
+  const first={id:'first',title:'遇见',artist:'歌手',album:'唱片'},second={...first,id:'second',title:'夜雨１２'},third={...first,id:'third',sourceUnavailable:true};
+  context.state.tracks=[first,second,third];context.state.current=0;
+  const slot={trackId:'first',queueEntryId:'old'};
+  context.state.playQueue=[slot];context.MAX_PLAY_QUEUE_TRACKS=1;
+  context.replacePlayQueue=items=>{context.state.playQueue=items;};
+  get('#rackFilter').fire('change',{target:{value:'albums'}});
+  get('#rackSearch').fire('input',{target:{value:'歌手  夜雨12'}});
+  assert.equal(get('#recordShelf').children.length,1);
+  await get('#recordShelf').children[0].fire('click');
+  assert(get('#recordTracks').children[1].classes.has('rack-match'));
+  get('#recordNext').fire('click');
+  assert.equal(context.state.playQueue.length,1);assert.equal(context.state.playQueue[0],slot);
+  assert.match(get('#pickedStatus').textContent,/剩余位置不够/);
+  context.MAX_PLAY_QUEUE_TRACKS=2;get('#recordNext').fire('click');
+  assert.equal(context.state.playQueue.length,2);assert.equal(context.state.playQueue[0],'second');
+  assert.equal(context.state.playQueue[1],slot);assert.equal(context.state.current,0);
+  assert.match(get('#rackStatus').textContent,/1 首排在待播队列开头/);
   console.log('[PASS] Record rack ignores late account and hidden-view replies; private snapshots are scoped to the verified account identity');
 }
 module.exports=main;

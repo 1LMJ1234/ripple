@@ -1,5 +1,5 @@
 #soundLab { width:min(1100px,calc(100vw - 32px)); height:min(850px,calc(100vh - var(--ui-header-height) - 20px)); max-width:none; margin:auto; padding:0; border:1px solid var(--border-subtle); border-radius:24px; color:var(--text-primary); background:var(--bg-surface); box-shadow:var(--surface-shadow); overflow:hidden; }
-#soundLab[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }#soundLab::backdrop { background:rgba(var(--ink-rgb),.5); }#soundLab [hidden] { display:none!important; }
+#soundLab[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }#soundLab [hidden] { display:none!important; }
 #soundLab > header { display:flex; align-items:center; gap:12px; padding:22px 28px; border-bottom:1px solid var(--border-subtle); }#soundLab header > div { flex:1; }#soundLab small { font-size:10px; letter-spacing:.18em; color:var(--accent); }#soundLab h2 { margin:6px 0 0; font-size:24px; font-weight:500; }
 #soundLab button,#soundLab select { min-height:40px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-raised); color:var(--text-primary); padding:9px 13px; font:inherit; font-size:12px; cursor:pointer; }#soundLab button:hover { border-color:var(--accent); background:var(--state-hover); }#soundLab button:disabled { opacity:.45; cursor:wait; }#soundLab :is(button,input,select,summary):focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .sound-lab-body { display:grid; grid-template-columns:190px minmax(0,1fr); min-height:0; }.sound-lab-body > nav { display:flex; flex-direction:column; gap:9px; padding:24px 14px; border-right:1px solid var(--border-subtle); }.sound-lab-body > main { min-height:0; overflow:auto; padding:24px 32px; scrollbar-gutter:stable; }#soundLab [aria-selected=true],#soundLabToggle[aria-pressed=true] { background:var(--state-selected,var(--state-hover)); border-color:var(--accent); }
@@ -42,3 +42,436 @@
 .sound-track-memory { margin-top:22px; padding-top:10px; border-top:1px solid var(--border-subtle); }
 #soundTrackName { display:block; overflow-wrap:anywhere; font-size:13px; font-weight:500; }
 @media(max-width:850px) { #soundLab > header { flex-wrap:wrap; }#soundLab > header > div { flex-basis:100%; }#soundLab #soundMemoryStatus:not(:empty) { padding:8px 18px; } }
+
+/* Keep the spatial display in the foreground without blurring the controls. */
+#soundLab {
+  --field-accent:color-mix(in srgb,var(--accent) 84%,var(--text-primary));
+  --field-light:color-mix(in srgb,var(--accent) 11%,transparent);
+  --field-bright:color-mix(in srgb,var(--accent) 23%,transparent);
+  --sound-caption:color-mix(in srgb,var(--text-secondary) 78%,var(--text-primary));
+  background:radial-gradient(72% 80% at 80% -30%,var(--field-light),transparent),var(--bg-surface);
+}
+
+#soundLab .sound-spatial-room{
+  --space-tint:var(--lab-glow);
+  color:var(--field-accent);
+  background:radial-gradient(34% 86% at var(--field-x,50%) var(--field-y,50%),var(--lab-bright),transparent),
+    radial-gradient(49% 80% at 0% 50%,var(--lab-soft),transparent),
+    radial-gradient(49% 80% at 100% 56%,var(--lab-soft),transparent),var(--lab-recess);
+  border-color:var(--lab-rule);
+  box-shadow:inset 0 2px 10px #0001,inset 0 0 0 1px var(--lab-rule),0 1px #ffffff16;
+}
+#soundLab .sound-spatial-room:is([data-space=natural],[data-space=stage],[data-space=cinema]){--space-tint:var(--lab-glow)}
+#soundLab .sound-spatial-room.is-active::before{
+  background:radial-gradient(50% 12% at var(--field-x) 0%,var(--lab-bright),transparent),
+   radial-gradient(12% 66% at 0 var(--field-y),var(--lab-bright),transparent),
+   radial-gradient(12% 66% at 100% calc(100% - var(--field-y)),var(--lab-bright),transparent);
+}
+#soundLab .sound-field text{stroke:var(--lab-recess);stroke-width:3.5px}
+#soundLab .sound-field [data-sound-value]{fill:color-mix(in srgb,var(--lab-glow) 32%,var(--text-primary))}
+#soundLab .sound-channel-waves{opacity:.92}
+#soundLab .sound-spatial-room:not(.is-active) .sound-channel-waves{opacity:.19}
+#soundLab .sound-room-choices [data-room]{--hue:var(--room-color);
+  background:radial-gradient(73% 133% at 12% 5%,color-mix(in srgb,var(--hue) 9%,transparent),transparent),#ffffff05;
+  border-color:var(--lab-rule)}
+#soundLab .sound-room-choices [data-room][aria-pressed=true]{
+  background:radial-gradient(46% 127% at 27% 84%,color-mix(in srgb,var(--hue) 21%,transparent),transparent),
+    linear-gradient(120deg,color-mix(in srgb,var(--hue) 14%,transparent),transparent);
+  border-color:color-mix(in srgb,var(--hue) 63%,transparent);
+  box-shadow:inset 0 1px 0 #fff3,inset 0 -4px 14px var(--lab-wash),0 6px 18px -10px var(--lab-soft)
+}
+#soundLab .sound-room-choices button:hover{background-color:color-mix(in srgb,var(--hue) 7%,transparent);border-color:var(--hue)}
+#soundLab .sound-room-choices b {font-size:16px;font-weight:550}
+#soundLab .sound-room-choices small {font-size:12.5px}
+#soundLab .sound-device-pills,#soundLab .sound-auditions button{background:color-mix(in srgb,var(--text-primary) 4%,transparent)}
+#soundLab .sound-auditions button:enabled:hover{border-color:var(--field-accent);background:var(--lab-soft)}
+#soundLab .sound-auditions button:enabled:active{background:var(--lab-bright)}
+#soundLab .sound-auditions button:enabled[data-audible]{
+  background:linear-gradient(125deg,var(--lab-bright),var(--lab-soft));
+  box-shadow:inset 0 1px 1px #fff2,0 1px 16px var(--lab-soft);
+  color:var(--text-primary);border-color:var(--field-accent);
+}
+.sound-audition-trail{pointer-events:none}
+.sound-audition-trail ellipse{transform-box:fill-box;transform-origin:center}
+.sound-audition-trail path{filter:drop-shadow(0 0 3px currentColor)}
+#soundLab .sound-signal{background:linear-gradient(106deg,var(--lab-soft),var(--lab-wash));border-color:var(--lab-rule)}
+html[data-theme] body #soundLab .sound-lab-body :is(label,output){font-size:13px}
+html[data-theme] body #soundLab .sound-lab-body .sound-slider label{font-size:14px}
+#soundLab .sound-presets .sound-preset-mark{max-width:44%}
+#soundLab .sound-presets button[aria-pressed=true]{border-color:color-mix(in srgb,var(--tint) 70%,var(--text-primary))}
+#soundLab .sound-presets button[aria-pressed=true] .sound-preset-number{color:var(--field-accent)}
+#soundLab :is(.sound-field,.sound-room-choices,.sound-presets) svg {overflow:visible}
+#soundLab[open] {animation:sound-entrance .38s cubic-bezier(.15,.86,.2,1) both}
+#soundLab::backdrop {background:linear-gradient(145deg,rgb(17 22 27/.52),rgb(5 10 14/.76))}
+#soundLab>header {padding:16px 24px}
+#soundLab h2 {font-size:21px;font-weight:600;margin-top:2px}
+#soundLab h3 {font:550 23px/1.4 "Microsoft YaHei UI",sans-serif;letter-spacing:.01em}
+#soundLab .sound-page-heading h3 {margin-top:2px}
+#soundLab .sound-lab-body>main {padding:18px 26px 26px;scroll-padding:12px}
+#soundLab .sound-lab-body>nav {padding:20px 12px;background:linear-gradient(155deg,var(--field-light),transparent 76%)}
+#soundLab .sound-lab-body>nav button {font-size:13px}
+#soundLab button {transition:background-color .2s,border-color .25s,transform .3s cubic-bezier(.2,.8,.2,1)}
+#soundLab button:enabled:active {transform:scale(.965)}
+#soundLab button:disabled {cursor:default}
+#soundLab p,#soundLab .sound-help,#soundLab .sound-slider small {font-size:13px;line-height:1.55;color:var(--sound-caption)}
+.sound-output-strip {display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:13px 0}
+.sound-device-pills {display:flex;align-items:center;padding:3px;gap:2px;border-radius:22px;box-shadow:inset 0 0 0 1px var(--border-subtle);background:var(--bg-raised)}
+#soundLab .sound-device-pills button {display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border-color:transparent;border-radius:22px;padding:6px 14px;font-size:13px;min-height:34px}
+#soundLab .sound-device-pills button[aria-pressed=true] {color:var(--text-primary);background:var(--field-bright);border-color:var(--field-bright);box-shadow:inset 0 1px 1px #ffffff45,0 2px 6px #0001}
+#soundLab .sound-device-pills button:hover {background-color:var(--field-light)}
+#soundLab .sound-device-pills svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+#soundGraphNote {flex:1 1 240px;margin:0;padding:0}
+#soundLab .sound-switch input {appearance:none;width:40px;height:24px;position:relative;flex:none;border:1px solid var(--border-subtle);border-radius:15px;background:color-mix(in srgb,var(--text-primary) 23%,transparent);cursor:pointer}
+#soundLab .sound-switch input::after {content:"";display:block;position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:transform .33s cubic-bezier(.17,.95,.17,1.2)}
+#soundLab .sound-switch input:checked {background:var(--field-accent)}
+#soundLab .sound-switch input:checked::after {transform:translateX(16px)}
+.sound-spatial-room {position:relative;border-radius:24px;overflow:hidden;color:var(--field-accent);border:1px solid var(--border-subtle);background:
+ radial-gradient(46% 82% at var(--field-x,50%) var(--field-y,50%),var(--field-bright),transparent),
+ radial-gradient(50% 48% at 95% 112%,var(--field-light),transparent),linear-gradient(145deg,var(--bg-raised),transparent);
+ box-shadow:inset 0 1px 1px #ffffff18;isolation:isolate}
+#soundLab .sound-field {display:block;margin:0 auto;max-height:clamp(198px,32vh,295px);overflow:visible;user-select:none}
+#soundLab .sound-field>ellipse {stroke:currentColor;stroke-dasharray:2 6;stroke-opacity:.46}
+.sound-spatial-room.is-active .sound-field {cursor:crosshair;touch-action:none}
+.sound-spatial-room.is-dragging .sound-field {cursor:grabbing}
+.sound-field .sound-orbits {fill:none;stroke-width:1.2}
+.sound-field .sound-spokes {stroke:currentColor;stroke-width:1}
+.sound-field .sound-spokes circle {fill:currentColor;stroke-width:0}
+.sound-field [data-sound-meter] circle {transform-origin:center;transform-box:fill-box;fill:url(#soundOrb);stroke:currentColor;stroke-width:1.6}
+#soundLab .sound-field .sound-listener {fill:url(#soundOrb);stroke:var(--field-accent)}
+#soundLab .sound-field #soundListenerHeading {fill:none;stroke:var(--text-primary);stroke-linecap:round;stroke-linejoin:round;stroke-width:3;filter:drop-shadow(0 1px 1px var(--bg-raised))}
+.sound-field text {font-size:17px;font-weight:600;paint-order:stroke;stroke-width:3px;stroke:var(--bg-raised);stroke-linejoin:round}
+.sound-field [data-sound-value] {font-size:15.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.sound-drag-note {position:absolute;bottom:12px;right:16px;font-size:12px;color:var(--sound-caption);font-variant-numeric:tabular-nums;pointer-events:none}
+.sound-spatial-room.is-dragging .sound-drag-note {color:var(--text-primary);font-weight:600;font-size:13px}
+.sound-spatial-room:not(.is-active) .sound-drag-note {display:none}
+.sound-auditions {margin:12px 0 8px}
+#soundLab .sound-auditions button {gap:6px;flex-direction:row;justify-content:center;min-height:36px}
+#soundLab .sound-auditions :is(span,b) {font-size:13px}
+#soundLab .sound-auditions span {color:var(--sound-caption)}
+#soundLab .sound-auditions b {color:var(--field-accent);font-weight:600}
+#soundLab #soundAuditionStatus {margin:6px 0 12px}
+.sound-signal {display:grid;grid-template-columns:1fr .85fr .95fr 1.65fr;border:1px solid var(--border-subtle);border-radius:16px;background:var(--field-light);padding:14px 6px}
+.sound-signal>div {display:grid;gap:4px;padding:0 14px;border-left:1px solid var(--border-subtle)}
+.sound-signal>div:first-child {border-left:0}
+.sound-signal span {font-size:12px;color:var(--sound-caption)}
+.sound-signal b {font-size:13px;font-variant-numeric:tabular-nums;font-weight:550}
+#soundLab .sound-control-grid legend {font-size:15px;color:var(--text-primary);font-weight:600}
+#soundLab .sound-presets button {overflow:hidden;position:relative;background:radial-gradient(70% 120% at 100% 0,var(--field-light),transparent),var(--bg-raised)}
+#soundLab .sound-presets button[aria-pressed=true] {background:linear-gradient(135deg,var(--field-bright),var(--field-light));border-color:var(--field-accent)}
+#soundLab .sound-presets button strong {font-size:16px;font-weight:550}
+#soundLab .sound-presets button>span:not(.sound-preset-number) {font-size:13px;color:var(--sound-caption)}
+/* Keep hit targets stable from the first visible frame. Only the non-interactive light expands. */
+@keyframes sound-entrance {from {opacity:.1;transform:translateY(3px) scale(.992)}to {opacity:1;transform:none}}
+@keyframes sound-iris {from {opacity:.05;transform:scale(.6,.34)}to {opacity:1;transform:none}}
+body:not(.comfort-motion) #soundLab[open] .sound-channel-waves {animation:sound-iris .64s cubic-bezier(.16,.82,.18,1) both;transform-origin:center}
+body.comfort-motion #soundLab[open],body.comfort-motion #soundLab [aria-pressed="true"] i b {animation:none!important}
+@media(prefers-reduced-motion:reduce){#soundLab[open] .sound-channel-waves {animation:none!important}}
+@media(max-width:950px){.sound-signal>div{padding:0 8px}}
+@media(max-width:850px){
+ #soundLab>header {flex-wrap:nowrap;padding:11px 15px}
+ #soundLab>header>div {flex-basis:auto}
+ #soundLab>header small {display:none}
+ #soundLab .sound-lab-body>nav {padding:8px 14px}
+ #soundLab .sound-lab-body>main {padding:14px 16px}
+ #soundLab .sound-field {max-height:215px}
+ .sound-field text {font-size:18px}
+ .sound-field [data-sound-value] {font-size:17px}
+}
+@media(max-width:620px){
+ #soundLab>header{flex-wrap:wrap}#soundLab>header>div{flex-basis:100%}
+ .sound-signal{grid-template-columns:1fr 1fr;row-gap:8px}
+ .sound-signal>div:nth-child(3){border:0}
+}
+@media(prefers-reduced-motion:reduce){#soundLab[open],#soundLab button,#soundLab .sound-switch input::after {animation:none;transition:none}}
+
+
+#soundLab #soundLabTitle {font-size:20px;line-height:1.35;font-weight:550}
+#soundLab .sound-spatial-room {
+ --space-tint:color-mix(in srgb,#4783c5 60%,var(--accent));
+ --space-ink:color-mix(in srgb,var(--space-tint) 59%,var(--text-primary));
+ container-type:inline-size;
+ background:
+ radial-gradient(34% 76% at var(--field-x,50%) var(--field-y,50%),var(--field-bright),transparent),
+ radial-gradient(44% 115% at 6% 76%,color-mix(in srgb,var(--space-tint) 16%,transparent),transparent),
+ radial-gradient(46% 158% at 108% 32%,var(--field-bright),transparent),
+ linear-gradient(145deg,var(--bg-raised),transparent);
+ box-shadow:inset 0 1px 1px #ffffff45,inset 0 -1px 4px #0927360a
+}
+/* Glass edge reflections follow the two axes without filtering the labels. */
+.sound-spatial-room.is-active::before,.sound-spatial-room.is-active::after {
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+}
+.sound-spatial-room.is-active::before {
+ z-index:-1;
+ background:
+ radial-gradient(23% 25% at var(--field-x) 0%,color-mix(in srgb,var(--accent) 24%,transparent),transparent),
+ radial-gradient(14% 52% at 0% var(--field-y),color-mix(in srgb,var(--space-tint) 25%,transparent),transparent),
+ radial-gradient(14% 52% at 100% calc(100% - var(--field-y)),color-mix(in srgb,var(--space-tint) 18%,transparent),transparent);
+}
+.sound-spatial-room.is-active::after {
+ padding:1.5px;
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+ mask-composite:exclude;
+ background:
+ radial-gradient(29% 36% at var(--field-x) 0%,var(--field-accent),transparent),
+ radial-gradient(25% 30% at calc(100% - var(--field-x)) 100%,var(--space-tint),transparent),
+ radial-gradient(15% 48% at 0% var(--field-y),var(--space-ink),transparent),
+ radial-gradient(15% 48% at 100% calc(100% - var(--field-y)),var(--space-ink),transparent);
+}
+@container (max-width:680px) {
+ .sound-spatial-room:not(.is-dragging) .sound-drag-note {display:none}
+ .sound-spatial-room.is-dragging .sound-drag-note {top:12px;bottom:auto;white-space:pre;text-align:right;font-size:12px;line-height:1.5}
+}
+#soundLab .sound-spatial-room[data-device=headphones],#soundLab .sound-spatial-room[data-device=bluetooth] {--space-tint:color-mix(in srgb,#149caa 77%,var(--accent))}
+#soundLab .sound-spatial-room[data-device=speakers] {--space-tint:color-mix(in srgb,#c67948 63%,var(--accent))}
+#soundLab .sound-spatial-room.is-active .sound-listener {filter:drop-shadow(0 4px 5px color-mix(in srgb,var(--space-tint) 42%,transparent))}
+#soundLab .sound-spatial-room.is-active .sound-field [data-sound-meter] circle {color:var(--space-ink);stroke-width:2}
+#soundLab .sound-spatial-room.is-active .sound-field [data-sound-meter="1"] circle {color:var(--field-accent);stroke-width:2.5}
+.sound-channel-waves {color:var(--space-tint);pointer-events:none;fill:none;stroke-linejoin:round}
+.sound-spatial-room:not(.is-active) .sound-channel-waves {opacity:.28}
+#soundLab .sound-presets button {isolation:isolate;border-radius:18px;padding-block:15px;gap:6px;background:radial-gradient(80% 160% at 104% -25%,color-mix(in srgb,var(--tint) 18%,transparent),transparent),var(--bg-raised)}
+#soundLab .sound-presets button[aria-pressed=true] {background:linear-gradient(135deg,var(--field-light),color-mix(in srgb,var(--tint) 20%,transparent));border-color:var(--field-accent)}
+#soundLab .sound-presets button[aria-pressed=true] .sound-preset-number::after {content:"";display:inline-block;width:10px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg);vertical-align:3px;margin-left:9px}
+#soundLab .sound-presets button:hover {border-color:var(--tint)}
+.sound-preset-mark {position:absolute;width:47%;right:4%;top:4px;max-height:53px;stroke:var(--tint);fill:none;pointer-events:none;transition:transform .38s cubic-bezier(.16,.83,.26,1);z-index:-1}
+#soundLab .sound-presets button:hover .sound-preset-mark {transform:scale(1.08) translateX(-3%)}
+@media(min-width:1020px){.sound-presets{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.sound-preset-mark{transition:none}}
+
+
+#soundLab #soundReference {display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative;overflow:hidden;isolation:isolate;white-space:nowrap;}
+#soundLab #soundReference i{height:18px;display:inline-flex;align-items:center;gap:2px;color:var(--accent);}
+#soundReference i b {width:2px;display:block;border-radius:3px;height:6px;background:currentColor;transform-origin:center;}
+#soundReference i b:nth-child(2){height:12px;animation-delay:-.22s!important;}
+#soundReference i b:nth-child(3){height:16px;animation-delay:-.44s!important;}
+#soundReference i b:nth-child(4){height:10px;animation-delay:-.61s!important;}
+#soundReference i b:nth-child(5){height:7px;animation-delay:-.33s!important;}
+#soundReference:before{content:"";position:absolute;z-index:-1;background:rgba(var(--accent-rgb),.15);inset:0 auto 0 0;width:var(--audition-progress,0%);transition:width .26s linear;}
+@keyframes reference-voice {from{transform:scaleY(.46);}to{transform:scaleY(1.08);}}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.comfort-motion,.reduced-motion) #soundReference[aria-pressed=true] i b{animation:reference-voice .52s ease-in-out alternate infinite;}
+}
+@media(max-width:895px){
+ #soundLab>header {gap:8px;}
+ #soundLab>header>button {padding-inline:10px;font-size:12px;white-space:nowrap;}
+}
+
+/* Three acoustic spaces. The same shape appears around the listening point. */
+.sound-room-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px;container-type:inline-size}
+#soundLab .sound-room-choices button {
+ --hue:color-mix(in srgb,var(--accent) 38%,#49b7bd);
+ display:flex;align-items:center;justify-content:center;gap:clamp(6px,2cqw,23px);
+ min-width:0;min-height:60px;padding:7px 10px;border-radius:16px;text-align:start;
+ background:radial-gradient(65% 170% at 10% 10%,color-mix(in srgb,var(--hue) 12%,transparent),transparent),var(--bg-raised);
+}
+#soundLab .sound-room-choices [data-room=stage]{--hue:color-mix(in srgb,var(--accent) 65%,#dd875e)}
+#soundLab .sound-room-choices [data-room=cinema]{--hue:color-mix(in srgb,var(--accent) 18%,#a782ee)}
+#soundLab .sound-room-choices button[aria-pressed=true] {
+ background:radial-gradient(62% 143% at 24% 10%,color-mix(in srgb,var(--hue) 26%,transparent),transparent),
+ linear-gradient(119deg,color-mix(in srgb,var(--hue) 13%,transparent),var(--bg-raised));
+ box-shadow:inset 0 1px 0 #ffffff30,0 4px 9px #0001;
+ border-color:color-mix(in srgb,var(--hue) 73%,var(--text-primary));
+}
+#soundLab .sound-room-choices button:hover {border-color:var(--hue)}
+#soundLab .sound-room-choices button:disabled {opacity:.5}
+.sound-room-choices span {display:grid;gap:2px}
+#soundLab .sound-room-choices b {font-size:15px;font-weight:600;color:var(--text-primary);line-height:1.35}
+#soundLab .sound-room-choices small {color:var(--sound-caption);font-size:12px;letter-spacing:0;line-height:1.35}
+.sound-room-choices svg {width:clamp(40px,8cqw,68px);height:44px;color:color-mix(in srgb,var(--hue) 80%,var(--text-primary));stroke:currentColor;stroke-width:1.1}
+.sound-room-choices circle {fill:currentColor}
+.sound-room-choices [aria-pressed=true] svg {filter:drop-shadow(0 0 6px var(--hue))}
+#soundLab .sound-spatial-room[data-space=stage] {--space-tint:color-mix(in srgb,#de8450 60%,var(--accent))}
+#soundLab .sound-spatial-room[data-space=cinema] {--space-tint:color-mix(in srgb,#9e7def 80%,var(--accent))}
+@container (max-width:610px) {
+ #soundLab .sound-room-choices small {display:none}
+ #soundLab .sound-room-choices button {min-height:46px;padding:3px 6px}
+ .sound-room-choices svg {height:36px}
+}
+@media (prefers-reduced-motion:no-preference) {
+ body:not(.comfort-motion,.reduced-motion) .sound-room-choices button[aria-pressed=true] svg {animation:room-open .5s cubic-bezier(.17,.73,.25,1)}
+}
+@keyframes room-open {from{opacity:.5;transform:scale(.84,.65)}64%{transform:scale(1.07,1.04)}to{opacity:1;transform:none}}
+
+/* The instrument and the quick picker share the same three colours. The
+   power switch stays independent of the selected room and the user's EQ. */
+@property --lab-glow {syntax:"<color>";inherits:true;initial-value:#62c7c3}
+:root {
+  --space-natural:#72e0ce; --space-stage:#ffba76; --space-cinema:#b9a2ff;
+}
+:root[data-theme=light] {
+  --space-natural:#09786f; --space-stage:#9c501c; --space-cinema:#7043b6;
+}
+:is(#soundLab,#dailyRooms,#playerView) [data-space=natural],
+:is(#soundLab,#dailyRooms) :is([data-space-choice=natural],[data-room=natural]),
+#playerView #dailySound[data-space=natural],#soundLab[data-space=natural]{--room-color:var(--space-natural)}
+:is(#soundLab,#dailyRooms,#playerView) [data-space=stage],
+:is(#soundLab,#dailyRooms) :is([data-space-choice=stage],[data-room=stage]),
+#playerView #dailySound[data-space=stage],#soundLab[data-space=stage]{--room-color:var(--space-stage)}
+:is(#soundLab,#dailyRooms,#playerView) [data-space=cinema],
+:is(#soundLab,#dailyRooms) :is([data-space-choice=cinema],[data-room=cinema]),
+#playerView #dailySound[data-space=cinema],#soundLab[data-space=cinema]{--room-color:var(--space-cinema)}
+#soundLab {
+  --lab-glow:var(--room-color,var(--accent));
+  --lab-base:color-mix(in srgb,#101a24 46%,var(--bg-surface));
+  --lab-recess:color-mix(in srgb,#061222 69%,var(--bg-surface));
+  --lab-soft:color-mix(in srgb,var(--lab-glow) 10%,transparent);
+  --lab-bright:color-mix(in srgb,var(--lab-glow) 22%,transparent);
+  --lab-rule:color-mix(in srgb,var(--text-primary) 11%,transparent);
+  --lab-wash:color-mix(in srgb,var(--lab-glow) 7%,transparent);
+  --field-accent:color-mix(in srgb,var(--text-primary) 14%,var(--lab-glow));
+  --field-bright:var(--lab-bright);--field-light:var(--lab-soft);
+  background:radial-gradient(79% 56% at 100% -7%,var(--lab-soft),transparent),
+    radial-gradient(46% 67% at -5% 106%,var(--lab-soft),transparent),var(--lab-base);
+  border-radius:26px;border-color:var(--lab-rule);
+  box-shadow:inset 0 1px 0 #ffffff32,0 22px 68px -12px #01081570,0 6px 18px #04111c14;
+}
+:root[data-theme=light] #soundLab{
+  --lab-base:color-mix(in srgb,#f8fbff 45%,var(--bg-surface));
+  --lab-recess:color-mix(in srgb,#f8fbff 73%,var(--bg-surface));
+  --lab-bright:color-mix(in srgb,var(--lab-glow) 16%,transparent);
+  box-shadow:inset 0 1px 0 #fff,0 26px 86px -14px #02214250,0 5px 24px #0824460a
+}
+#soundLab::backdrop{background:linear-gradient(145deg,#0813217a,#060b14ad)}
+#soundLab>header{background:linear-gradient(115deg,#ffffff05,transparent);
+  border-color:var(--lab-rule);gap:10px}
+#soundLab>header>div small,#soundLab .sound-page-heading small{color:var(--field-accent);font-size:10.5px;letter-spacing:.18em;font-weight:550}
+html[data-theme] body #soundLab #soundLabTitle{font-size:21px;letter-spacing:.02em}
+html[data-theme] body #soundLab>header>button,
+html[data-theme] body #soundLab .sound-lab-body button {font-size:13px}
+html[data-theme] body #soundLab>header>button{border-radius:22px;background:color-mix(in srgb,var(--text-primary) 3%,transparent);
+  border-color:var(--lab-rule);min-height:37px;white-space:nowrap;padding-inline:15px}
+html[data-theme] body #soundLab>header>button:is(:hover,:focus-visible){background-color:var(--lab-soft);border-color:var(--field-accent)}
+html[data-theme] body #soundLab #soundLabClose{font-size:22px;font-weight:400;width:37px;height:37px;line-height:1;padding:0}
+html[data-theme] body #soundLab #soundLabToggle[aria-pressed=true]{
+  background:linear-gradient(115deg,var(--lab-bright),var(--lab-soft));
+  border-color:color-mix(in srgb,var(--lab-glow) 46%,transparent);
+  box-shadow:inset 0 1px 0 #ffffff29
+}
+#soundLab #soundLabToggle::before{
+  content:'';display:inline-block;width:6px;height:6px;margin:0 8px 2px 0;border-radius:50%;background:var(--text-secondary)
+}
+#soundLab #soundLabToggle[aria-pressed=true]::before{background:var(--field-accent);box-shadow:0 0 10px var(--lab-glow)}
+#soundLab .sound-lab-body>nav{background:linear-gradient(171deg,var(--lab-wash),transparent 48%,var(--lab-soft));
+  border-color:var(--lab-rule);min-height:0;min-width:0;gap:6px}
+html[data-theme] body #soundLab [data-sound-tab]{
+  display:flex;align-items:center;gap:11px;justify-content:flex-start;padding:10px 12px;
+  border-color:transparent;color:var(--sound-caption);background:none;font-size:14px;
+  font-weight:500;min-height:44px;border-radius:15px;line-height:1.45
+}
+#soundLab [data-sound-tab] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round}
+html[data-theme] body #soundLab [data-sound-tab][aria-selected=true]{
+  background:linear-gradient(133deg,var(--lab-bright),var(--lab-wash));color:var(--text-primary);
+  box-shadow:inset 0 1px 0 #fff2;border-color:color-mix(in srgb,var(--lab-glow) 28%,transparent)
+}
+#soundLab [data-sound-tab][aria-selected=true] svg{color:var(--field-accent)}
+html[data-theme] body #soundLab [data-sound-tab]:hover{background-color:var(--lab-wash);color:var(--text-primary)}
+#soundLab .sound-now {margin: auto 0 0;padding:12px 8px 1px;min-width:0;line-height:1.4}
+.sound-now>span{position:relative;display:block;width:112px;height:112px;margin:0 0 16px;isolation:isolate}
+.sound-now img{display:block;position:relative;width:100%;height:100%;border-radius:15px;object-fit:cover;object-position:71% 50%;
+  box-shadow:0 11px 24px -9px #020b1963,0 0 23px var(--lab-soft)}
+.sound-now>span::before{content:"";position:absolute;inset:4px 0 4px 39px;width:104px;border-radius:50%;
+  background:repeating-radial-gradient(#1519257a 0 1px,transparent 1px 3px),
+    conic-gradient(#121921,var(--lab-glow) 14%,#10141b 28%,#323947 38%,#0c1015 57%,#536171 70%,#10161d 95%);
+  box-shadow:inset 0 0 0 2px #03081269,0 5px 13px #0003;z-index:-1}
+.sound-now>span::after{content:"";position:absolute;inset:0;border-radius:15px;
+  box-shadow:inset 0 0 0 1px #ffffff29,inset 0 1px #fff4;
+  background:linear-gradient(120deg,#fff1,transparent 52%)}
+#soundLab .sound-now :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#soundLab .sound-now strong{font-size:14px;line-height:1.6;color:var(--text-primary);font-weight:560}
+#soundLab .sound-now small{font-size:12px;letter-spacing:0;color:var(--sound-caption)}
+@keyframes lab-turn {to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.comfort-motion,.reduced-motion) #soundLab[open] {transition-property:--lab-glow,opacity,translate;transition-duration:.46s,.24s,.24s}
+  body:not(.comfort-motion,.reduced-motion) #soundLab[open] .sound-now[data-playing=true]>span::before{animation:lab-turn 15s linear infinite}
+}
+@media(max-width:850px),(max-height:536px){#soundLab .sound-now{display:none}}
+@media(max-width:850px){
+  html[data-theme] body #soundLab [data-sound-tab]{justify-content:center;min-height:36px;font-size:13px;padding-block:7px}
+  html[data-theme] body #soundLab>header>button{padding-inline:11px}
+}
+
+/* Keep the two first-listen controls beside the room preview. */
+#soundLab #soundFieldMix{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,46px);
+  min-width:0;padding:4px 6px;margin:2px 0 10px;border:0;
+}
+#soundLab #soundFieldMix .sound-slider{
+  display:grid;align-items:center;grid-template-columns:auto minmax(56px,1fr) 44px;
+  gap:12px;font-size:13px;margin:0;min-width:0
+}
+#soundLab #soundFieldMix output{grid-area:1 / 3;color:var(--field-accent);font-variant-numeric:tabular-nums}
+#soundLab #soundFieldMix input{grid-area:1 / 2;min-width:0;accent-color:var(--field-accent);margin:0}
+#soundLab input[type=range]{
+  --lab-rail:color-mix(in srgb,var(--text-primary) 15%,transparent);
+  height:22px;margin:0;min-width:0;
+  background:linear-gradient(to right,var(--lab-rail) var(--lab-from,0%),var(--field-accent) var(--lab-from,0%),
+    var(--field-accent) var(--lab-to,0%),var(--lab-rail) var(--lab-to,0%)) center / 100% 4px no-repeat;
+}
+#soundLab input[type=range]:enabled{cursor:pointer}
+#soundLab input[type=range]::-webkit-slider-thumb{
+  width:13px;height:13px;border:1.5px solid var(--lab-recess);background:var(--field-accent);
+  box-shadow:0 0 0 3px var(--lab-soft),0 2px 6px #050a1740
+}
+#soundLab input[type=range]:is(:focus-visible,:enabled:hover)::-webkit-slider-thumb{
+  box-shadow:0 0 0 5px var(--lab-bright),0 2px 7px #050a174d
+}
+#soundLab .sound-slider output{font-variant-numeric:tabular-nums;color:var(--field-accent)}
+#soundLab input[type=range]:disabled{cursor:default}
+#soundLab .sound-presets button[aria-pressed=true]{
+  box-shadow:inset 0 1px 0 #fff3,inset 0 0 18px color-mix(in srgb,var(--tint) 10%,transparent)
+}
+#soundLab .sound-presets button[aria-pressed=true] .sound-preset-mark{
+  stroke:color-mix(in srgb,var(--tint) 82%,var(--text-primary))
+}
+@keyframes lab-cue {
+  from{translate:-8px 0;scale:1 .45;opacity:.4}
+  55%{scale:1 1.21;opacity:1}
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.comfort-motion,.reduced-motion) #soundLab [data-sound-preset][aria-pressed=true] .sound-preset-mark{
+    animation:lab-cue .46s cubic-bezier(.19,.71,.3,1);
+  }
+}
+#soundLab .sound-preset-groups{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#soundLab [data-preset-filter]{
+  border-radius:18px;background:transparent;color:var(--sound-caption);border-color:transparent;
+  padding:5px 15px;min-height:33px
+}
+#soundLab [data-preset-filter]:hover{background:var(--lab-soft);color:var(--text-primary)}
+#soundLab [data-preset-filter][aria-pressed=true]{
+  background:linear-gradient(135deg,var(--lab-bright),var(--lab-soft));border-color:var(--lab-rule);
+  color:var(--text-primary);box-shadow:inset 0 1px 1px #ffffff1f;
+}
+#soundLab :is(#soundFineTune,#soundBackToRecipes){
+  min-height:35px;white-space:nowrap;border-radius:18px;padding:6px 15px;
+  color:var(--field-accent);background:var(--lab-soft)
+}
+#soundLab .sound-presets{margin:14px 0 28px}
+#soundLab .sound-presets button{min-height:107px}
+#soundLab .sound-presets button>strong{position:relative;z-index:1}
+#soundLab .sound-presets button .sound-preset-mark{max-width:38%;max-height:42px;right:5%;top:5px}
+#soundLab #soundAdjustmentTitle{margin:0;font-size:18px}
+#soundLab .sound-effects{margin-top:12px}
+/* Short windows should still show the full diagram, including LFE. */
+@media(max-height:665px){
+  #soundLab #soundFieldPage .sound-page-heading small{display:none}
+  #soundLab #soundFieldPage .sound-output-strip{margin-block:7px}
+  #soundLab #soundFieldPage .sound-room-choices{margin-bottom:6px}
+  #soundLab #soundFieldMix{padding-block:2px;margin-bottom:6px}
+  #soundLab .sound-lab-body>main{padding-top:13px}
+}
+@media(max-width:670px) {
+  #soundLab #soundFieldMix .sound-slider{grid-template-columns:1fr auto;gap:4px}
+  #soundLab #soundFieldMix output{grid-area:1 / 2}
+  #soundLab #soundFieldMix input{grid-area:2 / 1 / auto / -1}
+  #soundLab [data-preset-filter]{padding-inline:10px}
+}
+@keyframes lab-reveal-preset {
+  from{opacity:.72;translate:0 6px}
+  to{opacity:1;translate:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.comfort-motion,.reduced-motion) #soundLab[open] #soundEffectsPage:not([hidden]) [data-sound-preset]:not([hidden]){
+    animation:lab-reveal-preset .28s cubic-bezier(.2,.7,.25,1)
+  }
+}

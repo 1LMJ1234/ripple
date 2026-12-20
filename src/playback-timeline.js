@@ -13,7 +13,8 @@
   const menu = () => $('#playbackTimelineMenu');
   const track = () => state.tracks[state.current];
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
-  const hasDuration = () => !!track() && Number.isFinite(audio.duration) && audio.duration > 0;
+  const hasDuration = () => !!track() && !track().live && audio.readyState >= 1
+    && audio.hasAttribute('src') && Number.isFinite(audio.duration) && audio.duration > 0;
   const current = () => state.playbackEngine?.clock() ?? audio.currentTime;
   const ownsSource = session => session.generation === state.trackSelectionGeneration && session.source === audio.currentSrc;
   const textStageVisible = () => state.activeView === 'player' && MusicSpace.view === 'single' && MusicSpace.mode === 'stage'
@@ -41,9 +42,18 @@
     return true;
   }
 
-  function positionChanged(time = current()) {
+  function syncAvailability() {
     const available = hasDuration();
-    $('#currentTime').disabled = !available;
+    for (const id of ['#currentTime', '#miniCue', '#seek', '#miniSeek']) {
+      const control = $(id);
+      if (control.disabled === available) control.disabled = !available;
+    }
+    if (!available && menu() && !menu().hidden) menu().hidden = true;
+    return available;
+  }
+
+  function positionChanged(time = current()) {
+    const available = syncAvailability();
     if (available && gesture) markLivePosition(time);
     if (!menu() || menu().hidden) return;
     const index = lineAt(time);
@@ -55,7 +65,7 @@
     const caption = $('#playbackTimelineLine');
     const text = line?.text || (state.lyrics.length ? '前奏' : '暂无同步歌词');
     if (caption.textContent !== text) caption.textContent = text;
-    $('#playbackTimelineLoop').disabled = !available || !range;
+    $('#playbackTimelineLoop').disabled = !ListeningTools.looping() && (!available || !range);
     $('#playbackTimelineSave').disabled = !available;
     $('#playbackTimelineReturn').disabled = !available || returnPoint === null;
     const selected = cueRows.get(index);
@@ -219,7 +229,10 @@
   function finish(cancel = false) {
     if (!gesture) return;
     const { input } = gesture;
-    if (cancel) cancelled.add(input);
+    if (cancel) {
+      cancelled.add(input);
+      window.WindowMotion?.cancelRange?.(input);
+    }
     gesture = null;
     state.draggingSeek = false;
     input.removeAttribute('data-seek-hold');
@@ -297,14 +310,14 @@
     document.body.append(card);
     bindRange($('#seek'), $('#currentTime'));
     bindRange($('#miniSeek'), $('#miniCurrentTime'));
-    $('#currentTime').addEventListener('click', () => {
+    for(const trigger of [$('#currentTime'),$('#miniCue')])trigger.addEventListener('click', () => {
       const open = menu().hidden;
       UiTransportMenus.dismiss(false);
       if (!open || !hasDuration()) return;
       hidePreview();
       $('#playbackTimelineSearch').value = '';
       $('#playbackTimelineTrack').textContent = track().title || '未知歌曲';
-      menu().hidden = false;
+      if(!UiTransportMenus.openFrom(menu(),trigger))return;
       contentChanged();
       requestAnimationFrame(() => { if (!menu().hidden) locate(); });
     });
@@ -337,6 +350,10 @@
       }
     });
     $('#playbackTimelineLoop').addEventListener('click', () => {
+      if (ListeningTools.looping()) {
+        ListeningTools.pauseLoop();
+        return;
+      }
       const time = current(), index = lineAt(time);
       const range = SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), audio.duration);
       if (index < 0 || !range) return;
@@ -352,7 +369,7 @@
       SegmentBookmarks.add({ startSeconds: time, label });
     });
     document.addEventListener('click', event => {
-      if (!menu().hidden && !event.target.closest('#currentTime,#playbackTimelineMenu,#seek')) menu().hidden = true;
+      if (!menu().hidden && !event.target.closest('#currentTime,#miniCue,#playbackTimelineMenu,#seek,#miniSeek')) menu().hidden = true;
     });
     window.addEventListener('pointerup', event => {
       if (gesture?.id !== event.pointerId) return;
@@ -371,11 +388,12 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) { finish(true); hidePreview(); } });
     audio.addEventListener('seeking', () => { if (gesture) finish(true); });
     audio.addEventListener('loadedmetadata', () => { positionChanged(); contentChanged(); });
+    audio.addEventListener('durationchange', syncAvailability);
     audio.addEventListener('emptied', () => { finish(true); positionChanged(); });
   }
 
   window.PlaybackTimeline = {
-    init, positionChanged, contentChanged, lyricPreview,
+    init, syncAvailability, positionChanged, contentChanged, lyricPreview, jump,
     isPreviewing: input => gesture?.input === input,
     selectionChanged() {
       returnPoint = null;
@@ -384,6 +402,7 @@
       hidePreview();
       previewLyric = null;
       $('#currentTime').disabled = true;
+      $('#miniCue').disabled = true;
     }
   };
 })();

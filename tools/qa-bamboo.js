@@ -206,7 +206,7 @@ module.exports=async ({evaluate:ev,call,assert,capture,wait,report,click,root,ou
   }
   if(process.env.RIPPLE_BAMBOO_AUDIT==='1'){
     audit.referenceScenes=[];
-    for(const id of ['reeds','eclipse','orrery','singularity','lightsea']){
+    for(const id of ['reeds','lunar','orrery','singularity','lightsea']){
       await ev(`(()=>{setQuality("ultra",false);const item=SceneRegistry.byId.get(${JSON.stringify(id)});
         applyTheme(item.theme);setScene(item.id,false);setAtmosphere("none",false);})()`);
       await wait(650);

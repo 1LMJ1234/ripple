@@ -95,6 +95,36 @@ html[data-theme] body #effectPanel > .narrative-settings { padding:0; border:0; 
 #sceneLyricOptions h4 { margin:0; color:var(--text-primary); font-size:14px; font-weight:650; }
 #sceneLyricOptions h4 + p { margin:4px 0 8px; color:var(--text-secondary); font-size:11px; line-height:1.55; }
 .narrative-group-status { margin-inline-start:auto; padding:3px 7px; border-radius:6px; background:rgba(var(--ink-rgb),.07); color:var(--text-secondary); font-size:10px; white-space:nowrap; }
+/* The lyrics banner doubles as a working glass swatch. Only the lower,
+   unlettered band of the scene thumbnail sits behind the fresh writing. */
+#sceneLyricOptions .fog-sample {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); gap:12px;
+  min-height:116px; padding:10px 12px 10px 16px;
+}
+#sceneLyricOptions .fog-sample img {
+  height:240%; top:auto; bottom:0; object-position:50% 100%; object-fit:cover;
+}
+#sceneLyricOptions .fog-sample::after {
+  background:linear-gradient(95deg,rgba(11,22,36,.99) 0,rgba(15,29,45,.86) 88px,rgba(191,207,218,.78) 42%,rgba(176,195,211,.7) 100%);
+}
+#sceneLyricOptions .fog-sample canvas {
+  width:100%; height:96px; min-width:0; align-self:center; display:block; pointer-events:none;
+  filter:drop-shadow(0 1px .6px rgba(219,240,255,.56));
+}
+#sceneLyricOptions .fog-sample > div { min-width:82px; }
+#effectPanel #sceneLyricOptions .fog-try {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; width:auto;
+  margin:8px 0 0; padding:4px 11px; min-height:31px;
+  border-radius:20px; border:1px solid #d4ecff55; background:#edf6ff1c;
+  color:#f3f8ff; font:inherit; font-size:12px; cursor:pointer;
+}
+#effectPanel #sceneLyricOptions .fog-try[hidden] { display:none; }
+#effectPanel #sceneLyricOptions .fog-try:hover { background:#ddeeff38; }
+#effectPanel #sceneLyricOptions .fog-try:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+#sceneLyricOptions .fog-try svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+@media (forced-colors:active) {
+  #sceneLyricOptions .fog-sample canvas { background:Canvas; filter:none; forced-color-adjust:none; }
+}
 .fog-layout-picker { grid-column:1/-1; min-width:0; margin:0 0 2px; padding:0; border:0; }
 .fog-layout-picker legend { margin-bottom:7px; padding:0; color:var(--text-secondary); font-size:12px; }
 .fog-layout-picker > small { display:block; margin-top:6px; color:var(--text-secondary); }

@@ -26,7 +26,7 @@
   });
   let layer = null, ctx = null, layerHost = null, dpr = 1, width = 0, height = 0, frame = 0, last = 0;
   let motes = [], rings = [], filaments = [], windowLight=null, sprites = null, palette = { accent: '129,101,51', ink: '41,49,45', paper: '244,241,233' }, additive = false;
-  let artworkTrail=null;
+  let artworkTrail=null,rangeLight=null;
   let paintedMotes=0,culledMotes=0;
   const opticalColor=color=>additive?color:LIGHT_MOTION_COLORS[color]||color;
   const opticalInk=color=>'rgb('+opticalColor(color)+')';
@@ -66,13 +66,17 @@
     c.fillStyle = gradient; c.fillRect(0, 0, size, size);
     return canvas;
   }
-  function shardSprite(rgb){
+  function shardSprite(rgb,tilt){
     const canvas=sprite(rgb);
     const c=canvas.getContext('2d');
-    c.beginPath();
-    c.moveTo(32,8);c.lineTo(39,29);c.lineTo(32,56);c.lineTo(25,35);c.lineTo(32,8);
-    c.fillStyle='rgb('+rgb+')';c.fill();
-    c.beginPath();c.moveTo(32,12);c.lineTo(32,46);c.lineWidth=1.7;c.strokeStyle='rgba(255,255,255,.89)';c.stroke();
+    // Two differently lit facets, cached in three orientations.
+    const dx=Math.sin(tilt)*23,dy=Math.cos(tilt)*23;
+    for (const side of [-1,1]){
+      c.beginPath();c.moveTo(32-dx,32-dy);
+      c.lineTo(32+side*dy*.36,32-side*dx*.36);c.lineTo(32+dx,32+dy);
+      c.fillStyle=side<0?'rgba('+rgb+',.84)':additive?'rgba(255,251,236,.94)':'rgba('+rgb+',.48)';
+      c.fill();
+    }
     return canvas;
   }
   function spritesFor(){
@@ -85,14 +89,23 @@
     sprites.opal=sprite(additive?'127,193,208':'88,133,147');
     sprites.rose=sprite(additive?'232,168,203':'164,106,141');
     sprites.pearl=sprite(additive?'236,247,255':'185,205,219',true);
-    sprites.shards=Object.fromEntries(Object.entries(MOTION_COLORS).map(([key,color])=>[key,shardSprite(opticalColor(color))]));
+    sprites.shards=Object.fromEntries(Object.entries(MOTION_COLORS).map(([key,color])=>[key,[-.83,.16,.88].map(angle=>shardSprite(opticalColor(color),angle))]));
     return sprites;
   }
   function addMote(data){
     const type=Math.random(),family=data.family||'view';
     const split=TYPES[family]||[.64,.93];
     const kind=data.kind||(type<split[0]?(type<split[0]*.22?'pearl':'dust'):type<split[1]?'thread':'glint');
-    motes.push({...data,family,depth:.42+Math.pow(Math.random(),1.5)*1.25,kind,phase:Math.random()*Math.PI*2,curlRate:.0014+Math.random()*.0022,curlStrength:.55+Math.random()*1.1,twinkle:2+Math.random()*5});
+    // All callers pass newly allocated records. Avoid a second allocation
+    // per grain on the close path and cache the fixed optical properties.
+    data.family=family;data.kind=kind;
+    data.depth=.42+Math.pow(Math.random(),1.5)*1.25;
+    data.phase=Math.random()*Math.PI*2;
+    data.curlRate=.0014+Math.random()*.0022;data.curlStrength=.55+Math.random()*1.1;
+    data.facet=Math.floor(Math.random()*3);
+    data.focus=.24+Math.random()*.37;
+    data.diameter=data.size*data.depth*(kind==='dust'?.68:kind==='glint'?.91:1.17);
+    motes.push(data);
   }
   function layerFor(element){
     if(!layer?.isConnected){
@@ -129,9 +142,11 @@
     if (!layer) return;
     dpr = Math.min(1.6, root.devicePixelRatio || 1, Math.sqrt(QUALITY_PIXELS[qualityLevel]/Math.max(1,root.innerWidth*root.innerHeight)));
     width = root.innerWidth; height = root.innerHeight;
-    layer.width = Math.max(1, Math.round(width * dpr));
-    layer.height = Math.max(1, Math.round(height * dpr));
+    const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
+    if(layer.width!==w)layer.width=w;
+    if(layer.height!==h)layer.height=h;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    queueGrain();
   }
   function setQuality(level) {
     if (!Number.isInteger(level) || !QUALITY_PIXELS[level] || level === qualityLevel) return;
@@ -143,8 +158,8 @@
     if (!continuing) last = now();
     frame = requestAnimationFrame(tick);
   }
-  function lightStroke(color,opacity,weight){
-    ctx.strokeStyle=opticalInk(color);
+  function lightStroke(color,opacity,weight,gradient){
+    ctx.strokeStyle=gradient||opticalInk(color);
     ctx.globalAlpha=opacity*.11;ctx.lineWidth=weight*6;ctx.stroke();
     ctx.globalAlpha=opacity*.32;ctx.lineWidth=weight*2.8;ctx.stroke();
     ctx.globalAlpha=opacity;ctx.lineWidth=weight;ctx.stroke();
@@ -156,33 +171,21 @@
     const k=light.age/light.duration;
     if(k>=1){windowLight=null;return;}
     const {x,y,w,h}=light.bounds;
+    if(light.kind==='close'){
+      if(light.mask){
+        ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+        ctx.drawImage(light.mask.paint(k),x,y,w,h);
+        ctx.globalCompositeOperation=additive?'lighter':'source-over';
+      }
+      return;
+    }
     const colors=[CHAMPAGNE,ICE,CHAMPAGNE];
     for(let i=0;i<3;i++){
       const p=Math.max(0,Math.min(1,(k-i*.065)/(1-i*.065)));
       const glow=Math.sin(Math.PI*p)**1.2;
       if(glow<=0)continue;
       ctx.beginPath();
-      if(light.kind==='close'){
-        const r=Math.min(w,h)*(.055+.65*(1-p)**1.7)*(1-i*.105);
-        if(!i&&p>.34){
-          const size=Math.min(w,h)*.065*(1-p*.46);
-          ctx.strokeStyle=opticalInk(CHAMPAGNE);ctx.lineWidth=Math.max(1.3,size*.075);
-          ctx.globalAlpha=Math.sin(Math.PI*(p-.34)/.66)**2;
-          for(let j=-2;j<=2;j++){
-            const bx=x+w*.5+j*size*.145,by=y+h*.48,bh=size*(.38-.117*Math.abs(j));
-            ctx.beginPath();ctx.moveTo(bx,by-bh);ctx.lineTo(bx,by+bh);ctx.stroke();
-          }
-          ctx.beginPath();
-        }
-        const a=i*2.094+p*3.45;
-        ctx.arc(x+w*.5,y+h*.48,r,a,a+Math.PI*(.68+p*.61));
-        lightStroke(i===1?ICE:CHAMPAGNE,glow*.54,1);
-        const sx=x+w*.5+r*Math.cos(a),sy=y+h*.48+r*Math.sin(a);
-        const flare=4+glow*14;
-        ctx.globalAlpha=glow*.94;
-        ctx.drawImage(spritesFor().warm,sx-flare,sy-flare,flare*2,flare*2);
-        continue;
-      }else if(light.kind==='minimize'){
+      if(light.kind==='minimize'){
         const fold=(1-p)**1.3;
         ctx.ellipse(light.anchor.x,light.anchor.y,Math.max(6,w*(.07+fold*.60)),Math.max(2,h*fold*(.67+i*.1)),0,Math.PI,Math.PI*2);
       }else{
@@ -200,12 +203,12 @@
     const elapsed = Math.max(0, (stamp ?? now()) - last);
     const dt = Math.min(48, elapsed);
     last = stamp || now();
-    sampleArtworkTrail();
     ctx.clearRect(0, 0, width, height);
     ctx.globalCompositeOperation = additive ? 'lighter' : 'source-over';
     paintWindowLight(elapsed);
     const atlas = spritesFor();
-    const damp=Math.exp(-.0015*dt),velocityStep=Math.max(1,dt),accentStroke='rgb('+palette.accent+')';
+    if(artworkTrail)sampleArtworkTrail(atlas);
+    const damp=Math.exp(-.0015*dt),accentStroke='rgb('+palette.accent+')';
     ctx.strokeStyle=accentStroke;
     ctx.lineCap='round';
     paintedMotes=0;culledMotes=0;
@@ -218,7 +221,6 @@
       motes[live++]=mote;
       if(mote.age<0)continue;
       const k = mote.age / mote.life;
-      if(mote.phase===undefined)mote.phase=Math.random()*Math.PI*2;
       const oldX=mote.x,oldY=mote.y;
       let curl;
       if(mote.travel){
@@ -226,21 +228,24 @@
         const curlEnvelope=t.flow?Math.sin(Math.PI*p)*t.flow:0;
         mote.x=q*q*t.from.x+2*q*p*t.control.x+p*p*t.to.x+curlEnvelope*Math.sin(mote.phase+p*8.3);
         mote.y=q*q*t.from.y+2*q*p*t.control.y+p*p*t.to.y+curlEnvelope*Math.cos(mote.phase+p*5.1)*.54;
-        mote.vx=(mote.x-oldX)/velocityStep;mote.vy=(mote.y-oldY)/velocityStep;
-      }else if(mote.target){
-        const p=1-Math.pow(1-k,2.6),arc=Math.sin(k*Math.PI);
-        mote.x=mote.start.x+(mote.target.x-mote.start.x)*p+arc*Math.sin(mote.phase)*28;
-        mote.y=mote.start.y+(mote.target.y-mote.start.y)*p-arc*22;
-        mote.vx=(mote.x-oldX)/velocityStep;mote.vy=(mote.y-oldY)/velocityStep;
+        // The tangent of the actual path drives the streak. A missed frame
+        // or staggered release cannot leave a long chord across the panel.
+        if(mote.kind==='thread'||mote.kind==='glint'){
+          const slope=(t.fast?1.7*(1-k)**.7:6*k*(1-k))*2/mote.life;
+          mote.vx=slope*(q*(t.control.x-t.from.x)+p*(t.to.x-t.control.x));
+          mote.vy=slope*(q*(t.control.y-t.from.y)+p*(t.to.y-t.control.y));
+        }
       }else{
         curl=(Math.sin(oldX*.009+mote.age*mote.curlRate+mote.phase)+.6*Math.cos(oldY*.011-mote.age*.0018+mote.phase))*mote.curlStrength;
-        mote.vx=(mote.vx+curl*.00024*dt*mote.depth+(mote.windX||0)*dt)*damp;
+        const step=Math.min(mote.age,dt);
+        const friction=step===dt?damp:Math.exp(-.0015*step);
+        const vx=mote.vx,vy=mote.vy;
+        mote.vx=(vx+(curl*.00024*mote.depth+(mote.windX||0))*step)*friction;
         const eddy=Math.cos(mote.x*.007-mote.age*.0011+mote.phase)*.55+Math.sin(mote.y*.009+mote.age*mote.curlRate*.7)*.45;
-        mote.vy=(mote.vy+mote.drift*.003*dt+eddy*.0003*dt*mote.depth+(mote.windY||0)*dt)*damp;
-        mote.x+=mote.vx*dt;mote.y+=mote.vy*dt;
+        mote.vy=(vy+(mote.drift*.003+eddy*.0003*mote.depth+(mote.windY||0))*step)*friction;
+        mote.x+=(vx+mote.vx)*.5*step;mote.y+=(vy+mote.vy)*.5*step;
       }
-      const fine=mote.kind==='dust'?.6:mote.kind==='glint'?.9:1.18;
-      const size=mote.size*(1+.2*k)*mote.depth*fine;
+      const size=mote.diameter*(1.04-.35*k*k);
       const margin=size+24;
       // Keep integrating out-of-view particles so trajectories can re-enter.
       if(mote.x < -margin||mote.x > width+margin||mote.y < -margin||mote.y > height+margin){
@@ -250,13 +255,19 @@
       paintedMotes++;
       const fadeStart=mote.travel?.lateFade?.86:.48;
       const fade=Math.max(0,Math.min(1,(k-fadeStart)/(1-fadeStart)));
-      const shimmer=mote.kind==='glint'?.65+.35*Math.pow(Math.sin(k*Math.PI*mote.twinkle+mote.phase),2):.88+.12*Math.sin(k*Math.PI*2+mote.phase);
-      mote.alpha=Math.min(1,mote.age/55)*(1-fade*fade*(3-2*fade))*mote.opacity*shimmer;
+      // Each facet crosses the light once. Do not blink repeatedly, even
+      // when a long handoff is playing on a lower refresh-rate display.
+      const glancing=mote.kind==='glint'||mote.kind==='shard';
+      const highlight=glancing?Math.max(0,1-14*(k-mote.focus)*(k-mote.focus)):0;
+      const sheen=glancing?.66+.34*highlight*highlight:.95;
+      const onset=Math.min(1,mote.age/Math.min(54,mote.life*.2));
+      mote.alpha=onset*onset*(3-2*onset)*(1-fade*fade*(3-2*fade))*mote.opacity*sheen;
+      if(mote.alpha<.006)continue;
       ctx.globalAlpha=Math.max(0,mote.alpha*(mote.kind==='dust'?1:.86));
-      const image=mote.kind==='shard'?atlas.shards[mote.tint]:mote.kind==='dust'?atlas.core:mote.kind==='pearl'?atlas.pearl:atlas[mote.tint];
+      const image=mote.kind==='shard'?atlas.shards[mote.tint][mote.facet]:mote.kind==='dust'?atlas.core:mote.kind==='pearl'?atlas.pearl:atlas[mote.tint];
       ctx.drawImage(image,mote.x-size,mote.y-size,size*2,size*2);
-      if(mote.kind==='glint'||(mote.kind==='shard'&&CONTROL_EFFECTS.has(mote.family))){
-        const flare=Math.sin(Math.PI*k)**3*size;
+      if(highlight>.06&&qualityLevel>0&&(mote.kind==='glint'||(mote.kind==='shard'&&CONTROL_EFFECTS.has(mote.family)))){
+        const flare=highlight*highlight*size;
         ctx.globalAlpha=mote.alpha*.76;
         ctx.drawImage(atlas[mote.tint],mote.x-flare*3,mote.y-1.3,flare*6,2.6);
         ctx.globalAlpha=mote.alpha*.54;
@@ -265,10 +276,15 @@
       if(mote.kind==='thread'||mote.kind==='glint'){
         curl??=(Math.sin(oldX*.009+mote.age*mote.curlRate+mote.phase)+.6*Math.cos(oldY*.011-mote.age*.0018+mote.phase))*mote.curlStrength;
         const envelope=Math.sin(Math.PI*k),speed=Math.hypot(mote.vx,mote.vy),length=Math.min(mote.streak||12,speed*(mote.streak?39:22))*envelope;
+        if(length<.58&&(mote.kind!=='glint'||highlight<.15))continue;
         const invSpeed=1/Math.max(.001,speed),dx=mote.vx*invSpeed,dy=mote.vy*invSpeed;
+        const bend=curl*Math.min(2.4,length*.14);
         ctx.strokeStyle=CONTROL_EFFECTS.has(mote.family)?opticalInk(MOTION_COLORS[mote.tint]):accentStroke;
-        ctx.globalAlpha=Math.max(0,mote.alpha*.8);ctx.lineWidth=mote.kind==='glint'?1:Math.max(.8,size*.22);ctx.beginPath();ctx.moveTo(mote.x-dx*length,mote.y-dy*length);ctx.quadraticCurveTo(mote.x-dx*length*.45-dy*curl*3,mote.y-dy*length*.45+dx*curl*3,mote.x,mote.y);
-        if(mote.kind==='glint'){const ray=2+envelope*3,a=mote.phase+k*.9,rx=Math.cos(a)*ray,ry=Math.sin(a)*ray;ctx.moveTo(mote.x-rx,mote.y-ry);ctx.lineTo(mote.x+rx,mote.y+ry);ctx.moveTo(mote.x+ry*.65,mote.y-rx*.65);ctx.lineTo(mote.x-ry*.65,mote.y+rx*.65);}
+        ctx.globalAlpha=mote.alpha*.75;
+        ctx.lineWidth=mote.kind==='glint'?.93:Math.max(.72,size*.21);
+        ctx.beginPath();ctx.moveTo(mote.x-dx*length,mote.y-dy*length);
+        ctx.quadraticCurveTo(mote.x-dx*length*.45-dy*bend,mote.y-dy*length*.45+dx*bend,mote.x,mote.y);
+        if(mote.kind==='glint'&&qualityLevel>0&&highlight>.12){const ray=highlight*(1.65+envelope*2.48),a=mote.phase+k*.9,rx=Math.cos(a)*ray,ry=Math.sin(a)*ray;ctx.moveTo(mote.x-rx,mote.y-ry);ctx.lineTo(mote.x+rx,mote.y+ry);ctx.moveTo(mote.x+ry*.65,mote.y-rx*.65);ctx.lineTo(mote.x-ry*.65,mote.y+rx*.65);}
         ctx.stroke();
       }
     }
@@ -280,12 +296,19 @@
       rings[live++]=ring;
       if(ring.age<0)continue;
       const k = ring.age / ring.life, radius = ring.from + (ring.to - ring.from) * (1 - Math.pow(1 - k, 2.2));
-      ctx.globalAlpha = Math.max(0, (1 - k) * ring.opacity);
+      ctx.globalAlpha = Math.min(1,k*7.6)*(1-k)*(1-k)*ring.opacity;
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = ring.width * (1 - .45 * k);
       const start=(ring.start||0)+(ring.spin||0)*k;
       ctx.beginPath();
-      if(ring.shape==='heart'){
+      if(ring.shape==='pause'){
+        // The two reflections settle either side of the pause glyph.
+        const length=ring.from*(.47-.26*k);
+        for(const side of [-1,1]){
+          const x=ring.x+side*radius;
+          ctx.moveTo(x,ring.y-length);ctx.lineTo(x,ring.y+length);
+        }
+      }else if(ring.shape==='heart'){
         const {x,y}=ring,s=radius;
         ctx.moveTo(x,y+s*.82);
         ctx.bezierCurveTo(x-s*1.73,y-s*.24,x-s*.57,y-s*1.14,x,y-s*.41);
@@ -306,12 +329,14 @@
       const x=line.from.x+(line.to.x-line.from.x)*t,y=line.from.y+(line.to.y-line.from.y)*t+2*line.arc*(1-t)*t;
       ctx.beginPath();ctx.moveTo(line.from.x,line.from.y);
       ctx.quadraticCurveTo(line.from.x+(cx-line.from.x)*t,line.from.y+(cy-line.from.y)*t,x,y);
-      ctx.strokeStyle=line.color;ctx.globalAlpha=(1-p)**2*line.alpha;ctx.lineWidth=5.4;ctx.stroke();
-      ctx.strokeStyle=accentStroke;ctx.globalAlpha=(1-p)**2*line.alpha*2.8;ctx.lineWidth=1.15;ctx.stroke();
+      const strength=(1-p)**2*line.alpha*Math.min(1,p*10);
+      if(qualityLevel>0){ctx.strokeStyle=line.color;ctx.globalAlpha=strength;ctx.lineWidth=5.4;ctx.stroke();}
+      ctx.strokeStyle=accentStroke;ctx.globalAlpha=Math.min(1,strength*2.8);ctx.lineWidth=1.15;ctx.stroke();
     }
     filaments.length=live;
+    paintRangeLight(stamp??now());
     ctx.globalAlpha = 1;
-    if (motes.length || rings.length || filaments.length || windowLight || artworkTrail) schedule(true);
+    if (motes.length || rings.length || filaments.length || windowLight || artworkTrail || rangeLight) schedule(true);
     else lowerLayer();
   }
   function seed(preset, origin, options){
@@ -418,7 +443,7 @@
     seed(preset, { x, y }, options);
     return true;
   }
-  const trailAt = new WeakMap();
+  let trailAt = new WeakMap();
   const rangePalette={timeline:'rgba(150,211,228,.95)',level:'rgba(255,209,145,.88)',tune:'rgba(183,193,234,.88)'};
   function rangePoint(input){
     const r = input.getBoundingClientRect();
@@ -443,13 +468,60 @@
     if(/seek|stylus/i.test(input.id))return 'timeline';
     return /volume|gain/i.test(input.id)?'level':'tune';
   }
+  // A single moving caustic rides the actual thumb. Input events between
+  // particle samples update its position once, at the next animation frame.
+  function moveRangeLight(input,point,at){
+    const old=rangeLight;
+    const age=old?at-old.at:Infinity;
+    const linked=old?.input===input&&age<160;
+    const dx=linked?point.x-old.x:0,dy=linked?point.y-old.y:0;
+    const distance=Math.hypot(dx,dy);
+    const ratio=Math.min(1,distance/(Math.max(8,age)*1.9));
+    const kind=rangeKind(input);
+    rangeLight={input,x:point.x,y:point.y,kind,at,pending:false,
+      angle:distance>.25?Math.atan2(dy,dx):linked?old.angle:point.r.height>point.r.width?Math.PI/2:0,
+      speed:linked?old.speed*.31+ratio*.69:0,
+      extent:Math.min(distance,kind==='timeline'?76:38)};
+    return rangeLight;
+  }
+  function paintRangeLight(at){
+    let light=rangeLight;
+    if(!light)return;
+    if(light.input.isConnected===false||light.input.disabled||at-light.at>=205){rangeLight=null;return;}
+    if(light.pending){
+      const point=rangePoint(light.input);
+      if(!point){rangeLight=null;return;}
+      light=moveRangeLight(light.input,point,at);
+    }
+    const phase=Math.max(0,(at-light.at)/205);
+    const {x,y,angle,kind,speed}=light;
+    const force=(1-phase)**2,axis=Math.cos(angle),rise=Math.sin(angle);
+    const length=Math.min(light.extent,11+67*speed)*force;
+    const color=opticalColor(kind==='timeline'?ICE:kind==='level'?CHAMPAGNE:VIOLET);
+    const opacity=force*(.45+speed*.31);
+    if(length>3&&qualityLevel>0){
+      const tx=x-axis*length,ty=y-rise*length;
+      const sheen=ctx.createLinearGradient(tx,ty,x,y);
+      sheen.addColorStop(0,'rgba('+color+',0)');
+      sheen.addColorStop(.63,'rgba('+color+',.62)');
+      sheen.addColorStop(1,'rgba('+color+',1)');
+      const bow=Math.min(4.2,length*.18);
+      ctx.beginPath();ctx.moveTo(tx,ty);
+      ctx.quadraticCurveTo((tx+x)*.5-rise*bow,(ty+y)*.5+axis*bow,x,y);
+      lightStroke(color,opacity,1.22,sheen);
+    }
+    ctx.beginPath();
+    ctx.ellipse(x,y,6.8+force*(1+speed*3.4),6.6+force,angle,-1.36,1.23);
+    lightStroke(color,opacity,.96);
+  }
   function filament(from,to,color,life,arc,alpha,reveal=false,delay=0){
     if(filaments.length>=32)filaments.shift();
     filaments.push({from,to,color,life,arc,alpha,reveal,age:-delay});
   }
   function beginRange(input){
     if(!enabled())return;
-    trailAt.set(input,{});
+    rangeLight=null;
+    trailAt.set(input,{held:true});
   }
   function trail(input, preset = 'scrub'){
     if(!enabled()||!input||input.disabled)return false;
@@ -462,11 +534,18 @@
       layerFor(input);readPalette();seed('pulse',point);return true;
     }
     marks.changed=true;trailAt.set(input,marks);
-    if(at-(marks.sample??-Infinity)<33)return false;
+    if(at-(marks.sample??-Infinity)<33){
+      if(rangeLight?.input===input)rangeLight.pending=true;
+      return false;
+    }
     const point=rangePoint(input);if(!point)return false;
     const previous=at-(marks.sample??-Infinity)<160?marks.point:null;
     const dx=previous?point.x-previous.x:0,dy=previous?point.y-previous.y:0,distance=Math.hypot(dx,dy);
     const kind=rangeKind(input);
+    // Coalesced thumb samples can coincide with a pointer event. Measure
+    // particle velocity between actual emissions, independent of paint rate.
+    const speed=previous?Math.min(1,distance/(Math.max(8,at-marks.sample)*1.9)):0;
+    if(marks.held)moveRangeLight(input,point,at);
     const direction=distance>1?{x:dx/distance,y:dy/distance}:null;
     marks.point=point;marks.sample=at;if(direction)marks.direction=direction;
     layerFor(input);readPalette();
@@ -474,22 +553,24 @@
       // Link only the recent part of the gesture, even after a large seek.
       const reach=Math.min(distance,kind==='timeline'?94:52);
       const start={x:point.x-direction.x*reach,y:point.y-direction.y*reach};
-      filament(start,point,rangePalette[kind],kind==='timeline'?270:205,-Math.min(6,reach*.13),.29);
+      filament(start,point,rangePalette[kind],kind==='timeline'?240:185,-Math.min(6,reach*.13),.18+.14*speed);
     }
     const count=Math.min(MAX_MOTES-motes.length,Math.round(density()*(kind==='timeline'?2.8:1.7)+Math.min(5,distance/13)));
     for(let i=0;i<count;i++){
-      const along=Math.random()*Math.min(38,distance),side=(Math.random()-.5)*(kind==='timeline'?10:6);
-      const ux=direction?.x??1,uy=direction?.y??0,drift=.025+Math.random()*.06;
+      const along=Math.random()*Math.min(16+28*speed,distance),side=(Math.random()-.5)*(kind==='timeline'?7:4)*(1+speed*.72);
+      const ux=direction?.x??1,uy=direction?.y??0,drift=.018+Math.random()*(.036+speed*.065);
       addMote({family:'range-'+kind,x:point.x-ux*along-uy*side,y:point.y-uy*along+ux*side,
         vx:-ux*drift-uy*side*.008,vy:-uy*drift+ux*side*.008-.026,
         drift:-.016,age:0,life:200+Math.random()*160,size:1.4+Math.random()**2*3.2,
-        opacity:.66+Math.random()*.23,alpha:0,tint:i%4===0?'opal':'warm'});
+        opacity:.54+Math.random()*.23,alpha:0,tint:i%5===0?'pearl':kind==='timeline'?'opal':kind==='level'?'warm':i%2?'opal':'warm'});
     }
     schedule();
     return true;
   }
   function endRange(input,commit=true){
     const marks=trailAt.get(input);
+    if(rangeLight?.input===input)rangeLight=null;
+    if(marks)marks.held=false;
     if(!commit){trailAt.delete(input);return false;}
     if(!marks?.changed)return false;
     marks.changed=false;
@@ -542,10 +623,12 @@
     filaments.at(-1).family = 'lyric-handoff';
     for (let i = 0; i < count; i++) {
       const position = (i + .5) / count;
+      // Emit at the travelling filament's leading edge, including on RTL lines.
+      const arrival=250*(1-Math.cbrt(1-position));
       addMote({ family: 'lyric-handoff', kind: i % 3 === 0 ? 'glint' : 'dust',
-        x: origin.x + position * reach * direction, y: y + (i % 2) * 2,
-        vx: direction * (.018 + .025 * strength), vy: .014, drift: 0,
-        age: -position * 125, life: 160 + position * 125, size: 1.15 + (i % 3) * .42,
+        x: origin.x + position * reach * direction, y: y - 6*position*(1-position),
+        vx: direction * (.018 + .025 * strength), vy: .008 + .013*position, drift: 0,
+        age: -arrival, life: 182 + 53*strength, size: 1.15 + (i % 3) * .42,
         opacity: .44 + strength * .25, alpha: 0, tint: i % 3 === 0 ? 'opal' : 'warm' });
     }
     schedule();
@@ -612,47 +695,162 @@
     }
     schedule();return true;
   }
-  function scatterExit(rect,{count,duration}){
+  // Dissolve right to left from the close control. The matte and the grains
+  // share a release time, so they peel off the live interface without a capture.
+  function releaseAt(u,v){
+    return Math.max(.006,Math.min(.72,(1-u)*.535+v*.142
+      +.047*Math.sin(v*7.6+u*3.7)+.022*Math.sin(v*18-u*8)
+      +.009*Math.cos(v*34+u*14)+.005*Math.cos(v*53-u*38)));
+  }
+  // At most one palette-independent grain field. Build it in small idle
+  // slices after the first view, never retaining a screenshot or DOM handle.
+  let exitGrain=null,grainTimer=0,grainIdle=0,canWarmGrain=false;
+  function maskSize(w,h){
+    const scale=Math.min(.7,Math.sqrt([58000,116000,195000][qualityLevel]/(w*h)));
+    return [Math.max(1,Math.floor(w*scale)),Math.max(1,Math.floor(h*scale))];
+  }
+  function grainFor(cols,rows){
+    if(exitGrain?.cols===cols&&exitGrain.rows===rows)return exitGrain;
+    const count=cols*rows,blocks=Math.ceil(count/32);
+    return exitGrain={cols,rows,next:0,times:new Int16Array(count),colors:new Uint16Array(count),
+      first:new Int16Array(blocks).fill(32767),last:new Int16Array(blocks)};
+  }
+  function advanceGrain(grain,budget){
+    const {times,colors,first,last,cols,rows}=grain;
+    const until=Math.min(rows,grain.next+budget);
+    // Sample the smooth travel curve about 80 times per row, then add
+    // independent grain at full mask resolution. The seed is independent of
+    // the canvas width, so the bright facets never form diagonal stripes.
+    const stride=Math.max(1,Math.floor(cols/80));
+    for(let y=grain.next,i=y*cols;y<until;y++){
+      const v=y/rows;
+      let start=releaseAt(0,v);
+      for(let x=0;x<cols;){
+        const end=Math.min(x+stride,cols),to=releaseAt(end/cols,v),slope=(to-start)/(end-x);
+        for(let at=start;x<end;x++,i++,at+=slope){
+          const seed=Math.random()*0x1000000|0,noise=(seed&1023)/1024-.5;
+          const moment=Math.round(2048*(at+noise*(.032+.074*((seed>>10)&511)/512)))-46;
+          const glow=(1-v)*.021+.04*x/cols+noise*.011;
+          const block=i>>5;
+          times[i]=moment;
+          if(moment<first[block])first[block]=moment;
+          if(moment+255>last[block])last[block]=moment+255;
+          colors[i]=256*(Math.max(0,Math.min(15,Math.round(glow*216)))+
+            ((seed>>19)&3?0:16)+(seed>>21===0?32:0));
+        }
+        start=to;
+      }
+    }
+    grain.next=until;
+  }
+  function queueGrain(){
+    if(!canWarmGrain||!root.requestIdleCallback||document.body.dataset?.companion)return;
+    if(grainTimer)clearTimeout(grainTimer);
+    if(grainIdle)root.cancelIdleCallback?.(grainIdle);
+    grainIdle=0;
+    grainTimer=setTimeout(()=>{
+      grainTimer=0;
+      if(!enabled()||width<=0||height<=0)return;
+      const grain=grainFor(...maskSize(width,height));
+      function advance(deadline){
+        grainIdle=0;
+        if(grain!==exitGrain||!enabled()||grain.next>=grain.rows)return;
+        if(deadline.timeRemaining()>1||deadline.didTimeout)advanceGrain(grain,16);
+        if(grain.next<grain.rows)grainIdle=root.requestIdleCallback(advance,{timeout:180});
+      }
+      if(grain.next<grain.rows)grainIdle=root.requestIdleCallback(advance,{timeout:180});
+    },170);
+  }
+  function exitMask(w,h){
+    const [cols,rows]=maskSize(w,h);
+    const c=document.createElement('canvas');
+    c.width=cols;c.height=rows;
+    const g=c.getContext('2d');
+    if(!g?.createImageData)return null;
+    const image=g.createImageData(cols,rows),count=cols*rows;
+    // One 32-bit copy moves an RGBA pixel. Both views use the same byte
+    // order, and the lookup table is local to this exit and its palette.
+    const pixels=new Uint32Array(image.data.buffer,image.data.byteOffset,count);
+    const grain=grainFor(cols,rows),{times,colors,first,last}=grain;
+    if(grain.next<rows)advanceGrain(grain,rows);
+    const daily=root.DailyLight?.inspect();
+    const ambient=!daily?.active&&document.body.dataset?.view==='player'?root.ListeningStudio?.scenePalette?.():null;
+    const light=ambient?.cover?{active:true,palette:ambient.colors}:daily;
+    const tint=light?.active?light.palette.slice(0,3).map(v=>v*255):palette.accent.split(',').map(Number);
+    const foil=light?.active?light.palette.slice(3).map(v=>v*255):[129,206,232];
+    const base=additive?[10,14,21]:[242,241,236];
+    // 16 background shades × 2 highlights × 2 glazes. Advance the narrow
+    // boundary in 1/2048ths of the duration (about .34 ms per step).
+    const bytes=new Uint8ClampedArray(64*256*4),table=new Uint32Array(bytes.buffer);
+    for(let band=0;band<64;band++){
+      const hue=band&16?foil:tint;
+      const weight=(band&32?.77:.22)*(additive?1:.61);
+      for(let step=0;step<256;step++){
+        const d=(step-46)/2048,offset=(band*256+step)*4;
+        const gleam=Math.max(0,1-Math.abs((d-.018)*15));
+        const amount=gleam*gleam*weight;
+        bytes[offset+3]=(d*18+.38)*255;
+        for(let k=0;k<3;k++){
+          const rest=base[k]+(tint[k]-base[k])*(band&15)/216;
+          bytes[offset+k]=rest+(hue[k]-rest)*amount;
+        }
+      }
+    }
+    let previous=-1000;
+    const ink=(color)=>'rgb('+color.map(v=>Math.round(additive?v*.78+56:v*.65)).join(',')+')';
+    return {key:ink(tint),foil:ink(foil),paint(p){
+      const tick=Math.round(p*2048);
+      // Sweep time is monotone. Skip both untouched and already sealed
+      // regions, including after a delayed frame. Finish every pixel once.
+      if(tick<=previous)return c;
+      for(let block=0;block<first.length;block++){
+        if(first[block]>tick||last[block]<=previous)continue;
+        const end=Math.min(count,block*32+32);
+        for(let i=block*32;i<end;i++){
+          const step=tick-times[i];
+          if(step>=0)pixels[i]=table[colors[i]+Math.min(step,255)];
+        }
+      }
+      previous=tick;g.putImageData(image,0,0);return c;
+    }};
+  }
+  function scatterExit(rect,{count,duration,fullWindow=false,targets=[]}){
     if(!enabled()||!rect?.width||!rect.height)return 0;
     layerFor();readPalette();
     const total=Math.min(WINDOW_MOTES-motes.length,Math.round(count*WINDOW_DETAIL[detail]));
-    const left=rect.x+3,top=rect.y+3,w=Math.max(1,rect.width-6),h=Math.max(1,rect.height-6);
-    const edges=[
-      [left,top,w,1,0,0,1], [left+w,top,h,0,1,-1,0],
-      [left+w,top+h,w,-1,0,0,-1], [left,top+h,h,0,-1,1,0]
-    ];
-    const perimeter=2*(w+h);
-    const edgeStarts=[0,w,w+h,2*w+h];
+    if(total<=0)return 0;
+    const {x,y,width:w,height:h}=rect;
+    const mask=fullWindow?exitMask(w,h):null;
+    windowLight={kind:'close',duration,age:0,bounds:{x,y,w,h},mask};
+    const reach=Math.min(w,h);
     for(let i=0;i<total;i++){
-      let offset=(i+Math.random())/total*perimeter, side=0;
-      while(side<3&&offset>edges[side][2])offset-=edges[side++][2];
-      const [x,y,,dx,dy,nx,ny]=edges[side];
-      const depth=i%5===0?Math.min(w,h)*.23:Math.min(w,h)*.09;
-      const inset=4+Math.random()**1.7*depth;
-      const from={x:x+dx*offset+nx*inset,y:y+dy*offset+ny*inset};
-      // Collapse three curved fronts to the spindle. The edge still dissolves first.
-      const phase=(edgeStarts[side]+offset)/perimeter;
-      const delay=duration*(.11*(1-Math.cos(phase*Math.PI*6))+.08*Math.random());
-      const cx=left+w*.5,cy=top+h*.48,u=from.x-cx,v=from.y-cy;
-      const spin=.52+.18*(i%3)+Math.random()*.12;
-      const angle=phase*2*Math.PI+spin*2;
-      const reach=Math.min(w,h)*(.027+.055*Math.random()**2);
-      const to={x:cx+Math.cos(angle)*reach,y:cy+Math.sin(angle)*reach};
-      const control={x:cx+u*.57-v*spin*.66,y:cy+v*.57+u*spin*.46};
-      const travel={from,control,to,flow:2+Math.random()*6};
-      addMote({family:'exit',kind:i%13===0?'shard':undefined,streak:19,x:from.x,y:from.y,travel,vx:0,vy:0,drift:0,
-        age:-delay,life:(duration-delay)*(.81+.19*Math.random()),size:1.3+Math.random()**2*5.7,
-        opacity:.70+Math.random()*.30,alpha:0,tint:i%5===0?'opal':i%9===0?'rose':i%17===0?'pearl':'warm'});
+      // Some flecks trace the actual typography, sleeves and control edges.
+      const box=i%3===0&&targets.length?targets[Math.floor(i/3)%targets.length]:rect;
+      const u=Math.random(),v=box!==rect&&i%2?Number(Math.random()<.5):Math.random();
+      const from={x:box.x+box.width*u,y:box.y+box.height*v};
+      const release=releaseAt((from.x-x)/w,(from.y-y)/h);
+      const delay=Math.max(0,duration*(release-.073+.074*Math.random()));
+      // The release front advances diagonally. Adjacent grains follow the
+      // same streamlines, with motion scaled to the remaining flight time.
+      const run=Math.min(1,(1-delay/duration)*1.53);
+      const wind=reach*(.045+.25*Math.random()**1.8)*run;
+      const lift=reach*(.014+.21*Math.random()**2)*run;
+      const curl=Math.sin((from.y-y)/h*13+(from.x-x)/w*5)*wind*.41;
+      const to={x:from.x+wind*(.72+.64*Math.random()),y:from.y-lift+curl};
+      const control={x:from.x+.36*wind-.25*curl,y:from.y+curl*.68-lift*.22};
+      const travel={from,control,to,flow:1+Math.random()*5,fast:true};
+      const kind=i%12===0?'shard':i%13===0?'glint':i%9===0?'thread':i%3?'dust':'pearl';
+      addMote({family:'exit',kind,streak:8,x:from.x,y:from.y,travel,vx:0,vy:0,drift:0,
+        age:-delay,life:Math.min(duration-delay-6,duration*(.27+.31*Math.random())),
+        size:1.35+Math.random()**2*5.4,opacity:.74+Math.random()*.25,alpha:0,
+        tint:i%7===0?'opal':i%13===0?'rose':i%5===0?'pearl':'warm'});
     }
-    if(total>0){
-      windowLight={kind:'close',duration,age:0,bounds:{x:left,y:top,w,h}};
-      for(const [x,y,length,dx,dy,nx,ny] of edges){
-        for(let i=0;i<3;i++){
-          const from={x:x+dx*length*(.04+i*.22)+nx*(11+i*17),y:y+dy*length*(.04+i*.22)+ny*(11+i*17)};
-          const to={x:x+dx*length*(.55+i*.18)+nx*(28+i*21),y:y+dy*length*(.55+i*.18)+ny*(28+i*21)};
-          filament(from,to,opticalInk(i%2?VIOLET:ICE),duration*.81,12+i*8,.21,true,i*24);
-        }
-      }
+    for(let j=0;j<12;j++){
+      const u=(j%4+.31+Math.random()*.4)/4,v=(Math.floor(j/4)+.23+Math.random()*.62)/3;
+      const start={x:x+w*u,y:y+h*v},end={x:start.x+reach*.19,y:start.y-reach*(.04+.08*Math.random())};
+      const delay=Math.max(0,releaseAt(u,v)-.05)*duration;
+      const color=mask?(j%3?mask.key:mask.foil):(j%3?'rgb('+palette.accent+')':opticalInk(ICE));
+      filament(start,end,color,duration*.29,-reach*.022,.32,true,delay);
     }
     schedule();return total;
   }
@@ -685,25 +883,65 @@
     }
     schedule();return count;
   }
-  function sampleArtworkTrail(){
-    if(!artworkTrail)return;
-    const {path,progress}=artworkTrail;
+  function sampleArtworkTrail(atlas){
+    const {path,progress,heading}=artworkTrail;
     const t=progress();
-    if(t<=0||t>=1)return;
+    if(!Number.isFinite(t)||t>=1){artworkTrail=null;return;}
+    if(t===artworkTrail.position){
+      // Release an abandoned trail, but keep redrawing through a skipped frame.
+      if(now()-artworkTrail.moved>280){artworkTrail=null;return;}
+    }else{
+      artworkTrail.position=t;artworkTrail.moved=now();
+    }
+    if(t<=0)return;
+    // Sample the WAAPI path itself, not the last few delivered frames. Even
+    // when a frame is skipped the front and tail stay on the same curve.
+    const end=path.focus===1?.86:1,start=path.focus===-1?.14:0;
+    const phase=(t-start)/(end-start);
+    if(phase<=0||phase>=1)return;
+    const envelope=Math.sin(phase*Math.PI);
+    const at=(s,side)=>path.rim(s,heading+Math.PI+side*(.54+s*.72),2.5);
+    const trails=detail==='light'||qualityLevel===0?1:2;
+    const steps=qualityLevel===2?10:6;
+    ctx.lineCap='round';
+    for(let lane=0;lane<trails;lane++){
+      const side=lane===0?1:-1,color=lane===0?CHAMPAGNE:ICE;
+      const alpha=(lane===0?.76:.48)*envelope;
+      const span=Math.min(t-start,lane===0?.29:.22);
+      const lead=at(t,side),tail=at(t-span,side);
+      if(Math.hypot(lead.x-tail.x,lead.y-tail.y)>1){
+        // A single soft curve avoids bright seams from overlapping round caps.
+        const ramp=ctx.createLinearGradient(lead.x,lead.y,tail.x,tail.y);
+        const ink='rgba('+opticalColor(color)+',';
+        ramp.addColorStop(0,ink+'1)');ramp.addColorStop(.34,ink+'.44)');
+        ramp.addColorStop(.72,ink+'.09)');ramp.addColorStop(1,ink+'0)');
+        ctx.beginPath();ctx.moveTo(lead.x,lead.y);
+        let prev=at(t-span/steps,side);
+        for(let i=2;i<steps;i++){
+          const next=at(t-span*i/steps,side);
+          ctx.quadraticCurveTo(prev.x,prev.y,(prev.x+next.x)/2,(prev.y+next.y)/2);
+          prev=next;
+        }
+        ctx.quadraticCurveTo(prev.x,prev.y,tail.x,tail.y);
+        lightStroke(color,alpha,lane===0?1.26:.92,ramp);
+      }
+      const flare=lane===0?13:9;
+      ctx.globalAlpha=alpha;
+      ctx.drawImage(lane===0?atlas.warm:atlas.opal,lead.x-flare,lead.y-flare,flare*2,flare*2);
+      ctx.drawImage(atlas.pearl,lead.x-3.5,lead.y-3.5,7,7);
+    }
+    ctx.globalAlpha=1;
     const point=path.point(t);
     const before=artworkTrail.last;
     const spacing=detail==='light'?16:detail==='rich'?12:9;
     if(Math.hypot(point.x-before.x,point.y-before.y)<spacing)return;
     artworkTrail.last=point;
-    const speed=path.velocity(t),heading=Math.atan2(speed.y,speed.x),normal=heading+Math.PI/2;
-    // Stay just outside the moving rim, with fewer motes at takeoff and landing.
-    const radius=Math.min(point.width,point.height)*.51;
-    const envelope=Math.sin(t*Math.PI);
-    const count=Math.min(detail==='light'?2:detail==='rich'?3:4,MAX_MOTES-motes.length);
+    const speed=path.velocity(t),normal=heading+Math.PI/2;
+    const count=Math.min(detail==='full'&&trails>1?3:trails,MAX_MOTES-motes.length);
     for(let i=0;i<count;i++){
-      const rim=heading+Math.PI+(i-1.5)*.48;
-      const x=point.x+Math.cos(rim)*radius,y=point.y+Math.sin(rim)*radius;
-      const drift=(i-1.5)*.025;
+      const side=i%2?-1:1;
+      const {x,y}=at(t,side*(i===2?.74:1));
+      const drift=-side*.03;
       addMote({family:'bridge',kind:i===0?'glint':i===1?'thread':undefined,
         x,y,vx:Math.cos(normal)*drift-speed.x*.065,vy:Math.sin(normal)*drift-speed.y*.065,
         drift:-.012,age:18,life:165+i*24,size:1.65+i*.35,opacity:.82*envelope,alpha:0,tint:i%2?'opal':'warm'});
@@ -714,7 +952,7 @@
     const a=path.point(0),b=path.point(1);
     if(Math.hypot(a.x-b.x,a.y-b.y)<12)return;
     layerFor();readPalette();
-    const trail={path,progress,last:a};
+    const trail={path,progress,last:a,heading:Math.atan2(b.y-a.y,b.x-a.x)};
     artworkTrail=trail;schedule();
     return ()=>{if(artworkTrail===trail)artworkTrail=null;};
   }
@@ -726,7 +964,8 @@
   }
   function accentArc({x,y},radius,color,options={}){
     if(rings.length>=8)rings.shift();
-    rings.push({x,y,from:radius*.34,to:radius,shape:options.shape,aspect:options.aspect||.8,rotation:options.rotation||0,
+    rings.push({x,y,from:options.contract?radius:radius*.34,to:options.contract?radius*.34:radius,
+      shape:options.shape,reaction:options.reaction,aspect:options.aspect||.8,rotation:options.rotation||0,
       start:options.start||0,spin:options.spin??1.5,sweep:options.sweep||Math.PI*1.16,
       life:options.life||480,age:-(options.delay||0),width:options.width||1.35,opacity:options.opacity||.77,color:opticalInk(color)});
   }
@@ -767,7 +1006,7 @@
   function clear(){
     if(frame){cancelAnimationFrame(frame);frame=0;}
     motes=[];rings=[];filaments=[];windowLight=null;artworkTrail=null;paintedMotes=culledMotes=0;
-    lastContact=new WeakMap();lastReveal=new WeakMap();
+    lastContact=new WeakMap();lastReveal=new WeakMap();trailAt=new WeakMap();rangeLight=null;
     if(ctx)ctx.clearRect(0,0,width,height);
     lowerLayer();
   }
@@ -815,6 +1054,7 @@
   function warm(){
     if (!enabled()) return false;
     layerFor(); readPalette(); spritesFor();
+    canWarmGrain=true;queueGrain();
     return true;
   }
   function interact(element,x,y,direction=null,kind){
@@ -836,7 +1076,7 @@
     layerFor(element);readPalette();
     const left=r.left??r.x??0,top=r.top??r.y??0,right=left+r.width,bottom=top+r.height;
     x=Math.max(left,Math.min(right,x));y=Math.max(top,Math.min(bottom,y));
-    const point={x,y},controls=motes.reduce((n,m)=>n+Number(CONTROL_EFFECTS.has(m.family)),0);
+    const controls=motes.reduce((n,m)=>n+Number(CONTROL_EFFECTS.has(m.family)),0);
     const remaining=Math.max(0,Math.min(CONTROL_MOTES-controls,MAX_MOTES-motes.length));
     if(kind==='selection'){
       const inset=Math.min(4,r.height*.12,r.width*.12);
@@ -862,17 +1102,36 @@
     }
     const size=Math.max(10,Math.min(34,Math.min(r.width,r.height)*.51));
     const sign=kind==='skip'&&element.matches?.('#previous,#prev,#miniPrevious')?-1:1;
-    const color=kind==='favorite'?CORAL:kind==='skip'?ICE:CHAMPAGNE;
-    accentArc(point,size,color,{shape:kind==='favorite'?'heart':undefined,start:-2.65,spin:sign*1.4,opacity:.52,life:320});
-    const count=Math.min(remaining,Math.ceil(density()*(1.5+qualityLevel*.7)));
+    // Click capture sees the old state. The contact highlight follows the
+    // pointer, but the response belongs to the icon even on an edge click.
+    const favorite=kind==='favorite',skip=kind==='skip';
+    const contract=!skip&&element.getAttribute?.('aria-pressed')==='true';
+    const pause=contract&&!favorite;
+    x=left+r.width*.5;y=top+r.height*.5;
+    const color=contract?MOTION_COLORS.pearl:favorite?CORAL:skip?ICE:CHAMPAGNE;
+    const reaction=skip?'skip':favorite?(contract?'unlike':'like'):(pause?'pause':'play');
+    accentArc({x,y},size,color,{shape:favorite?'heart':pause?'pause':undefined,contract,reaction,
+      start:-2.65,spin:sign*1.4,opacity:contract?.46:.52,life:contract?255:320});
+    const count=Math.min(remaining,Math.ceil(density()*(1.5+qualityLevel*.7)*(contract?.68:1)));
     for(let i=0;i<count;i++){
       const a=(i+.45)/count*Math.PI*2;
-      const s=size*(1.02+Math.random()*.38),favorite=kind==='favorite',skip=kind==='skip';
+      const s=size*(1.02+Math.random()*.38);
       const dx=favorite?Math.sin(a)**3*s:skip?sign*(s*.42+Math.random()*s*1.42):Math.cos(a)*s;
       const dy=favorite?-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*s/16:Math.sin(a)*s*(skip?.46:.73);
+      if(contract){
+        const side=i%2===0?1:-1,offset=((i+.5)/count-.5)*size*1.45;
+        const from=pause?{x:x+side*s,y:y+offset}:{x:x+dx,y:y+dy};
+        const to=pause?{x:x+side*size*.35,y:y+offset*.56}:{x:x+dx*.27,y:y+dy*.27};
+        const control={x:(from.x+to.x)*.5,y:to.y+(pause?offset*.35:-size*.15)};
+        addMote({family:kind,kind:i<2?'glint':'thread',streak:9,x:from.x,y:from.y,
+          travel:{from,to,control,fast:true},vx:0,vy:0,drift:0,age:4-i*4,
+          life:240+i*5,size:2.5,opacity:.73,alpha:0,tint:i%3?'pearl':pause?'opal':'rose'});
+        continue;
+      }
       const inward=kind==='playback';
       const from={x:x+dx*(inward?1:.13),y:y+dy*(inward?1:.13)},to={x:x+dx*(inward?.23:1),y:y+dy*(inward?.23:1)};
       const control=inward?{x:x+dx*.72-dy*.84,y:y+dy*.72+dx*.84}
+        :favorite?{x:x+dx*.77+size*(direction?.x||0)*.18,y:y+dy*.55-size*.31}
         :{x:x+dx*.44-dy*.29,y:y+dy*.55+dx*.17};
       addMote({family:kind,kind:i%8===0?'shard':i%5===1?'glint':i%3===2?'thread':'pearl',streak:16,x:from.x,y:from.y,
         travel:{from,to,control,flow:favorite?1:4,fast:!favorite},vx:0,vy:0,drift:0,
@@ -885,9 +1144,9 @@
     schedule();
     return true;
   }
-  root.ParticleMotes = { materialize,orbit,dismiss,followArtwork,gather,scatterExit,setDetail,setQuality,interact,openSurface,burst, burstAt, sweepAt, ringAt, traceAt, trail, pulse, beginRange, endRange, lyricCue, lyricHandoff, clearLyricHandoff, dissolve, clear, warm, inspect: () => ({ motes: motes.length, paintedMotes, culledMotes, capacity:MAX_MOTES, windowCapacity:WINDOW_MOTES, detail, qualityLevel, pixels:layer?layer.width*layer.height:0, families:motes.reduce((out,m)=>(out[m.family]=(out[m.family]||0)+1,out),{}),kinds:motes.reduce((out,m)=>(out[m.kind]=(out[m.kind]||0)+1,out),{}), rings: rings.length, filaments:filaments.length, windowLight:windowLight?.kind||null, artworkTrail:!!artworkTrail, additive, palette }) };
+  root.ParticleMotes = { materialize,orbit,dismiss,followArtwork,gather,scatterExit,setDetail,setQuality,interact,openSurface,burst, burstAt, sweepAt, ringAt, traceAt, trail, pulse, beginRange, endRange, lyricCue, lyricHandoff, clearLyricHandoff, dissolve, clear, warm, inspect: () => ({ motes: motes.length, paintedMotes, culledMotes, capacity:MAX_MOTES, windowCapacity:WINDOW_MOTES, detail, qualityLevel, pixels:layer?layer.width*layer.height:0, families:motes.reduce((out,m)=>(out[m.family]=(out[m.family]||0)+1,out),{}),kinds:motes.reduce((out,m)=>(out[m.kind]=(out[m.kind]||0)+1,out),{}), rings: rings.length, reactions:rings.map(r=>r.reaction).filter(Boolean), filaments:filaments.length, windowLight:windowLight?.kind||null,grainReady:!!exitGrain&&exitGrain.next===exitGrain.rows,grainPixels:exitGrain?.times.length||0, artworkTrail:!!artworkTrail, range:rangeLight&&{x:rangeLight.x,y:rangeLight.y,angle:rangeLight.angle,speed:rangeLight.speed,extent:rangeLight.extent,kind:rangeLight.kind}, additive, palette }) };
   root.addEventListener('resize', () => { if (layer) resize(); }, { passive: true });
   root.addEventListener('storage',event=>{if(event.key==='ripple-optical-detail'&&DETAIL_SCALE[event.newValue])detail=event.newValue;});
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); else queueGrain(); });
   document.addEventListener('ripple:appearance', () => { if (layer) readPalette(); });
 })(typeof window === 'undefined' ? globalThis : window);

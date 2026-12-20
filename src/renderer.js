@@ -52,8 +52,12 @@ function ensureRainRenderer() {
   return rainRenderer;
 }
 
+function waitingForInternet(track){
+  return !navigator.onLine && track?.source && !track.offlineAudio && !['studio','jellyfin','webdav','navidrome'].includes(track.source);
+}
+
 function makeStreamProxyUrl(rawUrl) {
-  if (rawUrl?.startsWith('stream://navidrome/audio/')) return rawUrl;
+  if (rawUrl?.startsWith('stream://navidrome/audio/') || /^stream:\/\/catalog\/audio\/[a-z]+\/[a-f0-9]{32}$/.test(rawUrl)) return rawUrl;
   const bytes = new TextEncoder().encode(String(rawUrl || ''));
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -101,6 +105,7 @@ const state = {
   quality: localStorage.getItem('ripple-quality') || 'auto',
   qualityLevel: 1,
   effectsQuality: 1,
+  musicGlow: readNumber('ripple-music-glow',100,0,150),
   intensity: readNumber('ripple-intensity', 78, 0, 100),
   response: readNumber('ripple-response', 68, 10, 100),
   mode: localStorage.getItem('ripple-mode') || 'immersive',
@@ -167,7 +172,6 @@ const state = {
   activeView: ['player', 'library', 'online', 'mine'].includes(localStorage.getItem('ripple-active-view'))
     ? localStorage.getItem('ripple-active-view') : 'player',
   online: navigator.onLine,
-  beat: { avg: 0, last: 0 },
   beatFlash: 0,
   lastBeatVar: 0,
   shockwaves: [],
@@ -175,7 +179,6 @@ const state = {
   interactionHintTimer: 0,
   interactionHintLeaveTimer: 0,
   interactionHintGeneration: 0,
-  lastAmbientWave: 0,
   playErrorUrl: '',
   lyricTrans: localStorage.getItem('ripple-lyric-trans') !== '0',
   autoHide: localStorage.getItem('ripple-auto-hide') !== '0',
@@ -188,7 +191,7 @@ const state = {
     ? systemReducedMotion
     : localStorage.getItem('ripple-comfort-motion') === '1',
   sceneFavorites: new Set(Array.isArray(storedSceneFavorites) ? storedSceneFavorites : []),
-  sceneFavoritesOnly: localStorage.getItem('ripple-scene-favorites-only') === '1',
+  sceneFavoritesOnly: localStorage.getItem('ripple-scene-favorites-only') === '1' && Array.isArray(storedSceneFavorites) && storedSceneFavorites.some(id=>window.SceneRegistry.byId.has(id)),
   playQueue: QueueView.normalizeSlots(Array.isArray(storedPlayQueue) ? storedPlayQueue : [], MAX_PLAY_QUEUE_TRACKS),
   queueTab: localStorage.getItem('ripple-queue-tab') === 'history' ? 'history' : 'upnext',
   queueQuery: '',
@@ -214,6 +217,7 @@ const state = {
   wallpaperProjects: [],
   wallpaperVideoResumeOnVisible: false,
   focusHidden: false,
+  sceneViewing: false,
   lastMouseMove: performance.now(),
   galaxyAngle: 0,
   galaxySpeed: .4,
@@ -226,8 +230,6 @@ const state = {
   parallaxTargetY: 0,
   parallaxAppliedX: 0,
   parallaxAppliedY: 0,
-  tunnelShift: 0,
-  stormSplashes: [],
   rainTrails: [],
   lastTrailSpawn: 0,
   energy: { n: 0, low: 0, mid: 0, high: 0, done: true, trackId: '' },
@@ -261,8 +263,6 @@ const state = {
   playbackIntentGeneration: 0,
   autoAdvanceToken: 0,
   autoAdvanceSession: null,
-  haloAngle: 0,
-  haloDots: [],
   cyberAngle: 0,
   cyberRipples: [],
   cyberRippleAnchor: { x: 0, z: 0, hits: 0, changedAt: 0 },
@@ -272,11 +272,6 @@ const state = {
   lastCyberRender: 0,
   cyberLastEnergyAt: 0,
   cyberIdleMix: 1,
-  cyberBandOnsets: [
-    { avg: 0, last: 0 },
-    { avg: 0, last: 0 },
-    { avg: 0, last: 0 }
-  ],
   cyberCam: localStorage.getItem('ripple-cyber-cam') || 'orbit',
   cyberYaw: .6,
   cyberPitch: .86,
@@ -312,7 +307,7 @@ const state = {
   fxBusOut: null,
   fxNodes: [],
   eqNodes: [],
-  safetyCompressor: null,
+  peakGuard: null,
   masterGain: null,
   matStrength: readNumber('ripple-material-strength', 100, 30, 150),
   spatialDepth: readNumber('ripple-spatial-depth', 65, 0, 100),
@@ -333,7 +328,7 @@ const state = {
     online: readJson('ripple-search-online', []),
     library: readJson('ripple-search-library', [])
   },
-  onlineSource: localStorage.getItem('ripple-online-source') || 'all',
+  onlineSource: localStorage.getItem('ripple-online-source') || 'mix',
   audioQuality: localStorage.getItem('ripple-audio-quality') || 'auto',
   streamPreflightEnabled: localStorage.getItem('ripple-stream-preflight') !== '0',
   sleep: readJson('ripple-sleep-timer', { mode: 'off', endAt: 0 }),
@@ -429,7 +424,7 @@ function migrateSettingsSchema() {
 }
 
 migrateSettingsSchema();
-if (!['all', 'netease', 'qq', 'kugou', 'navidrome'].includes(state.onlineSource)) state.onlineSource = 'all';
+if (state.onlineSource!=='mix' && !SourceCatalog.has(state.onlineSource)) state.onlineSource = 'mix';
 if (!['auto', 'standard', 'high', 'lossless'].includes(state.audioQuality)) state.audioQuality = 'auto';
 if (Array.isArray(state.eqGains) && state.eqGains.length === 6) {
   const [low, bass, lowMid, mid, presence, air] = state.eqGains;
@@ -440,7 +435,7 @@ if (!Array.isArray(state.eqGains) || state.eqGains.length !== 10) {
   state.eqGains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 }
 if (!['tracks', 'liked', 'artists', 'genres', 'recent', 'resume', 'added'].includes(state.libraryFacet)) state.libraryFacet = 'tracks';
-if (!['all', 'local', 'netease', 'qq', 'kugou', 'navidrome'].includes(state.librarySource)) state.librarySource = 'all';
+if (!['all', 'local'].includes(state.librarySource) && !SourceCatalog.has(state.librarySource)) state.librarySource = 'all';
 // 雨打玻璃离屏缓存：清晰场景、景深底图、静态水珠法线层与折射层相互独立。
 const glassSceneCanvas = document.createElement('canvas');
 const glassSceneCtx = glassSceneCanvas.getContext('2d');
@@ -574,12 +569,14 @@ const adaptiveSceneQuality = window.RenderQuality.create({
 let sceneQualityScope = '';
 
 const SCENE_LABELS = window.SceneRegistry.labels;
-const PLATFORM_LABELS = { netease: '网易云', qq: 'QQ音乐', kugou: '酷狗音乐', navidrome: 'Navidrome', qishui: '来源已移除' };
-const LIBRARY_SOURCE_GLYPH = { netease: '云', qq: 'Q', kugou: 'K', navidrome: 'N' };
+const PLATFORM_LABELS = { ...SourceCatalog.byKey('label'), qishui: '来源已移除' };
+const LIBRARY_SOURCE_GLYPH = SourceCatalog.byKey('glyph');
 const MINE_IDS = { netease: 'Netease', qq: 'Qq', kugou: 'Kugou' };
 let mineRequestGeneration = 0;
 
 const SOURCE_LABELS = {
+  ...Object.fromEntries(SourceCatalog.adapters.map(id=>[id,SourceCatalog.get(id).label.toUpperCase()+
+    (id==='studio'?' · ORIGINAL':SourceCatalog.isPrivate(id)?' · PRIVATE':id==='radio'?'':' · STREAM')])),
   netease: 'NETEASE CLOUD · STREAM',
   qq: 'QQ MUSIC · STREAM',
   kugou: 'KUGOU MUSIC · STREAM',
@@ -639,10 +636,8 @@ const AMBIENT_PRESETS = {
   melancholy: { label: '蓝调雨幕', theme: 'midnight', scene: 'lunar', atmosphere: 'haze' },
   dreamscape: { label: '月汐幻境', theme: 'dream', scene: 'lightsea', atmosphere: 'moondust' },
   overdrive: { label: '量子夜域', theme: 'ultraviolet', scene: 'cyber', atmosphere: 'prisms' },
-  velvet: { label: '黑曜序厅', theme: 'velvet', scene: 'gallery', atmosphere: 'dust' },
   solitude: { label: '寂星远境', theme: 'cosmos', scene: 'galaxy', atmosphere: 'comets' },
   sanctuary: { label: '穹顶圣光', theme: 'ivory', scene: 'sanctum', atmosphere: 'haze' },
-  afterdark: { label: '绒夜月蚀', theme: 'eclipse', scene: 'eclipse', atmosphere: 'moondust' },
   instrument: { label: '铂环天仪', theme: 'opal', scene: 'orrery', atmosphere: 'dust' },
   gravity: { label: '引力光井', theme: 'ember', scene: 'singularity', atmosphere: 'stars' },
   silverflow: { label: '流银织幕', theme: 'platinum', scene: 'argent', atmosphere: 'moondust' },
@@ -659,12 +654,6 @@ const TUNE_DEFS = {
     { key: 'density', label: '微屑数量', min: 0, max: 180, def: 100, unit: '%' },
     { key: 'size', label: '金属薄片大小', min: 50, max: 180, def: 100, unit: '%' }
   ],
-  halo: [
-    { key: 'ringSpeed', label: '双环旋转速度', min: 0, max: 300, def: 100, unit: '%' },
-    { key: 'dots', label: '光点抛射密度', min: 20, max: 200, def: 100, unit: '%' },
-    { key: 'core', label: '中心光核强度', min: 0, max: 200, def: 100, unit: '%' },
-    { key: 'eject', label: '节拍抛射力度', min: 0, max: 250, def: 100, unit: '%' }
-  ],
   cyber: [
     { key: 'grid', label: '实例化网格', min: 80, max: 220, def: 160, unit: '' },
     { key: 'relief', label: '音域起伏', min: 45, max: 160, def: 118, unit: '%' },
@@ -680,31 +669,13 @@ const TUNE_DEFS = {
     { key: 'breath', label: '呼吸幅度', min: 20, max: 250, def: 100, unit: '%' },
     { key: 'drift', label: '整体漂移速度', min: 0, max: 250, def: 100, unit: '%' }
   ],
-  tunnel: [
-    { key: 'speed', label: '隧道推进速度', min: 20, max: 300, def: 100, unit: '%' },
-    { key: 'rings', label: '光环数量', min: 40, max: 160, def: 100, unit: '%' }
-  ],
   galaxy: [
     { key: 'spin', label: '旋臂转速', min: 0, max: 300, def: 100, unit: '%' },
     { key: 'dust', label: '星尘亮度', min: 20, max: 220, def: 100, unit: '%' }
   ],
-  spectrum: [
-    { key: 'spin', label: '环体旋转速度', min: 0, max: 300, def: 100, unit: '%' },
-    { key: 'height', label: '频谱柱高度', min: 40, max: 220, def: 100, unit: '%' }
-  ],
   shockwave: [
-    { key: 'life', label: '冲击波寿命', min: 40, max: 220, def: 100, unit: '%' },
+    { key: 'life', label: '流动周期', min: 40, max: 220, def: 100, unit: '%' },
     { key: 'core', label: '核心光晕大小', min: 40, max: 220, def: 100, unit: '%' }
-  ],
-  prism: [
-    { key: 'spin', label: '棱镜旋转速度', min: 0, max: 260, def: 100, unit: '%' },
-    { key: 'beams', label: '折射光束数量', min: 50, max: 180, def: 100, unit: '%' },
-    { key: 'depth', label: '空间纵深', min: 40, max: 200, def: 100, unit: '%' }
-  ],
-  ripple: [
-    { key: 'flow', label: '涟漪扩散速度', min: 20, max: 260, def: 100, unit: '%' },
-    { key: 'rings', label: '水纹数量', min: 40, max: 180, def: 100, unit: '%' },
-    { key: 'depth', label: '液面景深', min: 30, max: 200, def: 100, unit: '%' }
   ],
   aurora: [
     { key: 'flow', label: '帷幕流动速度', min: 20, max: 300, def: 100, unit: '%' },
@@ -724,21 +695,11 @@ const TUNE_DEFS = {
     { key: 'cloud', label: '远云层次', min: 20, max: 180, def: 100, unit: '%' },
     { key: 'moon', label: '月面明度', min: 30, max: 170, def: 92, unit: '%' }
   ],
-  gallery: [
-    { key: 'depth', label: '光廊纵深', min: 40, max: 180, def: 105, unit: '%' },
-    { key: 'pace', label: '镜头推进', min: 0, max: 180, def: 58, unit: '%' },
-    { key: 'light', label: '建筑轮廓光', min: 20, max: 160, def: 82, unit: '%' }
-  ],
   sanctum: [
     { key: 'vault', label: '穹顶纵深', min: 55, max: 165, def: 112, unit: '%' },
     { key: 'drift', label: '镜头礼行', min: 0, max: 160, def: 46, unit: '%' },
     { key: 'light', label: '圣光明度', min: 25, max: 165, def: 108, unit: '%' },
     { key: 'ornament', label: '石材纹理', min: 20, max: 170, def: 118, unit: '%' }
-  ],
-  eclipse: [
-    { key: 'drift', label: '天体漂移', min: 0, max: 170, def: 54, unit: '%' },
-    { key: 'corona', label: '日冕强度', min: 25, max: 170, def: 88, unit: '%' },
-    { key: 'veil', label: '暮色层次', min: 35, max: 175, def: 104, unit: '%' }
   ],
   orrery: [
     { key: 'pace', label: '天仪转速', min: 0, max: 160, def: 65, unit: '%' },
@@ -978,13 +939,8 @@ function syncConnectivityStatus(announce = false) {
     status.querySelector('span').textContent = online ? '在线' : '离线模式';
     status.title = online ? '网络已连接，在线音乐和账号同步可用' : '网络不可用，继续使用本地曲库与已有缓存';
   }
-  if (!online && $('#onlineView')?.classList.contains('active') && !state.onlineLoading) {
-    $('#onlineStatus').textContent = '当前处于离线模式，可搜索本机保存过的结果';
-  }
   if (!online) cancelStreamPreflight();
-  if (online && changed && $('#onlineView')?.classList.contains('active') && !state.onlineChart) {
-    loadOnlineChart('19723756', false);
-  }
+  if (changed && state.activeView==='online') SourceBrowser.sync();
   if (online && changed) {
     state.mine.loaded = false;
     if ($('#mineView')?.classList.contains('active')) loadMyPlaylists(true);
@@ -1052,6 +1008,7 @@ function boot() {
   document.body.classList.toggle('always-lyric', state.alwaysLyric);
   scheduleFocusVisibilityCheck();
   $('#intensity').value = state.intensity;
+  syncMusicGlow();
   $('#response').value = state.response;
   $('#glow').value = state.glow;
   $('#density').value = state.density;
@@ -1121,6 +1078,7 @@ function boot() {
       setStartupStage('声音空间已就绪', 100);
       requestAnimationFrame(() => {
         document.body.classList.remove('app-booting');
+        if(state.activeView==='online')DailyPicks.refresh();
         startRenderLoop();
         window.EntryMotion.start();
         $('#startupLoader')?.setAttribute('aria-hidden', 'true');
@@ -1272,6 +1230,19 @@ function bindEvents() {
       ensureRainRenderer()?.setVisible(rainEffectAllowed());
     }
     syncRange(event.target);
+    requestVisualPreview();
+  });
+  $('#musicGlowChoices').addEventListener('click',event=>{
+    const option=event.target.closest('[data-glow]');
+    if(!option)return;
+    const input=$('#musicGlow');
+    input.value=option.dataset.glow;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  $('#musicGlow').addEventListener('input', event=>{
+    state.musicGlow=Number(event.target.value);
+    syncMusicGlow();
+    localStorage.setItem('ripple-music-glow',state.musicGlow);
     requestVisualPreview();
   });
   $('#response').addEventListener('input', (event) => {
@@ -1489,8 +1460,10 @@ function bindEvents() {
   });
   // 播放模式：顺序 → 循环 → 单曲 → 随机
   $('#playMode').addEventListener('click', cyclePlayMode);
-  $('#volume').addEventListener('input', (event) => setVolume(Number(event.target.value)));
-  $('#volumeMute').addEventListener('click', toggleMute);
+  for(const prefix of ['volume','miniVolume']){
+    $('#'+prefix).addEventListener('input',event=>setVolume(Number(event.target.value)));
+    $('#'+prefix+'Mute').addEventListener('click',toggleMute);
+  }
   $('#transportFx').addEventListener('click', () => {
     openPanel('audio');
     setTimeout(() => $('.eq-setting')?.scrollIntoView({ behavior: motionAllowed() ? 'smooth' : 'auto', block: 'center' }), 120);
@@ -1568,6 +1541,11 @@ function bindEvents() {
   $('#trackTitle').addEventListener('click', () => searchRelatedTrack('title'));
   $('#trackArtist').addEventListener('click', () => searchRelatedTrack('artist'));
   $('#interactionHint').addEventListener('click', () => triggerSceneInteraction());
+  $('#sceneView').addEventListener('click',event=>showSceneOnly(true,event.detail===0));
+  $('#endSceneView').addEventListener('click',event=>showSceneOnly(false,event.detail===0));
+  new MutationObserver(()=>{
+    if(state.sceneViewing&&!canViewScene())showSceneOnly(false);
+  }).observe(document.body,{attributes:true,attributeFilter:['class','data-single-mode','data-view','data-playback-view','data-studio-stage']});
   $('#desktopLyricsToggle').addEventListener('click', async () => {
     const status = await window.ripple.desktopLyricsToggle?.(!state.desktopLyrics.visible);
     syncDesktopLyricsStatus(status);
@@ -1606,13 +1584,23 @@ function bindEvents() {
   // 赛博像素柱自由视角：拖拽旋转 + 滚轮缩放（仅在 free 模式且未点中交互控件时）
   const stage = $('#playerView');
   const avoidsSceneInput = target => target.closest('button, input, select, textarea, a, [contenteditable], .cover-wrap, .transport, .mode-header, .suggest-chip, .track-copy, .lyric-container, .lyric-area, #lyrics, #lyricStage, #focusLyric, .room-toolbar, #collageViewport, #vinylRoom');
-  const dragScenes = ['reeds','ink_wash','bamboo_dawn'];
-  let sceneDrag = null, sceneDragAt = 0, suppressBambooClickUntil = 0;
+  const dragScenes = ['reeds','bamboo_dawn','dusk_beacon','aurora','silk','nebula','tidal'];
+  const continuousScenes = new Set(['dusk_beacon','aurora','silk','nebula','tidal']);
+  // A stored scene can still be selected behind the standard player. Don't
+  // let an invisible scene capture its gestures or emit hidden bursts.
+  const acceptsScenePointer=()=>!window.ListeningStudio?.ready||ListeningStudio.sceneAllowed();
+  let sceneDrag = null, sceneDragAt = 0, suppressedDrag = null;
   stage.addEventListener('pointerdown', (event) => {
-    if (avoidsSceneInput(event.target)) return;
+    if (!acceptsScenePointer()||avoidsSceneInput(event.target)) return;
     if (dragScenes.includes(state.scene) && event.button === 0) {
       if(state.scene==='bamboo_dawn'&&!document.body.classList.contains('bamboo-visible'))return;
+      if(state.scene==='dusk_beacon'&&!document.body.classList.contains('beacon-visible'))return;
+      suppressedDrag=null;
       sceneDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, scene: state.scene, stirred: false };
+      if(state.scene==='dusk_beacon'){
+        sceneDragAt=performance.now();
+        sceneDrag.stirred=triggerSceneInteraction(event);
+      }
       if (event.isTrusted) stage.setPointerCapture(event.pointerId);
       return;
     }
@@ -1627,12 +1615,14 @@ function bindEvents() {
     if (event.isTrusted) stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener('pointermove', (event) => {
-    if (sceneDrag && event.pointerId === sceneDrag.id && sceneDrag.scene === state.scene) {
-      if (!sceneDrag.stirred && performance.now()-sceneDragAt>=120 && Math.hypot(event.clientX-sceneDrag.x,event.clientY-sceneDrag.y)>=6) {
+    if (sceneDrag && event.pointerId === sceneDrag.id && sceneDrag.scene === state.scene && acceptsScenePointer()) {
+      const continuous=continuousScenes.has(state.scene);
+      if ((continuous||!sceneDrag.stirred) && performance.now()-sceneDragAt>=(continuous?53:120)
+          && Math.hypot(event.clientX-sceneDrag.x,event.clientY-sceneDrag.y)>=(continuous?10:6)) {
         const side = Math.sign(event.clientX-sceneDrag.x) || 1;
         sceneDragAt=performance.now();sceneDrag.x=event.clientX;sceneDrag.y=event.clientY;
         const stirred=triggerSceneInteraction(event,side);
-        if(state.scene==='bamboo_dawn'&&stirred)sceneDrag.stirred=true;
+        if((state.scene==='bamboo_dawn'||continuous)&&stirred)sceneDrag.stirred=true;
       }
       return;
     }
@@ -1645,35 +1635,45 @@ function bindEvents() {
     state.cyberPitch = Math.max(.12, Math.min(1.35, state.cyberDrag.pitch + (event.clientY - state.cyberDrag.y) * .004));
   });
   stage.addEventListener('pointerup', () => {
-    if(sceneDrag?.scene==='bamboo_dawn'&&sceneDrag.stirred)suppressBambooClickUntil=performance.now()+100;
+    if(sceneDrag?.stirred)suppressedDrag={scene:sceneDrag.scene,until:performance.now()+100};
     state.cyberDrag=null;sceneDrag=null;
   });
   stage.addEventListener('pointercancel', () => { state.cyberDrag = null; sceneDrag = null; });
   stage.addEventListener('wheel', (event) => {
-    if (state.scene !== 'cyber' || state.cyberCam !== 'free') return;
+    if (!acceptsScenePointer() || state.scene !== 'cyber' || state.cyberCam !== 'free') return;
     if (avoidsSceneInput(event.target)) return;
     state.cyberTargetDist = Math.max(420, Math.min(1400, state.cyberTargetDist + event.deltaY * .62));
   }, { passive: true });
   stage.addEventListener('dblclick', (event) => {
-    if (state.scene !== 'cyber' || state.cyberCam !== 'free') return;
+    if (!acceptsScenePointer() || state.scene !== 'cyber' || state.cyberCam !== 'free') return;
     if (avoidsSceneInput(event.target)) return;
     if (event.target.closest('button, input, .cover-wrap, .transport, .mode-header')) return;
     resetCyberCamera();
     toast('自由镜头已复位');
   });
   stage.addEventListener('click', (event) => {
-    if (!INTERACTIVE_SCENES[state.scene] || window.ListeningStudio?.scenicStage()) return;
+    if (!acceptsScenePointer() || !INTERACTIVE_SCENES[state.scene] || window.ListeningStudio?.scenicStage()) return;
     if (avoidsSceneInput(event.target)) return;
-    if(state.scene==='bamboo_dawn'&&event.detail&&performance.now()<suppressBambooClickUntil)return;
+    if(suppressedDrag?.scene===state.scene&&event.detail&&performance.now()<suppressedDrag.until)return;
     if (event.target.closest('button, input, .cover-wrap, .transport, .mode-header, .track-copy')) return;
     triggerSceneInteraction(event);
   });
 
   PlaybackTimeline.init();
 
+  audio.addEventListener('emptied',()=>MusicSearch.releasePlayback());
   audio.addEventListener('loadedmetadata', () => {
-    $('#duration').textContent = formatTime(audio.duration);
-    updateTrackDuration(state.current, audio.duration);
+    const playing=state.tracks[state.current];
+    const live=playing?.live;
+    if(playing&&SourceCatalog.trackCatalogs.includes(playing.source)){
+      // duration is updated with actual media length. Legacy library rows
+      // may already contain the length of a preview. Never self-verify it.
+      const kind=MusicSearch.decoded(playing,audio.duration);
+      renderSourceLabel(playing,kind,audio.duration);
+      if(kind==='clip')toast('平台当前提供 '+formatTime(audio.duration)+' 的片段'+(playing.catalogDuration?'，曲目标注时长 '+formatTime(playing.catalogDuration):''));
+    }
+    $('#duration').textContent = live ? LiveSignal.caption() : formatTime(audio.duration);
+    if(!live)updateTrackDuration(state.current, audio.duration);
     restorePlaybackPosition();
     syncMediaPositionState(true);
     syncMiniPlayer();
@@ -1715,6 +1715,13 @@ function bindEvents() {
     clearPlaybackStallWatchdog();
     persistPlaybackPosition(true);
     setPlaying(false);
+    const track=state.tracks[state.current];
+    if(track?.live&&audio.paused&&!audio.ended&&!state.playbackWanted){
+      // Pausing radio releases the socket and its buffer. Resume requests
+      // the current broadcast, never a cached segment from minutes ago.
+      track.streamResolvedAt=0;
+      audio.removeAttribute('src');audio.load();
+    }
   });
   audio.addEventListener('ended', () => {
     clearPlaybackStallWatchdog();
@@ -1722,12 +1729,13 @@ function bindEvents() {
     handleTrackEnded();
   });
   audio.addEventListener('error', async () => {
+    MusicSearch.releasePlayback();
     clearPlaybackStallWatchdog();
     const track = state.tracks[state.current];
     const trackId = track?.id || '';
     const intentGeneration = state.playbackIntentGeneration;
     if (!state.playbackWanted && !state.autoAdvanceSession) return;
-    if (track?.source && !navigator.onLine) {
+    if (waitingForInternet(track)) {
       state.playbackRecoveryPending = trackId;
       if (!await handleAutoAdvanceFailure(track)) toast('网络已断开，在线播放正在等待连接恢复');
       return;
@@ -1752,6 +1760,7 @@ function bindEvents() {
       }
       if (!refreshed && !track.lastStreamFailure) return;
     }
+    if(track?.source&&state.tracks[state.current]?.id===trackId)MusicSearch.failed(track,track.lastStreamFailure);
     if (track && state.tracks[state.current]?.id === trackId
       && await handleAutoAdvanceFailure(track)) return;
     setPlaybackIntent(false);
@@ -1780,6 +1789,7 @@ function bindEvents() {
     document.body.classList.toggle('runtime-suspended', document.hidden);
     postWallpaperMedia('paused',{paused:document.hidden});
     if (document.hidden) {
+      ScenePulse.update(null);
       window.SceneTransitions.cancel();
       const wallpaperVideo = $('#wallpaperVideo');
       state.wallpaperVideoResumeOnVisible = Boolean(wallpaperVideo && !wallpaperVideo.paused && state.wallpaperType === 'video');
@@ -1822,6 +1832,14 @@ function bindEvents() {
   $('#trackList').addEventListener('click', handleLibraryListAction);
   $('#trackList').addEventListener('keydown', handleLibraryListKeydown);
   $('#onlineList').addEventListener('click', handleOnlineListAction);
+  $('#onlineList').addEventListener('error',event=>{
+    const image=event.target;
+    if(!image.matches?.('img.online-cover')||image.dataset.fallback)return;
+    const item=state.onlineRows[Number(image.closest('[data-online]')?.dataset.online)];
+    if(!item)return;
+    image.dataset.fallback='true';
+    image.src=RecordArt.artwork({id:item.platform+':'+item.id});
+  },true);
   $('#onlineList').addEventListener('keydown', handleOnlineListKeydown);
   $('#onlineList').addEventListener('scroll',()=>{const list=$('#onlineList'),more=list.querySelector('#onlineMore');if(state.activeView==='online'&&!document.hidden&&more&&more!==document.activeElement&&!more.matches(':hover')&&list.scrollHeight-list.scrollTop-list.clientHeight<180)appendOnlineResults();},{passive:true});
   $('#mineDetailList').addEventListener('click', handleMineDetailListAction);
@@ -1855,10 +1873,21 @@ function bindEvents() {
     event.preventDefault();
     focusListItem(first);
   });
-  $('#onlineSearch').addEventListener('input', handleOnlineInput);
+  $('#onlineSearch').addEventListener('input',event=>{if(!event.isComposing)handleOnlineInput();});
+  $('#searchSubmit').addEventListener('click',event=>{
+    event.preventDefault();
+    const query=$('#onlineSearch').value.trim();
+    if(query)void runOnlineSearch(query);
+    else $('#onlineSearch').focus();
+  });
   $('#onlineSearch').addEventListener('change', () => rememberSearch('online', $('#onlineSearch').value));
   $('#onlineSearch').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') rememberSearch('online', $('#onlineSearch').value);
+    if (event.key === 'Enter' && !event.isComposing){
+      clearTimeout(onlineDebounce);
+      const query=$('#onlineSearch').value.trim();
+      if (query || SourceBrowser.browsable(state.onlineSource)) void runOnlineSearch(query);
+      else handleOnlineInput();
+    }
   });
   $$('#onlineSourceSwitch [data-online-source]').forEach((button) => button.addEventListener('click', () => {
     const source = button.dataset.onlineSource;
@@ -1866,9 +1895,11 @@ function bindEvents() {
     else selectOnlineSource(source);
   }));
   bindNavidromeControls();
+  SourceBrowser.init();
   $$('#audioQualitySwitch [data-audio-quality]').forEach((button) => button.addEventListener('click', () => {
     cancelStreamPreflight();
     state.audioQuality = button.dataset.audioQuality;
+    MusicSearch.resetChecks();
     localStorage.setItem('ripple-audio-quality', state.audioQuality);
     syncOnlineControls();
     toast(`在线播放音质：${button.textContent}`);
@@ -1892,7 +1923,10 @@ function bindEvents() {
   $('#lyricToggle').addEventListener('click', () => toggleLyricStage());
   $('#closeLyricStage').addEventListener('click', closeLyricReading);
   $('#playErrorOpen').addEventListener('click', () => {
-    if (state.playErrorUrl) window.ripple.openPage(state.playErrorUrl);
+    if(state.errorOrigin){
+      const {platform,id}=state.errorOrigin;
+      void window.ripple.catalogOrigin(platform,id).catch(()=>false).then(ok=>{if(!ok)toast('无法打开原始页面');});
+    }else if (state.playErrorUrl) window.ripple.openPage(state.playErrorUrl);
     hidePlayError();
   });
   $('#playErrorClose').addEventListener('click', hidePlayError);
@@ -2248,7 +2282,7 @@ function renderAiRadio() {
     <div class="track-row" data-radio-index="${position}" role="button" tabindex="0">
       <span class="track-main">
         <span class="ai-radio-rank">${String(position + 1).padStart(2, '0')}</span>
-        <span class="mini-cover" style="--row-color:${colorForText(row.track.title)}">${row.track.coverUrl ? '' : 'R'}</span>
+        <span class="mini-cover" style="--row-color:${colorForText(row.track.title)}"></span>
         <span class="track-name"><strong>${escapeHtml(row.track.title)}</strong><small>${escapeHtml(row.track.artist || '未知歌手')}</small></span>
       </span>
       <span class="ai-radio-reason">${escapeHtml(row.reason)}</span>
@@ -2261,7 +2295,7 @@ function renderAiRadio() {
     <div class="ai-radio-empty"><i>✦</i><strong>还没有足够的音乐偏好</strong><small>先导入歌曲、播放几首音乐或标记“我喜欢”，Ripple 就能生成属于你的智能电台。</small></div>`;
   $$('#aiRadioList [data-radio-index]').forEach((node) => {
     const row = state.radioRows[Number(node.dataset.radioIndex)];
-    if (row.track.coverUrl) node.querySelector('.mini-cover').style.backgroundImage = `url(${JSON.stringify(row.track.coverUrl)})`;
+    node.querySelector('.mini-cover').style.backgroundImage = `url(${JSON.stringify(RecordArt.artwork(row.track))})`;
     const activate = () => playRadioRow(row);
     node.addEventListener('click', (event) => {
       const action = event.target.closest('[data-radio-action]')?.dataset.radioAction;
@@ -2417,8 +2451,11 @@ function hydrateLibraryCovers(reset = false) {
   }
   const covers = $$('#trackList [data-cover]');
   const load = (node) => {
-    if (!node?.dataset.cover) return;
-    node.style.backgroundImage = `url(${JSON.stringify(node.dataset.cover)})`;
+    if (!node?.hasAttribute('data-cover')) return;
+    const track=state.tracks[Number(node.closest('.track-row')?.dataset.index)];
+    const src=node.dataset.cover||(track&&RecordArt.artwork(track));
+    if(!src)return;
+    node.style.backgroundImage = `url(${JSON.stringify(src)})`;
     node.removeAttribute('data-cover');
   };
   if (!('IntersectionObserver' in window)) {
@@ -2609,7 +2646,7 @@ function syncLibraryActiveRow() {
 }
 
 function renderLibraryFilterUi(count) {
-  const sourceLabels = { all: '全部来源', local: '本地收藏', netease: '网易云', qq: 'QQ音乐', kugou: '酷狗', navidrome: 'Navidrome' };
+  const sourceLabels = { all: '全部来源', local: '本地收藏', ...PLATFORM_LABELS };
   $$('#libraryFacet [data-library-facet]').forEach((button) => {
     const active = button.dataset.libraryFacet === state.libraryFacet;
     button.classList.toggle('active', active);
@@ -2617,6 +2654,9 @@ function renderLibraryFilterUi(count) {
   });
   $$('#librarySource [data-library-source]').forEach((button) => {
     const active = button.dataset.librarySource === state.librarySource;
+    if(SourceCatalog.isAdapter(button.dataset.librarySource)){
+      button.hidden = !active && !state.tracks.some(t=>t.source===button.dataset.librarySource);
+    }
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
@@ -2702,7 +2742,7 @@ function libraryTrackRowMarkup(row, visibleIndex) {
     <div class="track-row" data-index="${index}" role="button" tabindex="0" aria-label="播放 ${escapeHtml(track.title)}，${escapeHtml(track.artist || '未知歌手')}">
       <span class="track-main">
         <span class="track-index" data-position="${position}">${position}</span>
-        <span class="mini-cover" style="--row-color:${color}"${track.coverUrl ? ` data-cover="${escapeHtml(track.coverUrl)}"` : ''}>${track.coverUrl ? '' : 'R'}</span>
+        <span class="mini-cover" style="--row-color:${color}" data-cover="${escapeHtml(track.coverUrl||'')}"></span>
         <span class="track-name"><strong>${escapeHtml(track.title)}${liked}</strong><small>${tag}${escapeHtml(track.artist)}${resumeChip}</small></span>
       </span>
       <span class="track-album">${escapeHtml(track.album || trackGenres(track)[0])}</span>
@@ -3152,6 +3192,18 @@ function queueLibraryNext(index) {
   if (enqueueTrackNext(track)) toast(`下一首播放：${track.title}`);
 }
 
+function renderSourceLabel(track,access='',duration=0) {
+  const name=SourceCatalog.trackCatalogs.includes(track.source)?SourceCatalog.get(track.source).label:SOURCE_LABELS[track.source];
+  const source=track.sourceNotice||name||'LOCAL · ON DEVICE';
+  const details=String(track.streamQuality||'').split(' · ').filter(v=>v&&v.toLowerCase()!==name?.toLowerCase());
+  const quality=details.length?' · '+details.join(' · '):'';
+  // Put restrictions first so an ellipsis on a small window never hides them.
+  const lead=access==='clip'?'试听片段 '+formatTime(duration)+' · ':access==='full'?'整曲 · ':access==='uncertain'?'时长有差异 · ':
+    access==='unlisted'?'实长 '+formatTime(duration)+' · ':access==='spoken'?'音频资料 · ':'';
+  $('#sourceLabel').textContent=lead+source+quality;
+  $('#sourceLabel').title=lead+source+quality;
+}
+
 function selectTrack(index, autoplay, options = {}) {
   if (state.lyricOperationId) void window.ripple.netTaskCancel?.(state.lyricOperationId).catch(() => {});
   state.lyricOperationId = '';
@@ -3188,7 +3240,6 @@ function selectTrack(index, autoplay, options = {}) {
   setLyrics([], navigator.onLine ? 'searching' : 'offline');
   state.autoAdvanceSession = options.autoAdvanceSession || null;
   setPlaybackIntent(Boolean(autoplay), { clearRecovery: true, forceGeneration: true });
-  syncTransportAvailability();
   state.pendingTrackEnrichment = '';
   state.pendingResumeTrack = options.startFromBeginning ? '' : track.id;
   state.streamRetryTrack = '';
@@ -3201,17 +3252,25 @@ function selectTrack(index, autoplay, options = {}) {
   if (canUseTrackUrl && !deferOnlineMedia) audio.src = track.url;
   else audio.removeAttribute('src');
   if (!deferOnlineMedia) audio.load();
+  syncTransportAvailability();
   window.AdvancedListening.selected(options);
+  const terms=SourceBrowser.terminology(track);
   $('#trackTitle').textContent = track.title;
+  $('#trackTitle').dataset.lettering=terms.title==='歌曲'&&String(track.title||'').length<=10&&/\p{Script=Han}/u.test(track.title)?'display':'regular';
+  $('#trackTitle').title = track.title + ' · ' + terms.titleAction;
   $('#trackArtist').textContent = track.artist;
-  $('#trackAlbum').textContent = track.album || '未知专辑';
-  const sourceText = track.sourceNotice || SOURCE_LABELS[track.source] || 'LOCAL · ON DEVICE';
-  $('#sourceLabel').textContent = track.streamQuality ? `${sourceText} · ${track.streamQuality}` : sourceText;
+  $('#trackArtist').title = track.live ? track.artist : terms.artistAction;
+  $('#trackArtist').disabled = Boolean(track.live);
+  $('#trackAlbum').textContent = track.album || (terms.title==='歌曲'?'未知专辑':terms.title);
+  renderSourceLabel(track);
   syncWindowTitle(track);
   $('#currentTime').textContent = '00:00';
-  $('#duration').textContent = track.duration ? formatTime(track.duration) : '00:00';
-  $('#seek').value = 0;
-  syncRange($('#seek'));
+  $('#duration').textContent = track.live ? '直播' : track.duration ? formatTime(track.duration) : '00:00';
+  for (const input of [$('#seek'), $('#miniSeek')]) {
+    input.value = 0;
+    input.setAttribute('aria-valuetext', '00:00');
+    syncRange(input);
+  }
   $('#play').style.setProperty('--play-progress', '0deg');
   applyCover(track);
   // Follow the artwork when it is visible. Scenic stages use the transport as the source.
@@ -3264,7 +3323,9 @@ function selectTrack(index, autoplay, options = {}) {
 
 function setPlaybackCover(node,track) {
   node.classList.add('has-art');
-  node.style.backgroundImage = `url(${JSON.stringify(RecordArt.artwork(track))})`;
+  const artwork=RecordArt.artwork(track);
+  const fallback=String(artwork).startsWith('stream://catalog/cover/')?RecordArt.artwork({id:track.id}):'';
+  node.style.backgroundImage = 'url('+JSON.stringify(artwork)+')'+(fallback?',url('+JSON.stringify(fallback)+')':'');
 }
 
 function applyCover(track) {
@@ -3273,6 +3334,7 @@ function applyCover(track) {
   if (state.tracks[state.current]?.id === track.id) {
     window.ListeningDesign?.syncArtwork();
     window.RecordRoom?.syncArtwork();
+    window.SoundLab?.syncArtwork?.();
     pushWallpaperThumbnail(track); window.AdvancedListening.protect(track);
   }
   if (String(track.coverUrl || '').startsWith('file:')) void ensureTrackCover(track);
@@ -3399,7 +3461,14 @@ function cyclePlayMode() {
 function syncPlayModeButton() {
   const def = PLAY_MODE_DEFS[state.playMode];
   const button = $('#playMode');
-  button.textContent = def.glyph;
+  const paths={
+    sequence:'M3 6h17M3 12h13M3 18h9m5-3 3 3-3 3',
+    loop:'M3 11V9q0-3 3-3h14m-3-3 3 3-3 3M21 13v2q0 3-3 3H4m3-3-3 3 3 3',
+    one:'M3 11V9q0-3 3-3h14m-3-3 3 3-3 3M21 13v2q0 3-3 3H4m3-3-3 3 3 3m3.6-10 1.8-1.2v5.1',
+    shuffle:'M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q2.2 0 4.5-3m4.8-6Q16.4 6 18 6h3m-3-3 3 3-3 3'
+  };
+  if(paths[state.playMode])button.innerHTML='<svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[state.playMode]+'"/></svg>';
+  else button.textContent=def.glyph;
   button.dataset.modeLabel = def.label;
   button.title = `播放模式：${def.label}（点击切换）`;
   button.setAttribute('aria-label', `播放模式：${def.label}`);
@@ -3417,6 +3486,7 @@ function nextTrackIndex() {
 }
 
 function setPlaybackIntent(wanted, options = {}) {
+  if(window.SoundReference?.active())window.SoundReference.stop(false);
   const next = Boolean(wanted);
   if (state.playbackWanted !== next || options.forceGeneration) {
     state.playbackIntentGeneration += 1;
@@ -3472,7 +3542,7 @@ function nextAutoAdvanceSelection(session) {
 async function handleAutoAdvanceFailure(track) {
   const session = state.autoAdvanceSession;
   if (!session || session.busy || state.tracks[state.current]?.id !== track?.id) return false;
-  if (track.source && !navigator.onLine) {
+  if (waitingForInternet(track)) {
     state.playbackRecoveryPending = track.id;
     toast('网络已断开，已保留当前队列，恢复连接后继续播放');
     return true;
@@ -3509,6 +3579,21 @@ function handleTrackEnded() {
   if (state.sleep?.mode === 'end') {
     finishSleepTimer();
     return;
+  }
+  const current=state.tracks[state.current];
+  if(current?.live&&state.playbackWanted){
+    // A closed live socket isn't the end of a song. Do not jump to an
+    // unrelated entry, but also avoid endless reconnects to a dead feed.
+    current.streamResolvedAt=0;
+    if(state.lastLiveRetry?.id===current.id&&Date.now()-state.lastLiveRetry.at<18000){
+      setPlaybackIntent(false);
+      setPlaying(false);
+      showPlayError('直播暂时中断',null,()=>{if(state.tracks[state.current]===current){setPlaybackIntent(true);void playAudio();}});
+      return;
+    }
+    state.lastLiveRetry={id:current.id,at:Date.now()};
+    toast('直播中断，正在重新连接原来的电台');
+    void playAudio();return;
   }
   if (window.ListeningTools.loopEnded()) return;
   window.ExperienceTools.ended();
@@ -3573,7 +3658,7 @@ async function handlePlaybackCommand(raw) {
   else if(action==='play'||action==='resume'){if(audio.paused&&state.tracks[state.current]&&!state.tracks[state.current].sourceUnavailable){setPlaybackIntent(true,{clearRecovery:true});await playAudio();}}
   else if(action==='volume')setVolume(value);
   else if(action==='seek')MusicSpace.seek(value);
-  else if(action==='mute'){state.muted=value;localStorage.setItem('ripple-muted',value?'1':'0');applyMasterGain();syncVolumeUi();}
+  else if(action==='mute'){state.muted=value;localStorage.setItem('ripple-muted',value?'1':'0');syncVolumeUi();}
   window.RemoteControlUI?.push(true);syncDesktopLyrics(true);return true;
 }
 
@@ -3606,7 +3691,7 @@ async function playAudio(options = {}) {
     && state.playbackIntentGeneration === intentGeneration
     && state.tracks[state.current]?.id === trackId;
   if (!intentIsCurrent()) return false;
-  if (track?.source && !track.sourceRemoved) {
+  if (track?.source && !track.sourceRemoved && !SourceCatalog.isAdapter(track.source)) {
     const cachedAudio = await window.ripple.cacheAudioGet?.(track.id).catch(() => null);
     if (!intentIsCurrent()) return false;
     if (!cachedAudio && track.offlineAudio) {
@@ -3626,7 +3711,7 @@ async function playAudio(options = {}) {
     loadTrackLyrics(track);
   }
   if (track?.source && !track.sourceRemoved && !track.offlineAudio && !streamIsFresh(track)) {
-    if (!navigator.onLine) {
+    if (waitingForInternet(track)) {
       state.playbackRecoveryPending = track.id;
       toast('网络已断开，在线播放正在等待连接恢复');
       return;
@@ -3686,7 +3771,7 @@ function schedulePlaybackStallRecovery() {
       toast('本地音频读取较慢，正在等待磁盘恢复');
       return;
     }
-    if (!navigator.onLine) {
+    if (waitingForInternet(track)) {
       state.playbackRecoveryPending = trackId;
       toast('网络已断开，在线播放正在等待连接恢复');
       return;
@@ -3793,18 +3878,19 @@ async function refreshOnlineTrackStream(track, options = {}) {
   const existing = state.streamRefreshes.get(key);
   if (existing?.cancelGeneration === state.streamCancelGeneration) return existing.promise;
   hidePlayError();
-  const restoreAt = state.tracks[state.current]?.id === key ? Number(audio.currentTime) || 0 : 0;
+  const restoreAt = !track.live && state.tracks[state.current]?.id === key ? Number(audio.currentTime) || 0 : 0;
   const selectionGeneration = state.trackSelectionGeneration;
   const loading = showStreamLoading(`${track.title} · 刷新音源`, track);
   const cancelGeneration = state.streamCancelGeneration;
   const refreshPromise = (async () => {
+    const quality=state.audioQuality;
     let result;
     try {
       result = await requestOnlineStream({
         ...track,
         platform: track.source,
         id: track.onlineId || track.id.split(':')[1],
-        quality: state.audioQuality,
+        quality,
         refresh: Boolean(options.force || state.streamRetryTrack === track.id)
       }, loading.operationId, loading.preflight);
       if (result?.url) {
@@ -3819,6 +3905,7 @@ async function refreshOnlineTrackStream(track, options = {}) {
     }
     if (cancelGeneration !== state.streamCancelGeneration) return false;
     if (!result?.url) {
+      MusicSearch.failed(track,result,quality);
       track.lastStreamFailure = {
         code: result?.code || (result?.timedOut ? 'TIMEOUT' : 'UNAVAILABLE'),
         retryable: result?.retryable !== false,
@@ -3838,10 +3925,18 @@ async function refreshOnlineTrackStream(track, options = {}) {
     if (state.tracks[state.current]?.id !== key || state.trackSelectionGeneration !== selectionGeneration) return false;
     if (state.playbackWanted) startStreamPlayback(loading, track);
     track.url = makeStreamProxyUrl(result.url);
+    if(typeof result.live==='boolean'&&track.live!==result.live){
+      track.live=result.live;
+      syncTransportAvailability();
+      ListeningTools.selected();
+    }
     track.streamResolvedAt = Date.now();
     track.streamExpiresAt = result.expiresAt || 0;
     delete track.lastStreamFailure;
     track.streamQuality = result.qualityLabel || '';
+    track.streamPreference=quality;
+    track.preview=track.catalogPreview===true||result.preview===true;
+    renderSourceLabel(track);
     audio.crossOrigin = 'anonymous';
     audio.src = track.url;
     audio.load();
@@ -3850,7 +3945,6 @@ async function refreshOnlineTrackStream(track, options = {}) {
     if (cancelGeneration !== state.streamCancelGeneration
       || state.tracks[state.current]?.id !== key
       || state.trackSelectionGeneration !== selectionGeneration) return false;
-    $('#sourceLabel').textContent = `${SOURCE_LABELS[track.source] || 'ONLINE'}${track.streamQuality ? ` · ${track.streamQuality}` : ''}`;
     return true;
   })();
   const refreshRecord = { cancelGeneration, promise: refreshPromise };
@@ -3903,10 +3997,10 @@ function syncTransportAvailability() {
     const control = $(selector);
     if (control) control.disabled = !available;
   });
-  const seek = $('#seek');
-  if (seek) seek.disabled = !available;
-  const miniSeek = $('#miniSeek');
-  if (miniSeek) miniSeek.disabled = !available;
+  const live = Boolean(state.tracks[state.current]?.live);
+  document.body.classList.toggle('stream-live', live);
+  LiveSignal.sync();
+  PlaybackTimeline.syncAvailability();
   if (!available) {
     $('#play')?.setAttribute('aria-label', '请先选择歌曲');
     $('#likeButton')?.setAttribute('aria-label', '请先选择歌曲');
@@ -3914,6 +4008,15 @@ function syncTransportAvailability() {
 }
 
 function syncWindowTitle(track = state.tracks[state.current]) {
+  const info=$('.window-song');
+  if(info){
+    info.hidden=!track;
+    if(track){
+      const title=track.title||'未知歌曲', artist=track.artist||'';
+      if(info.firstElementChild.textContent!==title)info.firstElementChild.textContent=title;
+      if(info.lastElementChild.textContent!==artist)info.lastElementChild.textContent=artist;
+    }
+  }
   const live = $('#nowPlayingStatus');
   const status = track
     ? `${state.playing ? '正在播放' : '已暂停'}：${track.title || '未知歌曲'}，${track.artist || '未知歌手'}`
@@ -3929,9 +4032,18 @@ function syncWindowTitle(track = state.tracks[state.current]) {
 }
 
 function updateProgress() {
+  if(state.tracks[state.current]?.live){
+    const elapsed=formatTime(audio.currentTime||0);
+    for(const selector of ['#currentTime','#miniCurrentTime']){
+      const node=$(selector);
+      if(node.textContent!==elapsed)node.textContent=elapsed;
+    }
+    return;
+  }
   const duration = audio.duration;
   if (!Number.isFinite(duration) || duration <= 0) return;
   const position = audio.currentTime;
+  LiveSignal.episodePosition(position,duration);
   const step = String(Math.round(position / duration * 1000));
   const elapsed = formatTime(position);
   for (const id of ['#seek', '#miniSeek']) {
@@ -3987,7 +4099,7 @@ function persistPlaybackPosition(force = false) {
   const now = performance.now();
   if (!force && now - state.lastResumePersistAt < 4000) return;
   const track = state.tracks[state.current];
-  if (!track?.id) return;
+  if (!track?.id || track.live) return;
   if (!state.resumePositions || typeof state.resumePositions !== 'object') state.resumePositions = {};
   const position = Number(audio.currentTime) || 0;
   const duration = Number.isFinite(audio.duration) ? audio.duration : Number(track.duration) || 0;
@@ -4005,7 +4117,7 @@ function persistPlaybackPosition(force = false) {
 
 function restorePlaybackPosition() {
   const track = state.tracks[state.current];
-  if (!track?.id || state.pendingResumeTrack !== track.id) return;
+  if (!track?.id || track.live || state.pendingResumeTrack !== track.id) return;
   state.pendingResumeTrack = '';
   const record = normalizeResumeRecord(state.resumePositions?.[track.id]);
   const duration = Number(audio.duration) || Number(track.duration) || 0;
@@ -4129,9 +4241,13 @@ function switchView(view, options = {}) {
     resetRenderWindow();
     adaptiveSceneQuality.reset();
   }
+  if(view!=='online')DailyPicks.leave();
   state.activeView = view;
   state.nextRenderAt = 0;
   document.body.dataset.view = view;
+  // Resolve the destination lighting before the first measurement. The
+  // observer also handles scene and mode changes outside this path.
+  window.SurfaceSystem?.syncLighting();
   if (options.persist !== false) localStorage.setItem('ripple-active-view', view);
   if (view !== 'player' && state.wallpaperInteraction) setWallpaperInteractionMode(false);
   // Clear transient transforms left by player pointer effects before a view swap.
@@ -4158,10 +4274,7 @@ function switchView(view, options = {}) {
     else button.removeAttribute('aria-current');
   });
   if (view === 'mine' && !state.mine.loaded) loadMyPlaylists();
-  if (view === 'online' && state.onlineSource !== 'navidrome' && !state.onlineChart) {
-    if (navigator.onLine) loadOnlineChart('19723756', false);
-    else $('#onlineStatus').textContent = '当前处于离线模式，可搜索本机保存过的结果';
-  }
+  if (view === 'online') SourceBrowser.visit();
   if (view === 'library') renderTrackList();
   const activeView = $(`#${view}View`);
   if (options.transition !== false && previousView !== activeView?.id && activeView && motionAllowed()) {
@@ -4176,6 +4289,7 @@ function switchView(view, options = {}) {
   UiMotion.updateIndicator();
   activeView?.querySelectorAll('.track-list, .mine-scroll, .online-results').forEach((node) => { node.scrollLeft = 0; });
   requestAnimationFrame(() => {
+    if (view !== state.activeView) return;
     updateAdaptivePlayerLayout();
     restoreViewScroll(view);
     if (view === 'player') {
@@ -4198,8 +4312,12 @@ function syncMiniPlayer() {
   if (!track) return;
   $('#miniPlayerTitle').textContent = track.title || '未知歌曲';
   $('#miniPlayerArtist').textContent = [track.artist || '未知歌手', track.album || '未知专辑'].join(' · ');
-  $('#miniDuration').textContent = formatTime(Number.isFinite(audio.duration) ? audio.duration : track.duration || 0);
-  $('#miniCurrentTime').textContent = formatTime(audio.currentTime || 0);
+  $('#miniPlayerOpen').title=[$('#miniPlayerTitle').textContent,$('#miniPlayerArtist').textContent].join(' · ');
+  $('#miniPlayerOpen').setAttribute('aria-label','返回正在播放，'+$('#miniPlayerOpen').title);
+  // Deferred streams may still report the previous media clock until "emptied".
+  const ready = audio.readyState >= 1 && audio.hasAttribute('src');
+  $('#miniDuration').textContent = track.live ? LiveSignal.caption() : formatTime(ready && Number.isFinite(audio.duration) ? audio.duration : track.duration || 0);
+  if (!PlaybackTimeline.isPreviewing($('#miniSeek'))) $('#miniCurrentTime').textContent = formatTime(ready ? audio.currentTime : 0);
   setPlaybackCover($('#miniPlayerCover'),track);
 }
 
@@ -4601,7 +4719,9 @@ function setPanelTab(tab, persist = true) {
     if (panel.classList.contains('open')) hydratePanelTab(nextTab);
     return;
   }
-  if (previousTab && previousTab !== nextTab && panel) {
+  // A closed sheet has no layout box. Its last visible scroll offset was
+  // saved by closePanel, and reading it now would overwrite that with zero.
+  if (previousTab && previousTab !== nextTab && panel?.classList.contains('open')) {
     state.panelScroll[previousTab] = Math.max(0, Math.round(panel.scrollTop));
     localStorage.setItem('ripple-panel-scroll', JSON.stringify(state.panelScroll));
   }
@@ -4668,12 +4788,12 @@ function openPanel(tab = state.panelTab) {
 
 function closePanel() {
   window.SceneRegistry?.stopPreview();
-  UiMotion.category(state.panelTab, state.panelTab);
   window.UiLayout?.cancelNavigation();
   window.UiWorkflow?.dismiss(false);
   const panel = $('#effectPanel');
   const wasOpen = panel.classList.contains('open');
   if (!wasOpen) return;
+  UiMotion.category(state.panelTab, state.panelTab);
   state.panelScroll[state.panelTab] = Math.max(0, Math.round(panel.scrollTop));
   localStorage.setItem('ripple-panel-scroll', JSON.stringify(state.panelScroll));
   $('#effectPanel').classList.remove('open');
@@ -4961,7 +5081,7 @@ function applySceneFromBrowser(id) {
     void ListeningStudio.chooseScenicStage(id);
     return;
   }
-  const narrative=ListeningStudio.scenicStage();
+  const narrative=ListeningStudio.scenicStage()||LyricScenes.has(ListeningStudio.selectedScenicStage());
   setScene(id);
   if(narrative)void ListeningDesign.go('immersive');
 }
@@ -4970,22 +5090,23 @@ function setScene(scene, updatePanel = true, persist = true) {
   scene = window.ExpansionCatalog.retiredScenes[scene] || scene;
   if (updatePanel) window.ExperienceTools.manualVisual();
   window.ExperienceTools.pauseSampling(1500, '场景切换后等待稳定采样');
-  const nextScene = SCENE_LABELS[scene] ? scene : 'halo';
+  const nextScene = Object.hasOwn(SCENE_LABELS,scene) ? scene : 'dusk_beacon';
   const changed = nextScene !== state.scene;
   if(changed)window.SceneTransitions.prepare([canvas,...(state.scene==='cyber'?[cyberCanvas]:isArchitectureScene()?[monolithCanvas]:[])],motionAllowed()&&!document.hidden&&state.wallpaperLayerMode!=='wallpaper');
-  if(changed)window.NarrativeScenes?.deactivate();
+  if(changed)window.NarrativeScenes?.deactivate(nextScene);
   state.scene = nextScene;
   document.body.dataset.scene = state.scene;
   if (changed) {
     window.TitaniumScene.suspend();
     window.LandscapeScenes.suspend();
-    window.SceneCinema?.suspend();
+    window.SceneCinema?.suspend(nextScene);
     window.ReedMeadow?.suspend();
     window.NextScenes?.suspend();
     cyberRenderer?.suspend();
     state.lastCyberRender = 0;
     cyberFrameClock.next = 0;
     state.sceneBursts.length = 0;
+    state.shockwaves.length = 0;
   }
   const cyber = state.scene === 'cyber' ? ensureCyberRenderer() : cyberRenderer;
   cyber?.setVisible(state.scene === 'cyber' && state.wallpaperLayerMode !== 'wallpaper');
@@ -4993,8 +5114,11 @@ function setScene(scene, updatePanel = true, persist = true) {
   monolith?.setVisible(isArchitectureScene() && state.wallpaperLayerMode !== 'wallpaper');
   window.SceneRegistry.sync();
   if (persist) localStorage.setItem('ripple-scene', state.scene);
-  document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
-  if (['alpine_frost','basalt_ember','bamboo_dawn'].includes(state.scene)) window.NextScenes.prepare(state.scene);
+  if (state.activeView==='player'&&!document.hidden&&state.intensity>0&&window.ListeningStudio?.sceneAllowed()) {
+    if (['alpine_frost','bamboo_dawn','dusk_beacon'].includes(state.scene)) window.NextScenes.prepare(state.scene);
+    else if(state.scene==='reeds')window.ReedMeadow.prepare();
+    else if(window.SceneCinema?.supported(state.scene))window.SceneCinema.prepare(state.scene);
+  }
   if (changed) beginVisualTransition('scene');
   if (changed&&updatePanel) window.ParticleMotes?.traceAt(document.querySelector('.scene.active'));
   if (updatePanel) renderTunePanel();
@@ -5008,10 +5132,7 @@ function syncSceneCuration() {
   syncSceneDirectorControls();
   state.sceneFavorites = new Set([...state.sceneFavorites].filter((scene) => SCENE_LABELS[scene]));
   $$('.scene').forEach((button) => button.classList.toggle('favorite', state.sceneFavorites.has(button.dataset.scene)));
-  const favorite = state.sceneFavorites.has(window.SceneRegistry.currentId());
-  const toggle = $('#sceneFavoriteToggle');
-  toggle?.setAttribute('aria-pressed', favorite ? 'true' : 'false');
-  if (toggle) toggle.innerHTML = `<span aria-hidden="true">${favorite ? '★' : '☆'}</span> ${favorite ? '已收藏当前' : '收藏当前'}`;
+  window.SceneRegistry.syncFavorite();
   const filter = $('#sceneFavoritesFilter');
   filter?.setAttribute('aria-pressed', state.sceneFavoritesOnly ? 'true' : 'false');
   if (filter) filter.textContent = state.sceneFavoritesOnly ? '显示全部' : '只看收藏';
@@ -5033,7 +5154,7 @@ function syncSceneCuration() {
 }
 
 function toggleCurrentSceneFavorite() {
-  const id=window.SceneRegistry.currentId();
+  const id=window.SceneRegistry.favoriteId();
   if (!SCENE_LABELS[id]) return;
   if (state.sceneFavorites.has(id)) state.sceneFavorites.delete(id);
   else state.sceneFavorites.add(id);
@@ -5102,7 +5223,7 @@ function recommendedAmbientPresetName() {
   const { low, mid, high } = currentMusicEnergy();
   const semantic = semanticMusicSignals();
   const words = [state.tracks[state.current]?.title, state.tracks[state.current]?.artist, ...trackGenres(state.tracks[state.current])].join(' ');
-  if (/火山|熔岩|玄武岩|volcanic|lava|basalt/i.test(words)) return 'basalt_ember';
+  if (/火山|熔岩|玄武岩|volcanic|lava|basalt/i.test(words)) return 'gravity';
   if (/竹林|竹庭|竹叶|bamboo/i.test(words)) return 'bamboo_dawn';
   if (/雨|夜行|旅途|rain|travel|chill/i.test(words)) return 'tidal';
   if (/深潜|洞|underwater|deep.?sea|drone/i.test(words)) return 'tidal';
@@ -5113,16 +5234,18 @@ function recommendedAmbientPresetName() {
   if (/metal|工业|金属|industrial/i.test([state.tracks[state.current]?.title, state.tracks[state.current]?.genre].join(' '))) return 'instrument';
   if (semantic.energetic || semantic.bpm >= 132) return 'overdrive';
   if (semantic.calm || (semantic.bpm > 0 && semantic.bpm <= 76)) return low + mid < .28 ? 'sanctuary' : 'dreamscape';
-  if (semantic.melancholy) return low + mid < .3 ? 'afterdark' : low + mid < .42 ? 'solitude' : 'melancholy';
+  if (semantic.melancholy) return low + mid < .3 ? 'dusk_beacon' : low + mid < .42 ? 'solitude' : 'melancholy';
   if (low > mid * 1.16) return 'overdrive';
   if (high > low * 1.12) return 'dreamscape';
-  if (mid > low * 1.1) return 'velvet';
+  if (mid > low * 1.1) return 'silverflow';
   if (low + mid + high < .28) return 'sanctuary';
   if (low + mid + high < .34) return 'solitude';
   return 'melancholy';
 }
 
 function applyAmbientPreset(name, options = {}) {
+  if(name==='afterdark')name='melancholy';
+  if(name==='velvet')name='sanctuary';
   const requestedName = name;
   if (name === 'recommended') name = recommendedAmbientPresetName();
   if (name === 'curator' || name === 'titanium') name = 'instrument';
@@ -5143,18 +5266,18 @@ function applyAmbientPreset(name, options = {}) {
 
 const INTERACTIVE_SCENES = {
   ...window.ExpansionCatalog.hints,
+  galaxy:'点击旋臂，点亮一圈星尘',
+  nebula:'轻触星云，唤醒尘埃里的微光',
+  aurora:'点击天空，拨动极光',
+  silk:'点击绸面，留下轻柔的褶皱',
   cyber: '可互动 · 点击触发频段光圈，拖拽镜头',
-  shockwave: '可互动 · 点击释放音浪冲击波',
-  ripple: '可互动 · 点击液面扩散涟漪',
-  halo: '可互动 · 点击点亮双环光爆',
+  shockwave: '可互动 · 点击牵动日珥',
   lightsea: '可互动 · 点击唤起光海浪峰',
   lunar: '可互动 · 点击激起远处月潮',
-  gallery: '可互动 · 点击切换光廊焦点',
   sanctum: '可互动 · 点击唤醒穹顶回响',
-  eclipse: '可互动 · 点击唤醒暮色日冕',
   orrery: '可互动 · 点击唤醒环体反光',
-  singularity: '可互动 · 点击激起吸积盘光潮',
-  argent: '可互动 · 点击展开银色褶皱',
+  singularity: '低鼓牵动星光 · 轻触弯折盘缘',
+  argent: '可互动 · 轻触银箔，牵动银珠',
   magnetar: '可互动 · 点击激起局部磁光脉动',
 };
 
@@ -5185,19 +5308,20 @@ function syncInteractionHint() {
 }
 
 function triggerSceneInteraction(event, direction) {
+  if(!motionAllowed()||window.ListeningStudio?.scenicStage())return false;
   const x = event?.clientX ?? state.viewportWidth * .58;
   const y = event?.clientY ?? state.viewportHeight * .43;
-  if (state.scene === 'basalt_ember' || state.scene === 'bamboo_dawn') {
+  if (state.scene === 'basalt_ember' || state.scene === 'bamboo_dawn' || state.scene === 'dusk_beacon') {
     const changed=motionAllowed()&&window.NextScenes.interact(event?.clientX,event?.clientY,performance.now(),direction);
     if(changed)requestVisualPreview();
     return changed;
   }
   const motionScale = motionStyleScale();
   if (state.scene === 'cyber') {
-    const localX = (x / Math.max(1, state.viewportWidth) - .5) * 110;
-    const localZ = (y / Math.max(1, state.viewportHeight) - .48) * 86;
-    const macroBand = Math.max(0, Math.min(2, Math.floor(y / Math.max(1, state.viewportHeight) * 3)));
-    spawnCyberRipple(macroBand, { x: localX, z: localZ });
+    const u=x/Math.max(1,state.viewportWidth),v=y/Math.max(1,state.viewportHeight);
+    const hit=cyberRenderer?.pointOnField(u,v) || {x:(u-.5)*110,z:(v-.48)*86};
+    const radius=Math.hypot(hit.x,hit.z)/84;
+    spawnCyberRipple(radius<.33?0:radius<.655?1:2,hit);
   } else if (isArchitectureScene()) {
     ensureMonolithRenderer()?.triggerRipple(
       x / Math.max(1, state.viewportWidth),
@@ -5205,7 +5329,7 @@ function triggerSceneInteraction(event, direction) {
       (.72 + state.smoothedLow * .8) * motionScale
     );
   } else if (state.scene === 'shockwave') {
-    spawnShockwave(false);
+    spawnShockwave(false,x,y);
   } else {
     state.sceneBursts.push({
       scene: state.scene,
@@ -5215,10 +5339,12 @@ function triggerSceneInteraction(event, direction) {
       power: (.78 + state.smoothedMid * .9) * motionScale
     });
     if (state.sceneBursts.length > 10) state.sceneBursts.shift();
-    if (!['orrery', 'singularity', 'argent', 'magnetar', 'tidal', 'reeds', 'alpine_frost', 'ink_wash'].includes(state.scene)) {
+    if (!['orrery', 'singularity', 'argent', 'magnetar', 'tidal', 'reeds', 'alpine_frost'].includes(state.scene)) {
       state.beatFlash = Math.max(state.beatFlash, state.comfortMotion ? .20 : .34 * motionScale);
     }
   }
+  requestVisualPreview();
+  return true;
 }
 
 function formatTuneOutput(scope, def, value) {
@@ -5241,7 +5367,7 @@ function renderTunePanel() {
     ...(atmosphereVisible ? [{ scope: `atm:${state.atmosphere}`, title: '环境' }] : [])
   ];
   $('#tuneHint').textContent = [
-    sceneVisible && SCENE_LABELS[state.scene].split(' · ')[0],
+    sceneVisible && SCENE_LABELS[state.scene].split(' · ').at(-1),
     atmosphereVisible && ATMOSPHERE_LABELS[state.atmosphere].split(' · ')[0]
   ].filter(Boolean).join(' · ');
   const html = groups.map(({ scope, title }) => {
@@ -5434,7 +5560,9 @@ function applySceneQuality({ detail, effects }) {
   state.effectsQuality = effects;
   syncGlassBudget();
   window.ParticleMotes?.setQuality(effects);
-  resizeCanvas();
+  // An automatic change can arrive after the last draw of this frame.
+  // A backing-store resize clears the whole image. Wait until repaint.
+  pendingCanvasResize = true;
 }
 
 function effectiveVisualDensity() {
@@ -5530,15 +5658,16 @@ function applySpatialDepth(value, save = true) {
 // 材质精调按类型映射到不同光学范围：毛玻璃强调散射，液态玻璃强调清晰边缘与局部折射。
 function applyMaterialVars() {
   const strength = state.matStrength / 100;
-  const baseBlur = state.material === 'frosted' ? 30 : state.material === 'liquid' ? 15 : 24;
-  const baseAlpha = state.material === 'frosted' ? .125 : state.material === 'liquid' ? .058 : .07;
-  const baseEdge = state.material === 'frosted' ? .14 : state.material === 'liquid' ? .17 : .12;
+  const baseBlur = state.material === 'frosted' ? 36 : state.material === 'liquid' ? 15 : 24;
+  const baseAlpha = state.material === 'frosted' ? .151 : state.material === 'liquid' ? .058 : .07;
+  const baseEdge = state.material === 'frosted' ? .17 : state.material === 'liquid' ? .17 : .12;
   const root = document.documentElement.style;
   root.setProperty('--mat-blur', `${Math.round(baseBlur * (.52 + strength * .48))}px`);
   root.setProperty('--mat-alpha', Math.min(.24, baseAlpha * strength).toFixed(3));
   root.setProperty('--mat-edge', Math.min(.42, baseEdge * (.55 + strength * .45)).toFixed(3));
   root.setProperty('--ui-light-strength',(Math.min(1.28,.47+strength*.53)*(state.material==='liquid'?1:state.material==='frosted'?.82:.68)).toFixed(2));
   root.setProperty('--mat-refraction', `${Math.round((state.material === 'liquid' ? 6 : 0) * strength)}px`);
+  window.dispatchEvent(new Event('ripple:material'));
 }
 
 function applyHue() {
@@ -6188,33 +6317,29 @@ function ensureAudioAnalysis() {
   state.analyser.fftSize = 2048;
   state.analyser.smoothingTimeConstant = .72;
   state.spectrum = new Uint8Array(state.analyser.frequencyBinCount);
-  // source → 音效预设 → 10 段 EQ → 安全压限 → analyser → 独立主音量 → destination
+  // 回放与淡入淡出 → 音色 → EQ → 声场 → 频谱 → 主音量及混音 → 双声道联动限幅
   state.fxBusIn = state.audioContext.createGain();
   state.fxBusOut = state.audioContext.createGain();
-  state.safetyCompressor = state.audioContext.createDynamicsCompressor();
+  state.peakGuard = RipplePeakGuard.create(state.audioContext);
   state.masterGain = state.audioContext.createGain();
-  state.eqNodes = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((frequency) => {
+  state.masterGain.gain.value = state.muted ? 0 : state.volume / 100;
+  state.eqNodes = SoundLabCore.eqFrequencies.map((frequency) => {
     const node = state.audioContext.createBiquadFilter();
     node.type = frequency === 31 ? 'lowshelf' : frequency === 16000 ? 'highshelf' : 'peaking';
     node.frequency.value = frequency;
     node.Q.value = frequency === 31 || frequency === 16000 ? .7 : 1.08;
     return node;
   });
-  state.safetyCompressor.threshold.value = -5;
-  state.safetyCompressor.knee.value = 8;
-  state.safetyCompressor.ratio.value = 3;
-  state.safetyCompressor.attack.value = .004;
-  state.safetyCompressor.release.value = .16;
   window.AdvancedListening.attach(source);
   let eqTail = state.fxBusOut;
   for (const node of state.eqNodes) {
     eqTail.connect(node);
     eqTail = node;
   }
-  window.SoundLab.attach(eqTail,state.safetyCompressor);
-  state.safetyCompressor.connect(state.analyser);
+  window.SoundLab.attach(eqTail,state.analyser);
   state.analyser.connect(state.masterGain);
-  state.masterGain.connect(state.audioContext.destination);
+  state.masterGain.connect(state.peakGuard.input);
+  state.peakGuard.output.connect(state.audioContext.destination);
   audio.volume = 1;
   audio.muted = false;
   applyEqGains();
@@ -6502,9 +6627,7 @@ const EQ_PRESETS = {
 
 function applyMasterGain() {
   window.EntryChime?.sync();
-  const maxBoost = Math.max(0, ...state.eqGains.map((value) => Number(value) || 0));
-  const headroom = Math.pow(10, -Math.min(4.5, maxBoost * .48) / 20);
-  const gain = state.muted ? 0 : state.volume / 100 * headroom;
+  const gain = state.muted ? 0 : state.volume / 100;
   if (state.masterGain && state.audioContext) {
     state.masterGain.gain.setTargetAtTime(gain, state.audioContext.currentTime, .012);
   } else {
@@ -6517,7 +6640,6 @@ function setVolume(value, announce = false) {
   if (state.volume > 0 && state.muted) state.muted = false;
   localStorage.setItem('ripple-volume', state.volume);
   localStorage.setItem('ripple-muted', state.muted ? '1' : '0');
-  applyMasterGain();
   syncVolumeUi();
   if (announce) toast(`音量 ${Math.round(state.volume)}%`);
 }
@@ -6525,21 +6647,28 @@ function setVolume(value, announce = false) {
 function toggleMute() {
   state.muted = !state.muted;
   localStorage.setItem('ripple-muted', state.muted ? '1' : '0');
-  applyMasterGain();
   syncVolumeUi();
   window.RemoteControlUI?.push();
   toast(state.muted ? '已静音' : '已恢复声音');
 }
 
 function syncVolumeUi() {
-  $('#volume').value = state.volume;
-  $('#volumeValue').textContent = Math.round(state.volume);
-  const muteButton = $('#volumeMute');
-  muteButton.dataset.level = state.muted || state.volume === 0 ? 'silent' : state.volume < 45 ? 'low' : 'high';
-  muteButton.setAttribute('aria-pressed', String(state.muted));
-  muteButton.classList.toggle('active', state.muted);
-  syncRange($('#volume'));
+  // One gain ramp per change. All control surfaces mirror the same master.
   applyMasterGain();
+  const value=String(Math.round(state.volume));
+  const level=state.muted||state.volume===0?'silent':state.volume<45?'low':'high';
+  const spoken=(state.muted?'已静音，保留音量 ':'')+value+'%';
+  for(const prefix of ['volume','miniVolume']){
+    const range=$('#'+prefix),button=$('#'+prefix+'Mute'),output=$('#'+prefix+'Value');
+    if(range.value!==value)range.value=value;
+    if(output.textContent!==value)output.textContent=value;
+    if(range.getAttribute('aria-valuetext')!==spoken)range.setAttribute('aria-valuetext',spoken);
+    if(button.dataset.level!==level)button.dataset.level=level;
+    if(button.getAttribute('aria-pressed')!==String(state.muted))button.setAttribute('aria-pressed',String(state.muted));
+    button.classList.toggle('active',state.muted);
+    button.title=state.muted?'取消静音 (M)':'静音 (M)';
+    syncRange(range);
+  }
 }
 
 function applyEqGains() {
@@ -6547,7 +6676,7 @@ function applyEqGains() {
     const gain = Math.max(-12, Math.min(12, Number(state.eqGains[index]) || 0));
     node.gain.setTargetAtTime(gain, state.audioContext.currentTime, .018);
   });
-  applyMasterGain();
+  window.SoundLab.refresh();
   state.playbackEngine?.applyLoudness();
 }
 
@@ -6621,7 +6750,10 @@ function rebuildAudioFx() {
     }
     tail.connect(state.fxBusOut);
   };
-  switch (state.audioFx) {
+  // Wide, live, spatial, cinema and concert use the same M/S stage as the lab.
+  // A selected echo is suspended while the dedicated field is active.
+  const selectedFx = window.SoundLab.suspendsEcho() ? 'off' : state.audioFx;
+  switch (selectedFx) {
     case 'bass':
       chain([biquad('lowshelf', 120, 9), biquad('peaking', 62, 4.5, .9), gainNode(.92)]);
       break;
@@ -6649,38 +6781,6 @@ function rebuildAudioFx() {
       wet.connect(state.fxBusOut);
       break;
     }
-    case 'wide': {
-      // 稳定的 Haas 扩展：中央干声保留低频与人声，两侧只加入高通后的短交叉延迟。
-      // 相比左右摇摆 LFO，不会让主体漂移；低频保持居中，单声道折叠也更安全。
-      const dry = gainNode(.86);
-      state.fxBusIn.connect(dry);
-      dry.connect(state.fxBusOut);
-      const splitter = keep(actx.createChannelSplitter(2));
-      const merger = keep(actx.createChannelMerger(2));
-      const leftDelay = keep(actx.createDelay(.05));
-      const rightDelay = keep(actx.createDelay(.05));
-      const leftHighpass = biquad('highpass', 190, 0, .72);
-      const rightHighpass = biquad('highpass', 190, 0, .72);
-      const leftAir = biquad('highshelf', 7200, 1.25, .7);
-      const rightAir = biquad('highshelf', 7200, 1.25, .7);
-      const leftSide = gainNode(.22);
-      const rightSide = gainNode(.22);
-      leftDelay.delayTime.value = .011;
-      rightDelay.delayTime.value = .017;
-      state.fxBusIn.connect(splitter);
-      splitter.connect(leftDelay, 0);
-      leftDelay.connect(leftHighpass);
-      leftHighpass.connect(leftAir);
-      leftAir.connect(leftSide);
-      leftSide.connect(merger, 0, 1);
-      splitter.connect(rightDelay, 1);
-      rightDelay.connect(rightHighpass);
-      rightHighpass.connect(rightAir);
-      rightAir.connect(rightSide);
-      rightSide.connect(merger, 0, 0);
-      merger.connect(state.fxBusOut);
-      break;
-    }
     case 'soft':
       chain([
         biquad('lowshelf', 145, 2.5),
@@ -6689,46 +6789,6 @@ function rebuildAudioFx() {
         gainNode(.88)
       ]);
       break;
-    case 'live': {
-      // 小型现场：清晰干声配合双侧早期反射，避免大混响掩盖人声。
-      const dry = gainNode(.82);
-      state.fxBusIn.connect(dry);
-      dry.connect(state.fxBusOut);
-      const leftDelay = keep(actx.createDelay(.2));
-      const rightDelay = keep(actx.createDelay(.2));
-      leftDelay.delayTime.value = .037;
-      rightDelay.delayTime.value = .061;
-      const leftPan = keep(actx.createStereoPanner());
-      const rightPan = keep(actx.createStereoPanner());
-      leftPan.pan.value = -.62;
-      rightPan.pan.value = .62;
-      const reflections = gainNode(.22);
-      state.fxBusIn.connect(leftDelay);
-      state.fxBusIn.connect(rightDelay);
-      leftDelay.connect(leftPan);
-      rightDelay.connect(rightPan);
-      leftPan.connect(reflections);
-      rightPan.connect(reflections);
-      const roomTone = biquad('highshelf', 7200, -4);
-      reflections.connect(roomTone);
-      roomTone.connect(state.fxBusOut);
-      break;
-    }
-    case 'cinema': {
-      const dry = gainNode(.78);
-      const delay = keep(actx.createDelay(.5));
-      const feedback = gainNode(.22);
-      const wet = gainNode(.24);
-      delay.delayTime.value = .085;
-      state.fxBusIn.connect(dry);
-      dry.connect(state.fxBusOut);
-      state.fxBusIn.connect(delay);
-      delay.connect(feedback);
-      feedback.connect(delay);
-      delay.connect(wet);
-      wet.connect(state.fxBusOut);
-      break;
-    }
     case 'crystal':
       chain([biquad('highpass', 55), biquad('peaking', 4600, 3.5, .8), biquad('highshelf', 9200, 5), gainNode(.9)]);
       break;
@@ -6738,28 +6798,6 @@ function rebuildAudioFx() {
     case 'podcast':
       chain([biquad('highpass', 82), biquad('peaking', 220, -2.5, .9), biquad('peaking', 2500, 4.8, 1.1), biquad('lowpass', 14500), gainNode(.94)]);
       break;
-    case 'spatial': {
-      const dry = gainNode(.74);
-      state.fxBusIn.connect(dry);
-      dry.connect(state.fxBusOut);
-      const splitter = keep(actx.createChannelSplitter(2));
-      const merger = keep(actx.createChannelMerger(2));
-      const leftDelay = keep(actx.createDelay(.08));
-      const rightDelay = keep(actx.createDelay(.08));
-      const sideFilter = biquad('highpass', 240, 0, .7);
-      const sideGain = gainNode(.3);
-      leftDelay.delayTime.value = .018;
-      rightDelay.delayTime.value = .031;
-      state.fxBusIn.connect(splitter);
-      splitter.connect(leftDelay, 0);
-      splitter.connect(rightDelay, 1);
-      leftDelay.connect(merger, 0, 1);
-      rightDelay.connect(merger, 0, 0);
-      merger.connect(sideFilter);
-      sideFilter.connect(sideGain);
-      sideGain.connect(state.fxBusOut);
-      break;
-    }
     case 'dream': {
       const dry = gainNode(.76);
       const delay = keep(actx.createDelay(1.2));
@@ -6805,24 +6843,6 @@ function rebuildAudioFx() {
         gainNode(.94)
       ]);
       break;
-    case 'concert': {
-      const dry = gainNode(.78);
-      state.fxBusIn.connect(dry);
-      dry.connect(state.fxBusOut);
-      const wet = gainNode(.22);
-      [0.052, 0.087, 0.133, 0.196].forEach((seconds, index) => {
-        const delay = keep(actx.createDelay(.4));
-        const tap = gainNode(.25 - index * .04);
-        delay.delayTime.value = seconds;
-        state.fxBusIn.connect(delay);
-        delay.connect(tap);
-        tap.connect(wet);
-      });
-      const hallDamp = biquad('lowpass', 7400, 0, .6);
-      wet.connect(hallDamp);
-      hallDamp.connect(state.fxBusOut);
-      break;
-    }
     case 'subtle':
       chain([
         biquad('highpass', 24),
@@ -6835,6 +6855,7 @@ function rebuildAudioFx() {
     default:
       state.fxBusIn.connect(state.fxBusOut);
   }
+  window.SoundLab.refresh();
 }
 
 function timeCorrectedAlpha(frameAlpha, dt = state.dt) {
@@ -6859,6 +6880,15 @@ function draw(now, force = false) {
     && state.scene==='basalt_ember' && state.intensity>0;
   const bambooVisible = playerActive && sceneActive && !wallpaperOnly && !narrative
     && state.scene==='bamboo_dawn' && state.intensity>0;
+  const beaconVisible = playerActive && sceneActive && !wallpaperOnly && !narrative
+    && state.scene==='dusk_beacon' && state.intensity>0;
+  document.body.classList.toggle('beacon-visible',beaconVisible);
+  if (!beaconVisible) window.NextScenes?.leaveBeacon();
+  // Changing listening space or turning off a scene need not change its ID.
+  // Freeze its clock when the compositor stops drawing the visible meadow.
+  if (state.scene==='reeds'&&(!sceneActive||wallpaperOnly||narrative||state.intensity<=0)) {
+    window.ReedMeadow?.suspend();
+  }
   document.body.classList.toggle('basalt-visible',basaltVisible);
   document.body.classList.toggle('bamboo-visible',bambooVisible);
   if (!basaltVisible) window.NextScenes?.leaveBasalt();
@@ -6868,8 +6898,8 @@ function draw(now, force = false) {
   const movingWallpaper=state.wallpaperType==='web'&&audioReactive;
   const movingScene=!wallpaperOnly&&(sceneActive||atmosphereActive);
   const reframing = playerActive && Math.hypot(state.parallaxTargetX - state.parallaxX, state.parallaxTargetY - state.parallaxY) > .001;
-  const activeFps = movingScene||movingWallpaper||reframing||window.ListeningStudio?.animating()||window.LyricBackdrop?.animating()||window.RecordPlayer3D?.animating()
-    ? targetRenderFps() : state.playing&&playerActive&&state.lyrics.length ? Math.min(30,targetRenderFps()) : 12;
+  const activeFps = movingScene||movingWallpaper||reframing||window.ListeningStudio?.animating()||window.LyricBackdrop?.animating()||window.DailyLight?.animating()||window.RecordPlayer3D?.animating()
+    ? targetRenderFps() : state.playing&&(playerActive?state.lyrics.length:BrowsePlayer.animating()) ? Math.min(30,targetRenderFps()) : 12;
   // Keep the selected frame budget while idle and on other visible pages.
   // Geometry/particle quality controls cost; visibility alone suspends drawing.
   const expectedFps = activeFps;
@@ -6892,6 +6922,7 @@ function draw(now, force = false) {
   }
   const measuredScene = playerActive && !wallpaperOnly && sceneActive && (narrative || state.intensity > 0) ? narrativeScene : '';
   if (!force) syncSceneQualityScope(measuredScene, expectedFps);
+  if (pendingCanvasResize) resizeCanvas();
   window.ExperienceTools.frameBegin(now, force ? 0 : expectedFps, measuredScene, sceneQualityScope);
   state.lastDraw = now;
   // Clamp dt below as well: the rAF timestamp clock can run behind
@@ -6930,34 +6961,54 @@ function draw(now, force = false) {
     state.mid = breath * .65;
     state.high = breath * .35;
   }
-  updateFrequencyBands(nyquistForAnalysis());
+  const musicTime = MusicSpace.clock();
   state.visualFeatures = window.AudioVisualFeatures.update({
     trackId: state.tracks[state.current]?.id || '', generation: state.trackSelectionGeneration,
     playing: state.playing, spectrum: state.spectrum, low: state.low, mid: state.mid, high: state.high,
-    timeSeconds: audio.currentTime, nowSeconds: now / 1000, dtSeconds: dt
+    timeSeconds: musicTime, sampleRate: state.audioContext?.sampleRate, nowSeconds: now / 1000, dtSeconds: dt
   });
+  const canAnimateMusic=playerActive&&!wallpaperOnly&&!document.hidden&&motionAllowed();
+  const musicActive=canAnimateMusic&&directorMusicRunning();
+  state.visualFeatures.seeking=canAnimateMusic&&audio.seeking&&state.musicGlow>0;
+  state.visualFeatures.holdScene=canAnimateMusic&&!state.playing&&!audio.seeking;
+  state.visualFeatures.forecast=musicActive?ScenePulse.preview(state.playbackEngine?.buffers?.get(state.visualFeatures.trackId),musicTime):0;
+  state.visualFeatures.refrain=musicActive&&ScenePulse.refrainAt(state.lyrics,lyricContentRevision,musicTime-ListeningTools.offset()/1000);
+  ScenePulse.update(state.analyser,state.audioContext?.sampleRate,state.visualFeatures,musicActive,state.musicGlow/100,state.response/100);
+  // The immersive GPU and Canvas paths share the same gain-independent score.
+  // Mini-player meters keep their own FFT and never feed the scenery.
+  if(sceneActive){
+    for(let i=0;i<8;i++)state.smoothedBands[i]=state.bands[i]=ScenePulse.column(i/7);
+  }else updateFrequencyBands(nyquistForAnalysis());
+  if(document.body.classList.contains('panel-open')&&$('#effectPanel').dataset.settingsDestination==='.visual-basics-setting')ScenePulse.meter(now);
+  LiveSignal.frame(now);
+  SourceLight.frame(now,state.activeView==='online'&&!$('#sourceHome').hidden);
   pushWallpaperAudio(now);
 
   // Ambient particles also run outside the dynamic-scene view. Update the
   // shared envelopes before either path can return, rather than freezing them
   // at the last immersive frame.
   const smoothing = .025 + state.response / 900;
-  const lowAlpha = timeCorrectedAlpha(smoothing * (state.low > state.smoothedLow ? 3.3 : 1.45), dt);
-  const midAlpha = timeCorrectedAlpha(smoothing * (state.mid > state.smoothedMid ? 2.65 : 1.25), dt);
-  const highAlpha = timeCorrectedAlpha(smoothing * (state.high > state.smoothedHigh ? 2.35 : 1.05), dt);
-  state.smoothedLow += (state.low - state.smoothedLow) * lowAlpha;
-  state.smoothedMid += (state.mid - state.smoothedMid) * midAlpha;
-  state.smoothedHigh += (state.high - state.smoothedHigh) * highAlpha;
+  const low=sceneActive?ScenePulse.axis('bass'):state.low;
+  const mid=sceneActive?ScenePulse.axis('voice'):state.mid;
+  const high=sceneActive?ScenePulse.axis('air'):state.high;
+  const lowAlpha = timeCorrectedAlpha(smoothing * (low > state.smoothedLow ? 3.3 : 1.45), dt);
+  const midAlpha = timeCorrectedAlpha(smoothing * (mid > state.smoothedMid ? 2.65 : 1.25), dt);
+  const highAlpha = timeCorrectedAlpha(smoothing * (high > state.smoothedHigh ? 2.35 : 1.05), dt);
+  state.smoothedLow += (low - state.smoothedLow) * lowAlpha;
+  state.smoothedMid += (mid - state.smoothedMid) * midAlpha;
+  state.smoothedHigh += (high - state.smoothedHigh) * highAlpha;
 
   const lyricOffset = ListeningTools.offset();
-  const lyricTime = MusicSpace.clock()-lyricOffset/1000;
+  const lyricTime = musicTime-lyricOffset/1000;
   const lyricSample = {time:lyricTime,offset:lyricOffset,index:lyricIndexAt(lyricTime)};
   const lyricMediaEnd = (state.playbackEngine?.bufferState?.buffer.duration ?? audio.duration) - lyricOffset / 1000;
   const directorSpace = playerActive && sceneActive && !wallpaperOnly
     ? sceneDirectorFrame(now, lyricSample, lyricMediaEnd, narrative ? narrativeScene : '', force) : 0;
-  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly,basaltVisible||bambooVisible);
+  window.ListeningStudio?.backgroundFrame(lyricSample,now,wallpaperOnly,basaltVisible||bambooVisible||beaconVisible||state.sceneViewing);
+  BrowsePlayer.frame(now,lyricSample);
+  if(state.activeView==='online')DailyPicks.sync();
   window.RoomExperience?.stageFrame(lyricSample);
-  if(!wallpaperOnly)drawRoomAtmosphere(now,basaltVisible,bambooVisible);
+  if(!wallpaperOnly)drawRoomAtmosphere(now,basaltVisible,bambooVisible,beaconVisible);
   window.RecordPlayer3D?.frame(now);
   if (window.RecordPlayer3D?.ready) window.MusicSpace?.positionNeedle();
   if (playerActive && state.lyrics.length && lyricSample.index!==state.lyricIndex) updateLyricsDisplay(lyricTime,lyricSample.index);
@@ -6985,64 +7036,24 @@ function draw(now, force = false) {
   const narrativeVisible=narrative&&state.activeView==='player'&&(MusicSpace.mode==='immersive'||MusicSpace.mode==='stage');
   document.body.classList.toggle('narrative-active',!!narrativeVisible);
   if(narrative){
-    NarrativeScenes.render(ctx,narrativeScene,{now,width:state.viewportWidth,height:state.viewportHeight,color:state.theme==='aurora'?null:THEMES[state.theme].accent,reduced:!motionAllowed(),paused:audio.paused,
-      analysed:audioReactive&&Boolean(state.analyser),mediaDuration:lyricMediaEnd,directorSpace,
+    NarrativeScenes.render(ctx,narrativeScene,{now,width:state.viewportWidth,height:state.viewportHeight,color:state.theme==='aurora'?null:THEMES[state.theme].accent,reduced:!motionAllowed(),paused:state.playbackEngine?.bufferState?.paused??audio.paused,
+      analysed:audioReactive&&Boolean(state.analyser),mediaDuration:lyricMediaEnd,directorSpace,pulse:ScenePulse.value,crest:ScenePulse.material().crest,story:ScenePulse.material().story,
       lyrics:NarrativeCore.snapshot(state.lyrics,lyricTime,state.tracks[state.current]?.id||'',
         `${state.trackSelectionGeneration}:${lyricContentRevision}:${lyricSeekRevision}`,lyricSample.index),empty:(LYRIC_EMPTY_COPY[state.lyricEmptyReason]||LYRIC_EMPTY_COPY.empty)[0]});
     window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,!force&&Boolean(measuredScene)&&NarrativeScenes.frameReady(narrativeScene));return;
   }else {
     window.NarrativeScenes?.deactivate();
   }
-  if (state.scene === 'cyber' && audioReactive && motionAllowed()) {
-    const highSensitivity = getTune('cyber', 'meteor') / 100;
-    const macroBands = [
-      (state.smoothedBands[0] + state.smoothedBands[1]) / 2,
-      (state.smoothedBands[2] + state.smoothedBands[3] + state.smoothedBands[4]) / 3,
-      (state.smoothedBands[5] + state.smoothedBands[6] + state.smoothedBands[7]) / 3
-    ];
-    const onsetCandidates = [];
-    macroBands.forEach((energy, index) => {
-      const onset = state.cyberBandOnsets[index];
-      onset.avg += (energy - onset.avg) * timeCorrectedAlpha(.045, dt);
-      const threshold = index === 0
-        ? .065
-        : index === 1
-          ? .052
-          : .07 - highSensitivity * .04;
-      if (energy > onset.avg * 1.32 + threshold && now - onset.last > 360 + index * 90) {
-        const margin = energy - (onset.avg * 1.32 + threshold);
-        onsetCandidates.push({ index, score: margin / Math.max(.025, threshold) });
-      }
-    });
-    if (onsetCandidates.length) {
-      // A full-band transient can cross all three thresholds at once. Consume
-      // the coincident onset as one event and launch only the most dominant
-      // regional wave, keeping the terrain readable instead of stacking rings.
-      onsetCandidates.forEach(({ index }) => {
-        state.cyberBandOnsets[index].last = now;
-      });
-      onsetCandidates.sort((a, b) => b.score - a.score);
-      spawnCyberRipple(onsetCandidates[0].index);
-    }
-  }
-
-  // Beat detection: a short-window bass spike over the rolling average,
-  // rate-limited so double hits collapse into one shockwave.
-  state.beat.avg += (state.smoothedLow - state.beat.avg) * timeCorrectedAlpha(.04, dt);
-  if (audioReactive && state.smoothedLow > state.beat.avg * 1.34 + .07 && now - state.beat.last > 240) {
-    state.beat.last = now;
-    state.beatFlash = state.comfortMotion ? .44 : Math.min(1, motionStyleScale());
-    if (motionAllowed()) {
-      if (state.scene === 'shockwave') spawnShockwave(false);
-
-      if (state.atmosphere === 'storm') spawnStormSplash();
-      if (state.atmosphere === 'glass') spawnGlassDrop(true);
-    }
-  }
+  // Only direct manipulation can produce a tap highlight. Music has no
+  // trigger path into pointer ripples, impact particles or cover flashes.
   state.beatFlash = Math.max(0, state.beatFlash - dt * 2.1);
-  if (Math.abs(state.beatFlash - state.lastBeatVar) > .02) {
+  if (Math.abs(state.beatFlash - state.lastBeatVar) > .02 || (state.beatFlash === 0 && state.lastBeatVar > 0)) {
     state.lastBeatVar = state.beatFlash;
-    document.documentElement.style.setProperty('--beat', state.beatFlash.toFixed(3));
+    // Inheriting a per-frame value from :root invalidates the entire player,
+    // including all closed settings panels. Only these two leaves use it.
+    const pulse = state.beatFlash.toFixed(3);
+    $('.cover-aura').style.setProperty('--beat', pulse);
+    $('#lyricStageBg').style.setProperty('--beat', pulse);
   }
   // Per-song energy sampling powers the scene suggestion chip.
   if (state.playing && !state.energy.done) {
@@ -7056,22 +7067,27 @@ function draw(now, force = false) {
   // the disc instead of kicking it.
   state.galaxySpeed += ((.35 + state.smoothedLow * 2.8) - state.galaxySpeed) * Math.min(1, dt * 4.5);
   state.galaxyAngle += state.galaxySpeed * dt;
-  // 3D 相机呼吸：低频能量把镜头轻轻推近场景
-  state.camZ += ((-state.smoothedLow * 130) - state.camZ) * Math.min(1, dt * 3);
+  // Keep the perspective fixed. Motion belongs to objects in the scene.
+  state.camZ = 0;
   // 频谱隧道持续推进，速度随低频起伏
-  state.tunnelShift += (60 + state.smoothedLow * 260) * dt * getTune('tunnel', 'speed') / 100;
+
   // 各 3D 场景的镜头 / 旋转积分（受微调面板控制）
-  state.haloAngle += (.3 + state.smoothedMid * .5) * dt * getTune('halo', 'ringSpeed') / 100;
+
   state.cyberAngle += .14 * dt * getTune('cyber', 'cam') / 100;
   state.nebulaSpin += .07 * dt * getTune('nebula', 'drift') / 100;
-  const coverScale = state.playing
-    ? 1 + state.smoothedLow * .032 * intensity * Math.min(1.16, motionStyleScale())
-    : .965;
+  const coverScale = state.playing ? 1 : .965;
   if (Math.abs(coverScale - state.coverScale) > .001) {
     state.coverScale = coverScale;
     $('#cover').style.setProperty('--cover-scale', coverScale.toFixed(4));
   }
 
+  // Keep the previous surface while the destination links. Building an
+  // entire procedural fallback behind an opaque snapshot can block the GPU.
+  if(intensity>0&&window.SceneCinema?.pending(state.scene)&&SceneTransitions.status().snapshot&&
+    !SceneCinema.prepare(state.scene)&&SceneCinema.pending(state.scene)){
+    SceneTransitions.resume(motionAllowed(),false,[canvas]);
+    window.ExperienceTools.frameEnd();updateRenderStats(now,expectedFps,false);return;
+  }
   ctx.clearRect(0, 0, state.viewportWidth, state.viewportHeight);
   const cyberRendered = state.scene === 'cyber' && intensity > 0
     ? drawCyberGpu(now, intensity)
@@ -7080,9 +7096,9 @@ function draw(now, force = false) {
     ? drawArchitectureGpu(now, intensity)
     : false;
   if (intensity > 0) {
-    drawPulse(now, intensity);
     const cinematicRendered=drawCinematicScene(now,intensity);
-    const nextVisible = state.scene==='basalt_ember'?basaltVisible:state.scene==='bamboo_dawn'?bambooVisible:window.NextScenes.supported(state.scene);
+    const nextVisible = state.scene==='basalt_ember'?basaltVisible:state.scene==='bamboo_dawn'?bambooVisible:
+      state.scene==='dusk_beacon'?beaconVisible:window.NextScenes.supported(state.scene);
     const nextRendered = nextVisible
       && window.NextScenes.render(ctx,state.scene,nextSceneFrame(now,intensity));
     if(!cinematicRendered && !nextRendered) {
@@ -7094,21 +7110,14 @@ function draw(now, force = false) {
     if (state.scene === 'aurora') drawAurora(now, intensity);
     if (state.scene === 'silk') drawSilk(now, intensity);
     if (state.scene === 'galaxy') drawGalaxy(now, intensity);
-    if (state.scene === 'spectrum') drawSpectrumRing(now, intensity);
     if (state.scene === 'shockwave') drawShockwave(now, intensity);
-    if (state.scene === 'prism') drawPrism(now, intensity);
-    if (state.scene === 'ripple') drawRippleMirror(now, intensity);
 
     if (state.scene === 'lightsea') drawLightSea(now, intensity);
     if (state.scene === 'lunar') drawLunarTide(now, intensity);
-    if (state.scene === 'gallery') drawObsidianGallery(now, intensity);
-    if (isArchitectureScene() && !architectureRendered) drawObsidianGallery(now, intensity);
-    if (state.scene === 'eclipse') drawVelvetEclipse(now, intensity);
+    if (isArchitectureScene() && !architectureRendered) drawSanctumFallback(now, intensity);
 
-    if (state.scene === 'halo') drawHalo(now, intensity);
     if (state.scene === 'cyber' && !cyberRendered) drawCyber(now, intensity);
     if (state.scene === 'nebula') drawNebula(now, intensity);
-    if (state.scene === 'tunnel') drawTunnel(now, intensity);
     if (['orrery', 'singularity', 'argent', 'magnetar'].includes(state.scene)) {
       const sceneRenderer = state.scene === 'magnetar' ? window.OpticalScenes : window.AtelierScenes;
       sceneRenderer.render(ctx, state.scene, {
@@ -7129,26 +7138,36 @@ function draw(now, force = false) {
     window.SceneMaterials.finish(ctx, state.scene, state.viewportWidth, state.viewportHeight,
       intensity * (.62 + .38 * Math.min(1,state.glow / 100)), paintAir);
   }
-  const ready=(!basaltVisible||window.NextScenes.basaltReady())&&(!bambooVisible||window.NextScenes.bambooReady());
+  const ready=(!basaltVisible||window.NextScenes.basaltReady())&&(!bambooVisible||window.NextScenes.bambooReady())&&
+    !(intensity>0&&window.SceneCinema?.pending(state.scene))&&
+    !(intensity>0&&state.scene==='alpine_frost'&&sceneActive&&!wallpaperOnly&&!window.NextScenes.alpineReady());
   SceneTransitions.resume(motionAllowed(),ready,
     [canvas,...(cyberRendered?[cyberCanvas]:architectureRendered?[monolithCanvas]:[])]);
   window.ExperienceTools.frameEnd();
   updateRenderStats(now, expectedFps, !force && Boolean(measuredScene));
 }
 
-let nextSafeRects = [], nextSafeKey = '';
+let nextSafeRects = [], nextSafeKey = '', beaconFraming=null;
 const nextSafeObserver = new ResizeObserver(() => { nextSafeKey = ''; });
-for (const selector of ['#cover','#focusLyric','#miniLyric','.transport','#lyricStageBody']) {
+for (const selector of ['#cover','#focusLyric','#miniLyric','.transport','#lyricStageBody','#effectPanel','.sidebar']) {
   const node=$(selector);if(node)nextSafeObserver.observe(node);
 }
 function nextSceneFrame(now,intensity) {
   // UI geometry is cached, rather than queried per particle or animation frame.
-  const layoutKey = [state.viewportWidth,state.viewportHeight,state.mode,state.focusHidden,state.lyricStage,state.activeView,state.lyricScaleImmersive,state.lyricScaleLite].join(':');
+  const tuningBeacon=state.scene==='dusk_beacon'&&document.body.classList.contains('panel-open')
+    &&$('#effectPanel').dataset.settingsDestination==='.tune-setting';
+  const layoutKey = [state.viewportWidth,state.viewportHeight,state.mode,state.focusHidden,state.lyricStage,state.activeView,state.lyricScaleImmersive,state.lyricScaleLite,state.sceneViewing,tuningBeacon].join(':');
   if(layoutKey!==nextSafeKey) {
     nextSafeKey=layoutKey;nextSafeRects=[];
+    beaconFraming=null;
+    if(tuningBeacon){
+      const right=$('#effectPanel').offsetLeft;
+      const left=$('.sidebar').getBoundingClientRect().right;
+      beaconFraming=Math.max(.29,Math.min(.77,(left+(right-left)*.58)/state.viewportWidth));
+    }
     const selectors = [];
     if (!state.focusHidden) selectors.push('#cover','.transport');
-    if ($('#focusLyric').classList.contains('has-text')) selectors.push('#focusLyric');
+    if (!state.sceneViewing&&$('#focusLyric').classList.contains('has-text')) selectors.push('#focusLyric');
     if (!state.focusHidden && $('#miniLyric').classList.contains('show')) selectors.push('#miniLyric');
     if (state.lyricStage) selectors.push('#lyricStageBody');
     for(const selector of selectors) {
@@ -7157,7 +7176,7 @@ function nextSceneFrame(now,intensity) {
     }
   }
   const frame={now,width:state.viewportWidth,height:state.viewportHeight,intensity,quality:state.qualityLevel,
-    effectsQuality:sceneEffectsLevel(),reduced:!motionAllowed(),features:state.visualFeatures,bursts:state.sceneBursts,safeRects:nextSafeRects};
+    effectsQuality:sceneEffectsLevel(),reduced:!motionAllowed(),features:state.visualFeatures,groove:ScenePulse.material().groove,crest:ScenePulse.material().crest,story:ScenePulse.material().story,bursts:state.sceneBursts,safeRects:nextSafeRects};
   for(const def of TUNE_DEFS[state.scene]||[])frame[def.key]=getTune(state.scene,def.key)/100;
   if (state.scene === 'basalt_ember') {
     const scope='atm:cooling_scales';
@@ -7166,32 +7185,71 @@ function nextSceneFrame(now,intensity) {
     frame.speed=getTune(scope,'speed')/100;
     frame.size=getTune(scope,'size')/100;
   }
-  if (state.scene === 'bamboo_dawn') {
-    const scope='atm:bamboo_leaves';
-    frame.density=state.atmosphere==='bamboo_leaves'?getTune(scope,'density')/100*effectiveVisualDensity()/100:0;
+  if (state.scene === 'bamboo_dawn'||state.scene === 'dusk_beacon') {
+    const scope=state.scene==='bamboo_dawn'?'atm:bamboo_leaves':'atm:tide_glints';
+    frame.pan=state.parallaxX;
+    if(state.scene==='dusk_beacon'){
+      frame.tuneAnchor=beaconFraming;
+      frame.field=SoundLab.visual();
+      if(!frame.reduced&&state.playing)frame.swatch=ListeningStudio.scenePalette();
+    }
+    frame.density=state.atmosphere===scope.slice(4)?getTune(scope,'density')/100*effectiveVisualDensity()/100:0;
     frame.speed=getTune(scope,'speed')/100;
     frame.size=getTune(scope,'size')/100;
   }
-  document.body.dataset.inkPaper = getTune('ink_wash','paper') > 50 ? 'night' : 'light';
   return frame;
 }
 
+// The cross-page mini player and daily page share this analyser, independently of the active scene.
+const columnEnergy=new Float32Array(64),columnEdges=new Uint32Array(65);
+let columnScale=0;
+function updateColumns(out=columnEnergy,elapsed=state.dt,allowIdle=true){
+  const motion=motionAllowed(),live=motion&&state.playing&&state.analyser&&state.audioContext&&state.spectrum?.length;
+  if(live){
+    const scale=2*state.spectrum.length/state.audioContext.sampleRate;
+    if(scale!==columnScale){
+      columnScale=scale;
+      for(let i=0;i<columnEdges.length;i++){
+        const hz=55*Math.pow(13000/55,(i-.5)/(columnEnergy.length-1));
+        columnEdges[i]=Math.min(state.spectrum.length-1,Math.round(hz*scale));
+      }
+    }
+  }
+  const rise=1-Math.exp(-elapsed*7),decay=1-Math.exp(-elapsed*3.8);
+  for(let i=0;i<columnEnergy.length;i++){
+    let value=0;
+    if(live){
+      // Inspect every FFT bin in the interval so high notes between the
+      // widely spaced logarithmic centres still reach the matching position on the playback trace.
+      const end=Math.max(columnEdges[i]+1,columnEdges[i+1]);
+      for(let bin=columnEdges[i];bin<end;bin++)value=Math.max(value,state.spectrum[bin]);
+      value/=255;
+    }else if(allowIdle)value=motion?spectrumValueAt(i,columnEnergy.length):.105;
+    out[i]+=(value-out[i])*(value>out[i]?rise:decay);
+  }
+}
 function drawCinematicScene(now,intensity) {
   const scene=state.scene;if(scene!=='reeds'&&!window.SceneCinema?.supported(scene))return false;
   let pace=1,controls=[1,1,1,state.glow/100],detail=1;
-  if(scene==='reeds') {
+  const field=window.SceneFields?.get(scene);
+  if(field){
+    pace=field.speed?getTune(scene,field.speed)/100:1;
+    for(let i=0;i<field.knobs.length;i++)controls[i]=getTune(scene,field.knobs[i])/100;
+  }
+  else if(scene==='reeds') {
     pace=getTune('reeds','pace')/100;
     const frame=expansionFrame(now,intensity,scene);
     controls=[frame.heightScale??frame.reedHeight??1,frame.vegetation??1,frame.wind??1,frame.warmth??1];
   }
-  else if(scene==='eclipse') {pace=getTune(scene,'drift')/100;controls=[1,getTune(scene,'corona')/100,getTune(scene,'veil')/100,state.glow/100];}
   else if(scene==='lightsea') {pace=getTune(scene,'flow')/100;controls=[getTune(scene,'depth')/100,getTune(scene,'layers')/100,1,state.glow/100];}
   else {pace=getTune(scene,'pace')/100;detail=getTune(scene,'detail')/100;controls=[1,detail,getTune(scene,'glow')/100,state.glow/100];}
   let impulse=0;
   for(const burst of state.sceneBursts.slice(-4))if(burst.scene===scene){const age=(now-burst.born)/1000;if(age>=0&&age<4)impulse=Math.max(impulse,(1-Math.exp(-age*10))*Math.exp(-age*1.7));}
   const tint=hexToRgb(THEMES[state.theme].accent);
   const input={now,width:state.viewportWidth,height:state.viewportHeight,intensity,quality:state.qualityLevel,reduced:!motionAllowed(),
-    effectsQuality:sceneEffectsLevel(),low:state.smoothedLow,mid:state.smoothedMid,high:state.smoothedHigh,pace,controls,detail,impulse,bursts:state.sceneBursts,exposure:state.glow/100,accent:[tint.r/255,tint.g/255,tint.b/255]};
+    paused:!state.playing,reprise:ScenePulse.material().reprise,groove:ScenePulse.material().groove,crest:ScenePulse.material().crest,story:ScenePulse.material().story,music:ScenePulse.value,musicGlow:state.musicGlow/100,centered:state.sceneViewing,tiltX:state.parallaxX*state.spatialDepth/100,tiltY:state.parallaxY*state.spatialDepth/100,
+    effectsQuality:sceneEffectsLevel(),low:state.smoothedLow,mid:state.smoothedMid,
+    high:state.smoothedHigh,pace,controls,detail,impulse,bursts:state.sceneBursts,exposure:state.glow/100,accent:[tint.r/255,tint.g/255,tint.b/255]};
   return scene==='reeds'?window.ReedMeadow.render(ctx,input):window.SceneCinema.render(ctx,scene,input);
 }
 
@@ -7227,125 +7285,6 @@ function traceSceneCurve(target, points, closed = false) {
     }
     if (points.length > 1) target.lineTo(last.x, last.y);
   }
-}
-
-function drawPrism(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const cx = w * .56;
-  const cy = h * .43;
-  const palette = THEMES[state.theme];
-  const spin = now * .00011 * getTune('prism', 'spin') / 100;
-  const count = Math.round(14 * getTune('prism', 'beams') / 100);
-  const depth = getTune('prism', 'depth') / 100;
-  const base = Math.min(w, h) * .12;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  for (let index = 0; index < count; index += 1) {
-    const angle = spin + index / count * Math.PI * 2;
-    const band = state.smoothedBands[index % state.smoothedBands.length];
-    const radius = base * (1.2 + (index % 4) * .33) * depth;
-    const x = cx + Math.cos(angle) * radius * 1.8;
-    const y = cy + Math.sin(angle) * radius * .72;
-    const size = 14 + band * 74 + (index % 3) * 8;
-    const color = index % 3 === 0
-      ? palette.highlight
-      : index % 2 ? palette.accent : palette.accent2;
-    ctx.save();
-    ctx.translate(x, y);
-    const rotation = -angle * .62 + spin;
-    ctx.rotate(rotation);
-    // Three differently lit facets share an internal apex, giving each
-    // crystal volume rather than an unfilled triangular outline.
-    const corners = [[0, -size], [size * .78, size * .62], [-size * .72, size * .48]];
-    const apex = [size * .06, -size * .08];
-    for (let face = 0; face < 3; face += 1) {
-      const a = corners[face];
-      const b = corners[(face + 1) % 3];
-      ctx.beginPath();
-      ctx.moveTo(apex[0], apex[1]);
-      ctx.lineTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.closePath();
-      const normal = [[-.6, -.7, .65], [.7, .2, .45], [-.35, .6, .45]][face];
-      const light = window.SceneMaterials.lighting('prism', [normal[0]*Math.cos(rotation)-normal[1]*Math.sin(rotation), normal[0]*Math.sin(rotation)+normal[1]*Math.cos(rotation), normal[2]]);
-      ctx.fillStyle = window.SceneMaterials.gradient(ctx, 'prism', face === 0 ? palette.highlight : color,
-        0, 0, size, (.09 + band * .20) * (light.diffuse + light.fresnel * .24) * intensity, rotation);
-      ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.moveTo(0, -size);
-    ctx.lineTo(size * .78, size * .62);
-    ctx.lineTo(-size * .72, size * .48);
-    ctx.closePath();
-    ctx.strokeStyle = rgba(color, (.045 + band * .2) * intensity);
-    ctx.lineWidth = .7 + band * 1.7;
-    ctx.stroke();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(x, y);
-    ctx.strokeStyle = rgba(color, (.012 + band * .055) * intensity);
-    ctx.lineWidth = .5 + band;
-    ctx.stroke();
-  }
-  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, base * 1.25);
-  core.addColorStop(0, rgba(palette.highlight, (.11 + state.smoothedHigh * .3) * intensity));
-  core.addColorStop(.35, rgba(palette.accent, (.08 + state.smoothedMid * .2) * intensity));
-  core.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = core;
-  ctx.beginPath();
-  ctx.arc(cx, cy, base * 1.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawRippleMirror(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const cx = w * .57;
-  const cy = h * .45;
-  const palette = THEMES[state.theme];
-  const flow = getTune('ripple', 'flow') / 100;
-  const ringCount = Math.max(5, Math.round(12 * getTune('ripple', 'rings') / 100));
-  const depth = getTune('ripple', 'depth') / 100;
-  const maxRadius = Math.min(w, h) * .52 * depth;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  const water = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxRadius);
-  water.addColorStop(0, rgba(palette.accent, (.07 + state.smoothedLow * .16) * intensity));
-  water.addColorStop(.48, rgba(palette.accent2, .035 * intensity));
-  water.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = water;
-  ctx.fillRect(0, 0, w, h);
-  for (let index = 0; index < ringCount; index += 1) {
-    const phase = ((now * .00012 * flow + index / ringCount) % 1);
-    const radius = 16 + phase * maxRadius;
-    const fade = Math.sin(phase * Math.PI);
-    const band = state.smoothedBands[index % state.smoothedBands.length];
-    ctx.beginPath();
-    ctx.ellipse(
-      cx + Math.sin(now * .00019 + index) * state.smoothedMid * 28,
-      cy + Math.cos(now * .00015 + index) * state.smoothedLow * 12,
-      radius * (1 + band * .12),
-      radius * (.29 + depth * .12),
-      -.08 + Math.sin(now * .00008 + index) * .035,
-      0,
-      Math.PI * 2
-    );
-    ctx.strokeStyle = rgba(index % 2 ? palette.accent2 : palette.accent, fade * (.035 + band * .19) * intensity);
-    // Reuse the analytic ellipse as a low broad shoulder beneath its crest.
-    ctx.lineWidth = 3 + phase * 3.5 + band * 2;
-    window.SceneMaterials.stroke(ctx, 'ripple', null, palette.accent, cx, cy, radius,
-      ctx.lineWidth + 2, fade * .12 * intensity);
-    ctx.globalAlpha = .18;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = .6 + band * 2.2;
-    ctx.stroke();
-  }
-  drawSceneBursts('ripple', now, intensity, palette);
-  ctx.restore();
 }
 
 function drawLightSea(now, intensity) {
@@ -7828,13 +7767,13 @@ function drawLunarTide(now, intensity) {
   ctx.restore();
 }
 
-function drawObsidianGallery(now, intensity) {
+function drawSanctumFallback(now, intensity) {
   const w = state.viewportWidth;
   const h = state.viewportHeight;
   const palette = THEMES[state.theme];
-  const depthTune = getTune('gallery', 'depth') / 100;
-  const pace = getTune('gallery', 'pace') / 100;
-  const lightTune = getTune('gallery', 'light') / 100;
+  const depthTune = getTune('sanctum', 'vault') / 100;
+  const pace = getTune('sanctum', 'drift') / 100;
+  const lightTune = getTune('sanctum', 'light') / 100;
   const vx = w * (.58 - state.parallaxX * .02);
   const vy = h * (.43 - state.parallaxY * .015);
   const cycle = (now * .000045 * pace) % 1;
@@ -7862,7 +7801,7 @@ function drawObsidianGallery(now, intensity) {
     const frameColor = frame % 4 ? palette.accent : palette.accent2;
     const inset = Math.max(1, Math.min(frameW, frameH) * .014);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = window.SceneMaterials.gradient(ctx, 'gallery', frameColor, vx, vy, Math.max(frameW,frameH), Math.min(.7, alpha * 3.8));
+    ctx.fillStyle = window.SceneMaterials.gradient(ctx, 'sanctum', frameColor, vx, vy, Math.max(frameW,frameH), Math.min(.7, alpha * 3.8));
     ctx.beginPath();
     ctx.rect(vx - frameW * .5, vy - frameH * .5, frameW, frameH);
     ctx.rect(vx - frameW * .5 + inset, vy - frameH * .5 + inset, Math.max(0, frameW - inset * 2), Math.max(0, frameH - inset * 2));
@@ -7913,138 +7852,7 @@ function drawObsidianGallery(now, intensity) {
   floorLight.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = floorLight;
   ctx.fillRect(0, h * .5, w, h * .5);
-  drawSceneBursts('gallery', now, intensity, palette);
-  ctx.restore();
-}
-
-function drawVelvetEclipse(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const palette = THEMES[state.theme];
-  const drift = getTune('eclipse', 'drift') / 100;
-  const coronaTune = getTune('eclipse', 'corona') / 100;
-  const veilTune = getTune('eclipse', 'veil') / 100;
-  const time = AtelierScenes.timeFor('eclipse', now, Math.max(.05, drift), !motionAllowed()) * .075;
-  const eco = state.qualityLevel === 0;
-  const cx = w * .69 + Math.sin(time * .37) * w * .012 * drift;
-  const cy = h * .285 + Math.cos(time * .29) * h * .009 * drift;
-  const radius = Math.min(w, h) * (.09 + state.smoothedLow * .008);
-  const horizon = h * .635;
-
-  ctx.save();
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, 'rgba(3,3,8,.99)');
-  sky.addColorStop(.46, rgba(mixHex(palette.accent2, '#080711', .84), .46 * veilTune));
-  sky.addColorStop(.69, rgba(mixHex(palette.accent, '#100a14', .91), .22 * veilTune));
-  sky.addColorStop(1, 'rgba(2,2,5,.99)');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
-
-  // Sparse, deterministic stars keep the field cinematic rather than decorative.
-  const starCount = eco ? 24 : state.qualityLevel === 1 ? 42 : 58;
-  ctx.globalCompositeOperation = 'screen';
-  for (let star = 0; star < starCount; star += 1) {
-    const sx = hash(star * 17.31 + 1.7) * w;
-    const sy = hash(star * 8.91 + 5.4) * horizon * .92;
-    if (Math.hypot(sx - cx, sy - cy) < radius * 1.45) continue;
-    const depth = hash(star * 3.77 + .4);
-    const shimmer = .54 + .46 * Math.sin(time * (.7 + depth * .8) + star * 2.13);
-    ctx.fillStyle = rgba(
-      mixHex(palette.highlight, '#b7c5dc', .44),
-      (.024 + depth * .075 + state.smoothedHigh * .06) * shimmer * intensity
-    );
-    ctx.beginPath();
-    ctx.arc(sx, sy, .28 + depth * .68, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // A wide dim corona is split into several optical falloffs, avoiding a neon disc.
-  const corona = ctx.createRadialGradient(cx, cy, radius * .72, cx, cy, radius * 5.6);
-  corona.addColorStop(0, rgba(palette.highlight, (.13 + state.smoothedMid * .13) * intensity * coronaTune));
-  corona.addColorStop(.1, rgba(palette.accent, (.095 + state.smoothedLow * .07) * intensity * coronaTune));
-  corona.addColorStop(.28, rgba(palette.accent2, .036 * intensity * coronaTune));
-  corona.addColorStop(.62, rgba(palette.accent, .008 * intensity));
-  corona.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = corona;
-  ctx.fillRect(cx - radius * 5.8, cy - radius * 5.8, radius * 11.6, radius * 11.6);
-
-  // Fine orbital traces carry high-frequency motion without full-screen flashing.
-  const orbitCount = eco ? 2 : 4;
-  ctx.lineCap = 'round';
-  for (let orbit = 0; orbit < orbitCount; orbit += 1) {
-    const spread = 1.5 + orbit * .48;
-    const rotation = -.24 + orbit * .15 + Math.sin(time * .3 + orbit) * .02;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, radius * spread, radius * (.46 + orbit * .11), rotation, Math.PI * (1.08 + orbit * .06), Math.PI * (1.88 + orbit * .08));
-    ctx.strokeStyle = rgba(orbit % 2 ? palette.accent2 : palette.accent, (.025 + state.smoothedHigh * .045) * intensity);
-    ctx.lineWidth = .55 + orbit * .18;
-    ctx.stroke();
-  }
-
-  ctx.globalCompositeOperation = 'source-over';
-  const body = ctx.createRadialGradient(cx - radius * .32, cy - radius * .34, radius * .08, cx, cy, radius);
-  body.addColorStop(0, 'rgba(18,17,24,.99)');
-  body.addColorStop(.58, 'rgba(6,6,10,.995)');
-  body.addColorStop(.88, 'rgba(1,1,3,1)');
-  body.addColorStop(1, rgba(mixHex(palette.accent2, '#030305', .82), .98));
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.save();ctx.clip();
-  // Stable relief receives the same upper-left illumination as the body.
-  for(let i=0;i<(eco?10:22);i++) {
-    const angle=hash(i*7.31)*Math.PI*2,radial=Math.sqrt(hash(i*9.13+.4))*.86;
-    const x=cx+Math.cos(angle)*radius*radial,y=cy+Math.sin(angle)*radius*radial;
-    const size=radius*(.018+hash(i*3.7)*.06),light=(1-radial)*.045;
-    const relief=ctx.createRadialGradient(x-size*.25,y-size*.3,0,x,y,size);
-    relief.addColorStop(0,`rgba(1,1,4,${.28+radial*.3})`);relief.addColorStop(.7,`rgba(1,1,4,${.12+radial*.1})`);relief.addColorStop(1,`rgba(121,110,129,${light})`);
-    ctx.fillStyle=relief;ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();
-  }
-  ctx.restore();
-
-  ctx.globalCompositeOperation = 'screen';
-  ctx.beginPath();
-    ctx.arc(cx, cy, radius * 1.015, -.93, 1.47);
-  window.SceneMaterials.stroke(ctx, 'eclipse', null, palette.accent, cx, cy, radius, 4, .12 * intensity);
-  ctx.strokeStyle = rgba(palette.highlight, (.16 + state.smoothedHigh * .13) * intensity * coronaTune);
-  ctx.lineWidth = 1.05 + state.smoothedMid * 1.4;
-  ctx.stroke();
-
-  // Layered low-altitude veils replace synthetic fog sprites with broad, slow curves.
-  const veilCount = eco ? 3 : state.qualityLevel === 1 ? 5 : 7;
-  for (let layer = 0; layer < veilCount; layer += 1) {
-    const p = layer / Math.max(1, veilCount - 1);
-    const y = horizon + p * h * .27;
-    const phase = time * (.7 + p * .44) + layer * 1.73;
-    const amplitude = h * (.008 + p * .025) * veilTune * (1 + state.smoothedMid * .6);
-    const veil = ctx.createLinearGradient(0, 0, w, 0);
-    veil.addColorStop(0, 'rgba(0,0,0,0)');
-    veil.addColorStop(.36, rgba(palette.accent2, (.012 + p * .018) * intensity * veilTune));
-    veil.addColorStop(.68, rgba(palette.accent, (.02 + p * .03) * intensity * veilTune));
-    veil.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.beginPath();
-    const veilOutline = [];
-    for (let step = 0; step <= 30; step += 1) {
-      const x = step / 30 * w;
-      const wave = Math.sin(step * .34 + phase) * amplitude
-        + Math.sin(step * .13 - phase * .62) * amplitude * .42;
-      veilOutline.push({ x, y: y + wave });
-    }
-    traceSceneCurve(ctx, veilOutline);
-    ctx.strokeStyle = veil;
-    ctx.lineWidth = 1.1 + p * 3.4;
-    ctx.stroke();
-  }
-
-  const floor = ctx.createLinearGradient(0, horizon, 0, h);
-  floor.addColorStop(0, rgba(palette.accent2, (.016 + state.smoothedLow * .018) * intensity));
-  floor.addColorStop(.34, 'rgba(5,4,8,.28)');
-  floor.addColorStop(1, 'rgba(1,1,2,.82)');
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, horizon, w, h - horizon);
-  drawSceneBursts('eclipse', now, intensity, palette);
+  drawSceneBursts('sanctum', now, intensity, palette);
   ctx.restore();
 }
 
@@ -8056,14 +7864,14 @@ function drawSceneBursts(scene, now, intensity, palette) {
       state.sceneBursts.splice(index, 1);
       continue;
     }
-    if (burst.scene !== scene && !(scene === 'lightsea' && burst.scene === 'ripple')) continue;
+    if (burst.scene !== scene) continue;
     const travel = 1 - Math.pow(1 - age, 2.25);
     const radius = 14 + travel * Math.min(state.viewportWidth, state.viewportHeight) * .34 * burst.power;
     const fade = Math.pow(1 - age, 1.55) * intensity;
-    if (scene === 'gallery') {
+    if (scene === 'sanctum') {
       const reflection = ctx.createLinearGradient(burst.x, burst.y - radius, burst.x, burst.y + radius * 1.7);
       reflection.addColorStop(0, 'rgba(0,0,0,0)');
-      reflection.addColorStop(.48, rgba(scene === 'gallery' ? palette.highlight : palette.accent, fade * .1));
+      reflection.addColorStop(.48, rgba(scene === 'sanctum' ? palette.highlight : palette.accent, fade * .1));
       reflection.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = reflection;
       ctx.fillRect(burst.x - 3 - radius * .08, burst.y - radius, 6 + radius * .16, radius * 2.7);
@@ -8111,28 +7919,6 @@ function updateFrequencyBands(nyquist) {
     const alpha = timeCorrectedAlpha(response * (rising ? 1 : .48), state.dt);
     state.smoothedBands[index] += (state.bands[index] - state.smoothedBands[index]) * alpha;
   }
-}
-
-function drawPulse(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const surface = window.SceneMaterials.profile(state.scene);
-  if(!surface||state.scene==='ink_wash')return;
-  const {rig,emission}=surface;
-  const moving=motionAllowed();
-  const x = w * (rig.x - (moving?state.parallaxX*.012:0));
-  const y = h * (rig.y - (moving?state.parallaxY*.010:0));
-  const radius = Math.max(w,h) * (rig.spread*.67 + state.smoothedLow*.12);
-  const palette = THEMES[state.theme];
-  const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  gradient.addColorStop(0, rgba(rig.key, (.030 + emission*.085 + state.smoothedLow*.10)*intensity));
-  gradient.addColorStop(.44, rgba(palette.accent, (.018+state.smoothedLow*.064)*intensity));
-  gradient.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
 }
 
 function drawAurora(now, intensity) {
@@ -8362,89 +8148,16 @@ function drawGalaxy(now, intensity) {
 }
 
 function spectrumValueAt(index, count) {
-  if (state.analyser && state.playing) {
-    const nyquist = state.audioContext.sampleRate / 2;
-    const hz = 55 * Math.pow(13000 / 55, index / Math.max(1, count - 1));
-    const bin = Math.min(state.spectrum.length - 1, Math.round((hz / nyquist) * state.spectrum.length));
-    return state.spectrum[bin] / 255;
-  }
-  return .07 + (Math.sin(state.idlePhase * 1.6 + index * .55) + 1) * .05;
+  return ScenePulse.column(index / Math.max(1, count - 1));
 }
 
-function drawSpectrumRing(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const palette = THEMES[state.theme];
-  const profile = currentProfile();
-  const spinTune = getTune('spectrum', 'spin') / 100;
-  const heightTune = getTune('spectrum', 'height') / 100;
-  const centerX = w * .59;
-  const centerY = h * .43;
-  const baseRadius = Math.min(w, h) * (.3 + state.smoothedLow * .04);
-  const bars = profile.segments;
-  const rotation = now * .00003 * (1 + state.smoothedMid) * spinTune;
-  const tilt = .78;
-  const zBase = 560;
-  const barWidth = Math.max(1.1, ((Math.PI * 2 * baseRadius) / bars) * .42);
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.lineCap = 'round';
-  ctx.shadowBlur = glowBlur(profile, .5);
-  for (let bar = 0; bar < bars; bar += 1) {
-    const target = spectrumValueAt(bar, bars);
-    // Per-bar exponential smoothing removes hard jumps between frames.
-    state.ringSmooth[bar] += (target - state.ringSmooth[bar]) * Math.min(1, state.dt * 13);
-    const value = state.ringSmooth[bar];
-    const angle = (bar / bars) * Math.PI * 2 - Math.PI / 2 + rotation;
-    const length = (baseRadius * .05 + value * baseRadius * (.55 + state.smoothedMid * .25) * intensity) * heightTune;
-    // 柱底贴在倾斜环面上，柱顶沿环面法线（+y）方向竖起
-    const inner = projectRingPoint(angle, baseRadius, tilt, zBase, centerX, centerY);
-    if (!inner) continue;
-    const tipLift = length;
-    const x2 = Math.cos(angle) * baseRadius;
-    const z2 = Math.sin(angle) * baseRadius;
-    const tip = project3D(x2, z2 * Math.sin(tilt) - tipLift, z2 * Math.cos(tilt) + zBase, centerX, centerY);
-    if (!tip) continue;
-    const color = bar % 3 === 0 ? palette.accent2 : palette.accent;
-    ctx.beginPath();
-    ctx.moveTo(inner.x, inner.y);
-    ctx.lineTo(tip.x, tip.y);
-    ctx.strokeStyle = rgba(color, (.14 + value * .72) * intensity * inner.fog);
-    ctx.lineWidth = Math.max(.8, barWidth * inner.s);
-    ctx.shadowColor = color;
-    ctx.stroke();
-  }
-  ctx.shadowBlur = 0;
-  // 环心光晕与内侧基准环（投影到同一 3D 平面）
-  const haloPoint = project3D(0, 0, zBase, centerX, centerY);
-  if (haloPoint) {
-    const haloRadius = baseRadius * (.78 + state.smoothedLow * .12 + state.beatFlash * .06) * haloPoint.s;
-    const halo = ctx.createRadialGradient(haloPoint.x, haloPoint.y, haloRadius * .25, haloPoint.x, haloPoint.y, haloRadius);
-    halo.addColorStop(0, 'rgba(0,0,0,0)');
-    halo.addColorStop(.72, rgba(palette.accent, (.05 + state.smoothedLow * .2 + state.beatFlash * .12) * intensity * haloPoint.fog));
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(haloPoint.x, haloPoint.y, haloRadius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.beginPath();
-  const spectrumOutline = [];
-  for (let step = 0; step < 48; step += 1) {
-    const point = projectRingPoint((step / 48) * Math.PI * 2, baseRadius * .985, tilt, zBase, centerX, centerY);
-    spectrumOutline.push(point);
-  }
-  traceSceneCurve(ctx, spectrumOutline, true);
-  window.SceneMaterials.stroke(ctx, 'spectrum', null, palette.accent, centerX, centerY, baseRadius, 4, .36 * intensity);
-  ctx.strokeStyle = rgba(palette.accent2, (.05 + state.smoothedHigh * .1) * intensity);
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function spawnShockwave(ambient) {
+function spawnShockwave(ambient,x=state.viewportWidth*.5,y=state.viewportHeight*.5) {
   if (state.shockwaves.length >= 10) state.shockwaves.shift();
   const energy = ambient ? .3 : state.smoothedLow;
+  if(!ambient&&motionAllowed()){
+    state.sceneBursts.push({scene:'shockwave',x,y,born:performance.now(),power:.6+energy*.4});
+    if(state.sceneBursts.length>10)state.sceneBursts.shift();
+  }
   state.shockwaves.push({
     r: Math.min(state.viewportWidth, state.viewportHeight) * .16,
     alpha: (.3 + energy * .55) * (ambient ? .5 : 1),
@@ -8465,10 +8178,6 @@ function drawShockwave(now, intensity) {
   const centerY = h * .43;
   const tilt = .95;
   const zBase = 540;
-  if (!state.playing && motionAllowed() && now - state.lastAmbientWave > 2600) {
-    state.lastAmbientWave = now;
-    spawnShockwave(true);
-  }
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   const maxRadius = Math.max(w, h) * .62;
@@ -8509,27 +8218,29 @@ function drawShockwave(now, intensity) {
       ctx.shadowBlur = 0;
     }
   }
-  // Bass-reactive core so beats read as an explosion, not just rings.
-  const corePoint = project3D(0, 0, zBase, centerX, centerY);
-  if (corePoint) {
-    const coreRadius = Math.max(4, Math.min(w, h) * (.09 + state.smoothedLow * .07 + state.beatFlash * .05) * corePoint.s * 1.8 * coreTune);
-    const core = ctx.createRadialGradient(corePoint.x, corePoint.y, 0, corePoint.x, corePoint.y, coreRadius);
-    core.addColorStop(0, rgba(palette.accent, (.18 + state.smoothedLow * .34 + state.beatFlash * .3) * intensity * corePoint.fog));
-    core.addColorStop(.5, rgba(palette.accent2, (.07 + state.smoothedLow * .14) * intensity * corePoint.fog));
-    core.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(corePoint.x, corePoint.y, coreRadius, 0, Math.PI * 2);
-    ctx.fill();
+  const score=ScenePulse.material();
+  const t=AtelierScenes.timeFor('shockwave',now,1/lifeTune,!motionAllowed());
+  const radius=Math.min(w,h)*.098*coreTune;
+  const x=w*.5,y=h*.5;
+  const haze=ctx.createRadialGradient(x,y,.8*radius,x,y,5*radius);
+  haze.addColorStop(0,rgba('#ffb04d',.52*intensity));
+  haze.addColorStop(.31,rgba('#ef6a24',.22*intensity));
+  haze.addColorStop(1,rgba('#ae3861',0));
+  ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
+  for(let i=0;i<124;i++){
+    const a=i*2.39996,b=a+.21+.13*Math.cos(i*1.5),phase=1.43*i+t*.22;
+    const length=radius*(1.22+(.66+.48*score.bass+.53*score.swell)*(.5+.5*Math.sin(a*5+t*.26))*(1+.57*Math.cos(phase)));
+    ctx.beginPath();ctx.moveTo(x+Math.cos(a)*radius*.92,y+Math.sin(a)*radius*.92);
+    ctx.bezierCurveTo(x+Math.cos(a-.18)*length,y+Math.sin(a-.18)*length,
+      x+Math.cos(b+.24)*length,y+Math.sin(b+.24)*length,
+      x+Math.cos(b)*radius*.9,y+Math.sin(b)*radius*.9);
+    ctx.lineWidth=.46+(1+Math.sin(phase))*1.3;
+    ctx.strokeStyle=rgba(i%3?'#ff9148':'#ffd791',(.08+score.air*.16+.03*Math.cos(phase))*intensity);ctx.stroke();
   }
+  const star=ctx.createRadialGradient(x,y,0,x,y,radius);
+  star.addColorStop(0,'#ffab48');star.addColorStop(.92,'#ffc576');star.addColorStop(1,'#fff1a3');
+  ctx.fillStyle=star;ctx.globalAlpha=.84*intensity;ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill();
   ctx.restore();
-}
-
-function echoBandColor(palette, position) {
-  // 频段能量分层着色：低频暖色、中频主色、高频冷色
-  if (position < .24) return mixHex('#ff9d5c', palette.accent2, position / .24 * .5);
-  if (position > .76) return mixHex(palette.accent, '#7fd8ff', (position - .76) / .24);
-  return position < .5 ? palette.accent : mixHex(palette.accent, palette.accent2, (position - .5) * 2);
 }
 
 function mixHex(a, b, ratio) {
@@ -8540,195 +8251,6 @@ function mixHex(a, b, ratio) {
 }
 
 // 飞向镜头的光柱粒子：在 3D 空间里沿 -z 方向穿梭
-function drawTunnel(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const palette = THEMES[state.theme];
-  const profile = currentProfile();
-  const ringsTune = getTune('tunnel', 'rings') / 100;
-  const centerX = w * (.5 - state.parallaxX * .018);
-  const centerY = h * (.44 - state.parallaxY * .014);
-  const ringBase = profile === QUALITY_PROFILES[0] ? 10 : profile === QUALITY_PROFILES[1] ? 13 : 16;
-  const ringCount = Math.max(5, Math.round(ringBase * ringsTune));
-  const spacing = 90;
-  const span = ringCount * spacing;
-  const segCount = profile.segments;
-  const innerRadius = 110;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.lineCap = 'round';
-  const tunnelVolume = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.max(w, h) * .58);
-  tunnelVolume.addColorStop(0, rgba(palette.accent2, (.075 + state.smoothedMid * .09) * intensity));
-  tunnelVolume.addColorStop(.32, rgba(palette.accent, .022 * intensity));
-  tunnelVolume.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = tunnelVolume;
-  ctx.fillRect(0, 0, w, h);
-  // 隧道尽头的中继光晕
-  const farPoint = project3D(0, 0, 140 + span, centerX, centerY);
-  if (farPoint) {
-    const farGlow = ctx.createRadialGradient(farPoint.x, farPoint.y, 0, farPoint.x, farPoint.y, 260 * farPoint.s + 12);
-    farGlow.addColorStop(0, rgba(palette.accent2, (.12 + state.smoothedMid * .2) * intensity));
-    farGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = farGlow;
-    ctx.beginPath();
-    ctx.arc(farPoint.x, farPoint.y, 260 * farPoint.s + 12, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.shadowBlur = glowBlur(profile, .4);
-  for (let ring = 0; ring < ringCount; ring += 1) {
-    const z = ((ring * spacing - state.tunnelShift) % span + span) % span + 140;
-    const ringOffset = ring * 3;
-    const color = ring % 2 ? mixHex(palette.accent, palette.accent2, ring / ringCount) : mixHex(palette.accent2, palette.accent, ring / ringCount);
-    const ringPoints = [];
-    for (let seg = 0; seg < segCount; seg += 1) {
-      const value = spectrumValueAt((seg + ringOffset) % segCount, segCount);
-      const angle = (seg / segCount) * Math.PI * 2;
-      const x1 = Math.cos(angle) * innerRadius;
-      const y1 = Math.sin(angle) * innerRadius;
-      const outer = innerRadius + value * 200 * intensity + 8;
-      const x2 = Math.cos(angle) * outer;
-      const y2 = Math.sin(angle) * outer;
-      const p1 = project3D(x1, y1, z, centerX, centerY);
-      if (!p1) continue;
-      ringPoints.push(p1);
-      const p2 = project3D(x2, y2, z, centerX, centerY);
-      if (!p2) continue;
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.strokeStyle = rgba(color, (.1 + value * .68) * intensity * p1.fog);
-      ctx.lineWidth = Math.max(.5, 2.6 * p1.s);
-      ctx.shadowColor = color;
-      ctx.stroke();
-    }
-    if (ringPoints.length > 2) {
-      ctx.beginPath();
-      traceSceneCurve(ctx, ringPoints, true);
-      window.SceneMaterials.stroke(ctx, 'tunnel', null, color, centerX, centerY,
-        innerRadius * ringPoints[0].s, Math.max(1, ringPoints[0].s * 3.5), .22 * intensity * ringPoints[0].fog);
-      const fog = ringPoints[0].fog;
-      ctx.strokeStyle = rgba(color, (.018 + state.smoothedHigh * .035) * intensity * fog);
-      ctx.lineWidth = Math.max(.45, ringPoints[0].s * 1.15);
-      ctx.shadowBlur = 0;
-      ctx.stroke();
-      ctx.shadowBlur = glowBlur(profile, .4);
-    }
-  }
-  ctx.shadowBlur = 0;
-  ctx.restore();
-}
-
-/* ---------- 回响 · 光环：双环反向旋转 + 节拍光点抛射 ---------- */
-
-const haloDotsPool = Array.from({ length: 120 }, (_, index) => ({
-  angle: hash(index * 2.3) * Math.PI * 2,
-  z: 900 + hash(index * 7.9) * 900,
-  speed: .6 + hash(index * 4.1) * .8,
-  alt: index % 2
-}));
-
-function drawHalo(now, intensity) {
-  const w = state.viewportWidth;
-  const h = state.viewportHeight;
-  const palette = THEMES[state.theme];
-  const profile = currentProfile();
-  const cx = w * (.5 - state.parallaxX * .02);
-  const cy = h * (.44 - state.parallaxY * .015);
-  const tilt = .62;
-  const zBase = 560;
-  const ringOuter = Math.min(w, h) * .4;
-  const ringInner = ringOuter * .58;
-  const coreTune = getTune('halo', 'core') / 100;
-  const dotsTune = getTune('halo', 'dots') / 100;
-  const ejectTune = getTune('halo', 'eject') / 100;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.lineCap = 'round';
-  // 中心光核：随低频与节拍呼吸，可加封面式光晕
-  const corePoint = project3D(0, 0, zBase, cx, cy);
-  if (corePoint && coreTune > 0) {
-    const coreRadius = Math.max(12, ringInner * (.5 + state.smoothedLow * .3 + state.beatFlash * .2) * corePoint.s * coreTune);
-    const core = ctx.createRadialGradient(corePoint.x, corePoint.y, 0, corePoint.x, corePoint.y, coreRadius);
-    core.addColorStop(0, rgba('#ffffff', (.2 + state.smoothedLow * .2 + state.beatFlash * .25) * intensity * coreTune));
-    core.addColorStop(.3, rgba(palette.accent, (.16 + state.smoothedLow * .3) * intensity * coreTune));
-    core.addColorStop(.7, rgba(palette.accent2, (.07 + state.smoothedMid * .12) * intensity * coreTune));
-    core.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(corePoint.x, corePoint.y, coreRadius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // 内外双环：反向旋转的频谱环（外环低频段、内环高频段）
-  const rings = [
-    { radius: ringOuter, spin: state.haloAngle, dir: 1, segs: profile.segments, width: 2.6 },
-    { radius: ringInner, spin: -state.haloAngle * 1.4, dir: -1, segs: Math.round(profile.segments * .66), width: 2 }
-  ];
-  ctx.shadowBlur = glowBlur(profile, .5);
-  for (const ring of rings) {
-    for (let seg = 0; seg < ring.segs; seg += 1) {
-      const bandIndex = ring.dir === 1 ? seg / ring.segs : 1 - seg / ring.segs;
-      const value = spectrumValueAt(Math.round(bandIndex * (ring.segs - 1)), ring.segs);
-      const angle = (seg / ring.segs) * Math.PI * 2 + ring.spin;
-      const lift = ring.radius * .04 + value * ring.radius * .3 * intensity;
-      const inner = projectRingPoint(angle, ring.radius, tilt, zBase, cx, cy);
-      if (!inner) continue;
-      const outer = projectRingPoint(angle, ring.radius + lift, tilt, zBase, cx, cy);
-      if (!outer) continue;
-      const color = echoBandColor(palette, bandIndex);
-      ctx.beginPath();
-      ctx.moveTo(inner.x, inner.y);
-      ctx.lineTo(outer.x, outer.y);
-      ctx.strokeStyle = rgba(color, (.14 + value * .66) * intensity * inner.fog);
-      ctx.lineWidth = Math.max(.8, ring.width * inner.s);
-      ctx.shadowColor = color;
-      ctx.stroke();
-    }
-    const ringSpine = new Path2D();
-    const spinePoints = [];
-    for (let step = 0; step < 48; step += 1) {
-      const point = projectRingPoint((step / 48) * Math.PI * 2 + ring.spin, ring.radius, tilt, zBase, cx, cy);
-      spinePoints.push(point);
-    }
-    traceSceneCurve(ringSpine, spinePoints, true);
-    window.SceneMaterials.stroke(ctx, 'halo', ringSpine, palette.accent, cx, cy, ring.radius, 3.5, .26 * intensity);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = rgba(ring.dir === 1 ? palette.accent : palette.accent2, (.045 + state.smoothedLow * .05) * intensity);
-    ctx.lineWidth = .7 + (ring.dir === 1 ? .35 : .15);
-    ctx.stroke(ringSpine);
-    ctx.shadowBlur = glowBlur(profile, .5);
-  }
-  ctx.shadowBlur = 0;
-  // 节拍抛射的光点流：从双环飞向镜头，形成纵深粒子流
-  const dotCount = Math.min(haloDotsPool.length, Math.max(0, Math.round((profile.particles + 20) * dotsTune)));
-  for (let index = 0; index < dotCount; index += 1) {
-    const dot = haloDotsPool[index];
-    dot.z -= (150 + state.smoothedMid * 420 + state.beatFlash * 700 * ejectTune) * dot.speed * state.dt;
-    if (dot.z < state.camZ + 34) {
-      dot.z = 1000 + hash(now * .001 + index * 3) * 900;
-      dot.angle = hash(index * 2.3 + now * .00013) * Math.PI * 2;
-      continue;
-    }
-    const ringRadius = dot.alt ? ringOuter : ringInner;
-    const x2 = Math.cos(dot.angle + state.haloAngle * dot.speed) * ringRadius;
-    const z2 = Math.sin(dot.angle + state.haloAngle * dot.speed) * ringRadius;
-    const head = project3D(x2, z2 * Math.sin(tilt), dot.z, cx, cy);
-    if (!head) continue;
-    const tail = project3D(x2, z2 * Math.sin(tilt), dot.z + 46 + state.beatFlash * 120 * ejectTune, cx, cy);
-    if (!tail) continue;
-    const color = dot.alt ? palette.accent : palette.accent2;
-    ctx.beginPath();
-    ctx.moveTo(tail.x, tail.y);
-    ctx.lineTo(head.x, head.y);
-    ctx.strokeStyle = rgba(color, (.08 + state.smoothedMid * .3 + state.beatFlash * .3) * intensity * head.fog);
-    ctx.lineWidth = Math.max(.5, 1.9 * head.s);
-    ctx.stroke();
-  }
-  drawSceneBursts('halo', now, intensity, palette);
-  ctx.restore();
-}
-
-/* ---------- 赛博像素柱 3.0：可控精确阵列 + 低矮双旋臂体素银河 ---------- */
-
 const cyberGridCache = new Map();
 
 function cyberGridLayout(count) {
@@ -8946,7 +8468,9 @@ function drawArchitectureGpu(now, intensity) {
     bands: state.smoothedBands,
     beat: state.beatFlash,
     intensity: Math.min(1.5, intensity * values.light),
+    music: ScenePulse.material(), groove:ScenePulse.material().groove, crest:ScenePulse.material().crest,story:ScenePulse.material().story, paused:!state.playing, musicOff:!state.musicGlow,
     pace: values.pace,
+    depth: values.depth,
     detail: values.detail,
     variant,
     qualityLevel: state.qualityLevel,
@@ -9007,8 +8531,11 @@ function drawCyberGpu(now, intensity) {
   }
 
   const bands = cyberBandUniforms;
+  const relief = ScenePulse.material().bands;
   for (let index = 0; index < bands.length; index += 1) {
-    bands[index] = Math.max(0, Math.min(1, state.smoothedBands[index] || 0));
+    const j=Math.floor(index*1.5);
+    const local=relief[j]*.63+relief[j+1]*.37;
+    bands[index] = Math.min(1,local);
   }
   const energy = bands.reduce((sum, value) => sum + value, 0) / bands.length;
   const lowEnergy = bands[0] + bands[1] + bands[2];
@@ -9024,7 +8551,7 @@ function drawCyberGpu(now, intensity) {
   const peak = colors[3] || colors[colors.length - 1] || '#f7e9f8';
 
   let azimuth = 120 + state.cyberAngle * 180 / Math.PI;
-  let elevation = 21.5;
+  let elevation = state.sceneViewing ? 28 : 21.5;
   let distance = 94;
   if (state.cyberCam === 'top') {
     elevation = 62;
@@ -9052,11 +8579,11 @@ function drawCyberGpu(now, intensity) {
     ? {
         base1: [.005, .008, .025],
         base2: [.012, .018, .045],
-        coolCore: [.24, .08, .58],
-        coolEdge: [.09, .02, .26],
-        warmCore: [.48, .16, .70],
-        warmEdge: [.22, .06, .40],
-        ripple: [.62, .38, .96],
+        coolCore: [.166, .239, .716],
+        coolEdge: [.087, .114, .344],
+        warmCore: [.65, .197, .648],
+        warmEdge: [.30, .083, .48],
+        ripple: [.45, .657, .99],
         peak: [.84, .72, .98]
       }
     : {
@@ -9073,8 +8600,9 @@ function drawCyberGpu(now, intensity) {
   const idleTarget = !state.playing || now - state.cyberLastEnergyAt > 1000 ? 1 : 0;
   state.cyberIdleMix += (idleTarget - state.cyberIdleMix) * (1 - Math.exp(-cyberDt));
   const rendered = cyberRenderer.render({
+    paused: !state.playing,
     time: now * .001,
-    reduced: state.comfortMotion,
+    reduced: !motionAllowed(),
     gridSize,
     azimuth,
     elevation,
@@ -9107,9 +8635,40 @@ function drawCyberGpu(now, intensity) {
   return rendered;
 }
 
+let cyberSky=null,cyberSkyKey='';
+function cyberBackground() {
+  const colors=cyberPaletteColors(),key=colors.join('/');
+  if(cyberSky&&cyberSkyKey===key)return cyberSky;
+  cyberSkyKey=key;
+  if(!cyberSky)cyberSky=document.createElement('canvas');
+  const c=cyberSky.getContext('2d');
+  cyberSky.width=896;cyberSky.height=560;
+  c.fillStyle='#030511';c.fillRect(0,0,896,560);
+  const cloud=(x,y,w,h,tint,opacity)=>{
+    c.save();c.translate(x,y);c.scale(w,h);
+    const gradient=c.createRadialGradient(0,0,0,0,0,1);
+    gradient.addColorStop(0,rgba(tint,opacity));gradient.addColorStop(.47,rgba(tint,opacity*.5));
+    gradient.addColorStop(1,rgba(tint,0));c.fillStyle=gradient;c.fillRect(-1,-1,2,2);c.restore();
+  };
+  const [shade,core,crest]=colors;
+  cloud(442,218,526,237,core,.37);
+  cloud(476,291,381,96,crest,.26);
+  cloud(315,157,315,229,shade,.38);
+  for(let i=0;i<226;i++){
+    const x=hash(i+371)*896,y=hash(i+913)*308;
+    const power=hash(i+774);
+    c.fillStyle=rgba(i%5?colors.at(-1):core,.07+.42*power);
+    c.beginPath();c.arc(x,y,.31+.68*power**5,0,Math.PI*2);c.fill();
+  }
+  return cyberSky;
+}
 function compositeCyberFrame() {
   if (!cyberFrameCanvas.width || !cyberFrameCanvas.height) return;
+  ctx.save();
+  ctx.globalAlpha*=Math.min(1,state.intensity/92);
+  ctx.drawImage(cyberBackground(),0,0,state.viewportWidth,state.viewportHeight);
   ctx.drawImage(cyberFrameCanvas, 0, 0, state.viewportWidth, state.viewportHeight);
+  ctx.restore();
 }
 
 function drawCyberGpuMeteors(now, intensity, meteorTune) {
@@ -9138,10 +8697,6 @@ function drawCyberGpuMeteors(now, intensity, meteorTune) {
     ctx.lineTo(meteor.x, meteor.y);
     ctx.stroke();
     if (meteor.life >= meteor.maxLife || meteor.y > height * .78) {
-      if (!meteor.impacted && meteor.y > height * .58) {
-        meteor.impacted = true;
-        spawnCyberRipple(2, { meteorImpact: true });
-      }
       state.cyberGpuMeteors.splice(index, 1);
     }
   }
@@ -9467,15 +9022,6 @@ const particles = Array.from({ length: 112 }, (_, index) => ({
   drift: .15 + hash(index * 2.9) * .55
 }));
 
-function spawnStormSplash() {
-  if (state.stormSplashes.length >= 14) state.stormSplashes.shift();
-  state.stormSplashes.push({
-    x: Math.random(),
-    born: performance.now(),
-    power: .5 + state.smoothedLow
-  });
-}
-
 function organicParticleFlow(index, now, speed = 1) {
   const phase = index * 1.61803398875;
   const time = now * .0001 * speed;
@@ -9506,14 +9052,14 @@ function expansionFrame(now, intensity, scene) {
 
 let roomAtmospherePainted = false;
 let roomAtmospherePaintAt = 0;
-function drawRoomAtmosphere(now,basaltVisible,bambooVisible) {
+function drawRoomAtmosphere(now,basaltVisible,bambooVisible,beaconVisible) {
   const layer=$('#roomAtmosphere');if(!layer)return;
   const changed = layer.dataset.atmosphere !== state.atmosphere;
   if (changed) layer.dataset.atmosphere=state.atmosphere;
   if (layer.dataset.view !== state.activeView) layer.dataset.view=state.activeView;
   const intensity=.65*Math.max(0,Math.min(1,state.intensity/100));
   if (state.atmosphere==='none'||intensity===0||basaltVisible&&state.atmosphere==='cooling_scales'
-      ||bambooVisible&&state.atmosphere==='bamboo_leaves') {
+      ||bambooVisible&&state.atmosphere==='bamboo_leaves'||beaconVisible&&state.atmosphere==='tide_glints') {
     if (roomAtmospherePainted) layer.getContext('2d').clearRect(0,0,layer.width,layer.height);
     roomAtmospherePainted = false;
     roomAtmospherePaintAt = 0;
@@ -9550,7 +9096,7 @@ function drawParticles(now, intensity) {
       size:getTune(scope,'size')/100,response:getTune(scope,'response')/100,tint:THEMES[state.theme].rgb
     });return;
   }
-  if (['frost_needles','ink_granules','cooling_scales','bamboo_leaves'].includes(state.atmosphere)) {
+  if (['frost_needles','ink_granules','cooling_scales','bamboo_leaves','tide_glints'].includes(state.atmosphere)) {
     const frame=nextSceneFrame(now,intensity),scope=`atm:${state.atmosphere}`;
     frame.quality=effects;
     frame.density=getTune(scope,'density')/100*effectiveVisualDensity()/100;
@@ -9598,34 +9144,73 @@ function drawParticles(now, intensity) {
   const w = state.viewportWidth;
   const h = state.viewportHeight;
   const count = Math.min(particles.length, Math.round(profile.particles * effectiveVisualDensity() / 100));
+  if(!w||!h){ctx.restore();return;}
+  const mode=state.atmosphere;
+  const moving=motionAllowed();
+  const score=window.ScenePulse.material();
+  const crest=moving?score.crest:0;
+  const wake=moving?score.story.wake:0;
+  const lift=moving?score.groove.low:0;
+  const low=moving?Math.min(1,score.bass):0,mid=moving?Math.min(1,score.voice):0,high=moving?Math.min(1,score.air):0;
+  const spark=mode==='prisms'?getTune('atm:prisms','spark')/100:1;
+  const visibility=mode==='dust'?getTune('atm:dust','visibility')/100:1;
+  const glowTune=mode==='firefly'?getTune('atm:firefly','glow')/100:1;
+  const twinkle=mode==='stars'?getTune('atm:stars','twinkle')/100:1;
+  const dustColor=mode==='moondust'?mixHex('#dbe5ff',palette.accent2,.28):null;
+  const dustCore=dustColor?mixHex('#f6f8ff',dustColor,.28):null;
+  const windTint=mode==='wind'?mixHex(palette.accent,'#dce7ff',.2):null;
   const travelKey = PARTICLE_TRAVEL_TUNES[state.atmosphere];
   const travelSpeed = travelKey ? getTune(`atm:${state.atmosphere}`, travelKey) / 100 : 1;
   const motion = travelKey ? window.ParticleMotion.advance(state.atmosphere, now, {
-    speed: travelSpeed, low: state.smoothedLow, mid: state.smoothedMid, reduced: !motionAllowed()
+    speed:travelSpeed,low,mid,reduced:!moving
   }) : null;
   const moonTime = state.atmosphere === 'moondust'
     ? window.AtelierScenes.timeFor('particle:moondust', now, getTune('atm:moondust', 'drift') / 100, !motionAllowed()) * 1000
     : now;
+  // Material drift runs on an integrated clock. Swapping themes or easing
+  // into a chorus must not multiply an absolute timestamp by a new speed.
+  if(!motion&&mode!=='moondust'){
+    now=window.ParticleMotion.advance(mode,now,{speed:1+crest*.42+wake*.19,reduced:!moving}).travel;
+  }
   ctx.globalCompositeOperation = 'screen';
   for (let index = 0; index < count; index += 1) {
     const particle = particles[index];
+    // Different layers catch the light at different points. Spectral changes
+    // bend the flow through a local strip rather than flashing the field.
+    const ribbon=particle.x+.21*particle.y-.11*particle.z-.51-.19*crest+.13*wake;
+    const weight=1/(1+16*ribbon*ribbon);
+    const air=high*weight;
+    const drift=(crest*36+wake*22+lift*15)*Math.sin(6.28*particle.y+particle.z)*particle.z;
+    const rise=moving?(mid*31+crest*49+score.groove.mid*6)*weight*particle.z:0;
     if (state.atmosphere === 'storm') {
       const now = motion.time;
       const powerTune = travelSpeed;
       const depth = particle.z;
       const speed = .00022 * (.55 + depth * .75);
-      const slant = (.24 + state.smoothedLow * .28 + hash(index * 8.7) * .13) * powerTune;
+      const slant = .24 + low*.13*weight + hash(index*8.7)*.13;
       const cycle = ((particle.y + motion.travel * speed * particle.drift) % 1 + 1) % 1;
       const envelope = Math.min(1, cycle * 12, (1 - cycle) * 10);
-      const turbulence = organicParticleFlow(index + 131, now, .64) * (3 + depth * 8);
+      const turbulence = drift*.44 + organicParticleFlow(index + 131, now, .64) * (3 + depth * 8);
       const driftSlant = .24 + hash(index * 8.7) * .13;
       const px = ((particle.x * w + turbulence - cycle * h * driftSlant + w) % w + w) % w;
       const y = cycle * h * 1.06 - h * .03;
-      const length = (18 + Math.pow(depth, 1.4) * 42 + state.smoothedHigh * 22) * powerTune;
+      // Let real drops land at their own depth, at a fixed impact point.
+      if(cycle>.921&&depth>.65&&moving&&!eco){
+        const t=(cycle-.921)/.079;
+        const ax=(px-(.921-cycle)*h*driftSlant+w)%w,ay=h*.946;
+        const spray=(6+depth*8)*t*(1+.56*low);
+        ctx.fillStyle=rgba('#d3e9ff',.34*intensity*(1-t)*depth);
+        ctx.beginPath();
+        ctx.ellipse(ax-spray,ay-31*t*(1-t),.84,1.36,-.67,0,Math.PI*2);
+        ctx.moveTo(ax+.66*spray,ay-21*t*(1-t));
+        ctx.ellipse(ax+.66*spray,ay-21*t*(1-t),.68,1.14,.55,0,Math.PI*2);
+        ctx.fill();continue;
+      }
+      const length = (18 + Math.pow(depth, 1.4) * 42 + air * 22) * powerTune;
       ctx.beginPath();
       ctx.moveTo(px, y);
       ctx.lineTo(px - length * slant, y + length);
-      ctx.strokeStyle = rgba('#c8dcfa', (.032 + state.smoothedHigh * .105) * depth * envelope * intensity);
+      ctx.strokeStyle = rgba('#c8dcfa', (.032 + air * .105) * depth * envelope * intensity);
       ctx.lineWidth = .35 + depth * 1.05;
       ctx.stroke();
       continue;
@@ -9640,17 +9225,17 @@ function drawParticles(now, intensity) {
       const envelope = Math.min(1, life * 9, (1 - life) * 8);
       const flow = organicParticleFlow(index + 173, now, .45 + particle.drift * .25);
       const x = travel - 90;
-      const y = ((particle.y * h) + flow * (10 + depth * 31) + h) % h;
+      const y = ((particle.y * h) + flow * (10 + depth * 31)-rise + h) % h;
       const length = 12 + depth * 31 + gust * 3.2;
-      const lift = flow * .055 - state.smoothedHigh * .07;
+      const updraft = flow * .055 - air * .07;
       ctx.beginPath();
       ctx.moveTo(x, y);
       if (!eco && depth > .58) {
-        ctx.quadraticCurveTo(x + length * .48, y + flow * 2.2, x + length, y + length * lift);
+        ctx.quadraticCurveTo(x + length * .48, y + flow * 2.2, x + length, y + length * updraft);
       } else {
-        ctx.lineTo(x + length, y + length * lift);
+        ctx.lineTo(x + length, y + length * updraft);
       }
-      ctx.strokeStyle = rgba(mixHex(palette.accent, '#dce7ff', .2), (.022 + state.smoothedLow * .07 + state.smoothedHigh * .045) * depth * envelope * intensity);
+      ctx.strokeStyle = rgba(windTint, (.022 + low * .07 + air * .045) * depth * envelope * intensity);
       ctx.lineWidth = .3 + depth * .92;
       ctx.stroke();
       continue;
@@ -9661,7 +9246,7 @@ function drawParticles(now, intensity) {
       const cycle = ((particle.y + motion.travel * (.0000065 + particle.drift * .000005)) % 1 + 1) % 1;
       const envelope = Math.min(1, cycle * 7.5, (1 - cycle) * 3.2);
       const flow = organicParticleFlow(index, now, .72 + particle.drift * .42);
-      const sway = flow * (10 + depth * 28)
+      const sway = drift + flow * (10 + depth * 28)
         + Math.sin(now * .00083 + index * 3.1) * (2 + depth * 5);
       const x = ((particle.x * w + sway + w) % w + w) % w;
       const y = h * (1.04 - cycle * 1.12);
@@ -9669,12 +9254,12 @@ function drawParticles(now, intensity) {
         + .2 * Math.sin(now * .0061 + index * 4.7);
       const flicker = Math.max(.08, Math.min(1, flickerNoise));
       const alpha = envelope * (.15 + depth * .57) * (.62 + flicker * .38) * intensity;
-      const size = .35 + depth * 1.55 + state.smoothedLow * (1.1 + depth * .7);
+      const size = .35 + depth * 1.55 + low * weight * (.39 + depth * .61);
       const warm = mixHex(index % 5 ? '#ef8c3b' : '#ffd18a', palette.accent, .12);
 
       // The short curved trail establishes upward velocity; only near embers
       // receive a glow, keeping the effect dimensional and inexpensive.
-      const trailLength = (4 + depth * 17) * (1 + state.smoothedLow * .28);
+      const trailLength = (4 + depth * 17) * (1 + low * .28);
       const trail = ctx.createLinearGradient(x, y + trailLength, x, y);
       trail.addColorStop(0, 'rgba(0,0,0,0)');
       trail.addColorStop(.72, rgba(warm, alpha * .13));
@@ -9686,7 +9271,7 @@ function drawParticles(now, intensity) {
       ctx.lineWidth = .3 + depth * .65;
       ctx.stroke();
 
-      if (depth > .58 && (index % 2 === 0 || state.qualityLevel > 1)) {
+      if (depth > .58 && (index % 2 === 0 || effects > 1)) {
         const glowRadius = size * (3.4 + flicker * 1.2);
         const emberGlow = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
         emberGlow.addColorStop(0, rgba('#fff1c6', alpha * .24));
@@ -9710,11 +9295,11 @@ function drawParticles(now, intensity) {
       const cycle = ((particle.y + motion.travel * (.0000038 + particle.drift * .0000045) * (.72 + depth * .48)) % 1 + 1) % 1;
       const envelope = Math.min(1, cycle * 9, (1 - cycle) * 7);
       const flowNoise = organicParticleFlow(index, now, .62 + particle.drift * .28);
-      const wobble = flowNoise * (9 + depth * 30)
+      const wobble = drift + flowNoise * (9 + depth * 30)
         + Math.sin(now * .00013 + index * 4.2) * (3 + depth * 7);
       const x = ((particle.x * w + wobble + w) % w + w) % w;
       const y = h * (1.08 - cycle * 1.18);
-      const size = 1.45 + Math.pow(depth, 1.7) * 9.8 + state.smoothedMid * (1.4 + depth * 2.4);
+      const size = 1.45 + Math.pow(depth, 1.7) * 9.8 + mid * weight * (.72 + depth * 1.4);
       const squash = .9 + Math.sin(now * .00072 * particle.drift + index * 2.7) * .045;
       const rotation = Math.sin(now * .00019 + index) * .12;
       const rimColor = mixHex('#cceaf1', palette.accent, .16);
@@ -9742,17 +9327,17 @@ function drawParticles(now, intensity) {
       // a perfect UI circle.
       ctx.beginPath();
       ctx.arc(0, 0, size, Math.PI * 1.08, Math.PI * 1.82);
-      ctx.strokeStyle = rgba(rimColor, (.082 + state.smoothedHigh * .075) * depth * envelope * intensity);
+      ctx.strokeStyle = rgba(rimColor, (.082 + air * .075) * depth * envelope * intensity);
       ctx.lineWidth = .35 + depth * .48;
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(0, 0, size, Math.PI * .02, Math.PI * .66);
-      ctx.strokeStyle = rgba(backRim, (.034 + state.smoothedMid * .035) * depth * envelope * intensity);
+      ctx.strokeStyle = rgba(backRim, (.034 + mid * .035) * depth * envelope * intensity);
       ctx.lineWidth = .3 + depth * .32;
       ctx.stroke();
 
       const highlightSize = Math.max(.45, size * .12);
-      ctx.fillStyle = rgba('#f1fcff', (.12 + state.smoothedHigh * .09) * depth * envelope * intensity);
+      ctx.fillStyle = rgba('#f1fcff', (.12 + air * .09) * depth * envelope * intensity);
       ctx.beginPath();
       ctx.ellipse(-size * .34, -size * .38, highlightSize * .55, highlightSize, -.55, 0, Math.PI * 2);
       ctx.fill();
@@ -9765,11 +9350,12 @@ function drawParticles(now, intensity) {
       const life = travel / travelSpan;
       const envelope = Math.min(1, life * 13, (1 - life) * 11);
       const x = travel - h * .25;
-      const y = particle.y * h + travel * .22 - h * .22;
-      const length = 18 + particle.z * 46 + state.smoothedHigh * 34;
+      const y = particle.y*h + travel*.22 - h*.22 - rise;
+      if(y<0||y>h+40||x<0||x>w+112)continue;
+      const length = 18 + particle.z * 46 + air * 34;
       const gradient = ctx.createLinearGradient(x - length, y - length * .22, x, y);
       gradient.addColorStop(0, 'rgba(0,0,0,0)');
-      gradient.addColorStop(1, rgba(palette.highlight, (.05 + state.smoothedHigh * .2) * particle.z * envelope * intensity));
+      gradient.addColorStop(1, rgba(palette.highlight, (.05 + air * .2) * particle.z * envelope * intensity));
       ctx.beginPath();
       ctx.moveTo(x - length, y - length * .22);
       ctx.lineTo(x, y);
@@ -9779,14 +9365,14 @@ function drawParticles(now, intensity) {
       continue;
     }
     if (state.atmosphere === 'prisms') {
-      const spark = getTune('atm:prisms', 'spark') / 100;
       const depth = particle.z;
       const flow = organicParticleFlow(index + 19, now, .38 + particle.drift * .3);
-      const x = ((particle.x * w) + flow * (12 + depth * 32) + w) % w;
-      const y = ((particle.y * h) - now * .0032 * particle.drift
-        + Math.cos(now * .00012 + index * 1.73) * (4 + depth * 13) + h) % h;
+      const x = (particle.x*w + drift + flow*(12+depth*32)+w)%w;
+      const y = (((particle.y * h) - now * .0032 * particle.drift
+        + Math.cos(now * .00012 + index * 1.73) * (4 + depth * 13)-rise) % h+h)%h;
+      ctx.globalAlpha=Math.max(0,Math.min(1,x/25,(w-x)/25,y/25,(h-y)/25));
       const flash = Math.pow(.5 + .5 * Math.sin(now * .0017 * particle.drift + index * 2.8), 6);
-      const size = 1.7 + depth * 5.6 + state.smoothedHigh * 6.5;
+      const size = 1.7 + depth * 5.6 + air * 6.5;
       const prismColor = index % 2 ? palette.accent : palette.accent2;
       if (!eco && depth > .62 && index % 4 === 0 && flash > .16) {
         const streak = size * (2.2 + flash * 2.8);
@@ -9810,7 +9396,7 @@ function drawParticles(now, intensity) {
       ctx.lineTo(size * .72, size * .68);
       ctx.lineTo(-size * .72, size * .68);
       ctx.closePath();
-      ctx.strokeStyle = rgba(prismColor, (.016 + flash * .15 + state.smoothedHigh * .085) * depth * spark * intensity);
+      ctx.strokeStyle = rgba(prismColor, (.016 + flash * .15 + air * .085) * depth * spark * intensity);
       ctx.lineWidth = .42 + depth * .3;
       ctx.stroke();
       ctx.restore();
@@ -9820,16 +9406,15 @@ function drawParticles(now, intensity) {
       const depth = particle.z;
       const depthSpeed = .35 + depth * .9;
       const flowNoise = organicParticleFlow(index, moonTime, .3 + particle.drift * .22);
-      const xDrift = flowNoise * (11 + depth * 49)
+      const xDrift = drift + flowNoise * (11 + depth * 49)
         + Math.sin(moonTime * .000019 + index * 3.8) * (5 + depth * 13);
       const x = ((particle.x * w + xDrift + w) % w + w) % w;
-      const yDrift = Math.cos(moonTime * .000041 * particle.drift + index * 2.11) * (5 + depth * 19);
+      const yDrift = -rise + Math.cos(moonTime * .000041 * particle.drift + index * 2.11) * (5 + depth * 19);
       const y = ((particle.y * h - moonTime * .0018 * particle.drift * depthSpeed + yDrift + h) % h + h) % h;
       ctx.globalAlpha = Math.min(1, x / 28, (w - x) / 28, y / 28, (h - y) / 28);
       const pulse = .5 + .5 * Math.sin(moonTime * (.00038 + particle.drift * .00019) + index * 2.17);
       const rareFlash = Math.pow(pulse, 8);
       const size = .28 + Math.pow(depth, 1.45) * 1.75;
-      const dustColor = mixHex('#dbe5ff', palette.accent2, .28);
 
       if (depth > .56 && (index % 3 === 0 || state.qualityLevel > 1)) {
         const haloRadius = size * (3.2 + rareFlash * 1.8);
@@ -9843,8 +9428,8 @@ function drawParticles(now, intensity) {
         ctx.fill();
       }
 
-      const alpha = (.09 + pulse * .15 + state.smoothedHigh * .06) * (.25 + depth * .75) * intensity;
-      ctx.fillStyle = rgba(mixHex('#f6f8ff', dustColor, .28), alpha);
+      const alpha = (.09 + pulse * .15 + air * .06) * (.25 + depth * .75) * intensity;
+      ctx.fillStyle = rgba(dustCore, alpha);
       ctx.beginPath();
       ctx.ellipse(x, y, size * (.65 + pulse * .18), size, index * .37, 0, Math.PI * 2);
       ctx.fill();
@@ -9866,15 +9451,14 @@ function drawParticles(now, intensity) {
       continue;
     }
     if (state.atmosphere === 'dust') {
-      const visibility = getTune('atm:dust', 'visibility') / 100;
       const depth = particle.z;
       const flow = organicParticleFlow(index + 211, now, .24 + particle.drift * .18);
-      const x = ((particle.x * w) + flow * (9 + depth * 42) + w) % w;
-      const y = ((particle.y * h) + organicParticleFlow(index + 257, now + 3200, .2) * (6 + depth * 26) + h) % h;
-      const beam = Math.max(0, 1 - Math.abs(x / w - .58) / .3);
+      const x = ((particle.x * w) + drift + flow * (9 + depth * 42) + w) % w;
+      const y = ((particle.y * h) + organicParticleFlow(index + 257, now + 3200, .2) * (6 + depth * 26)-rise + h) % h;
+      const beam = Math.max(0, 1 - Math.abs(x/w-.58+.21*crest-.09*wake)/(.3+.16*mid));
       const pulse = .72 + Math.sin(now * .00034 + index * 2.7) * .28;
       const size = .22 + Math.pow(depth, 1.55) * 1.45;
-      ctx.fillStyle = rgba(mixHex('#e3ded3', palette.highlight, .22), (.012 + beam * .095 * pulse + state.smoothedHigh * .022) * depth * visibility * intensity);
+      ctx.fillStyle = rgba(mixHex('#e3ded3', palette.highlight, .22), (.012 + beam * .095 * pulse + air * .022) * depth * visibility * intensity);
       ctx.beginPath();
       ctx.ellipse(x, y, size * (.68 + pulse * .14), size, flow * .25, 0, Math.PI * 2);
       ctx.fill();
@@ -9894,11 +9478,11 @@ function drawParticles(now, intensity) {
       const cycle = ((particle.y + motion.travel * (.000006 + particle.drift * .0000065) * (.62 + depth * .55)) % 1 + 1) % 1;
       const envelope = Math.min(1, cycle * 9, (1 - cycle) * 8);
       const flow = organicParticleFlow(index + 307, now, .35 + particle.drift * .25);
-      const x = ((particle.x * w) + flow * (12 + depth * 44) + w) % w;
+      const x = ((particle.x * w) + drift + flow * (12 + depth * 44) + w) % w;
       const y = h * (cycle * 1.08 - .04);
       const turn = now * .00012 * particle.drift + index * .91;
-      const size = .45 + Math.pow(depth, 1.45) * 2.45 + state.smoothedHigh * .45;
-      const alpha = (.055 + state.smoothedHigh * .105) * depth * envelope * intensity;
+      const size = .45 + Math.pow(depth, 1.45) * 2.45 + air * .45;
+      const alpha = (.055 + air * .105) * depth * envelope * intensity;
       if (!eco && depth > .68 && index % 9 === 0) {
         ctx.save();
         ctx.translate(x, y);
@@ -9922,15 +9506,14 @@ function drawParticles(now, intensity) {
       continue;
     }
     if (state.atmosphere === 'firefly') {
-      const glowTune = getTune('atm:firefly', 'glow') / 100;
       const depth = particle.z;
       const flow = organicParticleFlow(index + 53, now, .5 + particle.drift * .32);
-      const x = ((particle.x * w) + flow * (18 + depth * 52) + w) % w;
+      const x = ((particle.x * w) + drift + flow * (18 + depth * 52) + w) % w;
       const y = ((particle.y * h)
-        + organicParticleFlow(index + 91, now + 1900, .34 + particle.drift * .21) * (11 + depth * 31) + h) % h;
+        + organicParticleFlow(index + 91, now + 1900, .34 + particle.drift * .21) * (11 + depth * 31)-rise + h) % h;
       const pulseBase = .5 + .5 * Math.sin(now * (.00072 + particle.drift * .00031) + index * 2.1);
       const pulse = Math.pow(pulseBase, 2.4);
-      const alpha = (.025 + pulse * (.065 + state.smoothedMid * .24)) * depth * glowTune * intensity;
+      const alpha = (.025 + pulse * (.065 + mid * weight * .27)) * depth * glowTune * intensity;
       const size = .75 + depth * 1.9 + pulse * 1.05;
       const fireflyColor = mixHex('#ffd98a', palette.accent, .2);
       // Only nearby motes allocate a gradient. Distant ones use one broad fill,
@@ -9957,14 +9540,13 @@ function drawParticles(now, intensity) {
       ctx.fill();
       continue;
     }
-    if (state.atmosphere === 'sakura') continue; // 落樱由 drawSakura 独立绘制（预渲染花瓣精灵）
     const depth = particle.z;
     const starFlow = organicParticleFlow(index + 349, now, .16 + particle.drift * .12);
-    const x = ((particle.x * w) + starFlow * (5 + depth * 18) + w) % w;
-    const y = ((particle.y * h) + organicParticleFlow(index + 383, now + 5100, .13) * (4 + depth * 12) + h) % h;
+    const x = ((particle.x * w) + drift*.18 + starFlow * (5 + depth * 18) + w) % w;
+    const y = ((particle.y * h) + organicParticleFlow(index + 383, now + 5100, .13) * (4 + depth * 12)-rise*.21 + h) % h;
     const pulse = .5 + .5 * Math.sin(now * (.00028 + particle.drift * .00024) + index * 2.41);
-    const rareFlash = index % 7 === 0 ? Math.pow(pulse, 7) * state.smoothedHigh : 0;
-    const flash = (.055 + pulse * .085 + rareFlash * .72) * getTune('atm:stars', 'twinkle') / 100;
+    const rareFlash = index % 7 === 0 ? Math.pow(pulse, 7) * air : 0;
+    const flash = (.055 + pulse * .085 + rareFlash * .72) * twinkle;
     const size = .35 + Math.pow(depth, 1.5) * 1.65 + rareFlash * 1.2;
     ctx.beginPath();
     ctx.arc(x, y, size, 0, Math.PI * 2);
@@ -9983,38 +9565,19 @@ function drawParticles(now, intensity) {
     }
   }
   if (state.atmosphere === 'storm') {
-    // 落地水花：节拍触发，三层扩散弧快速渐隐
-    for (let index = state.stormSplashes.length - 1; index >= 0; index -= 1) {
-      const splash = state.stormSplashes[index];
-      const age = (now - splash.born) / 400;
-      if (age >= 1) {
-        state.stormSplashes.splice(index, 1);
-        continue;
-      }
-      const sx = splash.x * w;
-      const sy = h * .97;
-      for (let arc = 0; arc < 3; arc += 1) {
-        const radius = (6 + arc * 14) * (0.4 + age * 1.4) * splash.power;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, radius, radius * .32, 0, Math.PI, Math.PI * 2);
-        ctx.strokeStyle = rgba('#bcd7ff', (1 - age) * .22 * intensity / (arc + 1));
-        ctx.lineWidth = 1.1 - arc * .25;
-        ctx.stroke();
-      }
-    }
     // 屏幕雨痕：极淡的垂直水迹缓慢下滑
-    if (now - state.lastTrailSpawn > 1500 && state.rainTrails.length < Math.round(9 * getTune('atm:storm', 'trails') / 100)) {
+    if (moving && now - state.lastTrailSpawn > 1500 && state.rainTrails.length < Math.round(9 * getTune('atm:storm', 'trails') / 100)) {
       state.lastTrailSpawn = now;
       state.rainTrails.push({ x: Math.random(), y: -.1, len: .06 + Math.random() * .12, alpha: .05 + Math.random() * .05 });
     }
     for (let index = state.rainTrails.length - 1; index >= 0; index -= 1) {
       const trail = state.rainTrails[index];
-      trail.y += state.dt * .12;
+      trail.y += state.dt * (moving?.12:.018);
       if (trail.y > 1.2) {
         state.rainTrails.splice(index, 1);
         continue;
       }
-      const tx = (trail.x + Math.sin(now * .0005 + index) * .004) * w;
+      const tx = (trail.x + Math.sin(now * .0005 + trail.x*17) * .004) * w;
       const ty = trail.y * h;
       const gradient = ctx.createLinearGradient(tx, ty, tx, ty + trail.len * h);
       gradient.addColorStop(0, 'rgba(0,0,0,0)');
@@ -11098,8 +10661,37 @@ function trapOverlayFocus(event, container) {
   return true;
 }
 
+function canViewScene(){
+  const {classList,dataset}=document.body;
+  const scenic=dataset.singleMode==='immersive'||(dataset.singleMode==='stage'&&(classList.contains('narrative-active')||LyricScenes.has(dataset.studioStage)));
+  return state.activeView==='player'&&dataset.playbackView==='single'&&scenic&&
+    !state.lyricStage&&!classList.contains('creative-editing')&&
+    !document.body.matches('.panel-open,.queue-open,.command-open,.shortcut-open,.drop-active')&&
+    !window.SurfaceSystem?.activeModal();
+}
+
+// Keep the current scene, interaction target and audio graph in place.
+// Only an explicit exit or a new destination brings the controls back.
+function showSceneOnly(enabled,keyboard=false){
+  if(enabled===state.sceneViewing||enabled&&!canViewScene())return;
+  state.sceneViewing=enabled;
+  document.body.classList.toggle('scene-observing',enabled);
+  $('#endSceneView').hidden=!enabled;
+  state.lastMouseMove=performance.now();
+  setFocusHidden(enabled);
+  if(keyboard)requestAnimationFrame(()=>{
+    if(state.sceneViewing===enabled&&!window.SurfaceSystem?.activeModal()){
+      $(enabled?'#endSceneView':'#sceneView').focus({preventScroll:true});
+    }
+  });
+  else if(enabled)$('#sceneView').blur();
+  scheduleFocusVisibilityCheck();
+  requestVisualPreview();
+}
+
 function noteUserActivity() {
   state.lastMouseMove = performance.now();
+  if(state.sceneViewing)return;
   if (state.focusHidden) setFocusHidden(false);
   scheduleFocusVisibilityCheck();
 }
@@ -11107,6 +10699,9 @@ function noteUserActivity() {
 function keyboardShortcuts(event) {
   if (event.defaultPrevented) return;
   if(event.isComposing||event.keyCode===229)return;
+  if(state.sceneViewing&&event.key==='Escape'){
+    event.preventDefault();showSceneOnly(false,true);return;
+  }
   if(document.querySelector('select:open,dialog:modal'))return;
   if(window.CreativeStudio?.keyboard(event))return;
   const modal=window.SurfaceSystem?.activeModal();
@@ -11226,9 +10821,9 @@ function bindMediaSession() {
     },
     previoustrack: () => changeTrack(-1),
     nexttrack: () => changeTrack(1),
-    seekbackward: (details) => { audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10)); },
-    seekforward: (details) => { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (details.seekOffset || 10)); },
-    seekto: (details) => { if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime; }
+    seekbackward: (details) => { if(state.tracks[state.current]?.live)return; audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10)); },
+    seekforward: (details) => { if(state.tracks[state.current]?.live)return; audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (details.seekOffset || 10)); },
+    seekto: (details) => { if(state.tracks[state.current]?.live)return; if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime; }
   };
   Object.entries(actions).forEach(([action, handler]) => {
     try {
@@ -11240,7 +10835,7 @@ function bindMediaSession() {
 }
 
 function syncMediaPositionState(force = false) {
-  if (!navigator.mediaSession?.setPositionState) return;
+  if (!navigator.mediaSession?.setPositionState||state.tracks[state.current]?.live) return;
   const now = performance.now();
   if (!force && now - state.lastMediaPositionAt < 900) return;
   const duration = Number(audio.duration);
@@ -11294,8 +10889,9 @@ function updateMediaMetadata(track) {
   }).catch(() => {});
 }
 
-let canvasResizeKey = '';
+let canvasResizeKey = '', pendingCanvasResize = false;
 function resizeCanvas() {
+  pendingCanvasResize = false;
   const scale = Math.min(window.devicePixelRatio || 1, currentProfile().dpr);
   const width = Math.floor(innerWidth * scale), height = Math.floor(innerHeight * scale);
   const key = [innerWidth, innerHeight, scale, cyberRenderScale(), monolithRenderScale(), state.qualityLevel].join(':');
@@ -11303,8 +10899,8 @@ function resizeCanvas() {
     && state.viewportWidth === innerWidth && state.viewportHeight === innerHeight) return false;
   state.viewportWidth = innerWidth;
   state.viewportHeight = innerHeight;
-  canvas.width = width;
-  canvas.height = height;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   canvas.style.width = `${innerWidth}px`;
   canvas.style.height = `${innerHeight}px`;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -11617,7 +11213,8 @@ function commitViewportUpdate() {
   viewportUpdateTimer = 0;
   viewportUpdateFrame = 0;
   viewportUpdateLastAt = performance.now();
-  resizeCanvas();
+  pendingCanvasResize = true;
+  requestVisualPreview();
   updateAdaptivePlayerLayout();
 }
 
@@ -11685,6 +11282,14 @@ function pulseInterface() {
   ], { duration: state.motionStyle === 'vivid' ? 360 : 260, easing: 'cubic-bezier(.2,.78,.2,1)' });
 }
 
+function syncMusicGlow(){
+  const input=$('#musicGlow');
+  input.value=state.musicGlow;
+  $('#musicGlowValue').textContent=state.musicGlow+'%';
+  syncRange(input);
+  for(const b of $$('#musicGlowChoices button'))b.setAttribute('aria-pressed',String(Number(b.dataset.glow)===state.musicGlow));
+}
+
 function syncRange(input) {
   const min = Number(input.min) || 0;
   const max = Number(input.max) || 100;
@@ -11696,6 +11301,7 @@ function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '00:00';
   const minutes = Math.floor(seconds / 60);
   const rest = Math.floor(seconds % 60);
+  if(minutes>=60)return Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')+':'+String(rest).padStart(2,'0');
   return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
@@ -11770,6 +11376,9 @@ function toast(message, options = {}) {
 }
 
 function updateAdaptivePlayerLayout() {
+  // The inactive transport uses a different size. Retain the last player
+  // measurements while browsing and remeasure the live view on return.
+  if (state.activeView && state.activeView !== 'player') return;
   const stage = $('.player-stage');
   const transport = $('.transport');
   if (!stage || !transport) return;
@@ -11802,14 +11411,20 @@ function searchRelatedTrack(kind) {
   if (!query) return;
   closeTrackDetail();
   switchView('online');
+  if(SourceCatalog.has(track.source) && track.source!==state.onlineSource){
+    selectOnlineSource(track.source,{empty:true});
+  }
   $('#onlineSearch').value = query;
   rememberSearch('online', query);
   runOnlineSearch(query);
-  toast(kind === 'artist' ? `正在搜索 ${query} 的相关歌曲` : `正在搜索同名歌曲「${query}」`);
+  const terms=SourceBrowser.terminology(track);
+  toast((kind==='artist'?terms.artistAction:terms.titleAction)+'「'+query+'」');
 }
 
+let detailReturnFocus = null;
 function openTrackDetail() {
   if (state.current < 0) return toast('先选择一首音乐');
+  if (!$('#trackDetailOverlay').classList.contains('show')) detailReturnFocus = document.activeElement;
   window.SurfaceSystem?.dismissPopovers();
   renderTrackDetail();
   $('#trackDetailOverlay').inert = false;
@@ -11821,10 +11436,18 @@ function openTrackDetail() {
 }
 
 function closeTrackDetail() {
+  const overlay = $('#trackDetailOverlay');
+  if (!overlay.classList.contains('show')) return;
   window.SegmentBookmarks?.closeEditor(false);
-  $('#trackDetailOverlay').inert = true;
-  $('#trackDetailOverlay')?.classList.remove('show');
-  $('#trackDetailOverlay')?.setAttribute('aria-hidden', 'true');
+  overlay.inert = true;
+  overlay.classList.remove('show');
+  for (const target of [detailReturnFocus, $('#coverWrap'), $('#play')]) {
+    if (!target?.isConnected || target === document.body || target.closest('[inert]')) continue;
+    target.focus?.({preventScroll:true});
+    if (document.activeElement === target) break;
+  }
+  detailReturnFocus = null;
+  overlay.setAttribute('aria-hidden', 'true');
 }
 
 function renderTrackDetail() {
@@ -11833,15 +11456,9 @@ function renderTrackDetail() {
   const source = track.source ? PLATFORM_LABELS[track.source] : '本地音乐';
   $('#trackDetailTitle').textContent = track.title;
   $('#trackDetailArtist').textContent = track.artist || '未知歌手';
-  $('#trackDetailSource').textContent = `${source.toUpperCase()} · SONG PROFILE`;
-  const genres = trackGenres(track);
-  const yearText = track.year ? `${track.year} 年` : '发行年份未知';
-  $('#trackDetailSummary').textContent = `${track.artist || '未知歌手'}演唱，收录于《${track.album || '未知专辑'}》。${yearText}，${genres.join(' / ')}；可直接搜索同名歌曲或歌手的更多作品。`;
   const meta = [
-    ['专辑', track.album || '未知专辑'],
-    ['歌曲类型', genres.join(' / ')],
-    ['发行年份', track.year || '未知'],
-    ['时长', track.duration ? formatTime(track.duration) : '未知'],
+    ...SourceBrowser.detail(track,source,trackGenres(track)),
+    ['时长', track.live ? '直播' : track.duration ? formatTime(track.duration) : '未知'],
     ['来源', source],
     ['音质', track.streamQuality || (track.source ? '由平台实际音源决定' : '本地原始文件')]
   ];
@@ -12001,6 +11618,9 @@ function resolveLyricTracks({lrc,ylrc,tlrc,rlrc}) {
 }
 
 const LYRIC_EMPTY_COPY = {
+  broadcast: ['电台直播', '暂停后可回到当前广播'],
+  spoken: ['播客时间', '在标准播放页可后退 15 秒或前进 30 秒'],
+  record: ['公共录音', '可从搜索结果查看原始发布页'],
   searching: ['正在匹配歌词', '会优先读取本机缓存，再连接平台搜索'],
   offline: ['离线暂无歌词', '联网播放一次后，匹配结果会自动保存到本机'],
   pure: ['纯音乐，请欣赏', '让旋律代替文字陪你听完整首歌'],
@@ -12074,6 +11694,12 @@ function setLyrics(lines, reason = state.lyricEmptyReason || 'empty') {
   clearPlayerLyricHandoff();
   window.ListeningStudio?.lyricsChanged();
   state.lyrics = lines;
+  const selected=state.tracks[state.current];
+  if(!lines.length){
+    if(selected?.live)reason='broadcast';
+    else if(['feeds','podcast'].includes(selected?.source))reason='spoken';
+    else if(selected?.source==='archive'&&reason==='empty')reason='record';
+  }
   lyricContentRevision++;
   state.lyricEmptyReason = lines.length ? '' : reason;
   state.lyricIndex = -2;
@@ -12097,7 +11723,10 @@ function updateLyricsDisplay(time = MusicSpace.clock() - ListeningTools.offset()
     if (state.lyricIndex !== -1) {
       state.lyricIndex = -1;
       const [title, detail] = LYRIC_EMPTY_COPY[state.lyricEmptyReason] || LYRIC_EMPTY_COPY.empty;
-      miniLyric.innerHTML = `${escapeHtml(title)}<span class="ml-trans">${escapeHtml(detail)}</span>`;
+      const description=`${escapeHtml(title)}<span class="ml-trans">${escapeHtml(detail)}</span>`;
+      miniLyric.innerHTML=state.lyricEmptyReason==='pure'
+        ? '<span class="instrumental-note">'+description+'</span><span class="instrumental-trace"><b>纯音乐</b><canvas width="720" height="124" aria-label="实时频谱，低频在左，高频在右" role="img"></canvas></span>'
+        : description;
       miniLyric.classList.add('show', 'is-status');
       UiMotion.focusText(title, detail, { snap: true });
       focusLyric.classList.add('has-text');
@@ -12188,7 +11817,7 @@ async function loadTrackLyrics(track) {
         window.AdvancedListening.protect(track); return;
       }
     }
-    if (['netease', 'qq', 'kugou', 'navidrome'].includes(track.source)) {
+    if (SourceCatalog.has(track.source)) {
       const result = await window.ripple.netLyric({
         operationId,
         platform: track.source,
@@ -12496,28 +12125,39 @@ function syncOnlineControls() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  const sourceName = state.onlineSource === 'all' ? '全部音源' : PLATFORM_LABELS[state.onlineSource];
+  const sourceName = state.onlineSource === 'mix'?'一起搜':PLATFORM_LABELS[state.onlineSource];
   const qualityNames = { auto: '自动', standard: '标准', high: '高品质', lossless: '无损' };
   const limited = `${sourceName} · 优先请求${qualityNames[state.audioQuality]}，无权限时会明确降级`;
-  const privateLibrary = state.onlineSource === 'navidrome';
-  $('#audioQualityHint').textContent = privateLibrary ? 'Navidrome 按服务器为 Ripple 配置的音质播放' : limited;
-  $('#audioQualitySwitch').closest('.online-control-group').hidden = privateLibrary;
-  $('#chartChips').hidden = privateLibrary;
+  const fixed = state.onlineSource==='navidrome'||SourceCatalog.isAdapter(state.onlineSource);
+  $('#audioQualityHint').textContent = fixed ? (state.onlineSource==='navidrome'?'Navidrome 按服务器为 Ripple 配置的音质播放':sourceName+' · 按来源提供的格式播放') : limited;
+  $('#audioQualitySwitch').closest('.online-control-group').hidden = fixed;
+  $('#onlinePreflight').closest('label').hidden=fixed;
+  $('#onlinePreflightHint').hidden=fixed;
+  $('#chartChips').hidden = fixed;
+  $('#onlineSearch').placeholder=SourceCatalog.get(state.onlineSource)?.hint||'搜索歌名、歌手或专辑';
   renderSearchHistory();
+  SourceBrowser.sync();
 }
 
 let navidromeConnection = { connected: false };
 
-function selectOnlineSource(source) {
-  const previous = state.onlineSource;
-  state.onlineSource = source;
-  localStorage.setItem('ripple-online-source', source);
-  syncOnlineControls();
+function selectOnlineSource(source,options={}) {
+  if(source==='all')source='mix';
+  if(source!=='mix' && !SourceCatalog.has(source))return;
+  const previous=state.onlineSource;
+  state.onlineSource=source;
+  localStorage.setItem('ripple-online-source',source);
   clearTimeout(onlineDebounce);
-  if (previous !== source && (previous === 'navidrome' || source === 'navidrome')) $('#onlineSearch').value = '';
-  const query = $('#onlineSearch').value.trim();
-  if (query) void runOnlineSearch(query);
-  else if (previous === 'navidrome' || source === 'navidrome') handleOnlineInput();
+  const field=$('#onlineSearch');
+  // Never carry a query across a private boundary or implicitly submit to a new provider.
+  if (options.empty || (source!==previous && (SourceCatalog.isPrivate(previous)||SourceCatalog.isPrivate(source)
+    || SourceCatalog.isAdapter(previous)||SourceCatalog.isAdapter(source))))field.value='';
+  if(typeof options.query==='string')field.value=options.query;
+  state.onlineChart='';
+  syncOnlineControls();
+  const query=field.value.trim();
+  if (!options.empty && (query || SourceBrowser.browsable(source))) return runOnlineSearch(query);
+  handleOnlineInput();
 }
 
 function updateNavidromeStatus(status) {
@@ -12683,7 +12323,7 @@ function finishSleepTimer() {
 /* ---------- 在线搜索与播放 ---------- */
 
 function rememberSearch(kind, rawQuery) {
-  if (!window.ExperienceTools.canRecord() || (kind === 'online' && state.onlineSource === 'navidrome')) return;
+  if (!window.ExperienceTools.canRecord() || (kind === 'online' && SourceCatalog.isPrivate(state.onlineSource))) return;
   const query = String(rawQuery || '').trim().slice(0, 60);
   if (!query) return;
   const current = Array.isArray(state.searchHistory[kind]) ? state.searchHistory[kind] : [];
@@ -12695,7 +12335,7 @@ function rememberSearch(kind, rawQuery) {
 function renderSearchHistory() {
   const rows = Array.isArray(state.searchHistory.online) ? state.searchHistory.online : [];
   const wrap = $('#onlineSearchMemory');
-  wrap.hidden = rows.length === 0 || state.onlineSource === 'navidrome';
+  wrap.hidden = rows.length === 0 || SourceCatalog.isPrivate(state.onlineSource);
   $('#onlineSearchHistory').innerHTML = rows
     .map((query) => `<button data-history-query="${escapeHtml(query)}">${escapeHtml(query)}</button>`)
     .join('');
@@ -12704,31 +12344,43 @@ function renderSearchHistory() {
 let onlineDebounce;
 function handleOnlineInput() {
   clearTimeout(onlineDebounce);
+  MusicSearch.stop();
   const query = ($('#onlineSearch')?.value || '').trim();
-  if (!query) {
+  if(state.onlineLoading){
+    state.onlineSeq++;
+    state.onlineLoading=false;
+    if(state.searchOperationId)void window.ripple.netTaskCancel?.(state.searchOperationId).catch(()=>{});
+    state.searchOperationId='';
+  }
+  if ((!query || MusicSearch.explicit(state.onlineSource)) && !SourceBrowser.browsable(state.onlineSource)) {
     if (state.searchOperationId) void window.ripple.netTaskCancel?.(state.searchOperationId).catch(() => {});
     state.searchOperationId = '';
     state.onlineSeq += 1;
     state.onlineLoading = false;
     state.onlineRows = [];
     $('#onlineStatus').classList.remove('error');
-    $('#onlineStatus').textContent = state.onlineSource === 'navidrome'
-      ? '输入歌名、歌手或专辑，搜索你的 Navidrome 曲库' : '输入关键词，选择音源后开始搜索';
+    $('#onlineStatus').textContent = SourceCatalog.get(state.onlineSource)?.hint||'选择音源或输入关键词';
+    SourceBrowser.results(false);
     $('#onlineList').innerHTML = '';
     clearListBusy('#onlineList');
     return;
   }
-  onlineDebounce = setTimeout(() => runOnlineSearch(query), 450);
+  if(!MusicSearch.explicit(state.onlineSource))onlineDebounce = setTimeout(() => runOnlineSearch(query), 450);
 }
 
 async function runOnlineSearch(query) {
+  clearTimeout(onlineDebounce);
+  MusicSearch.stop();
+  state.onlineChart='';
+  SourceBrowser.results(true);
   if (state.searchOperationId) void window.ripple.netTaskCancel?.(state.searchOperationId).catch(() => {});
   const seq = ++state.onlineSeq;
   const operationId = `search:${Date.now()}:${seq}`;
   state.searchOperationId = operationId;
   const onlineEpoch = cacheEpoch('online');
   const source = state.onlineSource;
-  const privateLibrary = source === 'navidrome';
+  if(source==='mix')return MusicSearch.search(query,seq);
+  const privateLibrary = SourceCatalog.isPrivate(source)||SourceCatalog.isAdapter(source);
   state.onlineLoading = true;
   $('#onlineStatus').classList.remove('error');
   const sourceName = source === 'all' ? '网易云、QQ与酷狗' : PLATFORM_LABELS[source];
@@ -12746,9 +12398,9 @@ async function runOnlineSearch(query) {
     }
     if (!result && !privateLibrary && !navigator.onLine) throw new Error('当前离线且没有这次搜索的本机缓存');
     if (seq !== state.onlineSeq) return;
-    if (!result) result = await window.ripple.netSearch({ query, source, operationId });
+    if (!result) result = await window.ripple.netSearch({ query, source, operationId, folder:SourceBrowser.folder(source) });
     if (seq !== state.onlineSeq) return;
-    const rowCount = ['netease', 'qq', 'kugou', 'navidrome']
+    const rowCount = Object.keys(SourceCatalog.sources)
       .reduce((sum, platform) => sum + (Array.isArray(result?.[platform]) ? result[platform].length : 0), 0);
     const failures = Object.values(result?.errors || {}).filter(Boolean);
     if (!rowCount && failures.length && result !== diskCache?.result) {
@@ -12756,6 +12408,11 @@ async function runOnlineSearch(query) {
         if (seq !== state.onlineSeq) return;
         state.onlineLoading = false;
         renderOnlineResults(diskCache.result, query, 'stale');
+        return;
+      }
+      if(source==='all'&&result?.errors){
+        state.onlineLoading=false;
+        renderOnlineResults(result,query,'network');
         return;
       }
       throw new Error(failures[0] || '音乐平台暂时不可用');
@@ -12787,7 +12444,8 @@ async function runOnlineSearch(query) {
       return;
     }
     $('#onlineStatus').classList.add('error');
-    $('#onlineStatus').textContent = `搜索失败：${error?.message || '网络异常'}`;
+    $('#onlineStatus').textContent = '搜索失败 · '+(error?.message||'网络异常');
+    SourceBrowser.recover(query,{[source]:error?.message||'暂不可用'});
     state.onlineRows = [];
     $('#onlineList').innerHTML = '';
     clearListBusy('#onlineList');
@@ -12800,6 +12458,9 @@ function handleOnlineListAction(event) {
   if (!row) return;
   const item = state.onlineRows[Number(row.dataset.online)];
   if (!item) return;
+  if(MusicSearch.action(event.target,item))return;
+  const extra=event.target.closest('[data-episode],[data-origin]');
+  if(extra){void SourceBrowser.rowAction(item,extra);return;}
   if (event.target.closest('.row-queue-next')) queueOnlineNext(item);
   else playOnlineTrack(item, row);
 }
@@ -12809,7 +12470,7 @@ function handleOnlineListKeydown(event) {
   if(event.key==='ArrowDown'&&focusedRow&&focusedRow===document.querySelector('#onlineList .online-row:last-of-type'))appendOnlineResults();
   if (moveListFocus(event, '#onlineList .online-row')) return;
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  if (event.target.closest('.row-queue-next')) return;
+  if (event.target.closest('.row-queue-next,[data-episode],[data-origin],[data-check-duration],[data-result-login]')) return;
   const row = event.target.closest('.online-row');
   const item = state.onlineRows[Number(row?.dataset.online)];
   if (!row || !item) return;
@@ -12820,7 +12481,8 @@ function handleOnlineListKeydown(event) {
 
 function renderOnlineResults(result, query, origin = 'network') {
   clearListBusy('#onlineList');
-  const platforms = state.onlineSource === 'all' ? ['netease', 'qq', 'kugou'] : [state.onlineSource];
+  SourceBrowser.results(true);
+  const platforms = state.onlineSource === 'all' ? SourceCatalog.publicSearch : [state.onlineSource];
   const groups = platforms.map((platform) => result?.[platform] || []);
   const errors = result?.errors || {};
   const rows = interleaveResults(groups, (item) => `${item.platform}:${item.id}`);
@@ -12830,16 +12492,22 @@ function renderOnlineResults(result, query, origin = 'network') {
     if(rows.length>ListBatchCore.MAX)statusParts.push(`仅显示前 ${ListBatchCore.MAX} 条，请细化搜索`);
     const sources = platforms.length === 1 ? PLATFORM_LABELS[platforms[0]]
       : platforms.map((platform, index) => `${PLATFORM_LABELS[platform]} ${groups[index].length}`).join(' / ');
-    statusParts.push(`「${query}」${rows.length} 条 · ${sources}`);
+    statusParts.push((query?'「'+query+'」':'')+rows.length+' 条 · '+sources);
     if (origin === 'cache') statusParts.push(navigator.onLine ? '本机缓存' : '离线结果');
     if (origin === 'stale') statusParts.push('网络不可用，显示上次缓存');
   }
   for (const platform of platforms) {
-    if (errors[platform]) statusParts.push(`${PLATFORM_LABELS[platform]}：${errors[platform]}`);
+    if(errors[platform]){
+      const message=/过滤状态/.test(errors[platform])?'暂未返回结果':errors[platform];
+      statusParts.push(PLATFORM_LABELS[platform]+' '+message);
+    }
   }
   if (!rows.length && !statusParts.length) statusParts.push('没有找到匹配的歌曲');
-  $('#onlineStatus').classList.toggle('error', !rows.length && Boolean(statusParts.length));
+  if(result?.notice)statusParts.push(result.notice);
+  if(state.onlineSource==='openverse')statusParts.push('Ripple 使用 Openverse 检索，未获其认证或背书');
+  $('#onlineStatus').classList.toggle('error', !rows.length && Boolean(Object.keys(errors).length));
   $('#onlineStatus').textContent = statusParts.join(' · ') || '没有找到匹配的歌曲';
+  SourceBrowser.recover(query,errors);
   state.onlineRenderLimit=0;
   $('#onlineList').replaceChildren();
   appendOnlineResults(true);
@@ -12855,15 +12523,17 @@ function appendOnlineResults(initial=false){
   more.insertAdjacentHTML('beforebegin',state.onlineRows.slice(page.start,page.end).map((item,offset)=>{const index=page.start+offset;return `
     <div class="track-row online-row" data-online="${index}" role="button" tabindex="0">
       <span class="track-main">
-        ${item.coverUrl ? `<img class="online-cover" loading="lazy" src="${escapeHtml(item.coverUrl)}" alt="" draggable="false">` : '<i class="online-cover online-cover-empty" aria-hidden="true">♪</i>'}
+        <img class="online-cover" loading="lazy" src="${escapeHtml(SourceBrowser.thumbnail(item))}" alt="" draggable="false">
         <span class="platform-badge ${item.platform}">${PLATFORM_LABELS[item.platform]}</span>
-        <span class="track-name"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.artist)}${item.qualities?.length ? ` · ${item.qualities.includes('lossless') ? '无损' : item.qualities.includes('high') ? '高品质' : '标准'}` : ''}</small></span>
+        <span class="track-name" title="${escapeHtml(item.title+' · '+item.artist+(item.album?' · '+item.album:''))}"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.artist)}${SourceBrowser.hint(item)}</small></span>
       </span>
-      <span class="track-album">${escapeHtml(item.album || '—')}</span>
-      <span class="track-duration">${item.duration ? formatTime(item.duration) : '—:—'}</span>
+      <span class="track-album">${SourceBrowser.extra(item)}</span>
+      ${MusicSearch.badge(item)}
+      <span class="track-duration">${item.live?'<i class="source-live">直播</i>':item.duration ? formatTime(item.duration) : '—:—'}</span>
       <button class="row-queue-next" type="button" title="下一首播放">下一首</button>
     </div>`;}).join(''));
   state.onlineRenderLimit=page.end;
+  SourceBrowser.hydrate(state.onlineRows.slice(page.start,page.end));
   if(page.remaining){more.textContent=`加载更多 · 已显示 ${page.end} / ${page.total}`;}
   else{const focused=more===document.activeElement;more.remove();if(focused)list.querySelector(`[data-online="${page.start}"]`)?.focus({preventScroll:true});}
 }
@@ -12934,7 +12604,7 @@ function maybePreflightNextStream(remaining) {
       || window.ListeningTools.status().enabled || state.activeStreamOperationId) return;
   if (streamPreflight?.generation === state.trackSelectionGeneration) return;
   const track = upcomingStream();
-  if (!track?.source || track.source === 'navidrome' || track.sourceUnavailable || track.offlineAudio || track.id === state.tracks[state.current]?.id
+  if (!track?.source || !SourceCatalog.publicSearch.includes(track.source) || track.sourceUnavailable || track.offlineAudio || track.id === state.tracks[state.current]?.id
       || streamIsFresh(track, 12000)) return;
   cancelStreamPreflight();
   const operationId = 'warm-' + nextStreamOperationId();
@@ -13022,7 +12692,7 @@ function finishStreamPlayback() {
 }
 
 function requestOnlineStream(payload, operationId, preflight) {
-  if (!navigator.onLine) {
+  if (waitingForInternet({source:payload.platform})) {
     if (state.activeStreamOperationId === operationId) state.activeStreamOperationId = '';
     return Promise.resolve({
       operationId,
@@ -13124,6 +12794,7 @@ function hideStreamLoading(operationId = '') {
 
 async function playOnlineTrack(item, row, options = {}) {
   if (!item) return;
+  MusicSearch.cancelCheck();
   const operation = ++state.onlinePlayOperation;
   hidePlayError();
   const onlineEpoch = cacheEpoch('online');
@@ -13133,13 +12804,14 @@ async function playOnlineTrack(item, row, options = {}) {
   if (row) row.dataset.streamOperation = String(operation);
   if (strong) strong.innerHTML = `<span class="online-spinner"></span>${escapeHtml(originalText)}`;
   const loading = showStreamLoading(`${item.title} · ${PLATFORM_LABELS[item.platform]}`, item);
+  const quality=state.audioQuality;
   let result;
   try {
     result = await requestOnlineStream({
       ...item,
       platform: item.platform,
       id: item.id,
-      quality: state.audioQuality
+      quality
     }, loading.operationId, loading.preflight);
     if (result?.url) {
       loading.sourceReadyAt = performance.now();
@@ -13158,6 +12830,7 @@ async function playOnlineTrack(item, row, options = {}) {
   }
   if (operation !== state.onlinePlayOperation || result?.url && loading.token !== state.streamToken) return;
   if (!result?.url) {
+    MusicSearch.failed(item,result,quality);
     const retry = result?.retryable !== false && !result?.canceled
       ? () => void playOnlineTrack(item, row?.isConnected ? row : null, options) : null;
     showPlayError(result?.error || '未能获取播放地址', result?.pageUrl || item.pageUrl, retry,
@@ -13174,7 +12847,12 @@ async function playOnlineTrack(item, row, options = {}) {
     artist: item.artist,
     album: item.album || '在线音乐',
     duration: item.duration,
+    catalogDuration: item.duration,
+    catalogPreview: item.preview===true,
+    preview: result.preview===true||item.preview===true,
+    streamPreference:quality,
     url: makeStreamProxyUrl(result.url),
+    live: Boolean(item.live || result.live),
     source: item.platform,
     pageUrl: item.pageUrl,
     streamQuality: result.qualityLabel || '',
@@ -13202,7 +12880,7 @@ async function playOnlineTrack(item, row, options = {}) {
     track = state.tracks[index];
   }
   persistLibrary();
-  runScopedCacheMutation('online', onlineEpoch, () => window.ripple.cacheSet?.('online', `track:${item.platform}:${item.id}`, {
+  if (SourceCatalog.publicSearch.includes(item.platform)) runScopedCacheMutation('online', onlineEpoch, () => window.ripple.cacheSet?.('online', `track:${item.platform}:${item.id}`, {
     item: {
       platform: item.platform,
       id: item.id,
@@ -13216,14 +12894,16 @@ async function playOnlineTrack(item, row, options = {}) {
     },
     ...(window.ExperienceTools.canRecord() ? { lastPlayedAt: Date.now() } : {})
   })).then((saved) => { if (saved) invalidateCacheStats(); }).catch(() => {});
-  toast(`正在播放：${item.title} · ${PLATFORM_LABELS[item.platform]} · ${result.qualityLabel || '自动音质'}${result.via === 'account' ? '（你的账号）' : result.via === 'official-page' ? '（网页版音源）' : ''}`);
+  // The full player already announces the song and displays its actual format.
+  if(options.stay&&state.activeView!=='player')toast(`${PLATFORM_LABELS[item.platform]} · ${result.qualityLabel || '自动音质'}${result.via === 'account' ? '（你的账号）' : result.via === 'official-page' ? '（网页版音源）' : ''}`);
   if (!options.stay) switchView('player');
   selectTrack(index, true, { streamLoading: loading });
   void ensureOnlineCover(track, item, onlineEpoch);
+  return true;
 }
 
 async function ensureOnlineCover(track, item, expectedEpoch = cacheEpoch('online')) {
-  if (!track || track.coverMatchPending) return;
+  if (!track || track.coverMatchPending || SourceCatalog.isAdapter(item.platform)) return;
   const onlineEpoch = expectedEpoch;
   if (!isCacheEpochCurrent('online', onlineEpoch)) return;
   track.coverMatchPending = true;
@@ -13251,6 +12931,7 @@ async function ensureOnlineCover(track, item, expectedEpoch = cacheEpoch('online
     if (best) await fetchMatchedCover(track, best.id, state.lyricToken, false, onlineEpoch);
   } finally {
     track.coverMatchPending = false;
+    if(isCacheEpochCurrent('online',onlineEpoch))SourceBrowser.coverReady(track);
   }
 }
 
@@ -13506,8 +13187,11 @@ function queuedTrackFromOnline(item) {
     artist: item.artist,
     album: item.album || '在线音乐',
     duration: item.duration,
+    catalogDuration: item.duration,
+    catalogPreview: item.preview===true,
     url: '',
     source: item.platform,
+    live: Boolean(item.live),
     pageUrl: item.pageUrl,
     mediaMid: item.mediaMid,
     hash: item.hash,
@@ -13524,6 +13208,8 @@ function queuedTrackFromOnline(item) {
 
 function queueOnlineNext(item) {
   if (!item) return;
+  if (SourceCatalog.isAdapter(item.platform)) void window.ripple.catalogPin(item.platform,item.id).catch(()=>false)
+    .then(saved=>{if(!saved)toast('未能保存音源链接，下次打开可能需要重新搜索');});
   const id = `${item.platform}:${item.id}`;
   let queued = state.tracks.find((track) => track.id === id);
   if (!queued) {
@@ -13773,12 +13459,16 @@ const ONLINE_CHARTS = {
 };
 
 async function loadOnlineChart(chartId, announce) {
+  MusicSearch.stop();
   if (state.searchOperationId) void window.ripple.netTaskCancel?.(state.searchOperationId).catch(() => {});
   if (!navigator.onLine) {
     $('#onlineStatus').classList.remove('error');
     $('#onlineStatus').textContent = '当前处于离线模式，可搜索本机保存过的结果';
     return;
   }
+  clearTimeout(onlineDebounce);
+  $('#onlineSearch').value='';
+  SourceBrowser.results(true);
   state.onlineChart = chartId;
   $$('#chartChips button').forEach((button) => button.classList.toggle('active', button.dataset.chart === chartId));
   const seq = ++state.onlineSeq;
@@ -13796,6 +13486,7 @@ async function loadOnlineChart(chartId, announce) {
     $('#onlineList').innerHTML = '';
     state.onlineRows = [];
     clearListBusy('#onlineList');
+    SourceBrowser.results(false);
     if (announce) toast('榜单暂时不可用，可直接搜索歌曲');
     return;
   }
@@ -13969,6 +13660,7 @@ function showPlayError(message, url, retry = null, alternatives = null) {
   $('#playErrorRetry').hidden = !retry;
   const track = alternatives?.track;
   const platform = track?.platform || track?.source;
+  state.errorOrigin = url && SourceCatalog.isAdapter(platform) ? {platform,id:track.onlineId||track.id} : null;
   if (['netease', 'qq', 'kugou'].includes(platform) && track.title && track.artist && Number(track.duration) > 0 && navigator.onLine) {
     playErrorAlternates = {
       track: { platform, title: track.title, artist: track.artist, album: track.album, duration: track.duration },
@@ -14263,7 +13955,7 @@ function syncComfortMotion() {
     state.sceneBursts.length = 0;
     state.shockwaves.length = 0;
 
-    state.stormSplashes.length = 0;
+    state.rainTrails.length = 0;
     state.cyberRipples.length = 0;
     state.glassDrops.length = 0;
     state.glassTrails.length = 0;
@@ -14314,6 +14006,10 @@ function immersiveControlsCanAutoHide() {
 }
 
 function updateFocusVisibility() {
+  if(state.sceneViewing){
+    if(!canViewScene())showSceneOnly(false);
+    return;
+  }
   const idle = performance.now() - state.lastMouseMove >= FOCUS_HIDE_DELAY_MS;
   const shouldHide = immersiveControlsCanAutoHide() && idle;
   if (shouldHide && !state.focusHidden && !state.focusHideHintShown) {
@@ -14361,10 +14057,10 @@ function suggestSceneFromTrackProfile(track = state.tracks[state.current], refin
   else if (semantic.melancholy) { scene = hour >= 19 || hour < 6 ? 'tidal' : low > high * 1.28 ? 'lunar' : 'lightsea'; basis = '情绪语义'; }
   else if (high > .26 && high >= low) { scene = 'cyber'; basis = '高频细节'; }
   else if (mid > .3 && high < .2) { scene = 'lightsea'; basis = '中频流动'; }
-  else if (mid > .3) { scene = 'gallery'; basis = '均衡声场'; }
-  else if (low + mid > .42) { scene = 'halo'; basis = '低中频空间'; }
+  else if (mid > .3) { scene = 'argent'; basis = '均衡声场'; }
+  else if (low + mid > .42) { scene = 'galaxy'; basis = '低中频空间'; }
   else if (track.audioProfile) { scene = 'lunar'; basis = '低能量氛围'; }
-  if (!scene || scene === state.scene || directorExcluded.has(directorCategory(scene))) return;
+  if (!Object.hasOwn(SCENE_LABELS,scene) || scene === state.scene || directorExcluded.has(directorCategory(scene))) return;
   const chip = $('#sceneSuggest');
   chip.dataset.scene = scene;
   $('#sceneSuggestText').textContent = `${basis} · ${SCENE_LABELS[scene].split(' · ')[1] || SCENE_LABELS[scene]}`;
@@ -14401,7 +14097,9 @@ const AUTH_CONNECTING_PHASES = new Set(['opening', 'waiting', 'verifying']);
 
 function updateAccountRow(platform, info) {
   info = info || { logged: false, phase: 'idle' };
+  const old=state.authFlow.statuses[platform];
   state.authFlow.statuses[platform] = info;
+  if(old&&(old.logged!==info.logged||old.vip!==info.vip||old.credentialPresent!==info.credentialPresent||old.uin!==info.uin))MusicSearch.resetChecks();
   const element = $(`#${platform}Status`);
   if (!element) return;
   element.classList.remove('logged', 'vip');

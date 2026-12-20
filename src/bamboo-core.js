@@ -135,7 +135,7 @@
 
   function meshJob(quality) {
     const tier = clamp(quality | 0, 0, 2), vertices = [], indices = [];
-    const stats = {stems:0, nodes:0, branches:0, leaves:0, grasses:0, stones:0, ground:0};
+    const stats = {stems:0, nodes:0, branches:0, leaves:0, grasses:0, ferns:0, stones:0, ground:0};
     const visibleForest = forest.filter(t => t.tier <= tier);
     const n = [10, 13, 17][tier];
     const tasks = [];
@@ -167,6 +167,23 @@
       return cover;
     }
     const stationary = [0,0,0,0];
+    // Integrate shadows from the visible culms only once. The feather grows
+    // with the height of the occluder, keeping distant branches soft.
+    function shadeAt(x,d,y) {
+      let opacity=0;
+      const horizontal=Math.hypot(sun[0],sun[2]);
+      for(const tree of visibleForest){
+        const dx=tree.x-x,dz=d-tree.d;
+        const travel=(dx*sun[0]+dz*sun[2])/horizontal;
+        if(travel<0||travel>9)continue;
+        const height=travel*sun[1]/horizontal+y-tree.y;
+        if(height<0||height>tree.h)continue;
+        const lateral=Math.abs(dx*sun[2]-dz*sun[0])/horizontal;
+        const width=.19+tree.r+.088*height;
+        if(lateral<width)opacity=Math.max(opacity,(1-smooth(.018,width,lateral))*(1-.57*height/tree.h));
+      }
+      return opacity;
+    }
     const depthRows = [39,47,56][tier], columns = [34,42,50][tier];
     let previous;
     for (let j = 0; j <= depthRows; j++) tasks.push(() => {
@@ -175,7 +192,8 @@
       for (let i = 0; i <= columns; i++) {
         const s = 2 * (i / columns) - 1, x = Math.sign(s) * Math.abs(s) ** 1.42 * 19;
         const normal = unit([ground(x-.09,d)-ground(x+.09,d),.18,ground(x,d+.09)-ground(x,d-.09)]);
-        row.push(vertex([x,ground(x,d),-d],normal,[0,0,1,contact(x,d)],stationary));
+        const y=ground(x,d);
+        row.push(vertex([x,y,-d],normal,[0,shadeAt(x,d,y),1,contact(x,d)],stationary));
       }
       if (previous) strip(previous,row);
       previous = row;
@@ -183,7 +201,7 @@
     });
     for (const stone of stones) tasks.push(() => {
       const {x,d,rx,rz,top,seed} = stone;
-      const count = d < 12 ? 8 : 6, theta = hash(seed+5) * TAU;
+      const count = d < 12 ? 10 : 6, theta = hash(seed+5) * TAU;
       const bottom = ground(x,d) - .047;
       const corners = Array.from({length:count}, (_, i) => {
         const a = i / count * TAU, trace = .82 + hash(seed + i + 19) * .31;
@@ -192,9 +210,10 @@
       });
       const rank = hash(seed + 21), surface = [3,rank,1,stone.pave ? .78 : .44];
       let ring;
-      for (const [shrink,y] of [[.89,0],[1,.44],[.80,1]]) {
+      const rows=d<12?[[.89,0],[1,.43],[.969,.73],[.79,1]]:[[.89,0],[1,.44],[.80,1]];
+      for (const [shrink,y] of rows) {
         const row = corners.map(([u,v],i) => vertex([x+u*shrink,bottom+top*y+(hash(seed+i+25)-.5)*.078,-d+v*shrink],
-          unit([u/rx,y>.9 ? 1.43 : .29,v/rz]),surface,stationary));
+          unit([u/rx,y>.9 ? 1.85 : y>.6?.81:.24,v/rz]),surface,stationary));
         if (ring) strip(ring,row,true);
         ring = row;
       }
@@ -239,15 +258,15 @@
       for (const {from,to,across,seed} of sprigs) {
         const delta = sub(to,from);
         const middle = add(from,add(scale(delta,.52),[0,.075,0]));
-        if (tree.d < 22) {
-          twig(from,middle,.023,.012,variation);
-          twig(middle,to,.012,.004,variation);
-        }
+        twig(from,middle,.023,.012,variation);
+        twig(middle,to,.012,.004,variation);
         const count = near ? 13 : tree.d < 18 ? 8 : 6;
         for (let i = 0; i < count; i++) {
           const h = seed + i * 23;
           const placement = .21 + i / count * .79;
-          const start = add(from,scale(delta,placement));
+          const start = placement<.52
+            ? add(from,scale(sub(middle,from),placement/.52))
+            : add(middle,scale(sub(to,middle),(placement-.52)/.48));
           const side = i % 2 ? -1 : 1;
           const aim = unit(add(scale(across,.24 + hash(h+2) * .69),
             [-across[2] * side * .69,-.19 - hash(h+6) * .46,across[0] * side * .69]));
@@ -269,7 +288,7 @@
         const row = [-1,0,1].map(i => {
           const point = add(p,add(scale(side,i*w),scale(face,(i*twist-Math.abs(i)*.21)*w)));
           const normal = unit(add(face,add(scale(side,-i*.26+twist),scale(direction,(t-.46)*.42))));
-          return vertex(point,normal,[material,hash(seed+1),hash(seed+7),Math.abs(i)],anchor);
+          return vertex(point,normal,[material===2?2+t*.25:material,hash(seed+1),hash(seed+7),Math.abs(i)],anchor);
         });
         if (ring) strip(ring,row);
         ring = row;
@@ -297,6 +316,33 @@
         const length=(.21+hash(value+4)*.49)*width;
         blade(base,direction,length,length*.061,value,anchor,3,5);
         stats.grasses++;
+      }
+    });
+    // Curved fern rachises and paired, narrowing leaflets grow from a shared
+    // anchor. The ground joint stays fixed when a gust passes through.
+    const banks=[[-2.35,-1.74],[2.4,-1.51],[-3.31,-.32],[3.41,.1],[-1.68,1.62],[1.74,.93]];
+    for(let i=0;i<[8,15,22][tier];i++)tasks.push(()=>{
+      const seed=21870+109*i,d=banks[i]?.[1]??(1.85+hash(seed)*12.8);
+      const x=banks[i]?.[0]??(path(d)+(i%2?-1:1)*(1.64+hash(seed+1)*4.1));
+      const base=[x,ground(x,d)-.017,-d],root=[x,-d,base[1],2.38];
+      for(let j=0;j<5;j++){
+        const a=(j+hash(seed+7)*.42)*TAU/5;
+        const length=(.42+hash(seed+j*17)*.5)*(i<5?1.06:.86);
+        const dir=[Math.cos(a),0,Math.sin(a)],side=[-dir[2],0,dir[0]];
+        const point=t=>add(base,add(scale(dir,length*t*.83),[0,length*(1.32*t-.924*t*t),0]));
+        let last;
+        for(let k=0;k<=7;k++){
+          const t=k/7,p=point(t),w=length*(.006-.003*t);
+          const row=[-1,1].map(s=>vertex(add(p,scale(side,s*w)),[0,1,0],[5,.672,1,0],root));
+          if(last)strip(last,row);last=row;
+          if(!k)continue;
+          for(const sign of [-1,1]){
+            const direction=unit(add(scale(dir,.48+.42*t),add(scale(side,sign),[0,.17-.38*t,0])));
+            const size=length*(.172-.11*t*t);
+            blade(p,direction,size,size*.21,seed+k*49+j*83+sign,root,2,5);
+          }
+        }
+        stats.ferns++;
       }
     });
     let next = 0;
@@ -362,8 +408,7 @@
         if (features?.generation!==generation) {generation=features?.generation;low=mid=high=0;}
         low=follow(low,response?clamp(features.low):0,.37);
         // A broad band average is weak for a quiet instrument or narrow tone.
-        const center=clamp(features?.centroid);
-        const branch=(1-Math.exp(-clamp(features?.mid)*3.6))*(1-.32*smooth(.11,.35,center));
+        const branch=1-Math.exp(-clamp(features?.mid)*2.4);
         const rim=1-Math.exp(-clamp(features?.high)*3.9);
         mid=follow(mid,response?branch:0,.21);
         high=follow(high,response?rim:0,.11);
@@ -398,7 +443,7 @@
           leaf.y-=(.42+.09*Math.cos(leaf.turn)+hash(leaf.seed+13)*.16)*elapsed;
           leaf.age+=elapsed;
           leaf.turn+=elapsed*leaf.spin;
-          leaf.tilt+=elapsed*(.53+crosswind);
+          leaf.tilt+=elapsed*(.53+crosswind+.78*high);
           if(leaf.age>=leaf.life){leaf.cycle++;resetLeaf(leaf);}
         }
         const floor=ground(leaf.x,-leaf.z);

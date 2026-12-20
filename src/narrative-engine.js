@@ -2,21 +2,43 @@
 (() => {
  'use strict';
  const {ids,ledScenes,clamp,smooth}=NarrativeCore;
- const defaults={weather:.65,musicLight:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'shared',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:71,cityYaw:12,cityPosition:"roam",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
- const musicLightScenes=['rain_platform','fogged_car'];
+ const defaults={weather:.65,musicLight:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'finger',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:18,cityYaw:-102,cityPosition:"north",cityInk:"ivory",cityPalette:"umber",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
+ const musicLightScenes=['rain_platform','fogged_car','city_lights','neon_alley'];
  const nativeFonts={fogFont:['finger','serif','sans','brush','mono','runningInk','wenkai'],cityFont:['sans','serif','brush','mono'],platformFont:[]};
  let stored={};try{stored=JSON.parse(localStorage.getItem('ripple-narrative-v1')||'{}');}catch{}
- const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||71,53,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';if(stored[id]?.autoCamera===false&&!stored[id]?.cityCameraStyle)p.cityCameraStyle='manual';}for(const [key,native]of Object.entries(nativeFonts)){if(!p.fontPreferencesVersion&&p[key]===native[0])p[key]='shared';if(p[key]!=='shared'&&!native.includes(p[key])&&!/^font:[A-Za-z]+$/.test(p[key]))p[key]='shared';}p.fontPreferencesVersion=1;p._initialized=true;if(!LyricPresentation.hasSceneSubtitleLayout(p.subtitleLayout))p.subtitleLayout=defaults.subtitleLayout;return[id,p];}));
+ const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||defaults.cityTilt,15,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track','arc'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityInk:['ivory','pearl','moon','amber'],cityPalette:['violet','teal','umber'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';
+  // Adopt the requested night look once for existing night profiles.
+  // Daylight, camera, brightness and all future colour choices stay local.
+  if(!p.cityEveningVersion){
+    p.cityPalette=defaults.cityPalette;
+    p.cityInk=defaults.cityInk;
+    p.cityEveningVersion=1;
+  }
+  // Migrate only the untouched flight preset. Keep saved manual views and adjustments.
+  if(!p.cityFlightVersion&&p.cityTilt===71&&p.cityYaw===12&&p.cityCameraStyle==='flight'&&p.autoCamera!==false){
+    p.cityTilt=defaults.cityTilt;p.cityYaw=defaults.cityYaw;
+  }
+  p.cityFlightVersion=1;if(stored[id]?.autoCamera===false&&!stored[id]?.cityCameraStyle)p.cityCameraStyle='manual';}for(const [key,native]of Object.entries(nativeFonts)){if(key!=='fogFont'&&!p.fontPreferencesVersion&&p[key]===native[0])p[key]='shared';if(p[key]!=='shared'&&!native.includes(p[key])&&!/^font:[A-Za-z]+$/.test(p[key]))p[key]='shared';}
+  // Earlier builds persisted the global 'shared' default even when the
+  // listener had only adjusted the weather. Keep explicit typefaces intact.
+  if(id==='fogged_car'&&!(p.fontPreferencesVersion>=2)&&p.fogFont==='shared'&&p.fogWriting!=='appear')p.fogFont='finger';
+  p.fontPreferencesVersion=2;p._initialized=true;if(!LyricPresentation.hasSceneSubtitleLayout(p.subtitleLayout))p.subtitleLayout=defaults.subtitleLayout;return[id,p];}));
  for(const id of ids){
+  // The former automatic high camera was also serialized for untouched
+  // scenes. Upgrade that preset once, retaining low and fixed viewpoints.
+  const p=settings[id];
+  if(ledScenes.includes(id)&&!p.arcCameraVersion){
+   if(p.platformView==='board'&&p.autoCamera)p.platformView='arc';
+   p.arcCameraVersion=1;
+  }
   settings[id].subtitlePreview=stored[id]?.subtitlePreview===true;
   settings[id].subtitleSimultaneous=stored[id]?.subtitleSimultaneous===true;
   const light=stored[id]?.musicLight;
   settings[id].musicLight=Number.isFinite(light)?clamp(light):defaults.musicLight;
  }
  const poses=Object.fromEntries(ids.map(id=>[id,{yaw:settings[id].cityYaw,tilt:settings[id].cityTilt,zoom:1,x:0,y:0}]));let active='',last=null,clock=0,G=null,loading=false,generation=0,error='',host=null,controls=null,lyricControls=null,drag=null,lastManual=-1e9,strokes=[];
- let lightWave=null;
  const stats={frames:0,renderer:'loading',textureUpdates:0},make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
- let saveTimer=0,controlsState='';
+ let saveTimer=0,controlsState='',writingPreview=null;
  function persist(){localStorage.setItem('ripple-narrative-v1',JSON.stringify(settings));}
  function saveSceneSettings(){
   clearTimeout(saveTimer);saveTimer=0;persist();
@@ -55,8 +77,62 @@
   row.append(file,pick,clear,note);
   container.append(row);
  }
- function dispose(){if(!G)return;const old=G;G=null;old.disposed=true;const geometry=new Set(),materials=new Set(),textures=new Set(old.textures);old.world.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v);}});for(const g of geometry)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();for(const release of old.extraDisposers||[])release();old.sun?.shadow?.map?.dispose();old.renderer.dispose();old.renderer.forceContextLoss();}
- async function prepare(){if(G||loading||error)return;loading=true;const ticket=generation;try{const T=await import('./vendor/three.module.js');if(ticket!==generation)return;const canvas=make(2,2),renderer=new T.WebGLRenderer({canvas,alpha:active==='fogged_car',premultipliedAlpha:active!=='fogged_car',antialias:true,logarithmicDepthBuffer:active==='city_lights',powerPreference:'high-performance'});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;const world=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.5,8000);G={T,canvas,renderer,world,camera,textures:[],built:'',key:'',pose:{...poses[active]}};canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(G?.canvas!==canvas)return;error='图形上下文已丢失，正在恢复';dispose();setTimeout(()=>{error='';},800);});}catch(e){error=e.message;}finally{loading=false;}}
+ // The two train/street scenes have identical context attributes. Transfer
+ // only a settled renderer and the five common surface sets, never a second
+ // scene graph. Expire the transfer if the requested stage is superseded.
+ let handoff=null;
+ function dropSurface(){
+  if(!handoff)return;
+  const slot=handoff;handoff=null;clearTimeout(slot.timeout);
+  for(const t of slot.surfaceMaps.values())t.dispose();
+  slot.renderer.dispose();slot.renderer.forceContextLoss();
+ }
+ function dispose(next){
+  dropSurface();
+  if(!G)return;
+  const old=G;G=null;old.disposed=true;
+  const transfer=ledScenes.includes(next)&&old.built!==next&&old.nightwalk&&!old.nightwalk.preparing
+    &&old.surfaceMaps?.size===15&&!old.renderer.getContext().isContextLost();
+  const geometry=new Set(),materials=new Set(),textures=new Set(old.textures);
+  old.world.traverse(o=>{
+   // Three stores instance matrices and tint attributes on the mesh, outside
+   // its shared geometry. This covers street furniture, roofs, ballast and fog.
+   if(o.isInstancedMesh)o.dispose();
+   if(o.geometry)geometry.add(o.geometry);
+   for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){
+    materials.add(m);
+    for(const v of Object.values(m))if(v?.isTexture)textures.add(v);
+   }
+  });
+  for(const g of geometry)g.dispose();
+  for(const m of materials)m.dispose();
+  if(transfer)for(const t of old.surfaceMaps.values())textures.delete(t);
+  for(const t of textures)t.dispose();
+  for(const release of old.extraDisposers)release();
+  old.sun?.shadow?.map?.dispose();
+  if(transfer){
+   const {renderer,canvas,surfaceMaps,T}=old;
+   renderer.renderLists.dispose();
+   handoff={next,renderer,canvas,surfaceMaps,T,timeout:setTimeout(dropSurface,550)};
+   return;
+  }
+  old.renderer.dispose();old.renderer.forceContextLoss();
+ }
+ async function prepare(){if(G||loading||error)return;loading=true;const ticket=generation;
+ // Start the pen atlas concurrently with the first Three import. A paused
+ // player still needs an invalidation when either asynchronous source lands.
+ if(active==='fogged_car'||active==='city_lights')NarrativeHandwriting.load().then(()=>{
+  if(ticket===generation&&active)requestVisualPreview();
+ });
+ try{const T=await import('./vendor/three.module.js');if(ticket!==generation)return;const canvas=make(2,2),renderer=new T.WebGLRenderer({canvas,alpha:active==='fogged_car',premultipliedAlpha:active!=='fogged_car',antialias:true,logarithmicDepthBuffer:active==='city_lights',powerPreference:'high-performance'});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;const world=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.5,8000);G={T,canvas,renderer,world,camera,textures:[],extraDisposers:[],built:'',key:'',pose:{...poses[active]}};canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(G?.canvas!==canvas)return;error='图形上下文已丢失，正在恢复';dispose();setTimeout(()=>{if(ticket===generation){error='';requestVisualPreview();}},800);});}
+ catch(e){if(ticket===generation)error=e.message;}
+ finally{
+  loading=false;
+  // An intervening scene switch may have invalidated this import. Wake
+  // whichever scene is still on screen, without reviving a disposed GPU.
+  if(active)requestVisualPreview();
+ }
+ }
  function build(id){
   G.built=id;
   const {T,world}=G,city=id==='city_lights',rig=SceneMaterials.rig(id);
@@ -74,7 +150,7 @@
   G.sun.shadow.normalBias=city?.16:.032;
   G.sun.shadow.camera.updateProjectionMatrix();
   world.add(G.ambient,G.sun);
-  if(id==='fogged_car')NarrativeFogGlass.build(G);
+  if(id==='fogged_car')NarrativeFogGlass.build(G,settings[id]);
   else if(city){NarrativeMetropolis.build(G);NarrativeHandwriting.load();}
   else NarrativeNightwalk.build(G,id);
  }
@@ -111,27 +187,50 @@
   c.fillStyle='#000';c.fillRect(0,0,width,height);
   c.font=fit.font;c.textAlign='center';c.textBaseline='middle';
   G.cityLane=NarrativeCityDirection.paint(c,fit,fit.pages[page]||[],s,p,width,height,page);
+  NarrativeMetropolis.penumbra(G,canvas);
   texture.needsUpdate=true;G.cityLyricText=text;
   NarrativeMetropolis.setMask(G,canvas);
  }
  function draw(c,w,h,p,t,s,id,dt){
- if(!G){
-  prepare();
+ if(!G&&handoff){
+  if(handoff.next!==id||handoff.renderer.getContext().isContextLost())dropSurface();
+  else{
+   const {T,canvas,renderer,surfaceMaps,timeout}=handoff;handoff=null;clearTimeout(timeout);
+   G={T,canvas,renderer,surfaceMaps,world:new T.Scene(),camera:new T.PerspectiveCamera(43,1,.5,8000),
+     textures:[],extraDisposers:[],built:'',key:'',pose:{...poses[id]}};
+  }
+ }
+ if(G&&!G.built)build(id);
+ if(!G||G.nightwalk?.preparing||G.fogPreparing||G.geographyStatus==='loading'){
+  if(!G)prepare();
   const grad=c.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#1c2b35');grad.addColorStop(1,'#0e1821');
   c.fillStyle=grad;c.fillRect(0,0,w,h);c.fillStyle='#b9c8cc';c.textAlign='center';c.font='14px sans-serif';
   c.fillText(error||'正在准备空间与光线…',w*.5,h*.5);stats.renderer=error?'error':'loading';return;
  }
- if(!G.built)build(id);
+ // Carry travel distance, never a brightness envelope. A rest or pause
+ // holds the current position. Disable/reset only on explicit opt-out.
+ if(id!=='city_lights'){
+   const flow=G.weatherFlow??={road:0,wind:0,mist:0,shear:0};
+   if(s.reduced||!state.musicGlow||!p.musicLight)flow.road=flow.wind=flow.mist=flow.shear=0;
+   else if(!s.paused&&!s.seeking){
+     flow.road+=dt*(s.body*1.35+s.musicLight*.36);
+     flow.wind+=dt*(s.treble*1.74+s.body*.49);
+     flow.mist+=dt*(s.musicLight*1.37+s.treble*.46);
+     flow.shear+=((s.treble*1.65-s.body*.84)-flow.shear)*(1-Math.exp(-dt/.91));
+   }
+   s.flow=flow;
+ }
+ G.sceneCrest=s.crest;G.sceneGroove=s.groove;
  const pose=G.pose,base=poses[id];
  let target=base;
  if(id==='city_lights'){
   base.yaw=p.cityYaw;base.tilt=p.cityTilt;
   const automatic=p.cityCameraStyle!=='manual'&&!drag&&performance.now()-lastManual>2000;
-  let mix=G.cityAuto||0;
+  let mix=G.cityAuto??Number(automatic);
   if(s.reduced)mix=0;
   else if(!s.paused||!automatic)mix+=(Number(automatic)-mix)*(1-Math.exp(-dt*1.65));
   G.cityAuto=mix<.002?0:mix;
-  target=NarrativeCityDirection.tour(p,base,t,G.cityAuto);
+  target=NarrativeCityDirection.tour(p,base,t,G.cityAuto,s.lift);
  }
  const ease=s.reduced?1:1-Math.exp(-dt*7);
  for(const k of Object.keys(target)){
@@ -148,7 +247,7 @@
  G.renderer.toneMappingExposure=p.exposure*(id==='city_lights'?1.40:1);
  if(id==='fogged_car'){G.fogUniforms.aspect.value=w/h;NarrativeFogGlass.update(G,p,t,s,strokes,dt,measureFogArea(w,h));}
  else if(id==='city_lights'){
-  NarrativeMetropolis.update(G,p,dt,s.reduced);
+  NarrativeMetropolis.update(G,p,dt,s);
   NarrativeCityDirection.camera(G,pose);
   G.lyricProjection.multiplyMatrices(G.camera.projectionMatrix,G.camera.matrixWorldInverse);
   G.lampField.lastLampCamera.value.copy(G.lyricProjection);
@@ -166,12 +265,22 @@
   G.lampField.lampWords.value=Number(p.cityReveal!=="line"&&!!s.line&&!s.reduced&&s.duration>=.10);
   G.lampField.lampProgress.value=clamp(age/s.duration)*238/255;G.lampField.strokeMode.value=Number(p.cityReveal==="stroke");
   G.lampField.lampDrift.value=NarrativeCityDirection.motion(p,s,fade);
+  const quiet=s.reduced||!s.line||s.duration<.4||p.cityMotion==='steady';
+  G.lampField.phrase.value.set(s.duration,s.lift,quiet?0:1,rh/800);
+  if(G.cityGuides)G.cityGuides.visible=!quiet&&p.cityReveal!=='line';
  }else NarrativeNightwalk.update(G,p,t,s,dt);
  const timer=window.SceneGpuTiming,query=timer?.begin(G.renderer.getContext(),'叙事舞台三维与后期');
  try{if(ledScenes.includes(id))NarrativeNightwalk.render(G);else G.renderer.render(G.world,G.camera);}
  finally{timer?.end(query);}
+ // Commit the complete offscreen frame in one operation. The ambient
+ // glass has real transparency, so source-over would accumulate old ink.
+ if(!G||G.renderer.getContext().isContextLost())return;
+ c.globalCompositeOperation='copy';
  c.drawImage(G.canvas,0,0,w,h);stats.renderer='three';
- strokes=strokes.filter(v=>t-v.t<6);
+ if(strokes.length&&t-strokes[0].t>=NarrativePen.traceLife){
+  strokes=strokes.filter(v=>t-v.t<NarrativePen.traceLife);
+  if(!strokes.length)host.querySelector('[data-narrative-clear]').hidden=true;
+ }
  }
 
  let subtitles,subtitleCue,subtitleWords=[],subtitlePlan,subtitleHandoff;
@@ -265,7 +374,7 @@
  function setParam(k,value,live=false){
   if(!active||!Object.hasOwn(defaults,k))return;
   if(k==='musicLight')value=clamp(Number(value));
-  if(k==='cityTilt')value=clamp(Number(value),53,88);
+  if(k==='cityTilt')value=clamp(Number(value),15,88);
   if(['citySize','fogSize','platformSize'].includes(k))value=clamp(Number(value),60,155);
   if(k==='cityYaw')value=clamp(Number(value),-180,180);
   if(['cityTilt','cityYaw'].includes(k)&&G){G.reframePending=true;lastManual=performance.now();}
@@ -278,6 +387,7 @@
    }else saveSceneSettings();
   }
   if(!live)syncControls(true);
+  else if(k==='fogSize'||k==='pace')writingPreview?.update(k,value);
   requestVisualPreview();
  }
 
@@ -303,8 +413,8 @@
   const actions=host.getBoundingClientRect();
   const dock=transport.getBoundingClientRect();
   const bottom=clean||!dock.height?h-70:dock.top-windowBox.top-64;
-  const top=actions.height?actions.bottom-windowBox.top+14:Math.max(68,h*.15);
-  fogArea={key,left:clamp((side+16)/w),right:clamp(1-20/w),top:clamp(top/h,0,.53),bottom:clamp(bottom/h,.56,1)};
+  const top=clean?Math.max(68,h*.105):actions.height?actions.bottom-windowBox.top+14:Math.max(68,h*.15);
+  fogArea={key,left:clamp((side+16)/w),right:clamp(1-20/w),top:clamp(top/h,0,.53),bottom:clamp(bottom/h,.56,1),width:w,height:h};
   return fogArea;
  }
  function mountControls(){
@@ -329,7 +439,8 @@
    ['reset','回到歌词视角','M4 9V4h5m-5 0 3 3a7 7 0 1 1-1.2 8.5'],
    ['design','场景设计','M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-5 0v6'],
    ['exit','退出舞台','M10 5H5v14h5m3-7h8m-3-3 3 3-3 3'],
-   ['subtitles','字幕','M6 16h4m3 0h5M4 5h16v14H4z']
+   ['subtitles','字幕','M6 16h4m3 0h5M4 5h16v14H4z'],
+   ['clear','清除手写','M4 15l9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-3a2 2 0 0 1 0-2m4-4 8 6m-5 3h10']
   ];
   host.innerHTML=actions.map(([key,label,path])=>`<button type="button" data-narrative-${key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span></button>`).join('');
   document.body.append(host);
@@ -352,6 +463,13 @@
   };
   host.children[2].onclick=()=>ListeningDesign.back();
   host.children[3].onclick=openSceneLyrics;
+  const erase=host.querySelector('[data-narrative-clear]');
+  erase.title='只清除你在窗上写的痕迹，保留歌词';
+  erase.onclick=()=>{
+   strokes.length=0;
+   if(erase.matches(':focus-visible'))host.querySelector('[data-narrative-design]').focus({preventScroll:true});
+   erase.hidden=true;requestVisualPreview();
+  };
   bind();
  }
  function syncControls(force=false){
@@ -364,22 +482,23 @@
   if(!active)return;
   host.children[0].hidden=active!=='city_lights';
   host.children[2].hidden=!stage;
+  host.querySelector('[data-narrative-clear]').hidden=active!=='fogged_car'||!strokes.length;
   const p={...settings[active],...window.ListeningStudio?.sceneCaptionPrefs?.(active)},key=active+'|'+JSON.stringify(p);
   const sceneChanged=lyricControls.dataset.scene!==active;
   if(!force&&!sceneChanged&&controls.dataset.key===key)return;
   controls.dataset.key=key;
   lyricControls.dataset.scene=active;
   const info={
-   fogged_car:['雾窗字迹','玻璃上的字随音乐显现，旧句逐渐回雾。'],
-   city_lights:['楼灯歌词','以建筑灯光为字，调整排布、灯绘和位置。'],
+   fogged_car:['雾窗字迹','歌词跟着歌声写在窗上。拖动玻璃可以自己写几笔，松手后水雾会慢慢回来。'],
+   city_lights:['楼灯歌词','选柔白、月灰或浅杏，逐词或逐笔点亮楼窗。'],
    rain_platform:['站台灯牌','调节当前句在站牌上的大小与点亮方式。'],
    neon_alley:['巷口灯牌','调节当前句在巷口灯牌上的大小与点亮方式。']
   }[active];
   const designNote={
-   rain_platform:'拖动时预览雨量、景深和灯光。灯牌文字在「歌词与舞台」调整。',
-   fogged_car:'拖动时预览车窗水汽和照明。字迹选项在「歌词与舞台」。',
-   neon_alley:'调整巷口的灯光、雨量和取景。灯牌文字在「歌词与舞台」调整。',
-   city_lights:'曼哈顿中城地理楼体与纽约官方航拍底图。拖动平移，滚轮缩放，Shift + 滚轮调整俯视角。数据：NYC Open Data / TUM（2017 模型）、NYC OTI（2024 航拍）。'
+   rain_platform:'乐段推向高潮时，檐灯沿站台亮起，斜雨穿过灯束。灯牌文字在「歌词与舞台」调整。',
+   fogged_car:'乐声渐强，凝雾从窗底向两侧退开，露出窗外的景色。字迹选项在「歌词与舞台」。',
+   neon_alley:'乐声渐强，吊灯沿电缆点亮，橱窗倒影在积水中连成片。灯牌文字在「歌词与舞台」调整。',
+   city_lights:'音乐推向高潮，暖窗分区亮至塔冠，岸灯的倒影铺向河心。河岸远景与窗灯为艺术重建。拖动平移，滚轮缩放，Shift + 滚轮调俯角。数据：NYC Open Data / TUM（2017 模型）、NYC OTI（2024 航拍）。'
   }[active];
   const box=controls.querySelector('.narrative-options'),focused=document.activeElement;
   const focusedName=controls.contains(focused)||lyricControls.contains(focused)?focused.name:null;
@@ -396,9 +515,12 @@
    return banner;
   }
   box.replaceChildren(sceneBanner('场景画面',designNote));
-  lyricControls.replaceChildren(sceneBanner('场景歌词'));
+  writingPreview?.dispose();
+  const lyricBanner=sceneBanner('场景歌词');
+  lyricControls.replaceChildren(lyricBanner);
+  writingPreview=active==='fogged_car'?NarrativeFogGlass.mountWritingPreview(lyricBanner,p,sceneTypeface):null;
   const groups={};
-  const lyricKeys=['pace','fogMemory','platformReveal','fogWriting','fogComposition','fogFont','fogSize','platformSize','platformLayout','platformFont','cityPosition','cityReveal','cityMotion','cityLayout','cityFont','citySize'];
+  const lyricKeys=['pace','fogMemory','platformReveal','fogWriting','fogComposition','fogFont','fogSize','platformSize','platformLayout','platformFont','cityPosition','cityInk','cityReveal','cityMotion','cityLayout','cityFont','citySize'];
   const cameraKeys=['autoCamera','sensitivity','cityTilt','cityYaw','cityCameraStyle','platformFocus','platformView'];
   const fogWindow=active==='fogged_car';
   const glassKeys=['fogGlass','weather','fog'];
@@ -497,40 +619,131 @@
    hint.textContent='横竖混排与竖写适用于东亚文字，英文沿用横排。';
    group.append(grid,hint);container('fogComposition').append(group);
   }
- if(active==='city_lights')select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);if(active==='fogged_car'){fogLayouts();select('fogFont','玻璃字形',[...fontChoices(),['finger','原生指写 · 中文笔顺'],['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);range('fogSize','字迹大小',155,60,5);select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);fogBackgroundControls(container('location'));select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);range('fog','水汽浓度');range('headlight','笔尖照明强度');range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);}if(active==='city_lights'){select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);range('sensitivity','拖动灵敏度');range('cityTilt','俯视角度',88,53,1);range('cityYaw','朝向',180,-180,1);select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);range('citySize','歌词大小',155,60,5);select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);}if(ledScenes.includes(active)){select('platformFont','灯牌字体',fontChoices());select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);range('platformSize','灯牌字号',145,65,5);select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);select('platformView','机位',[['board','高位取景'],['track','低位取景']]);range('platformFocus','景深强度',1,0,.05);range('platformBloom','灯光晕染',1.8,0,.05);select('autoCamera','镜头移动',[[true,'缓慢滑行'],[false,'固定机位']]);}if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量',2);range('brightness','场景亮度',2);range('pace','入场时长倍率',2);if(active==='fogged_car')range('fogMemory','旧句回雾',6,0,.2);subtitleLayoutFields();select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){range('subtitleSize','字幕字号',150,75,5);select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);}if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
- if(musicLightScenes.includes(active))range('musicLight','随音乐补光',1,0,.05);
+ if(active==='city_lights'){
+   select('day','光照',[['dawn','日光'],['sunset','黄昏'],['night','夜间']]);
+   if(p.day==='night')select('cityPalette','夜色',[['umber','棕红'],['violet','暮紫'],['teal','松石']]);
+ }
+ if(active==='fogged_car'){
+   select('fogFont','玻璃字形',[['finger','原生指写 · 中文笔顺'],...fontChoices(),['serif','宋体 / 衬线'],['sans','雅黑 / 无衬线'],['brush','楷书 / 手写'],['mono','等宽'],['runningInk','龙藏行草'],['wenkai','霞鹜文楷']]);
+   range('fogSize','字迹大小',155,60,5);
+   select('fogWriting','玻璃书写',[['write','手指书写'],['breathe','哈气后书写'],['appear','缓缓清雾']]);
+   select('location','窗外景色',[['city','都市高楼'],['street','东京夜街 · 实景'],['coast','海岸公路'],['village','山间小镇'],['aquarium','潮汐水族箱'],['ambient','透出当前背景'],...(NarrativeFogGlass.hasBackground()?[['custom','自定义图片']]:[])]);
+   fogBackgroundControls(container('location'));
+   select('fogGlass','玻璃表面',[['rain','雨窗 · 水珠滑落'],['dew','凝露 · 萤火停驻'],['snow','融雪 · 霜晶化水']]);
+   range('fog','水汽浓度',2);
+   range('headlight','笔尖照明强度');
+   range('fogSpot','光斑半径（屏幕高度）',8,2.5,.1);
+ }
+ if(active==='city_lights'){
+   select('cityCameraStyle','自动运镜',[['flight','穿城飞行'],['orbit','缓速环绕'],['manual','手动取景']]);
+   range('sensitivity','拖动灵敏度');
+   range('cityTilt','俯视角度',88,15,1);
+   range('cityYaw','朝向',180,-180,1);
+   select('cityInk','灯字颜色',[['ivory','米白'],['pearl','柔白'],['moon','月灰'],['amber','浅杏']]);
+   select('cityReveal','灯字点亮',[['stroke','逐笔灯绘'],['word','逐词'],['line','整句']]);
+   select('cityLayout','排版',[['horizontal','横排'],['vertical','竖排'],['stagger','错落楼窗']]);
+   select('cityFont','楼窗字体',[...fontChoices(),['sans','无衬线'],['serif','衬线'],['brush','楷体 / 手写'],['mono','等宽']]);
+   range('citySize','歌词大小',155,60,5);
+   select('cityPosition','歌词位置',[['roam','街区轮换'],['north','靠上'],['center','居中'],['south','靠下']]);
+   select('cityMotion','歌词移动',[['drift','漂移入场'],['fade','短移交接'],['steady','原地交接']]);
+ }
+ if(ledScenes.includes(active)){
+   select('platformFont','灯牌字体',fontChoices());
+   select('platformLayout','灯牌排布',[['scene','随场景'],['center','居中叠排'],['stagger','错落分行'],['sign','左齐信息牌']]);
+   range('platformSize','灯牌字号',145,65,5);
+   select('platformReveal','灯牌点亮',[['timed','逐词同步优先'],['entry','切句扫亮']]);
+   select('platformLight','场景光线',[['blue','蓝调时刻'],['late','深夜']]);
+   select('platformView','机位',[['arc','侧向环绕'],['board','高位取景'],['track','低位取景']]);
+   range('platformFocus','景深强度',1,0,.05);
+   range('platformBloom','灯光晕染',1.8,0,.05);
+   select('autoCamera','镜头移动',[[true,'跟随音乐'],[false,'固定机位']]);
+ }
+ if(active!=='city_lights')range('weather',active==='fogged_car'?'玻璃水量':'降雨量',2);
+ range('brightness','场景亮度',2);
+ range('pace','入场时长倍率',2);
+ if(active==='fogged_car'){
+   fogLayouts();
+   range('fogMemory','旧句回雾',6,0,.2);
+ }
+ subtitleLayoutFields();
+ select('subtitleSimultaneous','同起原文',[[false,'关闭'],[true,'并唱时显示']]);
+ if(p.subtitleLayout!=='off'||p.subtitleSimultaneous){
+   range('subtitleSize','字幕字号',150,75,5);
+   select('subtitleMotion','切句动效',[['rise','雾中浮现'],['veil','随唱浮现'],['phrase','词组浮现'],['words','随唱扫亮'],['still','立即切换']]);
+   select('subtitlePreview','空行用下一句补位',[[false,'关闭'],[true,'开启']]);
+   select('subtitleBackdrop','字幕底板',[['glass','深色玻璃'],['clear','透明']]);
+ }
+ if(ledScenes.includes(active))select('platformTranslation','灯牌译文',[['auto','字幕已显示时省略'],['on','显示'],['off','隐藏']]);
+ if(p.subtitleLayout!=='off')select('translation','底部字幕译文',[[true,'显示'],[false,'隐藏']]);
+ if(musicLightScenes.includes(active))range('musicLight','景物随乐变化',1,0,.05);
  if(focusedName){
    const selector=focused.type==='radio'?'[name="'+focusedName+'"]:checked':'[name="'+focusedName+'"]';
    (controls.querySelector(selector)||lyricControls.querySelector(selector))?.focus({preventScroll:true});
   }
   if(sceneChanged)ListeningStudio.refreshSceneSettings();
  }
- function bind(){const player=document.getElementById('playerView');const blocked=e=>e.target.closest('button,input,select,summary,a,.transport,.room-controls,#effectPanel,.narrative-toolbar,[contenteditable],.lyric-line,.lyrics-container');player.addEventListener('pointerdown',e=>{if(!['city_lights','fogged_car'].includes(active)||e.button!==0||blocked(e)||document.querySelector('#effectPanel:not([hidden]).open')||window.getSelection()?.toString())return;drag={id:e.pointerId,lastX:e.clientX,lastY:e.clientY};player.setPointerCapture(e.pointerId);lastManual=performance.now();},true);player.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;drag.lastX=e.clientX;drag.lastY=e.clientY;lastManual=performance.now();const v=poses[active],sensitivity=clamp(settings[active].sensitivity,.2,1.6);if(active==='fogged_car'){const rect=document.getElementById('visualizer').getBoundingClientRect();const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;if(x>=0&&x<=1&&y>=0&&y<=1){strokes.push({x,y,fromX:x-dx/rect.width,fromY:y-dy/rect.height,t:clock});if(strokes.length>80)strokes.shift();}}else if(active==='city_lights'){v.x=clamp(v.x-dx*1.3*sensitivity,-1150,1150);v.y=clamp(v.y-dy*1.3*sensitivity,-1150,1150);}},true);const end=e=>{if(drag?.id===e.pointerId){if(player.hasPointerCapture(e.pointerId))player.releasePointerCapture(e.pointerId);drag=null;if(G?.built==='city_lights')G.reframePending=true;}};for(const event of ['pointerup','pointercancel','lostpointercapture'])player.addEventListener(event,end,true);player.addEventListener('wheel',e=>{if(active!=='city_lights'||blocked(e))return;e.preventDefault();if(e.shiftKey){setParam('cityTilt',settings[active].cityTilt+Math.sign(e.deltaY)*2);}else poses[active].zoom=clamp(poses[active].zoom+e.deltaY*.0007,.56,1.2);lastManual=performance.now();if(G)G.reframePending=true;},{passive:false});}
- function signalAt(analyser){
-  // The smoothed spectrum can still contain energy after a seek into silence.
-  if(lightWave?.length!==analyser.fftSize)lightWave=new Float32Array(analyser.fftSize);
-  analyser.getFloatTimeDomainData(lightWave);
-  let sum=0,count=0;
-  for(let sample=0;sample<lightWave.length;sample+=8){sum+=lightWave[sample]**2;count++;}
-  return smooth((Math.sqrt(sum/count)-.0012)/.012);
+ function bind(){
+  const player=document.getElementById('playerView'),glass=document.getElementById('visualizer');
+  const blocked=e=>e.target.closest('button,input,select,summary,a,.transport,.room-controls,#effectPanel,.narrative-toolbar,[contenteditable],.lyric-line,.lyrics-container');
+  function record(e,end=false){
+   const rect=glass.getBoundingClientRect();
+   const samples=end?null:e.getCoalescedEvents?.();
+   if(samples)for(let i=Math.max(0,samples.length-12);i<samples.length;i++){
+    NarrativePen.wipePoint(strokes,drag.contact,samples[i],rect,clock);
+   }
+   NarrativePen.wipePoint(strokes,drag.contact,e,rect,clock,end);
+   if(state.focusHidden||audio.paused)requestVisualPreview();
+   host.querySelector('[data-narrative-clear]').hidden=strokes.length===0;
+  }
+  player.addEventListener('pointerdown',e=>{
+   if(drag||e.isPrimary===false||!['city_lights','fogged_car'].includes(active)||e.button!==0||blocked(e)||
+      document.querySelector('#effectPanel:not([hidden]).open')||window.getSelection()?.toString())return;
+   drag={id:e.pointerId,lastX:e.clientX,lastY:e.clientY,contact:{}};
+   player.setPointerCapture(e.pointerId);lastManual=performance.now();
+   if(active==='fogged_car')record(e);
+  },true);
+  player.addEventListener('pointermove',e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;
+   drag.lastX=e.clientX;drag.lastY=e.clientY;lastManual=performance.now();
+   if(active==='fogged_car')record(e);
+   else if(active==='city_lights'){
+    const v=poses[active],sensitivity=clamp(settings[active].sensitivity,.2,1.6);
+    const yaw=(G?.pose.yaw??v.yaw)*Math.PI/180,scale=1.3*sensitivity*v.zoom;
+    v.x=clamp(v.x-(dx*Math.cos(yaw)+dy*Math.sin(yaw))*scale,-1150,1150);
+    v.y=clamp(v.y-(-dx*Math.sin(yaw)+dy*Math.cos(yaw))*scale,-1150,1150);
+   }
+  },true);
+  const end=e=>{
+   if(drag?.id!==e.pointerId)return;
+   if(e.type==='pointerup'&&active==='fogged_car')record(e,true);
+   drag=null;
+   if(player.hasPointerCapture(e.pointerId))player.releasePointerCapture(e.pointerId);
+   if(G?.built==='city_lights')G.reframePending=true;
+  };
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])player.addEventListener(event,end,true);
+  player.addEventListener('wheel',e=>{
+   if(active!=='city_lights'||blocked(e))return;
+   e.preventDefault();
+   if(e.shiftKey)setParam('cityTilt',settings[active].cityTilt+Math.sign(e.deltaY)*2);
+   else poses[active].zoom=clamp(poses[active].zoom+e.deltaY*.0007,.56,1.2);
+   lastManual=performance.now();if(G)G.reframePending=true;
+  },{passive:false});
  }
  function render(c,id,input){if(!ids.includes(id)){deactivate();return false;}if(active&&active!==id){
    if(!SceneTransitions.status().snapshot)SceneTransitions.prepare([c.canvas],!input.reduced&&!document.hidden);
-   deactivate();
+   deactivate(id);
  }
- c.clearRect(0,0,input.width,input.height);active=id;document.body.classList.toggle('narrative-active',state.activeView==='player');syncControls();const dt=last===null?1/60:clamp((input.now-last)/1000,0,.05);last=input.now;if(!input.reduced&&!input.paused)clock+=dt;
+ active=id;document.body.classList.toggle('narrative-active',state.activeView==='player');syncControls();const dt=last===null?1/60:clamp((input.now-last)/1000,0,.05);last=input.now;if(!input.reduced&&!input.paused)clock+=dt;
  const p={...settings[id],...window.ListeningStudio?.sceneCaptionPrefs(id),color:input.color,spatialDepth:state.spatialDepth/100};
  p.exposure=(.24+.76*p.brightness)*(.73+.27*state.intensity/78);
  p.sceneGlow=state.glow/60;
  p.weatherDensity=effectiveVisualDensity()/100;
  const fontKey=id==='fogged_car'?'fogFont':id==='city_lights'?'cityFont':'platformFont';
- const fontChoice=String(p[fontKey]||'shared');
- if(fontChoice==='shared'||fontChoice.startsWith('font:')){
-   const typeface=sharedLyricTypeface(fontChoice);
-   const locale=LyricPresentation.language(input.lyrics.line?.text);
-   if(locale&&fontChoice==='shared')typeface.family=LyricPresentation.fontStack(typeface.family,locale);
-   p[fontKey+'Family']=typeface.family;
-   p.fontVersion=LyricPresentation.fontVersion(typeface.family);
+ const family=sceneTypeface(String(p[fontKey]||'shared'),input.lyrics.line?.text);
+ if(family){
+   p[fontKey+'Family']=family;
+   p.fontVersion=LyricPresentation.fontVersion(family);
  }
  if(ledScenes.includes(id)){
    p.subtitleFamily=LYRIC_FONTS[document.getElementById('subtitleFont')?.value]?.family||p.platformFontFamily;
@@ -545,22 +758,60 @@
  const track=state.tracks[state.current],musicLit=musicLightScenes.includes(id),cue=input.lyrics;
  const section=musicLit?LyricPresentation.lyricSection(cue.tail,cue.next,cue.time,input.mediaDuration):'singing';
  const betweenLyrics=section==='interlude'||section==='outro';
- const lightResponse=NarrativeCore.musicLight(state.visualFeatures,p.musicLight,
-   musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking,state.response/100);
- const musicLight=lightResponse>0?lightResponse*signalAt(state.analyser):0;
- const lyrics={...cue,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,
+ const live=musicLit&&input.analysed&&!input.paused&&!input.reduced&&!audio.seeking;
+ // The musical section already has a long transition. Keep it independent
+ // of raw note velocities and of the per-frame transport gate during pause.
+ const score=musicLit?window.ScenePulse?.material():null;
+ const material=live?score:null;
+ const reach=p.musicLight*Math.min(1,state.intensity/78);
+ const light=material?reach:0;
+ const inputCrest=input.crest??(input.pulse&&input.pulse!==window.ScenePulse?.value?input.pulse.crest:score?.crest);
+ const crest=input.reduced||!state.musicGlow||!musicLit?0:clamp((Number(inputCrest)||0)*reach/.65);
+ const musicLight=light?clamp((.54*material.voice+.32*material.swell+.26*material.energy)*light):0;
+ // A route is a position, not a brightness control. Local intensity can
+ // soften its material but cannot rewind a train or a hanging door.
+ const route=input.story;
+ const linked=musicLit&&!input.reduced&&state.musicGlow>0&&reach>0;
+ const story={gain:linked?clamp(reach/.65)*clamp(state.musicGlow/100):0};
+ for(const key of ['lead','travel','encore','wake'])story[key]=linked?clamp(Number(route?.[key])||0):0;
+ // The signed controls already follow media time. Give each material its
+ // own local gain and freeze the last position on a true transport pause.
+ const movement=input.groove??(input.pulse&&input.pulse!==window.ScenePulse?.value?input.pulse.groove:score?.groove);
+ const sway=linked&&!audio.seeking&&(input.analysed||input.paused)?Math.min(1.38,reach/.65):0;
+ const groove={low:clamp((movement?.low||0)*sway,-1,1),
+   mid:clamp((movement?.mid||0)*sway,-1,1),high:clamp((movement?.high||0)*sway,-1,1)};
+ const lift=linked?LyricChoreography.passage({crest,story}):0;
+ const lyrics={...cue,crest,lift,story,groove,body:light?clamp(material.bass*light):0,treble:light?clamp(material.air*light):0,reduced:input.reduced,paused:input.paused,seeking:audio.seeking,features:state.visualFeatures,empty:input.empty,
    mediaDuration:input.mediaDuration,trackTitle:track?.title,trackArtist:track?.artist,section,betweenLyrics,musicLight,
-   directorSpace: input.reduced ? 0 : clamp(input.directorSpace || 0)};
+   pulse:live?input.pulse||window.ScenePulse?.value:null,
+   directorSpace: !material||!light ? 0 : clamp((input.directorSpace||0)*state.musicGlow/100)};
  stats.lyricSection=section;
  renderSubtitles(id,p,lyrics);
  c.save();c.globalAlpha=1;c.globalCompositeOperation='source-over';c.filter='none';c.shadowBlur=0;
- draw(c,input.width,input.height,p,clock,lyrics,id,dt);c.restore();
+ try{draw(c,input.width,input.height,p,clock,lyrics,id,dt);}
+ finally{c.restore();}
  SceneTransitions.resume(!input.reduced,frameReady(id),[c.canvas]);
  stats.frames++;return true;}
  function frameReady(id){
   return active===id&&Boolean(error||stats.renderer==='three'&&(id!=='fogged_car'||G?.fogLocation));
  }
- function deactivate(){clearSubtitleHandoff();subtitleCue=null;if(subtitles&&!subtitles.hidden)subtitles.hidden=true;if(active){active='';last=null;generation++;dispose();error='';strokes=[];if(host)host.hidden=true;if(controls)controls.hidden=true;if(lyricControls){delete lyricControls.dataset.scene;lyricControls.hidden=true;}document.body.classList.remove('narrative-active');}}
+ function sceneTypeface(choice='shared',text){
+  if(choice!=='shared'&&!choice.startsWith('font:'))return;
+  const {family}=sharedLyricTypeface(choice);
+  const locale=LyricPresentation.language(text);
+  return locale&&choice==='shared'?LyricPresentation.fontStack(family,locale):family;
+ }
+ function deactivate(next){
+   clearSubtitleHandoff();subtitleCue=null;
+   if(subtitles&&!subtitles.hidden)subtitles.hidden=true;
+   if(!active){if(handoff&&handoff.next!==next)dropSurface();return;}
+   active='';last=null;generation++;dispose(next);error='';strokes=[];stats.renderer='loading';
+   writingPreview?.dispose();writingPreview=null;
+   if(host)host.hidden=true;
+   if(controls)controls.hidden=true;
+   if(lyricControls){delete lyricControls.dataset.scene;lyricControls.hidden=true;}
+   document.body.classList.remove('narrative-active');
+ }
  function depthState(){
    const lens=G?.nightwalk?.post.uniforms;
    if(lens)return {amount:lens.aperture.value,boardDistance:lens.focus.value,boardAperture:lens.amount.value};
@@ -569,15 +820,20 @@
    return null;
  }
  function lightState(){
-   if(G?.cityLightUniforms)return {mix:G.cityLightLevel,lamps:G.cityLightUniforms.night.value,cueBlend:G.lampField.lampFade.value};
-   if(G?.fogUniforms)return {music:G.fogUniforms.musicLamp.value,condensation:G.traceCondensation,directorGlow:G.fogUniforms.chapterGlow.value};
+   if(G?.cityLightUniforms)return {crest:G.sceneCrest,groove:G.sceneGroove,mix:G.cityLightLevel,lamps:G.cityLightUniforms.night.value,cueBlend:G.lampField.lampFade.value,
+    guides:G.cityGuides?.visible?G.cityGuides.geometry.drawRange.count:0,
+    travel:G.cityLightUniforms.travel.value.toArray(),street:G.cityStreetStats,traffic:G.cityLightUniforms.traffic.value,
+    music:G.cityLightUniforms.music.value.toArray(),palette:G.cityPalette,window:G.lampField.cityWindow.value.getHexString(),spectrum:Array.from(G.cityLightUniforms.spectrum.value),lyric:G.cityLightUniforms.lyricTint.value.getHexString()};
+   if(G?.fogUniforms)return {crest:G.sceneCrest,groove:G.sceneGroove,flow:G.weatherFlow,music:G.fogUniforms.musicLamp.value,condensation:G.traceCondensation,directorGlow:G.fogUniforms.chapterGlow.value};
    const scene=G?.nightwalk;
    if(!scene)return null;
    const buffer=scene.mirror?.getRenderTarget();
-   return {mix:scene.lightMix,mist:scene.post.uniforms.mistDensity.value,
+   return {crest:G.sceneCrest,groove:G.sceneGroove,flow:G.weatherFlow,mix:scene.lightMix,mist:scene.post.uniforms.mistDensity.value,district:scene.district,
+     signs:scene.particles.motes.visible?scene.particles.motes.geometry.drawRange.count:0,
+     preparing:scene.preparing,compileError:scene.compileError,programs:G.renderer.info.programs?.length||0,
      reflection:buffer&&{size:[buffer.width,buffer.height],updates:scene.reflectionUpdates},
      headlight:scene.trainHeadlight?.intensity,music:scene.musicLight,board:scene.boardBounce?.light.value.r,
-     directorSpace:scene.directorSpace,framing:{z:G.camera.position.z,fov:G.camera.fov}};
+     directorSpace:scene.directorSpace,framing:{x:G.camera.position.x,y:G.camera.position.y,z:G.camera.position.z,fov:G.camera.fov}};
  }
  function suspend(){last=null;drag=null;clearSubtitleHandoff();subtitleCue=null;}
  function wallpaperCaption(id,lyrics,reduced){
@@ -587,5 +843,5 @@
   const subtitleLayout=prefs.subtitleLayout==='auto'?'current-translation':prefs.subtitleLayout;
   renderSubtitles(id,{...prefs,subtitleLayout},{...lyrics,reduced,paused:audio.paused,seeking:audio.seeking});
  }
- window.NarrativeScenes={render,frameReady,suspend,deactivate,wallpaperCaption,supported:id=>ids.includes(id),settings,setParam,inspect:()=>({active,clock,...stats,depth:depthState(),scenicLight:lightState(),gpu:!!G,error:error||'',geography:G?.geographyStatus,citySource:G?.cityModelSource,cityLyric:G?.cityLyricText,cityGlyph:G?.cityGlyphStats,cityCamera:G?.cityCameraStats,cityLane:G?.cityLane,cityLayout:G?.cityLayout?.fit?.stagger?'stagger':G?.cityLayout?.fit?.vertical?'vertical':'horizontal',cityFont:G?.cityLayout?.fit?.font,cityAuto:G?.cityAuto,cityWords:G?.lampField?.lampWords.value,cityProgress:G?.lampField?.lampProgress.value,nightwalk:G?.nightwalk?.key,buildings:G?.buildingCount||0,lamps:G?.cityLampCount||0,handwriting:G?.handwriting,glass:G?.fogUniforms?.glass.value,wetUploads:G?.wetUploads,water:G?.waterState,fogExterior:G?.fogLocation?.split('|',1)[0],surfaces:G?.nightwalk?.surfaces,samples:G?.nightwalk?.target.samples||0,train:G?.nightwalk&&{x:G.nightwalk.train.position.x,visible:G.nightwalk.train.visible,windows:G.nightwalk.cabinWindows,beam:!!G.nightwalk.trainBeam?.visible},rain:G?.nightwalk&&{streaks:G?.nightwalk.rain.count,impacts:G.nightwalk.rain.impacts,lit:G.nightwalk.rain.lit,quality:G.nightwalk.rain.quality},boardTypography:G?.nightwalk?.boardTypography,boardHandoff:G?.nightwalk?.panel.uniforms.handoff.value,boardProgress:G?.nightwalk?.panel.uniforms.progress.value,boardFontSize:G?.nightwalk?.fit?.size,boardLight:G?.nightwalk?.panel.uniforms.inkTint.value.getHexString(),drawCalls:G?.renderer.info.render.calls||0,triangles:G?.renderer.info.render.triangles||0,textures:G?.renderer.info.memory.textures||0,raf:0,view:{...poses[active]}})};
+ window.NarrativeScenes={render,frameReady,suspend,deactivate,wallpaperCaption,supported:id=>ids.includes(id),settings,setParam,inspect:()=>({active,clock,...stats,depth:depthState(),scenicLight:lightState(),gpu:!!G,error:error||'',geography:G?.geographyStatus,citySource:G?.cityModelSource,cityLyric:G?.cityLyricText,cityGlyph:G?.cityGlyphStats,cityCamera:G?.cityCameraStats,cityLane:G?.cityLane,cityLayout:G?.cityLayout?.fit?.stagger?'stagger':G?.cityLayout?.fit?.vertical?'vertical':'horizontal',cityFont:G?.cityLayout?.fit?.font,cityAuto:G?.cityAuto,cityWords:G?.lampField?.lampWords.value,cityProgress:G?.lampField?.lampProgress.value,nightwalk:G?.nightwalk?.key,buildings:G?.buildingCount||0,lamps:G?.cityLampCount||0,handwriting:G?.handwriting,manualSamples:strokes.length,glass:G?.fogUniforms?.glass.value,wetUploads:G?.wetUploads,water:G?.waterState,fogExterior:G?.fogLocation?.split('|',1)[0],surfaces:G?.nightwalk?.surfaces,samples:G?.nightwalk?.target.samples||0,train:G?.nightwalk&&{x:G.nightwalk.train.position.x,visible:G.nightwalk.train.visible,windows:G.nightwalk.cabinWindows,beam:!!G.nightwalk.trainBeam?.visible},rain:G?.nightwalk&&{streaks:G?.nightwalk.rain.count,impacts:G.nightwalk.rain.impacts,lit:G.nightwalk.rain.lit,quality:G.nightwalk.rain.quality},boardTypography:G?.nightwalk?.boardTypography,boardHandoff:G?.nightwalk?.panel.uniforms.handoff.value,boardProgress:G?.nightwalk?.panel.uniforms.progress.value,boardFontSize:G?.nightwalk?.fit?.size,boardLight:G?.nightwalk?.panel.uniforms.inkTint.value.getHexString(),drawCalls:G?.nightwalk?.sceneDraws||G?.renderer.info.render.calls||0,triangles:G?.nightwalk?.sceneTriangles||G?.renderer.info.render.triangles||0,textures:G?.renderer.info.memory.textures||0,raf:0,view:{...poses[active]}})};
 })();

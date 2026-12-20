@@ -64,14 +64,14 @@
     target.specular=Math.pow(key,21)*.58+rim*.12;
   }
   // Fixed tessellation makes cost independent of window size and song length.
-  function ribbonMesh(time=0,drive=0){
+  function ribbonMesh(time=0,drive=0,fold=0){
     const faces=[],rows=[],nu=112,nv=7,t=Number.isFinite(time)?time:0,e=clamp(drive);
     const ax=.65+Math.sin(t*.39)*.38,ay=.38+Math.sin(t*.31+.5)*.42,az=Math.sin(t*.23)*.32;
     const cx=Math.cos(ax),sx=Math.sin(ax),cy=Math.cos(ay),sy=Math.sin(ay),cz=Math.cos(az),sz=Math.sin(az);
     for(let i=0;i<=nu;i++){
-      const u=i/nu*Math.PI*2,cu=Math.cos(u),su=Math.sin(u),twist=u*1.5+t*.26,radius=1.05+Math.sin(u*3+t*.43)*(.07+e*.04),row=[];
+      const u=i/nu*Math.PI*2,cu=Math.cos(u),su=Math.sin(u),twist=u*1.5+t*.26+fold*1.4*Math.cos(u*2-t*.36),radius=1.05+Math.sin(u*3+t*.43+e*.48)*.086,row=[];
       for(let j=0;j<=nv;j++){
-        const v=(j/nv-.5)*(.62+e*.13),r=radius+v*Math.cos(twist);
+        const v=(j/nv-.5)*(.64+e*.12*Math.sin(2*u+t*.34)),r=radius+v*Math.cos(twist);
         const x=r*cu,y=r*su,z=v*Math.sin(twist)+Math.sin(u*2+t*.41)*.24;
         const y1=y*cx-z*sx,z1=y*sx+z*cx,x2=x*cy+z1*sy,z2=-x*sy+z1*cy;
         const x3=x2*cz-y1*sz,y3=x2*sz+y1*cz,p=3.3/(3.3+z2);
@@ -94,35 +94,28 @@
   function cameraMotion(time=0,impact=1.15,reduced=false){
     const s=reduced?0:clamp(impact,0,1.7),t=Number.isFinite(time)?time:0;
     if(!s)return{x:0,y:0,roll:0,scale:1};
-    return {x:Math.sin(t*.73)*.015*s,y:Math.sin(t*.91+.4)*.014*s,roll:Math.sin(t*.59)*1.15*s,scale:1+(Math.sin(t*.83)*.014+.02)*s};
+    return {x:Math.sin(t*.73)*.015*s,y:Math.sin(t*.91+.4)*.014*s,roll:Math.sin(t*.59)*1.15*s,scale:1+.02*s};
   }
   function createDynamics(){
-    let level=0,pulse=0,phase=0,event=-1,track='',clock=null;const waves=[];
-    function reset(){pulse=0;waves.length=0;event=-1;clock=null;}
+    let level=0,phase=0,fold=0,track='',clock=null;
+    function reset(){clock=null;level=fold=0;}
     function step(p){
       const dt=clamp(p.dt,0,.1),impact=clamp(p.impact??1.15,.35,1.7);
       const jumped=clock!==null&&Math.abs((p.time||0)-clock)>Math.max(.4,dt*4);
-      if(track!==p.track||jumped){reset();track=p.track;level=0;}
+      if(track!==p.track||jumped||p.reduced){reset();track=p.track;}
       clock=p.time||0;
-      if(p.reduced){reset();level=0;return{level,pulse,phase:0,waves:[],impact};}
-      if(!p.paused){
-        level=follow(level,clamp(Math.sqrt(clamp(p.energy))*2.1),dt,.55);
-        phase+=dt*(.8+level*.8)*(.65+impact*.3);
-        pulse*=Math.exp(-dt/.28);
-        for(const w of waves)w.age+=dt;
-        while(waves.length&&waves[0].age>1.2)waves.shift();
-        if(p.sequence!==undefined&&event!==p.sequence){
-          if(event>=0&&p.sequence>event&&p.onset>.02){pulse=Math.max(pulse,clamp(p.onset));if(waves.length===4)waves.shift();waves.push({age:0,power:clamp(p.onset)});}
-          event=p.sequence;
-        }
+      if(!p.paused&&!p.reduced){
+        level=follow(level,clamp(p.energy||0),dt,.82);
+        phase+=dt*(.8+level*.57)*(.65+impact*.3);
+        fold=follow(fold,clamp(p.balance||0,-1,1),dt,.69);
       }
-      return {level,pulse,phase,waves:waves.map(w=>({...w})),impact};
+      return {level,phase:p.reduced?0:phase,fold,impact};
     }
     return {step,reset};
   }
   const api={clamp,follow,dominant,palette,glyphs,ribbonMesh,cameraMotion,createDynamics,streaks};
   if(typeof module!=='undefined'&&module.exports){module.exports=api;return;}
-  let canvas,ctx,meshCanvas,gl,gpu,observer,fade,meshFade,dirty=true,active=false,blending=false,last=0,lastPaint=-Infinity,painted=0,hue=270,artKey='',artSource='fallback',sampleKey='',colors=null,target=null,paletteKey='',lastLight=null,lastReduced=null,lastImpact=null,lastDetail=null,motion={level:0,pulse:0,phase:0,waves:[],impact:1.15},faceCount=0;
+  let canvas,ctx,meshCanvas,gl,gpu,observer,fade,meshFade,dirty=true,active=false,blending=false,last=0,lastPaint=-Infinity,painted=0,hue=270,artKey='',artSource='fallback',sampleKey='',colors=null,target=null,paletteKey='',lastLight=null,lastReduced=null,lastImpact=null,lastDetail=null,motion={level:0,fold:0,phase:0,impact:1.15},faceCount=0;
   let lastLighting='';
   const vertices=new Float32Array(112*7*6*6);
   const dynamics=createDynamics();
@@ -188,14 +181,14 @@
     colors=colors.map((c,i)=>c.map((v,j)=>reduced?target[i][j]:follow(v,target[i][j],dt,1.4)));
     const level=clamp(p.level??1,0,1.3),glow=clamp(p.glow??.6);
     const lighting=level+'|'+glow;
-    motion=dynamics.step({dt,energy:p.energy||0,onset:p.onset||0,sequence:p.sequence,track:p.track||'',time:p.time||0,paused,reduced,impact:(p.impact??1.15)*level});
-    const impact=motion.impact,energy=motion.level,pulse=motion.pulse;
+    motion=dynamics.step({dt,energy:p.energy||0,balance:p.balance,track:p.track||'',time:p.time||0,paused,reduced,impact:(p.impact??1.15)*level});
+    const impact=motion.impact,energy=motion.level;
     const detail=clamp(p.detail??1,0,2.1),change=dirty||lastLight!==light||lastReduced!==reduced||lastImpact!==impact||lastDetail!==detail||lastLighting!==lighting;
     if(!change&&(reduced||paused&&!settling||now-lastPaint<1000/(p.fps||60)-1))return;
     const begin=performance.now();
     if(dirty){const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(1.25,Math.sqrt(1000000/Math.max(1,w*h)));canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));dirty=false;}
     lastLight=light;lastReduced=reduced;lastImpact=impact;lastDetail=detail;lastLighting=lighting;lastPaint=now;
-    const w=canvas.width,h=canvas.height,t=reduced?1.4:motion.phase,cx=w*.56,cy=h*.49,size=Math.min(w*.36,h*.52)*(1+pulse*.045*impact);
+    const w=canvas.width,h=canvas.height,t=reduced?1.4:motion.phase,cx=w*.56,cy=h*.49,size=Math.min(w*.36,h*.52);
     ctx.globalCompositeOperation='source-over';ctx.fillStyle=light?'#f4f1e9':'#080b16';ctx.fillRect(0,0,w,h);
     // Saturated light lives around the sculpture, leaving an open lyric aperture.
     for(let i=0;i<3;i++){
@@ -210,7 +203,7 @@
       if(dot.glint){ctx.beginPath();ctx.moveTo(x-2.5,y);ctx.lineTo(x+2.5,y);ctx.moveTo(x,y-2.5);ctx.lineTo(x,y+2.5);ctx.strokeStyle=rgba(colors[dot.color],dot.alpha*.7);ctx.lineWidth=.7;ctx.stroke();}
     }
     const halo=ctx.createRadialGradient(cx,cy,size*.45,cx,cy,size*1.55);halo.addColorStop(0,rgba(colors[0],0));halo.addColorStop(.36,rgba(colors[0],(light?.05:.14)*glow*1.6));halo.addColorStop(.62,rgba(colors[1],(light?.1:.12)*glow*1.6));halo.addColorStop(1,rgba(colors[1],0));ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);
-    const faces=ribbonMesh(t,energy);faceCount=faces.length;
+    const faces=ribbonMesh(t,energy,motion.fold*impact);faceCount=faces.length;
     if(gl&&gpu)drawGPU(faces,t,light,w,h,cx,cy,size);
     else for(const f of faces){
       const hue=f.tone*3+t*.16,k=Math.floor(hue)%3,q=hue-Math.floor(hue),color=colors[k].map((v,j)=>v+(colors[(k+1)%3][j]-v)*q),shine=f.specular;
@@ -223,17 +216,12 @@
       ctx.strokeStyle=rgba(lit,.6);ctx.lineWidth=.7;ctx.stroke();
       if(f.edge&&shine>.15){ctx.strokeStyle=rgba([235,244,255],shine*.48);ctx.lineWidth=1.15;ctx.stroke();}
     }
-    // Actual detected onsets launch bounded expanding light waves, never a flash.
-    for(const wave of motion.waves){
-      const life=wave.age/1.2,r=size*(.25+life*1.65),a=(1-life)**2*wave.power*.48*impact*glow;
-      ctx.beginPath();ctx.ellipse(cx,cy,r,r*.72,Math.sin(t*.2)*.2,0,Math.PI*2);ctx.strokeStyle=rgba(colors[1],a);ctx.lineWidth=(2+wave.power*5)*(1-life);ctx.stroke();
-    }
     // A local veil protects only the words, not the whole colourful scene.
     const safe=ctx.createRadialGradient(cx,cy,h*.045,cx,cy,size*.85);
     safe.addColorStop(0,light?'rgba(244,241,233,.94)':'rgba(8,11,22,.9)');safe.addColorStop(.45,light?'rgba(244,241,233,.65)':'rgba(8,11,22,.55)');safe.addColorStop(1,light?'rgba(244,241,233,0)':'rgba(8,11,22,0)');ctx.fillStyle=safe;ctx.fillRect(0,0,w,h);
     const stage=p.stage;if(stage){stage.style.setProperty('--aurora-a',css(colors[0]));stage.style.setProperty('--aurora-b',css(colors[1]));stage.style.setProperty('--aurora-c',css(colors[2]));stage.dataset.auroraTiming=p.timed?'words':'entrance';}
     painted++;api.costMs=performance.now()-begin;
   }
-  Object.assign(api,{mount,sync,render,animating:()=>active&&blending,inspect:()=>({active,painted,blending,width:canvas?.width||0,height:canvas?.height||0,energy:motion.level,pulse:motion.pulse,phase:motion.phase,faces:faceCount,renderer:gl&&gpu?'webgl':'canvas',waves:motion.waves.length,impact:motion.impact,artSource,palette:paletteKey,colors:colors?.map(c=>[...c]),costMs:api.costMs||0,ownRaf:false})});
+  Object.assign(api,{mount,sync,render,animating:()=>active&&blending,inspect:()=>({active,painted,blending,width:canvas?.width||0,height:canvas?.height||0,energy:motion.level,fold:motion.fold,phase:motion.phase,faces:faceCount,renderer:gl&&gpu?'webgl':'canvas',impact:motion.impact,artSource,palette:paletteKey,colors:colors?.map(c=>[...c]),costMs:api.costMs||0,ownRaf:false})});
   root.AuroraStage=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -27,3 +27,25 @@ assert.equal(stops.at(-1).color,'rgb(255,147,168)');
 const buildings=[{min:[-1,0,-.1],max:[-.4,1,.1]},{min:[.4,0,-.1],max:[1,1,.1]}];
 const lights=B.sample(buildings,pixels,16,16,(x,y,z)=>({x,y:z,depth:1}));assert.equal(lights.length,2);assert.equal(lights[0],255);assert.equal(lights[1],0);assert.deepEqual([...B.sample(buildings,pixels,16,16,()=>({x:0,y:0,depth:-1}))],[0,0],'Objects behind the camera never light');
 console.log('[PASS] complete bilingual LED pages, media-time paging, whole-building brightness');
+
+const fall=require('../../../nightwalk-rain');
+const {hash:rainHash}=require('../../../narrative-core');
+for(const alley of [true,false])for(const roof of [true,false]){
+  const drop={seed:9.99,phase:0,phaseWind:1.37,speed:7,cycle:-1,roof};
+  const impact=(roof?(alley?3.27:3.43):11.2)/drop.speed;
+  const at=t=>fall.sample(drop,t,alley,rainHash);
+  const pool=new Float32Array(6);
+  assert(at(impact-.002).worldY>drop.floor);
+  assert.equal(fall.spray(pool,0,drop,0),0,'no spray before touching the ground');
+  const hit={...at(impact)};
+  assert.equal(hit.worldY,hit.floor);
+  assert.equal(fall.spray(pool,0,hit,0),3);
+  assert.equal(fall.spray(pool,3,at(impact+.05),1),6);
+  assert.equal(fall.spray(pool,6,drop,1),6,'particle count stays bounded');
+  assert(pool[4]>pool[1]);
+  assert(Math.abs(drop.worldX-hit.worldX)<1e-8,'wind moves a falling droplet, never the impact position');
+  if(roof)assert(alley?drop.z< -3.67&&drop.z> -3.8:drop.z<-.62&&drop.z>-.76);
+  at(impact+78.11);
+  assert.deepEqual(at(impact),hit,'a seek reproduces the same impact');
+}
+console.log('[PASS] Rain splash starts on contact, clears the correct overhang and remains anchored through seeks');

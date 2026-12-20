@@ -88,3 +88,27 @@ assert.equal(presentation.lyricRestWeight('interlude',tail,{t:14},8),1);
 assert(presentation.lyricRestWeight('interlude',tail,{t:14},13.8)<.5);
 assert.equal(presentation.lyricRestWeight('outro',tail,null,8),1);
 console.log('[PASS] narrative media snapshots, distinct rhythms, short lines, real word timing and reversible seek');
+
+// Use the production preferences loader with a disposable localStorage.
+// Existing profiles should acquire the chosen look once. A subsequent
+// explicit selection, camera pose and handwriting preferences must survive.
+const preferences=(city,car={})=>{
+  const store=JSON.stringify({city_lights:city,fogged_car:car});
+  const window={addEventListener(){}};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../../../narrative-engine'),'utf8'),{
+    window,NarrativeCore:N,LyricPresentation:presentation,
+    localStorage:{getItem:key=>key==='ripple-narrative-v1'?store:null,setItem:()=>{}}
+  });
+  return window.NarrativeScenes.settings;
+};
+const fresh=preferences().city_lights;
+assert.deepEqual([fresh.day,fresh.cityPalette,fresh.cityInk],['night','umber','ivory']);
+for(const prior of [{cityInk:'pearl'},{cityInk:'pearl',cityPalette:'violet'}]){
+  const old=preferences({...prior,day:'night',_initialized:true,cityTilt:37,cityCameraStyle:'manual',cityYaw:27,musicLight:.4},{fogSize:130});
+  const city=old.city_lights;
+  assert.deepEqual([city.day,city.cityPalette,city.cityInk,city.cityTilt,city.cityYaw,city.musicLight],['night','umber','ivory',37,27,.4]);
+  assert.equal(old.fogged_car.fogSize,130);
+  const again=preferences({...city,day:'sunset',cityPalette:'teal',cityInk:'moon'}).city_lights;
+  assert.deepEqual([again.day,again.cityPalette,again.cityInk],['sunset','teal','moon']);
+}
+console.log('[PASS] new and inherited city profiles open in umber with ivory ink, later choices and camera stay intact');

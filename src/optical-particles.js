@@ -56,26 +56,30 @@
     population.last = p.now;
     if (p.intensity <= 0) return;
     const blend = 1 - Math.exp(-dt * 9);
-    const audio = p.reduced ? 0 : clamp(mode === 'ions' ? p.high : mode === 'bio' ? p.mid : p.low, 0, 1);
-    const size = clamp(p.size, .5, 1.8) * (1 + audio * .12);
+    const music=p.reduced?null:window.ScenePulse?.material?.();
+    const crest=music?.crest||0;
+    const audio = p.reduced ? 0 : clamp(mode === 'ions' ? music?.air??p.high : mode === 'bio' ? music?.voice??p.mid : music?.bass??p.low, 0, 1);
+    const size = clamp(p.size, .5, 1.8);
+    const damping=Math.exp(-dt*2.4), step=dt*clamp(p.speed??1,0,3)*(p.reduced?.18:1);
     ctx.save(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < orderedSeeds.length; i++) {
       const target = i < count ? 1 : 0;
       population.alpha[i] += (target - population.alpha[i]) * blend;
       if (population.alpha[i] < .002) continue;
       const seed = orderedSeeds[i], point = population.points[i];
-      const targetX = Math.cos(t * .16 + seed.phase) * .0053 + Math.cos(t * .063 + seed.phase * 1.7) * .0011;
-      const targetY = -.018 * seed.drift * (.4 + seed.z), damping = Math.exp(-dt * 2.4);
+      const crosswind=Math.sin(seed.phase+point.y*5.+t*.23);
+      const flow=mode==='ions'?crosswind*.038:mode==='bio'?.025*Math.sin(4*point.x+t*.31):.014*crosswind;
+      const targetX=Math.cos(t*.16+seed.phase)*.0053+Math.cos(t*.063+seed.phase*1.7)*.0011+flow*(audio+crest)*seed.z;
+      const targetY=-.018*seed.drift*(.4+seed.z)*(1+crest*.79+audio*(.5+.48*crosswind));
       point.vx = point.vx * damping + targetX * (1 - damping); point.vy = point.vy * damping + targetY * (1 - damping);
       const previousX = point.x, previousY = point.y;
-      const step = dt * clamp(p.speed ?? 1, 0, 3) * (p.reduced ? .18 : 1);
       point.x = fract(point.x + point.vx * step); point.y = fract(point.y + point.vy * step);
       const life = smooth(point.y * 12) * smooth((1 - point.y) * 12) * smooth(point.x * 14) * smooth((1 - point.x) * 14);
       const pulse = mode === 'bio' ? .44 + .56 * Math.pow(.5 + .5 * Math.sin(t * .63 + seed.phase), 2) : .8 + .2 * Math.sin(t * .21 + seed.phase);
       point.alpha = life * pulse;
       const x = point.x * p.width, y = point.y * p.height;
       const near = seed.z > .87, depth = near ? 2 : seed.z > .45 ? 1 : 0;
-      ctx.globalAlpha = Math.min(1, clamp(p.intensity, 0, 1) * point.alpha * population.alpha[i] * (near ? .48 : .62 + seed.z * .35) * (1 + audio * .2));
+      ctx.globalAlpha = Math.min(1, clamp(p.intensity, 0, 1) * point.alpha * population.alpha[i] * (near ? .48 : .62 + seed.z * .35) * (1 + audio * .24*crosswind));
       if (mode === 'ions') {
         const dx = point.x - previousX || point.vx * .18, dy = point.y - previousY || point.vy * .18;
         // Do not bridge a wrapped lifecycle with a screen-spanning streak.
@@ -130,6 +134,8 @@
     const dt = population.last === null ? 0 : clamp((p.now - population.last) / 1000, 0, .05); population.last = p.now;
     const blend = 1 - Math.exp(-dt * 7);
     const texture = fogTexture();
+    const score=p.reduced?null:window.ScenePulse?.material?.();
+    const clearing=(score?.crest||0)*.10+(score?.story?.wake||0)*.04;
     ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.shadowBlur = 0; ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < 11; i++) {
       population.alpha[i] += ((i < count ? 1 : 0) - population.alpha[i]) * blend;
@@ -139,7 +145,7 @@
       const envelope = smooth(cycle * 7) * smooth((1 - cycle) * 7);
       const width = p.width * (.55 + z * .45), height = p.height * (.15 + z * .17);
       const x = cycle * (p.width + width * .3) - width * .65;
-      const y = p.height * ((mode === 'haze' ? .09 : .43) + hash(i + 303) * .23 + Math.sin(t * .085 + i * 1.9) * .018);
+      const y = p.height * ((mode === 'haze' ? .09 : .43) + hash(i + 303) * .23 + Math.sin(t * .085 + i * 1.9) * .018 + direction*z*clearing);
       ctx.globalAlpha = clamp(p.intensity, 0, 1) * envelope * population.alpha[i] * (.18 + z * .14) * (mode === 'haze' ? clamp(p.depth, .3, 1.8) : 1);
       ctx.drawImage(texture, x, y, width, height);
     }

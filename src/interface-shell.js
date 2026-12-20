@@ -61,6 +61,16 @@
       label.addEventListener('click',()=>{choice=group.open?'0':'1';try{localStorage.setItem('ripple-listening-tools-open',choice);}catch{}});
     }
     sidebar.querySelector('.eyebrow').textContent='音乐空间';
+    for(const [id,path] of [
+      ['listeningToolsDock','M4 14v-2a8 8 0 1 1 16 0v2M4 13h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z'],
+      ['musicManagement','M3 6h11M3 11h11M3 16h6m8-5v10m-5-5h10'],
+      ['desktopTools','M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm7 13v3m-4 0h8']
+    ]){
+      const heading=sidebar.querySelector('#'+id+'>summary');
+      if(!heading)continue;
+      heading.title=heading.textContent;
+      heading.insertAdjacentHTML('afterbegin','<svg class="ui-glyph nav-tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>');
+    }
     const material=document.querySelector('.material-layout-setting');
     if(material){const setting=document.createElement('section');setting.className='optical-detail-setting';const label=document.createElement('label');label.textContent='交互光感密度';const choices=document.createElement('div');choices.id='particleDetailSwitch';choices.className='optical-detail-switch';choices.setAttribute('role','group');choices.setAttribute('aria-label','交互光感密度');
       for(const[key,title]of [['light','轻盈'],['rich','丰富'],['full','饱满']]){const button=document.createElement('button');button.type='button';button.dataset.particleDetail=key;button.textContent=title;button.setAttribute('aria-pressed',String(ParticleMotes.inspect().detail===key));button.onclick=()=>{ParticleMotes.setDetail(key);choices.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));ParticleMotes.burstAt(button,'theme',{count:28});};choices.append(button);}

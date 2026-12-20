@@ -32,8 +32,16 @@ for(const lines of [Array.from({length:60},(_,i)=>({t:i*3})),[{t:0},{t:.1},{t:.1
 for(const t of [0,1,20,1e5])for(const e of [0,.5,1]){const mesh=A.ribbonMesh(t,e);assert.equal(mesh.length,784);assert(mesh.every(f=>Number.isFinite(f.z)&&f.points.every(p=>Math.abs(p.x)<3&&Math.abs(p.y)<3&&Number.isFinite(p.z))));for(let i=1;i<mesh.length;i++)assert(mesh[i].z<=mesh[i-1].z);}
 const m0=A.ribbonMesh(0),m1=A.ribbonMesh(1);assert(Math.abs(m0[0].points[0].x-m1[0].points[0].x)>.01,'Sculpture visibly evolves within a second');
 assert.deepEqual(A.cameraMotion(4,1,true),{x:0,y:0,roll:0,scale:1});assert.deepEqual(A.cameraMotion(4),A.cameraMotion(4));
-const d=A.createDynamics(),base={dt:.016,time:0,track:'a',energy:.1,onset:.8,sequence:0,impact:1.15};d.step(base);let motion=d.step({...base,time:.016,sequence:1});assert.equal(motion.waves.length,1);assert(motion.pulse>0);assert.equal(d.step({...base,time:.032,sequence:1}).waves.length,1,'One onset cannot retrigger each frame');
-for(let i=2;i<20;i++)assert(d.step({...base,time:i*.016,sequence:i}).waves.length<=4);
-const held=d.step({...base,time:.32,paused:true});assert.deepEqual(d.step({...base,time:.32,paused:true}),held);assert.equal(d.step({...base,time:9,paused:true}).waves.length,0,'Seeking clears stale beat waves');assert.equal(d.step({...base,time:9,reduced:true}).pulse,0);
+const d=A.createDynamics(),free=A.createDynamics(),base={dt:.016,time:0,track:'a',energy:.45,balance:-.66,impact:1.15};
+for(let i=0;i<60;i++){
+  const input={...base,time:i*.016};
+  assert.deepEqual(d.step({...input,onset:1,sequence:i}),free.step(input),'onsets cannot launch waves or impulses');
+}
+const held=d.step({...base,time:.96,paused:true});
+assert(held.fold<-.32&&held.phase>.8);
+assert.deepEqual(d.step({...base,time:.96,paused:true}),held);
+assert.equal(d.step({...base,time:9,paused:true}).fold,0);
+assert.equal(d.step({...base,time:9,reduced:true}).level,0);
+assert.notDeepEqual(A.ribbonMesh(1,.4,-.6),A.ribbonMesh(1,.4,.6));
 
-console.log('[PASS] Aurora cover sampling, bounded palettes, refresh-independent blending, Unicode/real-word reveal, rapid continuous camera, folded 3D mesh, real-onset deduplication and reduced motion');
+console.log('[PASS] Aurora cover sampling, bounded palettes, refresh-independent blending, Unicode/real-word reveal, rapid continuous camera, folded 3D mesh, timbre-driven folds without onset rings and reduced motion');

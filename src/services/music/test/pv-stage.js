@@ -224,6 +224,61 @@ assert.deepEqual(flight(1.7),[]);
 assert.deepEqual(flight(-1),[]);
 assert.equal(P.inkFlight([],.1,1,1,32,false,1,()=>assert.fail()),0);
 console.log('[PASS] Ink follows the actual inner and outer glyph edges on the media clock');
+
+{
+  const focus=require('../../../pv-focus');
+  const E=require('../../../listening-engine');
+  const shot={x:450,y:280,zoom:.72,cos:1,sin:0,angle:0,worldX:0,worldY:0};
+  const held={t:0,text:'Follow the light',words:[
+    {text:'Follow ',startTime:0,endTime:.42},{text:'the ',startTime:.44,endTime:.74},
+    {text:'light',startTime:.8,endTime:6.12}
+  ]};
+  const c=P.compose(held,{t:6.5},0,'script','words',safe);
+  const word=c.glyphs.find(g=>g.text==='light');
+  const timing=P.inkTiming(word,c);
+  const marks=focus.plan(c);
+  assert.equal(timing.span,6.12-.8);
+  assert.equal(timing.width*word.size,2*focus.halfWidth(word));
+  const early=focus.locate(marks,1.6,shot),late=focus.locate(marks,5.35,shot);
+  assert(early.x<late.x&&late.text==='light'&&late.progress===P.state(word,5.35).sync);
+  assert.equal(late.progress,E.sweepProgress(word.sweep,5.35));
+  assert.deepEqual(focus.locate(marks,321/60,shot),late);
+  assert.deepEqual(focus.locate(marks,5.35,{...shot,x:225}),{...late,x:late.x-225});
+  assert.equal(focus.locate(marks,6.45,shot),null);
+  const endEdges=[{x:timing.width*.35,y:0,angle:0}];
+  const emit=(age,after,budget)=>P.inkFlight(endEdges,age,timing.span,88,240,false,timing.width,
+    (...coords)=>assert(coords.every(Number.isFinite)),{sweep:word.sweep,after,budget});
+  assert.equal(emit(4.67,-Infinity,56),56,'A late edge can still emit after the old duration cap');
+  assert.equal(emit(4.67,4.67,56),0,'Seeking cannot replay the old part of a long note');
+  assert.equal(emit(4.67,4.2,56),56,'Only future stroke events resume inside the held word');
+  assert.equal(emit(4.67,-Infinity,0),0);
+  const plain=P.compose(held,{t:6.5},0,'script','normal',safe);
+  assert.equal(focus.plan(plain).length,1);
+  assert.equal(focus.locate(focus.plan(plain),3,shot).progress,null);
+  const lrc=focus.plan(P.compose({t:0,text:'窗前的灯'}, {t:4},1,'script','words',safe));
+  const line=focus.locate(lrc,.32,shot);
+  assert(line.vertical&&!line.sung&&line.progress===null);
+  assert.equal(focus.locate(lrc,2.45,shot).x,line.x);
+  assert.equal(focus.locate(lrc,2.45,shot).y,line.y);
+  assert.deepEqual(focus.plan(P.compose({t:0,text:'快'},{t:.2},0,'flow','words',safe)),[]);
+  assert.deepEqual(focus.plan(P.compose({t:0,text:'…'},{t:2},0,'flow','words',safe)),[]);
+  const joined={t:0,text:'مرحبا، hello!',words:[
+    {text:'مر',startTime:0,endTime:.6},{text:'حبا',startTime:1.5,endTime:2.1},
+    {text:'hello',startTime:2.6,endTime:3}
+  ]};
+  const right=P.compose(joined,{t:4},0,'script','words',safe);
+  const arabic=right.glyphs[0],parts=focus.plan(right);
+  assert(parts.length===3&&arabic.sweep.parts.length===2&&arabic.rtl);
+  assert(focus.locate(parts,.2,shot).x>focus.locate(parts,.5,shot).x);
+  assert.equal(focus.locate(parts,1.12,shot),null,'An authored gap inside a joined word dims the beam');
+  assert.equal(E.sweepTimeForProgress(arabic.sweep,.4),1.5);
+  assert.equal(E.sweepTimeForProgress(arabic.sweep,.4,true),.6);
+  const partFlight=age=>P.inkFlight([{x:-.15,y:.2,angle:0}],age,2.1,17,92,true,1,
+    ()=>{},{sweep:arabic.sweep});
+  assert.equal(partFlight(1.12),0);
+  assert(partFlight(1.86)>0,'Second syllable particles follow the shaped word, including its pause');
+}
+console.log('[PASS] PV spotlight and outline particles share real long notes, RTL syllable gaps and a stationary line-only anchor');
 const dustInput={width:900,height:600,time:1.5,detail:2,quiet:false,depth:1,drift:0,
   ink:{x:210,y:240,width:470,height:108},safe:[{x:80,y:105,width:210,height:65}]};
 const flow=require('../../../resonance-field').flow;

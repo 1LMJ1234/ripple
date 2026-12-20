@@ -360,12 +360,12 @@ function testLibraryAudioAndThemeExpansion() {
   assert.strictEqual((html.match(/data-eq-band="/g) || []).length, 10);
   assert.strictEqual((html.match(/data-noise-preset="/g) || []).length, 12);
   const scenes = require('../../../scene-registry').build([]).map(({ id }) => id);
-  assert(['lightsea', 'lunar', 'gallery'].every((id) => scenes.includes(id)));
+  assert(['lightsea', 'lunar', 'galaxy', 'orrery'].every((id) => scenes.includes(id)));
   assert(['echo', 'noir', 'museum', 'bloom'].every((id) => !scenes.includes(id)));
   assert.match(renderer, /function renderLibraryGroups/);
   assert.match(renderer, /function applyAmbientPreset/);
   assert.match(renderer, /function drawLunarTide/);
-  assert.match(renderer, /function drawObsidianGallery/);
+  assert.match(renderer, /function drawSanctumFallback/);
   assert.match(cyber, /uniform float uTreble/);
   assert.match(cyber, /Sonic Topography mapping/);
   assert.match(cyber, /instanceRandom\(int\(aCellIndex\)\)/);
@@ -653,7 +653,7 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /return Math\.max\(25, Math\.min\(60, state\.frameRateLimit \|\| 60\)\)/);
   assert.match(renderer, /adaptiveSceneQuality\.observe\(fps, targetFps/);
   assert.match(renderer, /function timeCorrectedAlpha\(frameAlpha, dt = state\.dt\)/);
-  assert.match(renderer, /const lowAlpha = timeCorrectedAlpha\(smoothing \* \(state\.low > state\.smoothedLow \? 3\.3 : 1\.45\), dt\)/);
+  assert.match(renderer, /const lowAlpha = timeCorrectedAlpha\(smoothing \* \(low > state\.smoothedLow \? 3\.3 : 1\.45\), dt\)/);
   assert.match(renderer, /const alpha = timeCorrectedAlpha\(response \* \(rising \? 1 : \.48\), state\.dt\)/);
   assert.match(renderer, /function organicParticleFlow\(index, now, speed = 1\)/);
   assert.match(renderer, /function beginVisualTransition\(kind = 'scene'\)/);
@@ -663,7 +663,8 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /const flipLight = \.64 \+ Math\.abs\(Math\.cos/);
   assert.match(renderer, /const envelope = Math\.min\(1, life \* 13, \(1 - life\) \* 11\)/);
   assert.match(renderer, /const ringTravel = 1 - Math\.pow\(1 - delayedAge, 2\.2\)/);
-  assert.match(renderer, /const ringPoints = \[\]/);
+  assert.match(renderer,/function updateColumns\(/, 'browse and daily playback traces still need the shared analyser');
+  assert.doesNotMatch(renderer,/function drawSpectrumRing\(/);
   assert.match(renderer, /const portal = ctx\.createRadialGradient\(vx, vy, 0, vx, vy/);
   assert.match(renderer, /const cloudCount = state\.qualityLevel === 0 \? 3 : state\.qualityLevel === 1 \? 4 : 5/);
   assert.match(renderer, /const spectral = ctx\.createLinearGradient/);
@@ -674,7 +675,7 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /const travelSpan = w \+ 180/);
   assert.match(renderer, /organicParticleFlow\(index \+ 211, now/);
   assert.match(renderer, /const galaxyArmSteps = state\.qualityLevel === 0 \? 24 : state\.qualityLevel === 1 \? 34 : 44/);
-  assert.match(renderer, /const ringSpine = new Path2D\(\)/);
+  assert.doesNotMatch(renderer,/function drawHalo\(/);
   assert.match(renderer, /organicParticleFlow\(index \+ 307, now/);
   assert.match(renderer, /organicParticleFlow\(index \+ 349, now/);
   assert.match(renderer, /coverSourceUrl/);
@@ -740,24 +741,24 @@ function testSixThreeCinematicArchitectureSystem() {
   assert.strictEqual((html.match(/data-motion-style="/g) || []).length, 3);
 
   const registered = require('../../../scene-registry').build([]);
-  assert(registered.some(item => item.id === 'sanctum') && registered.some(item => item.id === 'eclipse'));
-  assert.match(renderer, /const TUNE_DEFS = \{[\s\S]*?sanctum: \[[\s\S]*?eclipse: \[/);
+  assert(registered.some(item => item.id === 'sanctum') && registered.some(item => item.id === 'lunar'));
+  assert.match(renderer, /const TUNE_DEFS = \{[\s\S]*?sanctum: \[[\s\S]*?orrery: \[/);
   assert.match(renderer, /sanctuary: \{ label: '[^']+', theme: 'ivory', scene: 'sanctum', atmosphere: 'haze' \}/);
   assert.match(renderer, /instrument: \{ label: '[^']+', theme: 'opal', scene: 'orrery', atmosphere: 'dust' \}/);
-  assert.match(renderer, /afterdark: \{ label: '[^']+', theme: 'eclipse', scene: 'eclipse', atmosphere: 'moondust' \}/);
+  assert.doesNotMatch(html,/data-ambient-preset="(afterdark|velvet)"/);
   assert.match(renderer, /new window\.MonolithAtriumRenderer\(monolithCanvas/);
   assert.match(renderer, /function isArchitectureScene\(scene = state\.scene\)[\s\S]*?scene === 'sanctum'/);
   assert.match(renderer, /function drawArchitectureGpu\(now, intensity\)[\s\S]*?renderer\.render\(\{[\s\S]*?variant,/);
   assert.match(renderer, /const architectureRendered = isArchitectureScene\(\) && intensity > 0[\s\S]*?drawArchitectureGpu\(now, intensity\)/);
-  assert.match(renderer, /if \(state\.scene === 'eclipse'\) drawVelvetEclipse\(now, intensity\)/);
-  assert.match(renderer, /function drawVelvetEclipse\(now, intensity\)[\s\S]*?getTune\('eclipse', 'corona'\)/);
+  assert.doesNotMatch(renderer,/state\.scene === 'eclipse'/);
+  assert.match(renderer,/Object\.hasOwn\(SCENE_LABELS,scene\) \? scene : 'dusk_beacon'/);
 
   assert.match(monolith, /function roundedBoxGeometry\(bevel = \.065, qualityLevel = 1\)/);
   assert.match(monolith, /const coordinates = qualityLevel === 0[\s\S]*?qualityLevel === 1/);
   assert.match(monolith, /if \(this\.meshQuality !== level && this\.architectureVao\)/);
   assert.match(monolith, /local\.xy = mat2\(cosZ, sinZ, -sinZ, cosZ\)/);
   assert.match(monolith, /addInstance\(frameX, 2\.4, z - 1\.18, 3\.78, 7\.75, \.16, 6/);
-  assert.match(monolith, /const dt = clamp\(rawDt, 1 \/ 240, \.05\)/);
+  assert.match(monolith, /const dt = rawDt\s*===\s*0\s*\?\s*0\s*:\s*clamp\(rawDt, 1 \/ 240, \.05\)/);
   assert.match(monolith, /const midSmoothing = 1 - Math\.exp\(-dt \* 5\.2\)/);
   assert.match(monolith, /gl\.vertexAttribPointer\(5, 2, gl\.FLOAT, false, stride, 10 \* 4\)/);
   assert.match(monolith, /rebuildScene\(level, variant = this\.sceneVariant\)/);

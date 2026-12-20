@@ -70,3 +70,184 @@ html[data-theme] body.listening-vinyl #deckModel #deckSound #volumeValue { displ
   html[data-theme] body.listening-vinyl .turntable-stage #rackStatus { margin:0; line-height:1.5; font-size:10px; }
 }
 @media(prefers-reduced-motion:reduce) { .deck3d-views button,.deck3d-mode button { transition:none; } }
+
+/* Record room. One shelf, one illuminated deck, one persistent line of lyrics. */
+html[data-theme] body.listening-vinyl {
+  --rack-width:clamp(188px,21vw,314px);
+  --deck-pad:clamp(12px,1.9vw,29px);
+  --deck-gap:clamp(12px,1.5vw,24px);
+  --deck-start:calc(var(--ui-sidebar-width) + var(--deck-pad) + var(--rack-width) + var(--deck-gap));
+  --cue-height:42px;
+  --lamp-warm:243,174,93; --lamp-cool:105,196,196;
+}
+html[data-theme] body.listening-vinyl #playerView #vinylRoom {
+  left:calc(var(--ui-sidebar-width) + var(--deck-pad)); right:var(--deck-pad);
+  top:88px; bottom:88px; gap:0 var(--deck-gap); grid-template-rows:minmax(0,1fr);
+  grid-template-columns:var(--rack-width) minmax(0,1fr);
+}
+#vinylRoom > .record-room-heading { display:none }
+html[data-theme] body.listening-vinyl #playerView #vinylRoom .turntable-stage {
+  position:relative; isolation:isolate; border-radius:21px;
+  align-items:center; justify-content:space-between; gap:4px; perspective:none;
+  border:1px solid var(--control-edge);
+  background:
+    radial-gradient(ellipse at 43% 2%,rgba(var(--lamp-warm),.055),transparent 56%),
+    linear-gradient(160deg,rgba(var(--ink-rgb),.022),transparent 77%);
+  box-shadow:inset 0 1px 0 var(--surface-highlight), inset 0 -40px 78px -55px var(--surface-contact);
+}
+html[data-theme="dark"] body.listening-vinyl #playerView #vinylRoom .turntable-stage {
+  background:linear-gradient(168deg,#181e20aa 5%,#111719bf 62%,#0e1315c4);
+}
+#vinylRoom .deck-ambient, #vinylRoom .deck-rails {
+  position:absolute; inset:0; pointer-events:none; z-index:-1; overflow:hidden; border-radius:inherit;
+}
+#vinylRoom .deck-ambient {
+  background:radial-gradient(ellipse 48% 25% at 50% 69%,rgba(var(--lamp-warm),.09),transparent);
+}
+#vinylRoom .deck-ambient > i {
+  position:absolute; inset:0 -10%; opacity:.2; translate:var(--deck-follow,0%) 0;
+  transition:translate 340ms cubic-bezier(.22,.65,.25,1);
+}
+#vinylRoom .deck-ambient > i:first-child {
+  background:radial-gradient(ellipse 46% 54% at 32% 49%,rgba(var(--lamp-warm),.46),rgba(var(--lamp-warm),.19) 38%,transparent 80%);
+}
+#vinylRoom .deck-ambient > i:last-child {
+  background:radial-gradient(ellipse 40% 56% at 70% 46%,rgba(var(--lamp-cool),.4),rgba(var(--lamp-cool),.18) 42%,transparent 82%);
+}
+#vinylRoom .deck-rails { display:flex; justify-content:space-between; align-items:center; padding-inline:4%; }
+#vinylRoom .deck-scale {
+  width:clamp(25px,3.5vw,65px); display:grid; gap:clamp(7px,1.1vh,13px);
+  color:color-mix(in srgb,var(--accent) 85%,var(--text-primary));
+}
+#vinylRoom .deck-scale.high { transform:rotateY(180deg); color:color-mix(in srgb,rgb(var(--lamp-cool)) 72%,var(--text-primary)); }
+#vinylRoom .deck-scale>span { display:block; height:2px; background:color-mix(in srgb,currentColor 13%,transparent); }
+#vinylRoom .deck-scale i { display:block; height:100%; transform:scaleX(.04); transform-origin:left; background:currentColor; box-shadow:0 0 8px color-mix(in srgb,currentColor 62%,transparent); }
+#vinylRoom .deck-scale::before,#vinylRoom .deck-scale::after {
+  content:''; height:6px; opacity:.52; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 6px);
+}
+html[data-theme] body.listening-vinyl #vinylRoom .now-record {
+  display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:13px; width:100%; height:78px;
+  padding:16px 20px 8px; border-radius:inherit; text-align:left; min-width:0; flex:none;
+}
+#vinylRoom #deckAlbum {
+  width:50px; height:50px; padding:0; border:none; background:none; flex:none; border-radius:8px; position:relative;
+  box-shadow:0 4px 9px rgba(0,0,0,.22); transition:transform 250ms cubic-bezier(.22,.65,.25,1);
+}
+#vinylRoom #deckAlbum img { display:block; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+#vinylRoom #deckAlbum::after { content:''; position:absolute; inset:0; border-radius:inherit; border:1px solid #ffffff32; background:linear-gradient(105deg,#fff2,transparent 72%); }
+#vinylRoom #deckAlbum:is(:hover,:focus-visible):not(:disabled) { transform:translateY(-2px) rotate(-3deg); }
+#vinylRoom .deck-description { min-width:0; flex:1; }
+html[data-theme] body.listening-vinyl #vinylRoom #vinylTitle { margin:0 0 4px; font-size:clamp(18px,1.85vw,29px); font-weight:600; line-height:1.22; }
+html[data-theme] body.listening-vinyl #vinylRoom #vinylArtist { margin:0; font-size:clamp(12px,1.08vw,15px); line-height:1.4; }
+#vinylRoom .deck-presentation-tools { display:flex; width:auto; flex:none; margin:0; }
+#vinylRoom .deck-presentation-tools button { font-size:12px; }
+html[data-theme] body.listening-vinyl #vinylRoom #deckModel {
+  flex:1 1 0; min-width:min(100%,398px); min-height:0; max-height:720px; justify-content:center;
+}
+html[data-theme] body.listening-vinyl #vinylRoom #turntableSurface {
+  flex:1 1 0; aspect-ratio:auto; min-height:0; max-height:645px;
+}
+html[data-theme] body.listening-vinyl #deckModel #turntableSurface #turntable { min-height:0; }
+#vinylRoom:not(.has-record) #vinylInlay,#vinylRoom.record-exchanging #vinylInlay { opacity:0 !important; }
+html[data-theme] body.listening-vinyl #vinylRoom #deckModel .deck-console {
+  order:2; width:min(94%,476px); max-width:none; padding:7px 13px; margin-bottom:11px;
+  border-radius:22px; box-shadow:inset 0 1px 0 var(--surface-highlight),0 6px 12px -5px var(--surface-contact);
+}
+#vinylRoom #deckModel #deckPrimary { gap:9px; }
+html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage :is(.needle-help,#deckLyric:not([hidden])) {
+  flex:none; display:block; text-align:center; margin:0; width:90%; max-width:100%; height:var(--cue-height); max-height:var(--cue-height); white-space:nowrap;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; line-height:var(--cue-height);
+}
+html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage #deckLyric:not([hidden]) {
+  --lyric-foreground:var(--text-primary); font-size:clamp(15px,1.45vw,23px); color:var(--text-primary); letter-spacing:.03em;
+  align-content:safe center; overflow-y:auto; white-space:normal; line-height:1.21; overflow-wrap:anywhere; text-wrap:balance;
+}
+html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage:has(#deckLyric:not([hidden])) .needle-help { display:none; }
+html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage .needle-help { color:var(--text-secondary); font-size:12px; opacity:1; }
+html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage #deckModel { order:1; }
+/* Move time, queue and A/B controls onto the same centre line as the platter. */
+html[data-theme] body.listening-vinyl[data-playback-view][data-view="player"] #playerView .transport {
+  --room-transport-width:min(570px,calc(100vw - var(--deck-start) - var(--deck-pad)));
+  width:var(--room-transport-width); left:calc((100vw + var(--deck-start) - var(--deck-pad) - var(--room-transport-width)) / 2);
+}
+html[data-theme] body.listening-vinyl #vinylRoom .record-shelf { min-width:0; margin-bottom:-68px; padding:14px; border-radius:19px; }
+html[data-theme] body.listening-vinyl #vinylRoom .rack-heading h2 { font:600 16px/1.5 'Microsoft YaHei UI',sans-serif; letter-spacing:.06em; }
+html[data-theme] body.listening-vinyl #vinylRoom :is(#rackSearch,#rackFilter) { font-size:12px; border-radius:10px; }
+html[data-theme] body.listening-vinyl #vinylRoom .sleeve { text-align:left; padding:8px 6px; }
+html[data-theme] body.listening-vinyl #vinylRoom .sleeve strong { font-size:13px; }
+html[data-theme] body.listening-vinyl #vinylRoom .sleeve small { font-size:11px; }
+#vinylRoom .sleeve-cover::before { transition:transform 280ms cubic-bezier(.22,.65,.25,1); }
+#vinylRoom .sleeve:hover .sleeve-cover::before { transform:translateX(12%) rotate(40deg); }
+#vinylRoom .sleeve-cover img { transition:transform 260ms cubic-bezier(.22,.65,.25,1); }
+#vinylRoom .sleeve:hover .sleeve-cover img { transform:rotate(-4deg); }
+#vinylRoom .rack-pagination small { letter-spacing:0; min-width:0; }
+html[data-theme] body.listening-vinyl #vinylRoom #rackStatus { font-size:11px; margin:7px 0 0; min-height:16px; color:var(--text-secondary); line-height:1.55; }
+html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord {
+  inset:8px auto auto calc(var(--rack-width) + var(--deck-gap)); width:min(590px,calc(100% - var(--rack-width) - var(--deck-gap)));
+  max-width:none; height:auto; max-height:calc(100% - 14px); grid-template-columns:minmax(82px,31%) minmax(0,1fr);
+  gap:20px; border-radius:19px; padding:23px; box-shadow:0 18px 50px rgba(0,0,0,.26);
+}
+#pickedRecord #pickedClose { z-index:2; border-radius:50%; }
+#pickedRecord #pickedClose:hover { background:var(--state-hover); }
+#pickedRecord .record-actions { display:flex; flex-wrap:wrap; gap:7px; }
+#pickedRecord .record-actions button { font-size:13px; border:1px solid var(--control-edge); min-height:38px; padding:7px 14px; border-radius:12px; }
+#pickedRecord #recordNext { background:var(--control-fill); color:var(--text-primary); }
+#pickedRecord #recordNext:hover { background:var(--state-hover); }
+#pickedRecord #pickedName { font-size:21px; margin:5px 18px 5px 0; overflow-wrap:anywhere; }
+#pickedRecord #pickedMeta { font-size:13px; }
+#pickedRecord #pickedStatus { margin:8px 0 0; font-size:12px; color:var(--accent); }
+#pickedRecord #pickedStatus:empty { display:none; }
+#pickedRecord #recordTracks { margin-top:12px; }
+#pickedRecord #recordTracks button { gap:3px 8px; border-radius:8px; padding-inline:8px; }
+#pickedRecord #recordTracks button strong { font-size:13px; }
+#pickedRecord #recordTracks button small { font-size:11px; }
+@media(max-width:1050px){
+  html[data-theme] body.listening-vinyl #vinylRoom .record-shelf { padding:10px; }
+  html[data-theme] body.listening-vinyl #vinylRoom .rack-heading h2 { font-size:14px; }
+  html[data-theme] body.listening-vinyl #vinylRoom .now-record { padding:10px 12px 3px; gap:9px; }
+  #vinylRoom .deck-presentation-tools { gap:4px; }
+  #vinylRoom .deck-presentation-tools button { font-size:11px; padding-inline:7px; }
+  #vinylRoom #deckAlbum { width:40px; height:40px; }
+  #vinylRoom .deck-rails { padding-inline:12px; }
+  html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord { padding:17px; gap:15px; }
+  #pickedRecord .record-actions button { font-size:12px; padding-inline:10px; }
+}
+@media(max-height:720px){
+  html[data-theme] body.listening-vinyl { --cue-height:38px; }
+  html[data-theme] body.listening-vinyl #playerView #vinylRoom { top:79px; bottom:82px; }
+  html[data-theme] body.listening-vinyl #vinylRoom .now-record { height:58px; padding-block:8px 2px; }
+  html[data-theme] body.listening-vinyl #vinylRoom #deckModel .deck-console { margin-bottom:6px; padding-block:5px; }
+}
+@media(max-width:910px) and (min-height:670px){ #vinylRoom .deck-rails { display:none; } }
+@media(prefers-reduced-motion:reduce){
+  #vinylRoom * { transition:none !important; animation:none !important; }
+}
+body:is(.reduced-motion,.comfort-motion) #vinylRoom * { transition:none !important; animation:none !important; }
+
+
+#vinylRoom #recordTracks button small { display:block; grid-column:2; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#vinylRoom .record-actions [hidden] { display:none }
+#vinylRoom #pickedRecord :is(#pickedClose,#recordLoad,#recordNext):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* Keep the jacket visible as the playlist scrolls, with room for both actions. */
+html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord:not([hidden]) {
+  display:grid; grid-template-columns:clamp(105px,14vw,180px) minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+  right:0; width:auto; gap:clamp(20px,3vw,45px); padding:clamp(18px,2.1vw,32px);
+  background:radial-gradient(ellipse 60% 120% at 4% 2%,rgba(var(--lamp-warm),.12),transparent),var(--bg-raised);
+  max-height:calc(100% - 98px);
+}
+#vinylRoom #pickedRecord .picked-jacket { position:relative; inset:auto; width:100%; margin:8px 0 0; }
+#vinylRoom #pickedRecord .picked-jacket::before { right:-12%; top:5%; bottom:5%; left:24%; }
+#vinylRoom #pickedRecord .picked-copy { display:block; overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+#vinylRoom #pickedRecord .picked-copy > :is(small,h2,p) { margin-left:0; }
+#vinylRoom #pickedRecord #pickedName { max-height:2.9em; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+#vinylRoom #pickedRecord #recordTracks { margin-bottom:0; overflow:visible; }
+#vinylRoom #pickedRecord #recordTracks button { padding:9px 6px; }
+#vinylRoom #recordTracks button.rack-match { background:var(--control-selected); border-color:var(--control-selected-edge); }
+#vinylRoom #recordTracks button.rack-match strong { color:var(--accent); }
+#vinylRoom #pickedRecord #pickedClose { top:10px; right:10px; }
+@media(max-width:1050px){
+  html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord:not([hidden]) { grid-template-columns:91px minmax(0,1fr); padding:19px; gap:21px; }
+  #vinylRoom #pickedRecord #pickedClose { top:6px; right:6px; }
+  #vinylRoom #pickedRecord #pickedName { font-size:18px; margin-right:18px; }
+}

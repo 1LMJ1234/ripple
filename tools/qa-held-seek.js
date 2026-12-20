@@ -73,6 +73,9 @@ module.exports=async ({evaluate,call,assert,capture,wait,report,seek})=>{
     await capture('01-held-seek-PV');
     const earlier=await point('#seek',3.63);held={x:earlier.x,y:earlier.y};
     await mouse('mouseMoved',held,1);
+    audit.dragLight=await until('ParticleMotes.inspect().range',160);
+    assert(audit.dragLight?.kind==='timeline'&&Math.abs(audit.dragLight.x-held.x)<4&&audit.dragLight.extent<=76,
+      'slider caustic follows the visible thumb on reversal');
     assert(await until(`${pvLine}===${JSON.stringify(b.text)}&&PVStage.inspect().index===1&&__heldSeeks===${before[0]}`),
       'a held reversal changes the preview without seeking');
     await key('Escape','Escape',27);
@@ -80,6 +83,7 @@ module.exports=async ({evaluate,call,assert,capture,wait,report,seek})=>{
       'Escape clears the preview and restores the real lyric');
     const ignored=await point('#seek',6.2);held={x:ignored.x,y:ignored.y};
     await mouse('mouseMoved',held,1);
+    assert(await evaluate("!ParticleMotes.inspect().range&&!$('#seek').hasAttribute('data-range-drag')"),'Escape cancels the thumb light through release');
   }finally{await mouse('mouseReleased',held);}
   await wait(180);
   assert(JSON.stringify(await evaluate(counts))===JSON.stringify(before),'releasing after Escape sends no seek');

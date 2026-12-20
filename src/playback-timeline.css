@@ -12,7 +12,7 @@ html[data-theme] body .transport #currentTime {
 #currentTime:not(:disabled) { text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
 #currentTime:not(:disabled):hover { color: var(--accent); }
 
-html[data-theme] body :is(#seek,#miniSeek,#volume) {
+html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume) {
   --rail-height:5px;
   --rail-well:color-mix(in srgb,var(--text-primary) 18%,var(--surface-face));
   --rail-fill:color-mix(in srgb,var(--accent) 88%,var(--room-key));
@@ -30,9 +30,9 @@ html[data-theme] body :is(#seek,#miniSeek)[data-seek-hold] {
     linear-gradient(to right,transparent calc(var(--seek-live) - 1px),color-mix(in srgb,var(--text-primary) 66%,transparent) calc(var(--seek-live) - 1px) calc(var(--seek-live) + 1px),transparent calc(var(--seek-live) + 1px)),
     linear-gradient(to right,var(--rail-fill) var(--range,0%),var(--rail-well) var(--range,0%));
 }
-html[data-theme] body #volume { --rail-height:4px; }
-html[data-theme] body :is(#seek,#miniSeek,#volume):disabled { opacity:.46; cursor:default; }
-html[data-theme] body :is(#seek,#miniSeek,#volume)::-webkit-slider-runnable-track {
+html[data-theme] body :is(#volume,#miniVolume) { --rail-height:4px; }
+html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume):disabled { opacity:.46; cursor:default; }
+html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume)::-webkit-slider-runnable-track {
   block-size:var(--rail-height);
   border-radius:50px;
   background:var(--rail-image);
@@ -50,7 +50,7 @@ html[data-theme] body :is(#seek,#miniSeek).has-loop-start::-webkit-slider-runnab
       var(--rail-loop) calc(var(--loop-a) - 1px) calc(var(--loop-a) + 1px),transparent calc(var(--loop-a) + 1px)),
     var(--rail-image);
 }
-html[data-theme] body :is(#seek,#miniSeek,#volume)::-webkit-slider-thumb {
+html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume)::-webkit-slider-thumb {
   box-sizing:border-box;
   inline-size:var(--range-thumb-size);
   block-size:var(--range-thumb-size);
@@ -61,16 +61,16 @@ html[data-theme] body :is(#seek,#miniSeek,#volume)::-webkit-slider-thumb {
   scale:1;
   transform:none;
 }
-html[data-theme] body :is(#seek,#miniSeek,#volume):enabled:is(:hover,:focus-visible,[data-range-drag])::-webkit-slider-thumb {
+html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume):enabled:is(:hover,:focus-visible,[data-range-drag])::-webkit-slider-thumb {
   box-shadow:0 0 0 3px var(--control-selected),0 1px 4px var(--surface-cast);
 }
 @media (prefers-reduced-motion:no-preference) {
-  html[data-theme] body:not(.comfort-motion,.reduced-motion) :is(#seek,#miniSeek,#volume):enabled:is(:active,[data-range-drag])::-webkit-slider-thumb {
+  html[data-theme] body:not(.comfort-motion,.reduced-motion) :is(#seek,#miniSeek,#volume,#miniVolume):enabled:is(:active,[data-range-drag])::-webkit-slider-thumb {
     scale:1.15;
     transition-duration:var(--motion-hover);
   }
 }
-body:is(.comfort-motion,.reduced-motion) :is(#seek,#miniSeek,#volume)::-webkit-slider-thumb { transition:none; }
+body:is(.comfort-motion,.reduced-motion) :is(#seek,#miniSeek,#volume,#miniVolume)::-webkit-slider-thumb { transition:none; }
 .bookmark-markers button { inset-block-start:calc(50% - 11px); }
 
 .seek-preview {
@@ -118,6 +118,9 @@ body:is(.comfort-motion,.reduced-motion) :is(#seek,#miniSeek,#volume)::-webkit-s
   padding: 15px;
 }
 .playback-timeline-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.playback-timeline-heading > div { min-width:0; }
+.playback-timeline-heading #playbackTimelineTrack { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#playbackTimelineMenu #playbackTimelineLoop[aria-pressed="true"] { color:var(--accent); background:var(--control-selected); }
 .playback-timeline-heading h2 { margin: 0 0 3px; font-size: 17px; font-weight: 660; }
 .playback-timeline-heading p { margin: 0; color: var(--text-secondary); font-size: 12px; }
 .playback-timeline-position {
@@ -157,6 +160,7 @@ html[data-theme] body .playback-timeline-rows button {
   background: transparent;
   border-color: transparent;
 }
+.playback-timeline-rows button span,.playback-timeline-position p { overflow-wrap:anywhere; }
 .playback-timeline-rows button time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 html[data-theme] body .playback-timeline-rows button:hover {
   background: var(--control-hover);
@@ -168,17 +172,17 @@ html[data-theme] body .playback-timeline-rows button[aria-current="true"] { bord
 .playback-timeline-rows > p { margin: 9px 4px; color: var(--text-secondary); font-size: 12px; }
 
 @media (forced-colors:active) {
-  html[data-theme] body :is(#seek,#miniSeek,#volume) {
+  html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume) {
     --rail-well:GrayText;
     --rail-fill:Highlight;
     --rail-loop:LinkText;
     forced-color-adjust:none;
   }
-  html[data-theme] body :is(#seek,#miniSeek,#volume):focus-visible {
+  html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume):focus-visible {
     outline:2px solid Highlight;
     outline-offset:2px;
   }
-  html[data-theme] body :is(#seek,#miniSeek,#volume)::-webkit-slider-thumb {
+  html[data-theme] body :is(#seek,#miniSeek,#volume,#miniVolume)::-webkit-slider-thumb {
     border-color:Canvas;
     background:ButtonText;
   }

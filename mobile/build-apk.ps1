@@ -16,23 +16,31 @@ function Get-OfficialFile([string]$Url,[string]$Path) {
   Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing
 }
 
-Get-OfficialFile 'https://aka.ms/download-jdk/microsoft-jdk-17-windows-x64.zip' $jdkArchive
-Get-OfficialFile 'https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip' $sdkArchive
-Get-OfficialFile 'https://services.gradle.org/distributions/gradle-8.13-bin.zip' $gradleArchive
-
-$actualSdkHash = (Get-FileHash -LiteralPath $sdkArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actualSdkHash -ne '90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a') { throw "Android 命令行工具校验失败：$actualSdkHash" }
-
+# Cached installation archives are optional once their tools are installed.
 $jdkContainer = Join-Path $toolsRoot 'jdk'
-if (-not (Test-Path -LiteralPath $jdkContainer)) { Expand-Archive -LiteralPath $jdkArchive -DestinationPath $jdkContainer -Force }
-$jdkRoot = (Get-ChildItem -LiteralPath $jdkContainer -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') } | Select-Object -First 1).FullName
+function Find-RippleJdk {
+  if (!(Test-Path -LiteralPath $jdkContainer -PathType Container)) { return }
+  (Get-ChildItem -LiteralPath $jdkContainer -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\java.exe') } | Select-Object -First 1).FullName
+}
+$jdkRoot = Find-RippleJdk
+if (-not $jdkRoot) {
+  Get-OfficialFile 'https://aka.ms/download-jdk/microsoft-jdk-17-windows-x64.zip' $jdkArchive
+  Expand-Archive -LiteralPath $jdkArchive -DestinationPath $jdkContainer -Force
+  $jdkRoot = Find-RippleJdk
+}
 if (-not $jdkRoot) { throw '无法定位 JDK 17' }
 
 $gradleRoot = Join-Path $toolsRoot 'gradle-8.13'
-if (-not (Test-Path -LiteralPath (Join-Path $gradleRoot 'bin\gradle.bat'))) { Expand-Archive -LiteralPath $gradleArchive -DestinationPath $toolsRoot -Force }
+if (-not (Test-Path -LiteralPath (Join-Path $gradleRoot 'bin\gradle.bat'))) {
+  Get-OfficialFile 'https://services.gradle.org/distributions/gradle-8.13-bin.zip' $gradleArchive
+  Expand-Archive -LiteralPath $gradleArchive -DestinationPath $toolsRoot -Force
+}
 
 $sdkManager = Join-Path $sdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
 if (-not (Test-Path -LiteralPath $sdkManager)) {
+  Get-OfficialFile 'https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip' $sdkArchive
+  $actualSdkHash = (Get-FileHash -LiteralPath $sdkArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actualSdkHash -ne '90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a') { throw "Android 命令行工具校验失败：$actualSdkHash" }
   $sdkTemp = Join-Path $toolsRoot 'sdk-temp'
   New-Item -ItemType Directory -Force -Path $sdkTemp | Out-Null
   Expand-Archive -LiteralPath $sdkArchive -DestinationPath $sdkTemp -Force

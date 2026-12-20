@@ -56,7 +56,7 @@
     catch { toast('书签未能保存，请释放存储空间后重试'); return false; }
   }
   function add(raw) {
-    const current = track(); if (!current) return false;
+    const current = track(); if (!current || current.live) return false;
     if (entries.length >= LIMIT || list().length >= PER_TRACK) { toast('书签已达上限，请先删除不再需要的片段'); return false; }
     const entry = normalize({ id:crypto.randomUUID(), trackId:current.id, contentFingerprint:current.contentFingerprint,
       label:raw.label || state.lyrics[Math.max(0,state.lyricIndex)]?.text || '音乐片段', createdAt:Date.now(), ...raw });
@@ -116,6 +116,7 @@
   function renderMarkers() {
     if (!ready) return;
     const layer = $('#bookmarkMarkers'), input = $('#seek'); layer.replaceChildren();
+    if(track()?.live)return;
     for (const group of markers(list(),audio.duration,input.clientWidth)) {
       const mark = document.createElement('button'); mark.type = 'button'; mark.style.left = `${group.position*100}%`;
       mark.title = group.entries.length > 1 ? `${group.entries.length} 个片段 · 打开歌曲详情` : `${group.entries[0].label} · ${formatTime(group.entries[0].startSeconds)}`;

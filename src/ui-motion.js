@@ -84,7 +84,16 @@
       if (!element?.animate) { cleanup?.(); return; }
       const replacing=running.has(element);
       if (replacing) {
-        const style = read(element); from = Object.fromEntries(Object.keys(to).map(key => [key, style[key]])); retargets++;
+        // CSS offset describes a motion path. The identically named field
+        // in a keyframe is its timeline position. Preserve the new timing
+        // when an entry animation hands the control to a space transition.
+        const style = read(element);
+        from = { ...from };
+        for (const key of Object.keys(to)) {
+          if (key === 'offset' || key === 'easing' || key === 'composite') continue;
+          from[key] = style[key];
+        }
+        retargets++;
       }
       cancel(element);
       const sequence=frames?frames.map((frame,index)=>index===0&&replacing?{...frame,...from}:frame):[from,to];
@@ -165,6 +174,22 @@
       return {x:coordinate(start.x,control.x,end.x,approach.x),y:coordinate(start.y,control.y,end.y,approach.y),
         width:widthCurve.value(t),height:heightCurve.value(t)};
     }
+    // Intersect a ray with the actual rounded sleeve. The same function also
+    // covers a circular record and an oblong poster as their sizes change.
+    function rim(t,angle,padding=0){
+      const p=point(t),blend=t*t*(3-2*t);
+      const a=p.width*.5,b=p.height*.5;
+      const rx=Math.min(a,fromRadius[0]+(toRadius[0]-fromRadius[0])*blend);
+      const ry=Math.min(b,fromRadius[1]+(toRadius[1]-fromRadius[1])*blend);
+      const dx=Math.cos(angle),dy=Math.sin(angle),u=Math.abs(dx),v=Math.abs(dy);
+      let hit=Math.min(a/u,b/v);
+      if(rx>.01&&ry>.01&&hit*u>a-rx&&hit*v>b-ry){
+        const x=(a-rx)/rx,y=(b-ry)/ry,ux=u/rx,uy=v/ry;
+        const d=ux*ux+uy*uy,dot=x*ux+y*uy;
+        hit=(dot+Math.sqrt(Math.max(0,dot*dot-d*(x*x+y*y-1))))/d;
+      }
+      return {x:p.x+(hit+padding)*dx,y:p.y+(hit+padding)*dy};
+    }
     const frames=Array.from({length:25},(_,i)=>{
       const t=i/24,smooth=t*t*(3-2*t);
       const {x,y,width,height}=point(t);
@@ -173,7 +198,7 @@
       const ry=(fromRadius[1]+(toRadius[1]-fromRadius[1])*smooth)/sy;
       return {offset:t,transform:`translate3d(${x-width/2-from.x}px,${y-height/2-from.y}px,0) scale(${sx},${sy})`,borderRadius:`${rx}px / ${ry}px`};
     });
-    return {frames,velocity,point};
+    return {frames,velocity,point,rim,focus};
   }
   // Turn mostly while the sleeve is round. The cover's corners stay filled
   // even for a near-half-turn or a reversal partway through pressing a disc.

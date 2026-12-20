@@ -1,0 +1,149 @@
+[
+  {
+    "t": 0.16,
+    "text": "雾里见你",
+    "words": [
+      {
+        "text": "雾",
+        "startTime": 0.16,
+        "endTime": 1.32
+      },
+      {
+        "text": "里",
+        "startTime": 1.34,
+        "endTime": 2.12
+      },
+      {
+        "text": "见",
+        "startTime": 2.15,
+        "endTime": 2.82
+      },
+      {
+        "text": "你",
+        "startTime": 2.88,
+        "endTime": 3.61
+      }
+    ]
+  },
+  {
+    "t": 5.93,
+    "text": "最后一班车"
+  },
+  {
+    "t": 9.42,
+    "text": "载我去看海"
+  },
+  {
+    "t": 11.87,
+    "text": "长街还亮着灯"
+  },
+  {
+    "t": 14.92,
+    "text": "星河"
+  },
+  {
+    "t": 17.88,
+    "text": "潮声越过礁石",
+    "words": [
+      {
+        "text": "潮声",
+        "startTime": 17.88,
+        "endTime": 18.96
+      },
+      {
+        "text": "越过",
+        "startTime": 19,
+        "endTime": 19.8
+      },
+      {
+        "text": "礁石",
+        "startTime": 19.85,
+        "endTime": 21.26
+      }
+    ]
+  },
+  {
+    "t": 21.36,
+    "text": "灯光拂过海面"
+  },
+  {
+    "t": 24.02,
+    "text": "竹影摇晃"
+  },
+  {
+    "t": 27.04,
+    "text": "远山入墨"
+  },
+  {
+    "t": 30,
+    "text": "云间有风"
+  },
+  {
+    "t": 33.04,
+    "text": "穿过长廊"
+  },
+  {
+    "t": 36.03,
+    "text": "漫过星云"
+  },
+  {
+    "t": 39,
+    "text": "极光落入湖中"
+  },
+  {
+    "t": 41.98,
+    "text": "让光停留",
+    "words": [
+      {
+        "text": "让",
+        "startTime": 41.98,
+        "endTime": 42.56
+      },
+      {
+        "text": "光",
+        "startTime": 42.59,
+        "endTime": 43.62
+      },
+      {
+        "text": "停",
+        "startTime": 43.66,
+        "endTime": 44.16
+      },
+      {
+        "text": "留",
+        "startTime": 44.21,
+        "endTime": 45.05
+      }
+    ]
+  },
+  {
+    "t": 45.15,
+    "text": "在你掌心",
+    "words": [
+      {
+        "text": "在",
+        "startTime": 45.15,
+        "endTime": 45.43
+      },
+      {
+        "text": "你",
+        "startTime": 45.47,
+        "endTime": 46.02
+      },
+      {
+        "text": "掌",
+        "startTime": 46.05,
+        "endTime": 46.52
+      },
+      {
+        "text": "心",
+        "startTime": 46.55,
+        "endTime": 48.11
+      }
+    ]
+  },
+  {
+    "t": 48.25,
+    "text": "我们下次见"
+  }
+]

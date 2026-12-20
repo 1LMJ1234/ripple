@@ -32,7 +32,14 @@ function request(port,route,body){return new Promise((resolve,reject)=>{const re
   assert.equal(waiting.clockRunning, false);
   assert.equal(waiting.position, 2);
   assert.equal(waiting.rate, 2);
-  await server.stop();assert(!server.status().enabled);assert.equal(await server.start(),true);assert(server.status().port>0);
+  for(let restart=0;restart<5;restart++){
+    await server.stop();assert(!server.status().enabled);
+    assert.equal(await server.start(),true);
+    const current=server.status();
+    assert(current.port>0);
+    assert.equal(Number(new URL(current.url).port),current.port);
+    assert.equal((await request(current.port,'/api/state?tk='+token)).status,200);
+  }
  }finally{await server.stop();if(path.dirname(dir)!==path.resolve(os.tmpdir()))throw Error('Temporary test path escaped');fs.rmSync(dir,{recursive:true,force:true});}
  console.log('[PASS] Playback commands, HTTP dispatch, companion clock rates and buffering, and server restart');
 })().catch(e=>{console.error(e);process.exitCode=1;});

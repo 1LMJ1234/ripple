@@ -2,6 +2,7 @@
 exports.run=async({evaluate,click,capture,assert,wait,report})=>{
  await evaluate('CreativeStudio.close();closePanel();SoundLab.close();SoundLab.open();');await wait(200);
  await click('#soundLab [data-sound-tab="effects"]');
+ if(!await evaluate('document.querySelector("#soundLab .sound-memory").open'))await click('#soundLab .sound-memory summary');
  await evaluate('document.querySelector("#soundProfileName").value="耳机 <b>暖声</b>";SoundLab.set({enabled:true,bass:34,left:[0,2,0,0,0,0],device:"headphones"});');
  await click('#soundProfileSave');
  assert(await evaluate('SoundMemoryUI.inspect().profiles.length===1&&document.querySelector(".sound-profile-row>span").textContent==="耳机 <b>暖声</b>"&&!document.querySelector(".sound-profile-row b")'),'Named sound profile saves safely through native UI');

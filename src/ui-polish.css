@@ -32,7 +32,7 @@
 .online-list .track-album { color: var(--text-secondary); }
 
 /* ---- 4 · 播放页舞台底色：暖白提纸感，暗夜加纵深 ---- */
-html[data-theme="light"] body[data-view="player"] #playerView::after {
+html[data-theme="light"] body[data-view="player"]:not([data-single-mode="immersive"]:not(.studio-scene-off),.narrative-active) #playerView::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -50,7 +50,7 @@ html[data-theme="dark"] body[data-view="player"] #playerView::after {
   background: radial-gradient(125% 96% at 50% 6%, transparent 56%, rgba(8,10,9,.36));
 }
 /* 轻量模式大卡片：暖白主题下改用温润纸感玻璃（原为深色玻璃，导致发灰） */
-html[data-theme="light"] body:not(.lite)[data-view="player"] :is(#visualizer,#monolithVisualizer,#cyberVisualizer) { opacity: .22; }
+html[data-theme="light"] body:not(.lite,[data-single-mode="immersive"],.narrative-active)[data-view="player"] :is(#visualizer,#monolithVisualizer,#cyberVisualizer) { opacity: .22; }
 html[data-theme="light"] body.lite .player-stage::before {
   background:
     radial-gradient(circle at 10% 18%, rgba(var(--accent-rgb),.14), transparent 38%),

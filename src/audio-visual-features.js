@@ -1,16 +1,18 @@
 (function (root) {
   'use strict';
+  const passages = typeof module === 'object' && module.exports ? require('./music-passages') : root.MusicPassages;
   const clamp = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
   function follow(value, target, dt, attack, release) {
     return value + (target - value) * (1 - Math.exp(-dt / (target > value ? attack : release)));
   }
   function create() {
+    const estimator = passages.create();
     let previous = new Float32Array(0), baseline = 0, lastOnset = -Infinity, primed = false;
     const value = { trackId: '', generation: 0, playing: false, low: 0, mid: 0, high: 0,
       slowEnergy: 0, fastEnergy: 0, onset: 0, onsetConfidence: 0, centroid: 0, silence: 1,
-      timeSeconds: 0, dtSeconds: 0, eventSequence: 0 };
+      timeSeconds: 0, dtSeconds: 0, eventSequence: 0, passage: estimator.value };
     function reset(trackId = value.trackId, generation = value.generation) {
-      previous.fill(0); baseline = 0; lastOnset = -Infinity; primed = false;
+      previous.fill(0); baseline = 0; lastOnset = -Infinity; primed = false; estimator.reset();
       Object.assign(value, { trackId, generation, low: 0, mid: 0, high: 0, slowEnergy: 0,
         fastEnergy: 0, onset: 0, onsetConfidence: 0, centroid: 0, silence: 1, eventSequence: 0 });
     }
@@ -48,11 +50,12 @@
       baseline = follow(baseline, flux, dt, .18, .7);
       primed = !!p.playing && !!spectrum?.length;
       if (!p.playing) { value.onset = 0; value.onsetConfidence = 0; }
+      estimator.update(p);
       return value;
     }
-    return { update, reset, value, suspend: () => { primed = false; value.onset = value.onsetConfidence = 0; } };
+    return { update, reset, value, suspend: () => { primed = false; value.onset = value.onsetConfidence = 0; estimator.reset(); } };
   }
-  const api = { create, follow, ...create(), source: '歌曲经音效、EQ 与安全压限后，主音量前；不包含白噪音' };
+  const api = { create, follow, ...create(), source: '歌曲经音效、EQ 与声场后，主音量和峰值保护前，不包含白噪音' };
   if (typeof module === 'object' && module.exports) module.exports = { create, follow };
   else root.AudioVisualFeatures = api;
 })(typeof window === 'object' ? window : globalThis);

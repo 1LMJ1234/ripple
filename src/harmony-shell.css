@@ -72,8 +72,9 @@ html[data-theme] body .sidebar .sidebar-actions { margin-top:auto; padding-top:1
 html[data-theme] body .management-actions button { text-align:left; min-height:36px; font-size:12px; padding:8px 10px; background:var(--state-hover); border:0; }
 html[data-theme] body .sidebar .desktop-tools { border:0; padding:0; margin:0; }
 html[data-theme] body .sidebar #sidebarSettings { margin:0; width:100%; min-height:38px; height:38px; }
-html[data-theme] body .sidebar .privacy-note { opacity:.75; border:0; background:transparent; margin:0; padding:5px 8px 0; min-height:0; font-size:10px; }
-html[data-theme] body .sidebar .privacy-note small { font-size:9px; }
+html[data-theme] body .sidebar #sidebarSettings .ui-glyph {width:17px;height:17px}
+html[data-theme] body .sidebar .privacy-note { opacity:1; border:0; background:transparent; margin:0; padding:5px 6px 0; min-height:0; gap:8px; color:var(--text-secondary); }
+html[data-theme] body .sidebar .privacy-note small { font-size:11px;line-height:1.42;color:var(--text-secondary); }
 html[data-theme] body:not([data-view="player"]) .content { background:var(--bg-canvas); border-radius:var(--shell-plane-radius); border-color:var(--shell-optical-line); }
 html[data-theme] body :is(.library-header,.online-header,.mine-header) { gap:20px; }
 html[data-theme] body :is(.library-header,.online-header,.mine-header) h1 { font-size:clamp(24px,2.5vw,32px); line-height:1.2; letter-spacing:-.035em; font-weight:650; }

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const source=fs.readFileSync(path.resolve(__dirname,'../../../scene-cinema.js'),'utf8');
 const materials=require('../../../scene-materials');
 function fixture({unavailable=false,compileFailure=false,parallelCompile=false}={}){
+  const sources=[];
   const owned={programs:new Set(),shaders:new Set(),vaos:new Set()},listeners=new Map(),uniforms=new Map();let sequence=0,compiles=0,draws=0;
   const create=group=>{const object={id:++sequence};owned[group].add(object);return object;};
   const extension={loseContext(){for(const set of Object.values(owned))set.clear();listeners.get('webglcontextlost')?.({preventDefault(){}});},restoreContext(){listeners.get('webglcontextrestored')?.();}};
@@ -11,6 +12,7 @@ function fixture({unavailable=false,compileFailure=false,parallelCompile=false}=
     createProgram:()=>create('programs'),deleteProgram:object=>owned.programs.delete(object),
     createShader:()=>create('shaders'),deleteShader:object=>owned.shaders.delete(object),
     createVertexArray:()=>create('vaos'),deleteVertexArray:object=>owned.vaos.delete(object),
+    shaderSource(shader,text){if(text.includes('out vec4 outColor'))sources.push(text);},
     compileShader(){compiles++;},getShaderParameter:()=>!compileFailure,getProgramParameter:(program,name)=>name==='completion'?completed:!compileFailure,getShaderInfoLog:()=> 'fixture shader failure',getProgramInfoLog:()=> 'fixture link failure',
     getUniformLocation:(program,name)=>({program,name}),getExtension:name=>name==='WEBGL_lose_context'?extension:name==='KHR_parallel_shader_compile'&&parallelCompile?{COMPLETION_STATUS_KHR:'completion'}:null,
     uniform1f(location,value){assert(Number.isFinite(value));uniforms.set(location.name,value);},uniform2f(location,x,y){assert(Number.isFinite(x)&&Number.isFinite(y));},
@@ -20,9 +22,13 @@ function fixture({unavailable=false,compileFailure=false,parallelCompile=false}=
     drawArrays(){draws++;}
   },{get:(target,key)=>key in target?target[key]:/^[A-Z_0-9]+$/.test(key)?key:()=>{}});
   const canvas={width:0,height:0,getContext:()=>unavailable?null:gl,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
-  const sandbox={window:{SceneMaterials:materials},document:{createElement:()=>canvas}};vm.runInNewContext(source,sandbox);
+  const sandbox={window:{SceneMaterials:materials},document:{createElement:()=>canvas}};
+  for(const file of ['scene-fields','celestial-fields','horizon-fields','optical-fields','tidal-field']){
+    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../../../'+file+'.js'),'utf8'),sandbox);
+  }
+  vm.runInNewContext(source,sandbox);
   const ctx={save(){},restore(){},drawImage(){}};
-  return {api:sandbox.window.SceneCinema,ctx,canvas,owned,listeners,extension,uniforms,complete:()=>{completed=true;},stats:()=>({compiles,draws})};
+  return {api:sandbox.window.SceneCinema,ctx,canvas,owned,listeners,extension,uniforms,sources,complete:()=>{completed=true;},stats:()=>({compiles,draws})};
 }
 const input=(now,extra={})=>({now,width:1180,height:780,intensity:.8,quality:1,low:.7,mid:.4,high:.2,pace:1,controls:[1,1,1,.5],detail:1,...extra});
 for(const fps of [25,30,60,144]){
@@ -33,7 +39,7 @@ for(const fps of [25,30,60,144]){
   f.api.render(f.ctx,'orrery',input(100050,{reduced:true}));assert(Math.abs(f.api.inspect().clocks[0].time-2.004)<1e-8,'comfort motion retains slow continuous movement');
   f.api.destroy();f.api.destroy();assert(Object.values(f.owned).every(set=>set.size===0));assert.equal(f.listeners.size,0);assert.equal(f.canvas.width,1);
 }
-const f=fixture(),scenes=['eclipse','orrery','singularity','lightsea'];
+const f=fixture(),scenes=['galaxy','orrery','singularity','lightsea'];
 assert(!f.api.render(f.ctx,'museum',input(0)));assert.equal(f.stats().compiles,0);
 assert(!f.api.render(f.ctx,'orrery',input(0,{intensity:0})));assert.equal(f.stats().compiles,0);
 for(const size of [{width:0},{height:0},{width:NaN},{height:-1}])assert(!f.api.render(f.ctx,'orrery',input(0,size)));
@@ -45,13 +51,30 @@ f.extension.restoreContext();assert(f.api.render(f.ctx,'orrery',input(100001)));
 const broken=fixture({compileFailure:true});assert(!broken.api.render(broken.ctx,'orrery',input(0)));const attempts=broken.stats().compiles;
 for(let i=0;i<100;i++)assert(!broken.api.render(broken.ctx,'orrery',input(i*16)));
 assert.equal(broken.stats().compiles,attempts,'failed shaders never compile repeatedly each frame');assert.equal(broken.owned.programs.size,0);assert.equal(broken.owned.shaders.size,0);broken.api.destroy();
-const fallback=fixture({unavailable:true});assert(!fallback.api.render(fallback.ctx,'eclipse',input(0)));assert.equal(fallback.api.inspect().ready,false);fallback.api.destroy();
+const fallback=fixture({unavailable:true});assert(!fallback.api.render(fallback.ctx,'galaxy',input(0)));assert.equal(fallback.api.inspect().ready,false);fallback.api.destroy();
 console.log('[PASS] cinematic scenes: integral clocks, zero speed, comfort movement, bounded shader LRU, context recovery, failure suppression and idempotent disposal');
 const asyncFixture=fixture({parallelCompile:true});assert(!asyncFixture.api.prepare('orrery'));
 const asyncAttempts=asyncFixture.stats().compiles;
 for(let i=0;i<100;i++)assert(!asyncFixture.api.render(asyncFixture.ctx,'orrery',input(i*16)));
 assert.equal(asyncFixture.stats().compiles,asyncAttempts);assert.equal(asyncFixture.api.inspect().pending,1);assert.equal(asyncFixture.owned.shaders.size,2);
 asyncFixture.complete();assert(asyncFixture.api.render(asyncFixture.ctx,'orrery',input(2000)));assert.equal(asyncFixture.api.inspect().pending,0);assert.equal(asyncFixture.owned.shaders.size,0);asyncFixture.api.destroy();
+const preview=fixture({parallelCompile:true});
+assert(!preview.api.prepare('tidal'));
+assert.equal(preview.owned.shaders.size,2);
+preview.api.suspend();
+assert.equal(preview.api.inspect().pending,0,'a superseded theme releases its incomplete program');
+assert.equal(preview.owned.programs.size+preview.owned.shaders.size,0);
+assert(!preview.api.prepare('nebula'));preview.complete();
+for(const scene of ['nebula','shockwave','aurora','silk','lunar','argent','magnetar','tidal']){
+  assert(preview.api.render(preview.ctx,scene,input(55,{centered:true,tiltX:.33,tiltY:-.75,spectrum:new Float32Array(64)})));
+  assert.deepEqual(preview.uniforms.get('uFrame'),[.33,-.75,0]);
+  assert(preview.owned.programs.size<=3);
+  preview.api.suspend();
+}
+preview.extension.loseContext();preview.extension.restoreContext();
+assert(preview.api.render(preview.ctx,'lunar',input(92,{tiltX:1,reduced:true})));
+assert.deepEqual(preview.uniforms.get('uFrame'),[0,0,.19]);
+preview.api.destroy();assert(Object.values(preview.owned).every(a=>!a.size));
 const failedAsync=fixture({parallelCompile:true,compileFailure:true});failedAsync.api.prepare('orrery');failedAsync.complete();assert(!failedAsync.api.render(failedAsync.ctx,'orrery',input(0)));assert.equal(failedAsync.owned.programs.size,0);assert.equal(failedAsync.owned.shaders.size,0);failedAsync.api.destroy();
 const interaction=fixture(),burst={scene:'lightsea',x:240,y:180,born:0,power:.25};
 assert(interaction.api.render(interaction.ctx,'lightsea',input(250,{bursts:[burst]})));
@@ -65,7 +88,7 @@ assert(interaction.uniforms.get('uWaves[0]').every(value=>value===0),'comfort mo
 assert.equal(interaction.uniforms.get('uImpulse'),0,'comfort mode also suppresses moon and accretion illumination');
 interaction.api.render(interaction.ctx,'lightsea',input(325,{bursts:[{...burst,born:NaN}]}));
 assert(interaction.uniforms.get('uWaves[0]').every(value=>value===0),'invalid interaction timestamps cannot poison uniforms');
-for(const scene of ['eclipse','singularity']){
+for(const scene of ['galaxy','singularity']){
   const light={...burst,scene,born:400,power:.8};
   interaction.api.render(interaction.ctx,scene,input(400,{bursts:[light]}));
   assert.equal(interaction.uniforms.get('uImpulse'),0,'new light starts continuously from the existing material');
@@ -75,6 +98,39 @@ for(const scene of ['eclipse','singularity']){
   assert(interaction.uniforms.get('uImpulse')<lit*.01,'material light settles back without persistent brightness');
 }
 interaction.api.destroy();
+
+// Freeze the camera clock. Music changes material inputs only. Legacy beat
+// fields, including malformed waves, must never enter the pointer channel.
+const nativeLight=fixture(),levels={bass:.125,voice:.25,air:.5,swell:.75};
+const channels=[.125,.25,.5,.75];
+for(const id of [...scenes,'nebula','shockwave','aurora','silk','lunar','argent','magnetar','tidal']){
+  const render=(music,musicGlow=1,reduced=false)=>{
+    assert(nativeLight.api.render(nativeLight.ctx,id,input(50,{music,musicGlow,reduced})));
+    assert.equal(nativeLight.uniforms.get('uImpulse'),0);
+    assert(nativeLight.uniforms.get('uWaves[0]').every(v=>v===0));
+    return nativeLight.uniforms.get('uMusic');
+  };
+  assert.deepEqual(render(levels),channels);
+  assert.deepEqual(render({...levels,hit:1,wave:.25,waveStrength:1}),channels);
+  assert.deepEqual(render(levels,1.5),channels.map(v=>1.5*v));
+  for(const v of [render(levels,1,true),render(levels,0),render(null),render({bass:NaN})])assert.deepEqual(v,[0,0,0,0]);
+  for(const [crest,strength,reduced,expected] of [[0,1,false,0],[.75,1,false,.75],[.75,.5,false,.375],[.75,1.5,false,1],[1,0,false,0],[1,1,true,0],[NaN,1,false,0]]){
+    render({...levels,crest},strength,reduced);
+    assert.equal(nativeLight.uniforms.get('uCrest'),expected,'arrangement in '+id);
+  }
+  render({...levels,crest:.75});
+  assert(nativeLight.api.render(nativeLight.ctx,id,input(170,{paused:true,music:{...levels,crest:0},musicGlow:1})));
+  assert.equal(nativeLight.uniforms.get('uCrest'),.75,'hold geometry on pause in '+id);
+  const pixel=nativeLight.sources.at(-1);
+  assert(pixel.split('uGroove').length>2&&!pixel.slice(pixel.lastIndexOf('void main()')).includes('uGroove'),'rhythm must shape local geometry in '+id);
+  assert(!pixel.slice(pixel.lastIndexOf('void main()')).includes('uCrest'),'no arrangement pass in screen space for '+id);
+  assert(pixel.split('uCrest').length>2,'scene needs its own arrangement model '+id);
+  assert(!pixel.slice(pixel.lastIndexOf('void main()')).includes('uMusic'),'no music pass in screen space for '+id);
+  assert(pixel.includes('uMusic.'),'scene must sample score within its surface model '+id);
+}
+assert.equal(nativeLight.sources.length,12);
+nativeLight.api.destroy();
+console.log('[PASS] 12 cinematic shaders keep audio in local material inputs, preserve gesture isolation and never apply music in the final screen pass');
 
 const meadowSandbox={window:{}};
 vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../../../reed-meadow.js'),'utf8'),meadowSandbox);

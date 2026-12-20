@@ -52,14 +52,21 @@ html[data-theme] :is(button,summary,input,select,[tabindex]):focus-visible { out
 [data-pv-preview="light"] .pv-rehearsal-caption { color:#40382f; }
 .pv-rehearsal-caption p { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
 .pv-rehearsal-caption[data-primary="assistive"] p { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-@media(max-height:680px) {
-  html[data-theme] body #effectPanel:has(.studio-stage-preview) #studioSectionTabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
-  html[data-theme] body #effectPanel:has(.studio-stage-preview) #studioSectionTabs button { padding-inline:3px; font-size:11px; }
-  .studio-stage-preview { gap:8px; }
-  .studio-preview-view[data-pv-preview] { min-height:clamp(160px,calc(100vh - 425px),248px); }
-  .studio-stage-preview[data-adjusting] .studio-preview-view[data-pv-preview] { min-height:clamp(152px,calc(100vh - 465px),225px); }
+/* The usable height on a 1440p display at 200% can be just above 680px. */
+@media(max-height:779px) {
+  html[data-theme] body #effectPanel:has(.studio-stage-preview,.pv-tuning) #studioSectionTabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  html[data-theme] body #effectPanel:has(.studio-stage-preview,.pv-tuning) #studioSectionTabs button { padding-inline:3px; font-size:11px; }
+  .studio-stage-preview { gap:6px; }
+  .studio-preview-selectors label { gap:3px; }
+  .studio-preview-tuning { padding:0 4px; }
+  .studio-preview-controls { gap:5px; }
+  .studio-preview-controls button { padding-inline:7px; }
+  .studio-preview-controls input { flex-basis:58px; }
+  .studio-preview-view[data-pv-preview] { min-height:clamp(138px,calc(100vh - 472px),248px); }
+  .studio-stage-preview[data-adjusting] .studio-preview-view[data-pv-preview] { min-height:clamp(126px,calc(100vh - 494px),248px); }
   .studio-preview-switches button { padding-inline:9px; }
-  .studio-stage-preview[data-adjusting] .studio-preview-controls button { padding-inline:8px; }
+  .studio-stage-preview[data-adjusting] .studio-preview-controls { gap:4px; }
+  .studio-stage-preview[data-adjusting] .studio-preview-controls button { padding-inline:6px; }
 }
 .studio-preview-view .folio-lines { font-family:var(--folio-family,var(--lyric-font-family,system-ui)); }
 .studio-preview-view .folio-row[data-role="current"] .folio-line { font-weight:var(--folio-weight,700); }

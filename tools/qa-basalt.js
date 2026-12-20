@@ -2,7 +2,7 @@
 
 const fs=require('node:fs'),path=require('node:path');
 
-module.exports=async ({evaluate:ev,call,assert,capture,wait,report,root})=>{
+module.exports=async ({evaluate:ev,call,assert,capture,wait,report,root,renderOnly=false})=>{
   const audit=report.basalt={};
   const until=async (condition,ms=8000)=>{
     for(const started=Date.now();Date.now()-started<ms;){
@@ -127,6 +127,10 @@ module.exports=async ({evaluate:ev,call,assert,capture,wait,report,root})=>{
     'A single retained context, bounded shaders and no extra animation loop after repeated switching');
   await ev('state.comfortMotion=false;syncComfortMotion();setQuality("auto",false);applyAmbientPreset("basalt_ember",{announce:false});');
   assert(await until('NextScenes.inspect().webgl&&!SceneTransitions.status().snapshot'),'Basalt resumes after cycling through the scene browser');
+  if(renderOnly){
+    report.boundaries.push('Rendering checks only. No foreground window, OS minimize or restore.');
+    return;
+  }
 
   audit.music=[];
   for(let i=0;i<musicPaths.length;i++){

@@ -18,7 +18,8 @@ const { createNeteaseProvider } = require('./netease');
 const { createQQProvider } = require('./qq');
 const { createKugouProvider } = require('./kugou');
 
-const PLATFORMS = ['netease', 'qq', 'kugou'];
+const Catalog = require('../../source-catalog');
+const PLATFORMS = Catalog.publicSearch;
 const SEARCH_TIMEOUT_MS = 10000;
 const NEGATIVE_LYRIC_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -133,6 +134,21 @@ function createMusicService(ctx) {
     const request = rawRequest && typeof rawRequest === 'object' ? rawRequest : { query: rawRequest, source: 'all' };
     const query = String(request.query || '').trim().slice(0, 200);
     const result = { netease: [], qq: [], kugou: [], errors: {}, diagnostics: {} };
+    if (Catalog.isAdapter(request.source) && ctx.catalog) {
+      const key=request.source;
+      result[key]=[];
+      try {
+        const found=await ctx.catalog.search(key,query,{signal,folder:request.folder});
+        result[key]=found.rows;
+        result.notice=found.notice||'';
+      } catch(error){
+        throwIfAborted(signal, '搜索已取消');
+        const failure=toMusicError(error, '音源暂时无法搜索').toJSON();
+        result.errors[key]=failure.error;
+        result.diagnostics[key]=failure;
+      }
+      return result;
+    }
     if (request.source === 'navidrome' && ctx.navidrome) {
       result.navidrome = [];
       if (!query) return result;
@@ -230,7 +246,7 @@ function createMusicService(ctx) {
     const operationId = String(options.operationId || '');
     const platform = payload?.platform;
     const id = String(payload?.id || '');
-    const privateSource = platform === 'navidrome' ? ctx.navidrome : null;
+    const privateSource = platform === 'navidrome' ? ctx.navidrome : Catalog.isAdapter(platform) ? ctx.catalog : null;
     if ((!privateSource && !PLATFORMS.includes(platform)) || !id) {
       return { error: '未知平台或缺少歌曲 ID', code: ERROR_CODES.INVALID_INPUT, retryable: false };
     }
@@ -300,6 +316,7 @@ function createMusicService(ctx) {
     throwIfAborted(signal, '歌词获取已取消');
     const platform = payload?.platform;
     const id = String(payload?.id || '');
+    if (Catalog.isAdapter(platform) && ctx.catalog && id) return ctx.catalog.lyric(payload);
     if (platform === 'navidrome' && ctx.navidrome && id) {
       try {
         const result = await ctx.navidrome.lyric(payload, { signal });
@@ -347,6 +364,11 @@ function createMusicService(ctx) {
 
   async function detail(payload) {
     try {
+      if(Array.isArray(payload?.ids)){
+        const ids=payload.ids;
+        if(ids.length>12||ids.some(id=>typeof id!=='string'||!/^\d{1,15}$/.test(id)))return {error:'歌曲 ID 无效'};
+        return await dedupe.run('album-covers:'+ids.join(','),()=>providers.netease.detail({ids}));
+      }
       return await dedupe.run(`detail:${payload?.id}`, () => providers.netease.detail(payload));
     } catch (error) {
       const wrapped = toMusicError(error, '封面信息获取失败');
@@ -360,6 +382,8 @@ function createMusicService(ctx) {
     const signal = options.signal;
     throwIfAborted(signal, '封面获取已取消');
     const url = String(rawUrl || '');
+    // catalog is an opaque local URL. Never copy private covers to the disk cache.
+    if (ctx.catalog?.canOpenCover(url)) return {url};
     const privateCover = ctx.navidrome?.canOpenCover(url);
     if (!privateCover && (!/^https:\/\//.test(url) || !allowedMediaHost(url))) return { error: '封面来源不受支持' };
     const key = coverStore.keyFor(url);

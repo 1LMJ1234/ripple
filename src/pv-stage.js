@@ -3,6 +3,7 @@
   'use strict';
   const E=typeof module!=='undefined'?require('./listening-engine'):root.ListeningEngine;
   const typography=typeof module!=='undefined'?require('./lyric-presentation'):root.LyricPresentation;
+  const focusOptics=typeof module!=='undefined'?require('./pv-focus'):root.PVFocus;
   const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(n)?n:a));
   const smooth=n=>{n=clamp(n);return n*n*(3-2*n);};
   const mix=(a,b,p)=>a+(b-a)*p;
@@ -535,14 +536,17 @@
     if(edges.length<=192)return edges;
     return Array.from({length:192},(_,i)=>edges[Math.floor(i*edges.length/192)]);
   }
-  function inkFlight(points,age,span,seed,count,rtl,sweepWidth,visit){
+  function inkFlight(points,age,span,seed,count,rtl,sweepWidth,visit,options={}){
     if(!points.length||age<0||age>span+.72)return 0;
+    const {sweep,after=-Infinity,budget=count}=options;
     let drawn=0;
-    for(let j=0;j<count;j++){
+    for(let j=0;j<count&&drawn<budget;j++){
       const id=seed+j*13.53,edge=points[Math.floor(hash(id+5)*points.length)];
       const u=sweepWidth?clamp(.5+(rtl?-1:1)*edge.x/sweepWidth):hash(id+1);
       const gather=j%4===3;
-      const birth=u*span,life=gather?.31:.47+hash(id+2)*.24;
+      const birth=sweep?.parts?E.sweepTimeForProgress(sweep,u)-sweep.startTime:u*span;
+      const life=gather?.31:.47+hash(id+2)*.24;
+      if(birth-(gather?life:0)<after)continue;
       const k=(age-birth)/life;
       if(gather?(k<=-1||k>=0):(k<=0||k>=1))continue;
       const angle=edge.angle+(hash(id+3)-.5)*1.16;
@@ -560,7 +564,13 @@
     }
     return drawn;
   }
-  const api={outlinePoints,inkFlight,compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,cueWash,createTrails,createAccents,cueAccent,dustFrame};
+  function inkTiming(g,c){
+    const start=c.timed||!g.readable?g.start:g.lineStart;
+    const span=c.timed?Math.max(.001,(g.end??start+.4)-start):clamp(c.duration*.56,.28,1.64);
+    const width=c.timed?focusOptics.halfWidth(g)*2/g.size:0;
+    return {start,span,width};
+  }
+  const api={outlinePoints,inkFlight,inkTiming,compose,lineFocus,camera,state,indexAt,presence,phraseParticles,safeShots,focusFrames,cueVoices,cueSlots,authoredTail,cueWash,createTrails,createAccents,cueAccent,dustFrame};
   if(typeof module!=='undefined'){module.exports=api;return;}
   function createRenderer({requestDraw,preview=false}){
     let canvas,ctx,stage,caption,transport,actions,measureCtx,bridge,bridgeFade,backing,backingKey='',active=false,fade=null,dirty=true,observer,painted=0,lastPaint=-Infinity,lastKey='',costMs=0,stats={},cacheLight=null;
@@ -577,6 +587,7 @@
       return weight+' '+size+'px '+lyricTypeface;
     }
     const maxTextureBytes=preview?3072000:24576000;
+    const optics=focusOptics.createPainter();
     const layouts=new Map(),sprites=new Map(),measurements=new Map();
     function measureInk(text,size,variant){
       let metric=measurements.get(text);
@@ -712,6 +723,7 @@
       ctx.globalAlpha=opacity;
     }
     function releaseLamps(){
+      optics.release();
       for(const texture of lampTextures??[])texture.width=texture.height=1;
       lampTextures=null;lampKey='';
     }
@@ -916,24 +928,25 @@
     }
     function paintInk(g,c,shot,size,opacity,p,tuning,variant,budget){
       if(budget<=0||g.secondary||(!c.timed&&!g.hero)||!/[\p{L}\p{N}]/u.test(g.text))return 0;
-      const start=c.timed||!g.readable?g.start:g.lineStart;
-      const span=c.timed?clamp((g.end??start+.4)-start,.13,3.6):clamp(c.duration*.56,.28,1.64);
+      const {start,span,width}=inkTiming(g,c);
       const age=p.time-start;
-      if(start<inkAfter||age<0||age>span+.72)return 0;
+      if((!g.sweep&&start<inkAfter)||start+span<inkAfter||age<0||age>span+.72)return 0;
       const points=contour(g,variant);
       const seed=c.index*91.1+g.pos*.87;
-      const count=Math.min(budget,Math.ceil((g.hero?96:34)*tuning.detail));
+      // Longer vowels need more candidate points, not more simultaneous dots.
+      // A fixed prefix keeps the same trajectories when another voice joins.
+      const density=c.timed?Math.max(g.hero?88:30,Math.min(240,span*70)):96;
+      const count=Math.min(320,Math.ceil(density*tuning.detail));
       const unit=1/shot.zoom;
-      const scale=clamp(size*shot.zoom/65,.95,1.52);
+      const scale=clamp(size*shot.zoom/65,preview?.50:.88,1.52);
       const strength=opacity*clamp(.91+tuning.energy*.22);
-      const sweepWidth=c.timed?(g.rx??g.advance*.54)*1.8/g.size:0;
       ctx.save();ctx.lineCap='round';ctx.shadowBlur=0;ctx.shadowColor='transparent';
       const matrix=ctx.getTransform(),area=viewport.area;
       const ratio=canvas.width/viewport.width;
       ctx.setTransform(ratio,0,0,ratio,0,0);
       ctx.beginPath();ctx.rect(area.x,area.y,area.width,area.height);ctx.clip();
       ctx.setTransform(matrix);
-      const drawn=inkFlight(points,age,span,seed,count,g.rtl,sweepWidth,(x,y,alpha,r,j,tx,ty)=>{
+      const drawn=inkFlight(points,age,span,seed,count,g.rtl,width,(x,y,alpha,r,j,tx,ty)=>{
         x*=size;y*=size;
         const radius=r*scale*unit,core=j%4===0;
         ctx.globalAlpha=alpha*strength;
@@ -953,7 +966,7 @@
         const halo=radius*(2.5+3*tuning.glow);
         ctx.globalAlpha=alpha*strength*.52*tuning.glow;
         ctx.drawImage(lampTextures[2],x-halo,y-halo,halo*2,halo*2);
-      });
+      },{sweep:g.sweep,after:inkAfter>start?inkAfter-start:-Infinity,budget});
       ctx.restore();
       return drawn;
     }
@@ -963,7 +976,7 @@
       ctx.font=fontCss(variant,g.size);ctx.direction=g.rtl?'rtl':'ltr';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillStyle=f.sync===0?base:hot;
       if(f.sync>0&&f.sync<1){
-        const half=Math.max(3,(g.rx??g.advance*.55)*.9),edge=g.rtl?-half:half;
+        const half=focusOptics.halfWidth(g),edge=g.rtl?-half:half;
         const sweep=ctx.createLinearGradient(-edge,0,edge,0);
         sweep.addColorStop(clamp(f.sync-.074),hot);
         sweep.addColorStop(clamp(f.sync-.022),p.light?hot:g.hero?'#ffe6b7':'#fff5e7');
@@ -989,7 +1002,7 @@
       const variant=['script','floating','scatter','flow','stanzas'].includes(p.variant)?p.variant:'script';
       const ratio=Math.min(w/1600,h/900),fitWidth=Math.max(1,Math.round(area.width/ratio)),fitHeight=Math.max(1,Math.round(area.height/ratio));
       const track=[p.track,p.generation].join('|');
-      const identity=[track,p.revision,variant,E.isInk(p.appearance)?p.appearance:'standard',fit,fit&&fitWidth,fit&&fitHeight,
+      const identity=[track,p.revision,variant,p.appearance,fit,fit&&fitWidth,fit&&fitHeight,
         fit&&duetColumns(area)].join('|');
       const font=p.fontFamily||editorialFont;
       const fontIdentity=font+'|'+LyricPresentation.fontVersion(font);
@@ -1021,11 +1034,12 @@
       const settledSeek=!p.ambientPreview&&(p.seeking||lockedCue===cueKey);
       const arrival=quiet||p.effectsOff||settledSeek?0:cueWash(p.lines,ambientTime);
       const tuning={level,glow,lamp:clamp(p.lamp??1,0,1.5),lampRest,arrival,detail:p.effectsOff?0:clamp((p.detail??1)*(p.density??1)*(1-lampRest*.35),0,2.4),
+        focus:quiet||p.effectsOff||p.ambientPreview?0:clamp(p.focus??1,0,1.5),
         hue:p.hue||0,depth:clamp(p.depth??.65),energy:quiet?0:clamp(p.energy),motion:quiet?0:clamp(p.strength,0,1.3)*level};
       if(quiet||!tuning.detail||burstAfter===Infinity||time<burstAfter)burstAfter=time;
       const key=[quiet&&!sweepLive?cueKey:time,!quiet&&p.ambientTime,w,h,area.x,area.y,area.width,area.height,p.light,p.reduced,p.strength,p.pace,
         p.appearance,p.fontScale,p.impact,handoff,p.section,rest,tuning.level,tuning.glow,tuning.lamp,lampRest,arrival,p.ambientPreview,
-        tuning.detail,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
+        tuning.detail,tuning.focus,tuning.hue,tuning.depth,tuning.energy,p.seek].join('|');
       if(!dirty&&!warmPending&&stats.key===key)return;
       if(!dirty&&!p.paused&&!p.interactive&&began-lastPaint<1000/Math.max(12,Math.min(60,p.fps||60))-.5)return;
       const d=Math.min(1.5,Math.sqrt(1600000/(w*h))),cw=Math.round(w*d),ch=Math.round(h*d);
@@ -1051,6 +1065,7 @@
             height:duet?Math.max(1,Math.round(rect.height/ratio)):fitHeight,measure,horizontal:duet}:null;
           const composition=compose(lines[i],lines[nextCue(lines,i)],i,variant,p.appearance,layout);
           composition.accent=cueAccent(composition,lanes.has(i));
+          composition.lights=focusOptics.plan(composition);
           layouts.set(i,composition);
         }
         return layouts.get(i);
@@ -1092,6 +1107,17 @@
         return {x,y,width:Math.max(box.x+box.width,rect.x+rect.width)-x,height:Math.max(box.y+box.height,rect.y+rect.height)-y};
       },null);
       const atmosphere=backdrop(w,h,{...p,time:ambientTime,variant},tuning,area,protectedRects,safe);
+      const spotlights=[];
+      if(tuning.focus&&tuning.lamp&&glow&&rest<1){
+        for(const i of voices){
+          const shot=fit?shots.find(s=>s.index===i):fallback;
+          const spot=focusOptics.locate(get(i).lights,time,shot);
+          if(!spot)continue;
+          spot.weight*=1-rest;
+          const brightness=optics.paint(ctx,spot,area,p.light,tuning,lampTextures[0],voices.length>1);
+          if(brightness)spotlights.push({...spot,index:i,brightness});
+        }
+      }
       let focusLight=0;
       for(const shot of activeShots){
         const alpha=shot.light*tuning.lamp*glow*(1-rest)*(p.light?.16:.30);
@@ -1110,6 +1136,7 @@
       }
       inkKey=effectKey;inkClock=time;maskReads=0;
       let inkParticles=0;
+      const inkByVoice=[];
       const event=sampleTrails({time,index:cueIndex,lines:p.lines,identity:effectKey,
         paused:p.paused,quiet,seeking:p.seeking,detail:tuning.detail,energy:tuning.energy});
       const trails=paintTrails(event,time,area,ink,p.light,tuning.hue,glow);
@@ -1127,6 +1154,9 @@
       const paintList=shots??Array.from({length:last-first+1},(_,i)=>({...fallback,index:first+i}));
       for(const shot of paintList){
         const i=shot.index;
+        const emits=inkOn&&voices.includes(i);
+        const voiceBudget=emits?Math.floor(112/voices.length):0;
+        let voiceInk=0;
         ctx.save();
         ctx.translate(shot.x,shot.y);ctx.scale(shot.zoom,shot.zoom);ctx.rotate(shot.angle);ctx.translate(-shot.worldX,-shot.worldY);
         keep.add(i);const c=get(i),weight=shots?{active:shot.alpha,before:0,after:0}:presence(i,pose),ghost=1-weight.active;
@@ -1173,13 +1203,14 @@
             if(!liveText&&weight.active>.25)warmPending=true;
             ctx.font=fontCss(variant,size);ctx.direction=g.rtl?'rtl':'ltr';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=p.light?'#29312d':kind==='hero'?'#f5effa':variant==='script'?'#f2d35b':'#f5effa';ctx.fillText(g.text,0,0);
           }
-          if(inkOn&&voices.includes(i)&&weight.active>.08){
+          if(voiceInk<voiceBudget&&weight.active>.08){
             // The mask and text share this exact local transform, including rise and tilt.
-            inkParticles+=paintInk(g,c,shot,g.readable?g.size:size,opacity,p,tuning,variant,112-inkParticles);
+            voiceInk+=paintInk(g,c,shot,g.readable?g.size:size,opacity,p,tuning,variant,voiceBudget-voiceInk);
           }
           ctx.restore();visible++;if(g.hero)hero++;
           if(i===index&&time>=g.start)tracked={x:sx,y:sy,size:screenSize};
         }
+        if(emits){inkParticles+=voiceInk;inkByVoice.push({index:i,count:voiceInk});}
         ctx.restore();
       }
       keep.add(index);keep.add(pose.from);keep.add(pose.to);
@@ -1187,7 +1218,7 @@
       // Warm the next jacket of text within the same shared frame, never another RAF.
       if(!quiet&&!p.paused&&sprites.size<60)for(const g of get(Math.min(lines.length-1,nextCue(lines,index))).glyphs){if(rasterizedFrame>=2)break;if(!g.readable&&!g.space&&!g.joined&&!sprites.has(g.text))sprite(g.text,p.light,variant);}
       dirty=false;lastPaint=began;painted++;costMs=performance.now()-began;
-      stats={key,variant,appearance:p.appearance,font,section:p.section,rest,inkParticles,maskReads,particles:particles+glints+inkParticles,dust:atmosphere.dust,
+      stats={key,variant,appearance:p.appearance,font,section:p.section,rest,inkParticles,inkByVoice,spotlights,maskReads,particles:particles+glints+inkParticles,dust:atmosphere.dust,
         dustLayers:atmosphere.layers,keyAlpha:atmosphere.keyAlpha,focusLight,handoff,trails,glints,accentVoice:glints?accentEvent.index:null,
         tuning,wordProgress,voiceProgress,voices,rows:current.rowCount??current.guides?.length,index:pose.index,pose,visible,hero,tracked,
         layouts:layouts.size,timed:current.timed,width:cw,height:ch,light:p.light,fit,area:fit?area:null,shots};

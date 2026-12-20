@@ -7,19 +7,7 @@ window.BookStage = (() => {
   let currentInk, inkTransitions = [];
   let preparedSpread, preparation;
   const cameraAxes = ['x','y','zoom','inkX','inkY','lightRadiusX','lightRadiusY'];
-  const printNotes = [
-    '窗外的光在慢慢移动。翻过这一页，远处的街道只剩下风声。偶尔有人经过，脚步过后，又能听见屋里轻轻的回响。',
-    '天色将暗未暗的时候，桌沿还留着一线光。纸张有一点粗糙，指尖挪过去，像摸到了那些写在字和字之间的停顿。',
-    '过了桥便是一片空地。雨后的石阶透着青色，屋檐仍在滴水。她合上书，在下一声钟响前望了一会儿远处。',
-    '风把窗帘推开一条缝，庭院露出一角。灯亮起来以后，玻璃里映出桌子和书，也映出被轻轻折过的那一页。',
-    '她把灯芯调低一些。楼下有人搬开木椅，随后是一阵窸窣的响动。等街上的窗户依次熄灭，檐角还有一颗水珠，托着最后一小团亮光。',
-    '走廊那端的门没有关严。风拂过杯底，灯火便向书脊偏了一点。她伸手扶住书页，听见阁楼的钟响了两次，便沿着方才停下的地方继续读。',
-    '沿河的铺面陆续打烊。最后收起招牌的是卖花人，他把水洒在路面上，石板缝里很快蓄起一条细细的亮线。',
-    '信纸上没有日期。墨色已褪得很淡，只有落笔较重的几个字还看得分明。她把信翻过来，纸背留着许多小小的凹痕。',
-    '天一亮，街上又能听见推车的响声。窗子打开时，晨风把桌上的收据吹散了一地。她捡起最后一张，才发现那是昨天没读完的一页。',
-    '船靠岸时比想象中安静。系缆的人把绳索抛上石阶，等它在栏杆上绕了两圈，才回头叫睡着的同伴起来。',
-    '楼梯尽头有一扇窄窄的窗。太阳移到正上方，光线才会落到那块磨平的木板上。书里夹着的叶子也恰好在这一刻露出了细细的叶脉。'
-  ];
+
   let host, pages = [], previous, layoutKey, turn, animateInk = false, resizeObserver;
 
   function element(tag, className, text) {
@@ -59,15 +47,28 @@ window.BookStage = (() => {
     const {lines, track, style, translation, empty} = frame;
     const page = element('article', 'book-leaf book-' + side);
     const newspaper = style === 'lyric_paper';
+    if (!newspaper) {
+      // A page block has its own silhouette on both sides of the spine.
+      // Keep it out of the grid so it never changes the lyric measurement.
+      const block = element('div','book-stock');
+      block.setAttribute('aria-hidden','true');
+      for (let layer = 8; layer > 0; layer--) {
+        const edge = element('i','book-quire');
+        edge.style.setProperty('--layer', layer);
+        block.append(edge);
+      }
+      page.append(block);
+    }
     const heading = element('header', 'book-running', side === 'left' ? track?.title : track?.artist);
     const lineCount = newspaper ? newsLinesPerColumn : linesPerPage;
     const numberOnPaper = number / lineCount;
     const copy = element('div', 'book-copy');
     const entries = [];
     const pageLines = lines.slice(number, number + lineCount);
-    if (!newspaper && pageLines.length) copy.append(printNote(numberOnPaper,'book-prose'));
+
     for (const [offset, line] of pageLines.entries()) {
       const row = element('div','book-text-row');
+      if(/^(?:词|曲|作词|作曲|编曲|制作人|混音|演唱|作詞|作曲者|歌词|歌手|录音|Lyrics|Music|Composed|Arranged)\s*[:：]/i.test(line.text))row.classList.add('book-credit');
       const body = element('div','book-ink-body');
       const verse = element(newspaper?'p':'span','book-verse',line.text);
       verse.dir = 'auto';
@@ -93,23 +94,17 @@ window.BookStage = (() => {
       sheet.append(body,finish);
       row.append(sheet);
       copy.append(row);
-      entries.push({row,verse,caption,finish,sweep,spans,index:number+offset,amount:0});
+      entries.push({row,verse,caption,finish,sweep,spans,at:line.t,index:number+offset,amount:0});
     }
     if (!lines.length && side === 'left') copy.append(element('p','book-verse',empty));
-    const tail = entries.length ? element('div','book-prose-tail') : null;
-    if (tail) {
-      for (let n=1;n<printNotes.length;n++) tail.append(printNote(numberOnPaper+n,'book-prose'));
-      copy.append(tail);
+    if (!newspaper) {
+      const folio=element('span','book-folio-number',String(numberOnPaper+1));
+      folio.setAttribute('aria-hidden','true');
+      page.append(folio);
     }
     if (newspaper) page.append(copy);
     else page.append(heading, copy);
-    return {page, copy, entries, tail};
-  }
-
-  function printNote(number, className = ''){
-    const note = element('p','book-print-note '+className,printNotes[number % printNotes.length]);
-    note.setAttribute('aria-hidden','true');
-    return note;
+    return {page,copy,entries};
   }
 
   function composeSpread(style, track, first) {
@@ -125,6 +120,7 @@ window.BookStage = (() => {
     if (track?.title) title.title = track.title;
     masthead.append(title);
     const lead = element('section','book-news-lead');
+    lead.append(element('span','book-imprint','旋律日报'));
     if (track?.artist) {
       const credit = element('p','book-news-artist',track.artist);
       credit.dir = 'auto';
@@ -144,20 +140,16 @@ window.BookStage = (() => {
       figure.append(image);
       pages[0].page.prepend(figure);
     }
+    for(const leaf of pages){
+      if(!leaf.entries.length)continue;
+      const secs=Math.max(0,Math.floor(leaf.entries[0].at||0));
+      const mark=element('div','book-news-time',String(Math.floor(secs/60)).padStart(2,'0')+' · '+String(secs%60).padStart(2,'0'));
+      mark.setAttribute('aria-hidden','true');
+      leaf.page.prepend(mark);
+    }
     const columns = element('div','book-news-columns');
     columns.append(...leaves);
     host.replaceChildren(masthead,lead,columns);
-  }
-
-  function fitPrintTails(leaves, vertical) {
-    leaves = leaves.filter(leaf=>leaf.tail);
-    for (const leaf of leaves) leaf.tail.style.maxBlockSize = '';
-    const limits = leaves.map(({tail,copy}) => {
-      const lineHeight = parseFloat(getComputedStyle(tail.firstElementChild).lineHeight);
-      const available = vertical ? tail.offsetLeft : copy.clientHeight-tail.offsetTop;
-      return Math.max(0,Math.floor(available/lineHeight))*lineHeight;
-    });
-    leaves.forEach(({tail},index) => { tail.style.maxBlockSize = limits[index]+'px'; });
   }
 
   function revealRow(leaf) {
@@ -241,19 +233,15 @@ window.BookStage = (() => {
     const inkY = ((ink.top+ink.bottom)/2-place.top)/worldScaleY;
     const clusterX = ((left+right)/2-place.left)/worldScaleX;
     const clusterY = ((top+bottom)/2-place.top)/worldScaleY;
-    const copy = leaf.copy.getBoundingClientRect();
-    const closeUp = host.dataset.print === 'lyric_paper' ? 2.25 : 2.15;
-    const zoom = Math.max(1,Math.min(closeUp,
-      view.clientWidth*.78*worldScaleX/Math.max(1,right-left),
-      view.clientHeight*.63*worldScaleY/Math.max(1,bottom-top)));
-    const vertical = host.dataset.orientation === 'vertical';
-    // Keep the reading axis steady even when adjacent lines have different widths.
-    const columnX = (copy.left+copy.width*.47-place.left)/worldScaleX;
-    const columnY = (copy.top+copy.height*.44-place.top)/worldScaleY;
-    const slackX = Math.max(0,view.clientWidth*.42/zoom-(right-left)/(2*worldScaleX));
-    const slackY = Math.max(0,view.clientHeight*.33/zoom-(bottom-top)/(2*worldScaleY));
-    const x = vertical ? clusterX : clusterX + Math.max(-slackX,Math.min(slackX,columnX-clusterX));
-    const y = vertical ? clusterY + Math.max(-slackY,Math.min(slackY,columnY-clusterY)) : clusterY;
+    // Anchor the desk in the frame. A small pan identifies the page while
+    // the reading light follows the actual ink, including translated rows.
+    const cx=host.offsetLeft+host.offsetWidth/2,cy=host.offsetTop+host.offsetHeight/2;
+    const news=host.dataset.print==='lyric_paper';
+    const marginX=Math.max(0,host.offsetLeft-24);
+    const zoom=1+Math.min(news?.036:.048,marginX/Math.max(1,host.offsetWidth));
+    const panX=Math.min(38,marginX*.33),panY=Math.min(10,host.offsetHeight*.019);
+    const x=cx+(viewportWidth*.5-cx)/zoom+Math.max(-panX,Math.min(panX,(clusterX-cx)*.128));
+    const y=cy+(viewportHeight*.46-cy)/zoom+Math.max(-panY,Math.min(panY,(clusterY-cy)*.055));
     const target = {x,y,inkX,inkY,zoom,leaf:pages.indexOf(leaf),
       lightRadiusX:Math.max(56,ink.width/(2*worldScaleX)+40),
       lightRadiusY:Math.max(40,ink.height/(2*worldScaleY)+32)};
@@ -319,7 +307,7 @@ window.BookStage = (() => {
       const target = entry === next ? 1 : 0;
       entry.finish.classList.toggle('book-ink-moving',duration > 0);
       if (duration > 0) {
-        const rise = target && entry.amount === 0 ? 1.4 : (entry.rise || 0);
+        const rise = target && entry.amount === 0 ? .32 : (entry.rise || 0);
         inkTransitions.push({entry,target,from:entry.amount,rise,start:time,duration:target ? duration : duration*.78});
       }
       else paintInk(entry,target);
@@ -364,7 +352,6 @@ window.BookStage = (() => {
 
   function fitPages() {
     if (pages[0]?.entries) {
-      fitPrintTails(pages,host.dataset.orientation === 'vertical');
       const leaf = currentInk && pages.find(page=>page.entries.includes(currentInk));
       if (leaf) revealRow(leaf);
       return;
@@ -413,7 +400,6 @@ window.BookStage = (() => {
       const leaves = ['left','right'].map((side,index) => makePrintPage(side,first+(reverse ? 1-index : index)*linesPerPage,frame));
       preparedHost.append(...(reverse ? [...leaves].reverse() : leaves).map(leaf=>leaf.page));
       camera.append(preparedHost);
-      fitPrintTails(leaves,reverse);
       preparedSpread = {key,host:preparedHost,pages:leaves};
     },{timeout:450});
     preparation = {id,key};
@@ -446,16 +432,31 @@ window.BookStage = (() => {
     sheet.setAttribute('aria-hidden', 'true');
     sheet.dataset.reverse = String(reverse);
     sheet.inert = true;
-    const singleSheet = host.dataset.print === 'lyric_book';
-    const sliceCount = singleSheet ? 1 : 12;
+    const printed = host.dataset.print === 'lyric_book';
+    const sliceCount = printed ? 8 : 12;
     const width = host.clientWidth / 2;
-    const front = singleSheet ? source.page : copyTurnPage(source.page);
-    const back = singleSheet ? element('article',incomingPage.className) : copyTurnPage(incomingPage);
+    const front = copyTurnPage(source.page);
+    const back = copyTurnPage(incomingPage);
+    if (printed) {
+      // Only the top leaf moves. The signatures stay on the boards.
+      // Flatten the completed ink before copying strips of a typeset page.
+      for (const side of [front,back]) {
+        side.querySelector('.book-stock')?.replaceChildren();
+        for (const overlay of side.querySelectorAll('.book-ink-finish')) {
+          const line = overlay.previousElementSibling;
+          if (line && +overlay.style.opacity > .5) line.classList.add('book-turned-ink');
+          overlay.remove();
+        }
+        for (const wordRun of side.querySelectorAll('.book-verse:has(>span)')) {
+          wordRun.textContent = wordRun.textContent;
+        }
+      }
+    }
     const slices = Array.from({length:sliceCount}, (_, index) => {
       const node = element('div', 'book-slice');
       node.append(
-        makeFace(singleSheet ? front : front.cloneNode(true), reverse ? sliceCount - index - 1 : index, 'front'),
-        makeFace(singleSheet ? back : back.cloneNode(true), reverse ? index : sliceCount - index - 1, 'back')
+        makeFace(front.cloneNode(true), reverse ? sliceCount - index - 1 : index, 'front'),
+        makeFace(back.cloneNode(true), reverse ? index : sliceCount - index - 1, 'back')
       );
       return node;
     });
@@ -466,13 +467,17 @@ window.BookStage = (() => {
       if (scrollTop) copy.scrollTop = scrollTop;
       if (scrollLeft) copy.scrollLeft = scrollLeft;
     }
-    return {sheet, oldLeft, slices, duration, start, reverse, width, singleSheet, progress:-1};
+    return {sheet, oldLeft, slices, duration, start, reverse, width, printed, progress:-1};
   }
 
   function finishTurn() {
     turn?.sheet.remove();
     turn?.oldLeft.remove();
-    if (turn) host.classList.remove('book-turning');
+    if (turn) {
+      host.classList.remove('book-turning');
+      host.style.removeProperty('--turn-shadow');
+      host.style.removeProperty('--shadow-x');
+    }
     turn = null;
   }
 
@@ -484,28 +489,34 @@ window.BookStage = (() => {
     }
     if (turn.progress === progress) return;
     turn.progress = progress;
-    if (turn.singleSheet) turn.slices[0].lastElementChild.style.opacity = String(1-Math.max(0,(progress-.63)/.37)**2);
     const count = turn.slices.length;
     const width = turn.width / count;
     // Distances along the sheet stay constant while the strip tangents bend.
     const sweep = progress * progress * (3 - 2 * progress);
-    const curvature = Math.sin(Math.PI * progress) * .8;
+    // Tangents approach zero slope at both ends of the turn. The tip
+    // stays above the boards even when a short cue starts a fast turn.
+    const arch = Math.sin(Math.PI * sweep);
+    const curvature = arch * (turn.printed ? 1.24 : .8);
     let x = 0, z = 0;
     const direction = turn.reverse ? -1 : 1;
+    const shade = u => Math.sin(Math.PI * sweep + (u - .46) * curvature) * (.25 - u * .12);
+    let edgeShade = shade(0).toFixed(3);
     for (const [index, slice] of turn.slices.entries()) {
       const alongPage = (index + .5) / count;
-      const angle = Math.PI * sweep + (alongPage - .36) * curvature;
+      const angle = Math.PI * sweep + (alongPage - .46) * curvature;
       slice.style.transform = `translate3d(${x*direction}px,0,${z + .8}px) rotateY(${-angle*direction}rad)`;
-      slice.style.setProperty('--paper-shade', Math.max(0, Math.sin(angle) * (.18 - alongPage * .09)).toFixed(3));
+      // Match the light exactly at the shared edge of adjacent strips.
+      slice.style.setProperty('--shade-in', edgeShade);
+      edgeShade = shade((index + 1) / count).toFixed(3);
+      slice.style.setProperty('--shade-out', edgeShade);
       x += width * Math.cos(angle);
       z += width * Math.sin(angle);
     }
-    const shadow = (Math.sin(Math.PI * progress)*.69).toFixed(3);
-    if (turn.singleSheet) turn.oldLeft.style.setProperty('--turn-shadow',shadow);
-    else {
-      host.style.setProperty('--turn-shadow',shadow);
-      host.style.setProperty('--shadow-x',(turn.reverse ? 23+sweep*52 : 77-sweep*52)+'%');
-    }
+    host.style.setProperty('--turn-shadow',arch.toFixed(3));
+    // The pool of shadow follows the projected tip, including the depth
+    // displacement from the lamp above the left corner of the book.
+    const projected = (x * direction + z * .26) / Math.max(1,turn.width);
+    host.style.setProperty('--shadow-x',(50 + 42 * projected).toFixed(1)+'%');
   }
 
   function hide() {

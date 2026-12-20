@@ -72,7 +72,8 @@ function createRemoteControlServer({ configPath, pagePath, onCommand }) {
     server=candidate;
     starting=new Promise((resolve) => {
       candidate.once('error', () => { if(server===candidate){server=null;enabled=false;port=0;}resolve(false); });
-      candidate.listen(crypto.randomInt(40000,58000), '0.0.0.0', () => {
+      // Let the OS reserve a free port atomically, including on rapid restarts.
+      candidate.listen(0, '0.0.0.0', () => {
         if(ticket!==generation){candidate.close();resolve(false);return;}
         port=candidate.address().port;enabled=true;saveConfig();resolve(true);
       });

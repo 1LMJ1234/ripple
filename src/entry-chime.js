@@ -2,12 +2,14 @@
 (() => {
   'use strict';
   let voice=null,started=0,played=false;
+  const changed=()=>window.dispatchEvent(new Event('ripple:chime'));
   function stop(){
     if(!voice)return;
     const {context,bus,deadline}=voice;
     voice=null;clearTimeout(deadline);
     bus.gain.setTargetAtTime(0,context.currentTime,.009);
     setTimeout(()=>context.close().catch(()=>{}),55);
+    changed();
   }
   function sync(){
     if(!voice)return;
@@ -46,15 +48,17 @@
       bus.connect(context.destination);
       const begin=()=>{
         if(voice?.context!==context)return;
-        if(document.hidden||state.muted||!audio.paused)return stop();
+        if(document.hidden||state.muted||state.volume<=0||!audio.paused)return stop();
         score(context,bus);started++;
       };
       if(context.state==='running')begin();
       else context.resume().then(begin).catch(()=>{if(voice?.context===context)stop();});
+      if(voice)changed();
     }catch{
       if(voice)stop();
       else context?.close().catch(()=>{});
     }
+    return voice?.context===context&&!!voice;
   }
   document.addEventListener('play',sync,true);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});

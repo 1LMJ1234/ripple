@@ -3,6 +3,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const THREE=require('three');
 const {exchangePose,viewPosition,discRect,flatPose,morphLayers,morphCamera,morphDuration,LAYOUT,MORPH}=require('../../../turntable-3d');
 const Model=require('../../../turntable-3d-model');
+const {measureDeck}=require('../../../turntable-3d');
+const low=measureDeck({bass:.65,bands:[1]}),high=measureDeck({air:.88});
+assert(low.warm>0&&!low.cool&&low.bands[0]>low.bands[11]);
+assert(high.cool>0&&!high.warm&&high.bands[9]>high.bands[1]);
+assert.deepEqual(measureDeck({bass:1,voice:1,air:1,hit:1,bands:[1]},0),measureDeck());
+const loud=measureDeck({bass:2,energy:9,hit:Infinity,air:-1,voice:NaN,bands:[Infinity,NaN,9]},1.5);
+assert.equal(loud.bands.length,12);
+assert([loud.warm,loud.cool,...loud.bands].every(v=>Number.isFinite(v)&&v>=0&&v<=1));
 for(const phase of ['ready','lifting','removing','inserting','settling'])for(const age of [0,12,70,140,220,310,600]){
  const pose=exchangePose(phase,age,true);assert(Object.values(pose).every(Number.isFinite));assert(pose.lift>=0&&pose.lift<=1);assert(Math.abs(pose.x)<=.55&&pose.y>=0&&pose.y<=.13);
  assert.deepEqual(pose,exchangePose(phase,age,true),'Absolute phase age makes interruption and seek repeatable');

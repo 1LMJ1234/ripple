@@ -3,6 +3,9 @@
   'use strict';
 
   const modes = {
+    folio_contact: { before: 1, after: 1, motion: 'words', label:'唱片侧写' },
+    folio_arcade: { before: 0, after: 1, motion: 'words', label:'弦上诗笺' },
+    folio_cut: { before: 0, after: 0, motion: 'phrase', label:'对白分镜' },
     folio_still: { before: 0, after: 2, motion: 'normal', label: '静读' },
     folio_glow: { before: 0, after: 2, motion: 'words', label: '流光唱词' },
     folio_steps: { before: 1, after: 2, motion: 'phrase', label: '分栏云阶' },
@@ -223,6 +226,62 @@
       }
     }
 
+    // Use a phrase's measured interval; only timed words decide syllable
+    // progress. A seek evaluates the same geometry directly, with no timer.
+    function tracePhrase(body,style,line,next,time,quiet){
+      const end=line.words?.at(-1)?.endTime;
+      const length=Math.max(.12,(Number.isFinite(end)&&end>line.t?end:next?.t??line.t+5)-line.t);
+      const p=quiet?1:clamp((time-line.t)/length,0,1);
+      const score=quiet?null:root.ScenePulse?.material?.();
+      const swell=score?.crest||0, grain=score?.groove?.high||0;
+      if(style==='folio_arcade'){
+        const paths=body.ornament;
+        for(let i=0;i<paths.length;i++){
+          const value=clamp((p*1.43-.088*i)*1.22,0,1);
+          paths[i].style.strokeDashoffset=String(1-value*value*(3-2*value));
+        }
+        body.ornamentLayer.style.transform='scaleY('+(.65+.38*swell+.15*grain).toFixed(3)+')';
+      }else if(style==='folio_contact'){
+        body.style.setProperty('--print-scale',(1+.052*swell+.029*p).toFixed(3));
+      }else{
+        body.style.setProperty('--cut-in',(quiet?1:clamp((time-line.t)/Math.min(.52,length*.42),0,1)).toFixed(3));
+        body.style.setProperty('--line-travel',p.toFixed(3));
+      }
+    }
+    function setEdition(body,style,artwork,index){
+      const doc=body.ownerDocument;
+      if(style==='folio_contact'){
+        const cover=doc.createElement('figure');
+        cover.className='folio-sleeve';
+        cover.setAttribute('aria-hidden','true');
+        if(artwork){
+          const photo=doc.createElement('img');
+          photo.alt='';photo.decoding='async';photo.addEventListener('error',()=>photo.remove(),{once:true});
+          photo.src=artwork;cover.append(photo);
+        }
+        body.prepend(cover);
+      }else if(style==='folio_arcade'){
+        const svg=tag=>doc.createElementNS('http://www.w3.org/2000/svg',tag);
+        const filigree=svg('svg');
+        filigree.setAttribute('viewBox','0 0 840 122');
+        filigree.setAttribute('preserveAspectRatio','none');
+        filigree.setAttribute('aria-hidden','true');
+        filigree.classList.add('folio-flourish');
+        body.ornamentLayer=filigree;
+        body.ornament=Array.from({length:7},(_,k)=>{
+          const path=svg('path'),lift=(index%3)*14;
+          path.setAttribute('d',`M0 101 C170 ${100-9*k} 212 ${lift+6*k} 350 ${69-6*k} S610 ${101-19*k} 840 43`);
+          path.setAttribute('pathLength','1');
+          path.style.strokeDasharray='1 1';
+          path.style.opacity=String(.86-.096*k);
+          filigree.append(path);return path;
+        });
+        body.append(filigree);
+      }else if(style==='folio_cut'){
+        body.dataset.angle=['near','wide','close'][Math.max(0,index)%3];
+      }
+    }
+
     function render(stage, config, decorate) {
       const { id, index, lines, revision, track, time, size, translation, companions='translation', emptyText, entrance, quiet, seeking, seek, paint, artwork, family, weight } = config;
       if (!host) {
@@ -240,11 +299,12 @@
       const mode = modes[id];
       const engine = root.ListeningEngine;
       const framed = id === 'folio_frames';
+      const edition=id==='folio_arcade'||id==='folio_contact'||id==='folio_cut';
       const ensemble = id === 'folio_ensemble';
       const singers = ensemble ? engine.vocalIndices(lines,index,time) : [];
       if (framed && (previousLines!==lines || previousFrame?.revision!==revision || previousFrame?.id!==id)) chapterMap = chapters(lines);
       const chapter = framed ? chapterMap[index] : null;
-      const rest = framed ? restLabels[config.section] || '' : '';
+      const rest = framed||edition ? restLabels[config.section] || '' : '';
       const stamp = [id, index, singers.join(','), revision, track?.id, translation, companions, size, emptyText, artwork, family, weight, rest].join('|');
       const delta = time - previousFrame?.time;
       const canTransition = !rest && !quiet && !seeking && previousLines === lines && previousFrame?.id === id
@@ -384,6 +444,10 @@
           prelude.textContent = rest || (lines.length ? '前奏' : emptyText);
           (framed ? feature : body).replaceChildren(prelude);
         }
+        if(edition){
+          title.textContent=[track?.title,track?.artist].filter(Boolean).join('　·　');
+          setEdition(body,id,artwork,index);
+        }
         host.replaceChildren(heading, body);
         if (active) {
           const row = active.parentElement.getBoundingClientRect();
@@ -425,7 +489,8 @@
           : chapter?.opening ? Math.sin(Math.PI*clamp((time-lines[index].t)/.85,0,1)) : 0;
         activeBody.style.setProperty('--folio-shot-light',strength.toFixed(3));
       }
-      if (active && id !== 'folio_still') {
+      if(edition&&active&&!rest)tracePhrase(activeBody,id,lines[index],lines[index+1],time,quiet);
+      if (active && !rest && id !== 'folio_still') {
         const line = lines[index];
         const composed = id === 'folio_loop' || id === 'folio_scatter';
         const kind = entrance || mode.motion;

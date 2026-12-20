@@ -137,6 +137,7 @@
     } else if (privateBlockedSnapshot) state.radioBlocked = privateBlockedSnapshot;
     privateListening = enabled; heard = 0; sessionHeard = 0; completed = false; mediaPosition = audio.currentTime || 0;
     if(enabled)cancelStreamPreflight();
+    if(state.activeView==='online')window.DailyPicks?.refresh(true);
     localStorage.setItem(PRIVATE_KEY, enabled ? '1' : '0');
     state.preferenceTrackId = track()?.id || '';
     state.radioToken += 1;
@@ -353,9 +354,45 @@
     $('#trackAtmosphereBind').disabled = !track();
     $('#trackAtmosphereValue').textContent = selectedId ? '已有单曲绑定' : '未绑定';
   }
+  function setupPainting() {
+    const control = $('#cpuPainting'), status = $('#cpuPaintingStatus');
+    const bridge = root.ripple;
+    if (!control || !bridge?.interfaceRendering) {
+      if (control) control.closest('.raster-preference').hidden = true;
+      return;
+    }
+    let current, busy = false;
+    async function update(save) {
+      if (busy) return;
+      busy = true;
+      control.setAttribute('aria-busy','true');
+      try {
+        const info = save ? await bridge.interfaceRenderingSave(!current.cpuPainting) : await bridge.interfaceRendering();
+        if (!info || typeof info.cpuPainting !== 'boolean') throw new Error('No rendering preference');
+        current = info;
+        control.disabled = false;
+        control.setAttribute('aria-checked',String(info.cpuPainting));
+        const gpu = info.rasterization.startsWith('enabled');
+        const active = info.rasterization ? (gpu ? '当前由 GPU 绘制' : '当前由 CPU 绘制') : '正在检测绘制方式';
+        const next = info.cpuPainting ? '由 CPU 分担' : '恢复自动选择';
+        const note = info.external ? '本次启动参数优先' : info.cpuPainting !== info.startup ?
+          '完全退出后再打开，'+next : '更改后下次启动生效';
+        status.textContent = active+' · '+note;
+      } catch {
+        status.textContent = save ? '未能保存，已保留之前的选择。请重试。' : '未能读取本机设置，重新展开可重试。';
+      } finally {
+        control.removeAttribute('aria-busy');
+        busy = false;
+      }
+    }
+    control.addEventListener('click', () => update(true));
+    performanceDetails.addEventListener('toggle', () => { if (performanceDetails.open) void update(false); });
+    if (performanceDetails.open) void update(false);
+  }
   function init() {
     if (ready) return; ready = true;
     performanceDetails = $('#advancedPerformance');
+    setupPainting();
     performanceCard = performanceDetails.closest('.performance-card');
     settingsPanel = $('#effectPanel');
     $('#privateListening').addEventListener('change', event => setPrivate(event.target.checked));

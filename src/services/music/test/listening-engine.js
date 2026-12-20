@@ -102,6 +102,14 @@ assert.equal(E.stageCamera(lyrics,4,900,420,'kinetic',.65,true).scale,1);
 assert.deepEqual(E.semanticFocus([{startTime:0,x:-20,y:0},{startTime:1,x:20,y:8}],.5),{x:0,y:4});
 assert.deepEqual(E.semanticFocus([],10),{x:0,y:0});
 assert(E.posterLift({width:320,height:320},{width:820,height:360})<=1.02);
+for(const height of [200,222,346,590])for(const x of [-175,12,290,575])for(const y of [-170,14,height-6]){
+  const size=Math.min(250,height-24),camera={x:3,y:3};
+  const p=E.fitPoster({width:size,height:size,x,y},{width:620,height},camera);
+  const inset=(p.scale-1)*size/2;
+  assert(x+camera.x+p.x-inset>=5&&x+camera.x+p.x+inset+size<=615);
+  assert(y+camera.y+p.y-inset>=5&&y+camera.y+p.y+inset+size<=height-5);
+}
+console.log('[PASS] Raised sleeves retain their title and controls at all four edges of a short viewport');
 console.log('[PASS] Continuous lyric-camera boundaries, rapid line timing, deterministic seeking, real-word focus and viewport-safe poster lift');
 for(const style of ['panorama','constellation'])for(const pace of [.35,.65,1.1]){
   for(let i=1;i<lyrics.length-1;i++){

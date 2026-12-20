@@ -40,10 +40,24 @@ module.exports = async ({ evaluate, call, assert, capture, wait, report, seek })
     await pointer('mouseReleased', hit.mid);
   }
   assert(await until('!SurfaceSystem.inspect().pressed && !audio.paused'), 'releasing the key commits actual playback once');
+  assert(await evaluate("ParticleMotes.inspect().reactions.includes('play')"),'the initial click opens the play arc');
   await pointer('mousePressed', hit.mid, 1);
   await pointer('mouseMoved', hit.outside, 1);
   await pointer('mouseReleased', hit.outside);
   assert(await until('!SurfaceSystem.inspect().pressed && !audio.paused'), 'dragging outside cancels the press without sending a playback action');
+  await wait(95);
+  await pointer('mouseMoved',hit.points[0]);
+  await pointer('mousePressed',hit.points[0],1);
+  await pointer('mouseReleased',hit.points[0]);
+  assert(await until("audio.paused&&ParticleMotes.inspect().reactions.includes('pause')"),'an off-center pause click closes the twin light bars');
+  await capture('01b-pause');
+  const like=await evaluate(`(()=>{const b=$('#likeButton'),r=b.getBoundingClientRect();return {x:r.x+r.width*.56,y:r.y+r.height*.54};})()`);
+  for(const wanted of ['like','unlike']){
+    await pointer('mouseMoved',like);await pointer('mousePressed',like,1);await pointer('mouseReleased',like);
+    assert(await until(`$('#likeButton').getAttribute('aria-pressed')==='${wanted==='like'}'&&ParticleMotes.inspect().reactions.at(-1)==='${wanted}'`),
+      wanted+' has its own response and updates the real favorite state');
+    await capture('01c-'+wanted);
+  }
 
   await evaluate(`setPlaybackIntent(false);audio.pause();ListeningStudio.set('lyricHandoff','glide');
     setLyrics([{t:0,text:'风把一盏灯留在窗边',trans:'A light stays in the window.'},

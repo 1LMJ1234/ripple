@@ -40,6 +40,7 @@
     out float vZone;
     out vec3 vBandWeights;
     out float vBandActivity;
+    out vec3 vContours;
     out float vDepthDelta;
 
     float hash21(vec2 p) {
@@ -263,7 +264,18 @@
         }
       }
 
-      float rawElevation = max(0.0, idleElevation + ambient + audioElevation + rippleElevation);
+      // A slow relief remains visible in a quiet passage. The moving contour
+      // follows a coherent band of cells, without changing their spectrum bin.
+      float raised = smoothstep(.21,.91,spiralWave)*(.7+.3*flow01);
+      float rim = exp(-abs(ringWave-.782)*11.);
+      // Anchor the polished contour to the relief. Only pointer input
+      // sends a wave across the disc.
+      float incoming = cos(16.5*normalizedRadius+macroNoise*.67);
+      float scan = smoothstep(.91,.999,incoming);
+      float rest = (.13+.87*uIdleWave)*globalFalloff*regionBed;
+      float relief = (raised*1.84+ringCrest*.41+scan*.23)*rest;
+      vContours = vec3(raised,rim,scan)*globalFalloff;
+      float rawElevation = max(0.0, idleElevation + relief + ambient + audioElevation + rippleElevation);
       // A soft knee keeps impact while guaranteeing that even stacked band and
       // ripple energy cannot produce an isolated skyscraper.
       float elevation = rawElevation <= 4.8
@@ -329,6 +341,7 @@
     in float vZone;
     in vec3 vBandWeights;
     in float vBandActivity;
+    in vec3 vContours;
     in float vDepthDelta;
     out vec4 outColor;
 
@@ -360,6 +373,10 @@
       glow = mix(glow, uPeakColor, peakBlend * 0.30 + vBandWeights.z * 0.055);
       glow = mix(glow, uRippleColor, vRipple * vRipple * 0.78);
       glow = mix(glow, vec3(0.93, 0.91, 1.0), vMeteorRipple * vMeteorRipple * 0.80);
+      vec3 traceColor = mix(uPeakColor, mix(zoneCore,uRippleColor,.69),.56);
+      float polish = .21*vContours.x + .39*vContours.y + .31*vContours.z;
+      polish *= (.63+.47*vBandActivity+.34*peakBlend)*distanceLight;
+      glow *= 1.15;
 
       vec3 normal = normalize(vNormal);
       vec3 keyDirection = normalize(vec3(-0.42, 0.84, 0.31));
@@ -390,6 +407,15 @@
         finalColor += mix(glow,zoneEdge,.30)*bevel*facingEdge*(0.22+topIntensity*.20);
         finalColor += mix(zoneEdge, vec3(0.90, 0.91, 1.0), vBandWeights.z)
           * innerFace * (0.018 + uSharpness * 0.025 + uBrilliance * 0.018);
+        finalColor += traceColor * polish * (.58 + bevel * .57);
+        float diamond = smoothstep(.948,.999,vRandom)*vContours.z;
+        // Split the top bevel into cool facets when a ridge carries
+        // several active frequency bands. Preserve the .64 terrain geometry.
+        float lamina=smoothstep(.24,.79,vBandActivity)*smoothstep(.06,.61,normElevation);
+        float facet=smoothstep(.53,.92,vRandom)*max(vContours.y,vContours.z);
+        finalColor += mix(uCoolEdge,uPeakColor,vBandWeights.z)*lamina*bevel*(.24+.56*facet);
+        finalColor += uPeakColor * diamond * (.19 + .35 * vBandActivity);
+        finalColor += traceColor * bevel * facingEdge * (.11 + .21 * topIntensity);
       } else {
         float distanceFromTop = 1.0 - vRelativeY;
         float sideGlow = (1.0 - smoothstep(0.0, 0.50 / mix(1.0, 2.8, uSharpness), distanceFromTop))
@@ -402,7 +428,13 @@
         float strata = 1.0 - smoothstep(0.0, strataAA, strataDistance);
         finalColor = mix(body, glow, sideGlow * 0.94);
         finalColor *= faceLight * baseOcclusion * (1.0 - strata * 0.045);
-        finalColor += bandTint * sideGlow * 0.045;
+        // Grazing highlights sit on individual ridges. Filtering the
+        // etched line keeps the distant steps from sparkling at subpixel size.
+        float ridge=abs(vRelativeY-.42-.41*vBandActivity-.081*vRandom);
+        float brush=1.-smoothstep(.0,.034+min(.15,fwidth(vRelativeY)),ridge);
+        finalColor += bandTint * (sideGlow*.134+brush*.19*baseOcclusion*vBandActivity);
+        float lip=1.-smoothstep(.017,.049+min(.25,fwidth(distanceFromTop)),distanceFromTop);
+        finalColor += traceColor*(lip*(.17+polish*.68)+(.05+.11*polish)*vRelativeY*vRelativeY);
         finalColor += zoneEdge * pow(max(dot(normal, normalize(vec3(-0.32,0.46,0.72))),0.0),18.0)
           * (0.018 + vBandActivity * 0.028) * distanceLight;
       }
@@ -413,7 +445,8 @@
       vec3 fogColor = mix(uBaseColor1, uBaseColor2, 0.40);
       float atmosphere = clamp(radialFog * 0.43 + depthSoftness * 0.19, 0.0, 0.60);
       finalColor = mix(finalColor, fogColor, atmosphere);
-      finalColor = pow(max(finalColor, vec3(0.0)), vec3(0.955));
+      finalColor = pow(max(finalColor, vec3(0.0)), vec3(0.917));
+      finalColor /= vec3(1.)+.33*max(vec3(.0),finalColor-.78);
       float silhouetteAA = max(fwidth(vDistance) * 1.7, 0.35);
       float alpha = 1.0 - smoothstep(63.0 - silhouetteAA, 82.0 + silhouetteAA, vDistance);
       if (alpha < 0.003) discard;
@@ -691,6 +724,19 @@
     pause() { this.suspend(); }
     resume() { this.suspend(); }
 
+    // Intersect the last displayed camera ray with the typical cap height.
+    // Including the projection offset keeps an orbit/zoom from moving a tap.
+    pointOnField(u,v) {
+      if (!this.ready || !this.camera || !Number.isFinite(u+v)) return null;
+      const {eye,view,projection}=this.camera;
+      const a=(2*u-1)/projection[0],b=(1-2*v+.078)/projection[5];
+      const ray=i=>view[i]*a+view[i+1]*b-view[i+2];
+      const distance=(eye[1]-2.2)/Math.max(.001,-ray(4));
+      const x=eye[0]+distance*ray(0),z=eye[2]+distance*ray(8);
+      const scale=72/Math.max(72,Math.hypot(x,z));
+      return {x:x*scale,z:z*scale};
+    }
+
     inspect() {
       return { ready: this.ready, time: this.motionTime, envelopes: [...this.bandEnvelopes],
         gridSize: this.cellGridSize, instances: this.instanceCount, buffers: this.buffers.length,
@@ -754,11 +800,12 @@
       // while the increased camera distance preserves its complete silhouette.
       const projection = perspective(58 * Math.PI / 180, this.canvas.width / this.canvas.height, .1, 500);
       const view = lookAt(eye, [0, 0, 0]);
+      this.camera={eye,view,projection};
       const inputTime = Number(params.time) || 0;
       const dt = this.lastTime === null ? 0 : Math.max(0, Math.min(.05, inputTime - this.lastTime));
       this.lastTime = inputTime;
       const reduced = !!(params.reduced || params.comfortMotion);
-      this.motionTime += dt * (reduced ? .2 : 1);
+      if (!params.paused && !reduced) this.motionTime += dt;
       const inputBands = params.bands || [];
       for (let i = 0; i < this.bandEnvelopes.length; i++) {
         const target = Math.max(0, Math.min(1, Number(inputBands[i]) || 0)) * (reduced ? .18 : 1);

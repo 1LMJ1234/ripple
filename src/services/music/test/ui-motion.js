@@ -20,6 +20,28 @@ animator.clear(); assert(a.canceled); assert.equal(animator.status().active, 0);
 for (let i = 0; i < 100; i++) animator.animate(element, { opacity: 0 }, { opacity: i % 2 }, 280, null, 'page');
 assert.equal(animator.status().active, 1); animator.clear(); assert.equal(animator.status().active, 0);
 assert(animations.every(animation => animation.canceled));
+// A page or track entrance can still own the dock when a listening-space
+// flight takes over. CSS offset is a motion path, not a keyframe time.
+{
+  const running = createAnimator(() => ({
+    offset: 'normal none 0px auto 0deg', easing: '', composite: undefined,
+    scale: '.945 .969', translate: '1.2px 0px'
+  }));
+  const frames = controlFrames({x:7,y:9,width:88,height:120},{x:0,y:0,width:94,height:120});
+  frames[0].easing='linear';
+  frames[0].composite='replace';
+  const end={...frames.at(-1),easing:'ease',composite:'add'};
+  const old=running.animate(element,{opacity:0},{opacity:1});
+  const next=running.animate(element,frames[0],end,280,null,'space',[...frames.slice(0,-1),end]);
+  assert(old.canceled);
+  assert.deepEqual(next.frames[0],{...frames[0],scale:'.945 .969',translate:'1.2px 0px'});
+  assert.deepEqual(next.frames.map(f=>f.offset),frames.map(f=>f.offset));
+  const flipped=running.animate(element,{offset:0,scale:'0'},{offset:1,scale:'1'});
+  assert.deepEqual(flipped.frames[0],{offset:0,scale:'.945 .969'});
+  running.clear();
+  assert.equal(running.status().active,0);
+  console.log('[PASS] interrupted dock preserves keyframe timing metadata while inheriting displayed CSS values');
+}
 for(const [sx,sy] of [[.6,1.4],[1.7,.8],[1,1]])for(const frame of counterScaleFrames(sx,sy)){
   const [cx,cy]=frame.scale.split(' ').map(Number),p=frame.offset;
   assert(Math.abs((sx+(1-sx)*p)*cx-1)<1e-8);
@@ -33,6 +55,22 @@ assert.equal(shot.frames.at(-1).transform,`translate3d(450px,310px,0) scale(${90
 assert.equal(shot.frames.at(-1).borderRadius,'110px / 110px');
 assert.deepEqual(shot.velocity(1),{x:0,y:0,width:0,height:0});
 assert.deepEqual(shot.velocity(0),{x:0,y:0,width:0,height:0});
+const corner=shot.rim(0,Math.PI/4);
+assert(Math.abs(corner.x-(start.x+202+18/Math.SQRT2))<1e-8);
+assert(Math.abs(corner.y-(start.y+202+18/Math.SQRT2))<1e-8);
+for(let i=0;i<64;i++){
+  const ray=i*Math.PI/32,last=shot.rim(1,ray),p=shot.point(1);
+  assert(Math.abs(((last.x-p.x)/45)**2+((last.y-p.y)/33)**2-1)<1e-8);
+  for(const {offset:t} of shot.frames){
+    const at=shot.point(t),edge=shot.rim(t,ray),padded=shot.rim(t,ray,2.5);
+    const k=t*t*(3-2*t),rx=18+27*k,ry=18+15*k;
+    const dx=Math.abs(edge.x-at.x)-at.width/2,dy=Math.abs(edge.y-at.y)-at.height/2;
+    assert(dx<=1e-8&&dy<=1e-8);
+    assert(Math.abs(Math.max(0,1+dx/rx)**2+Math.max(0,1+dy/ry)**2-1)<1e-8,
+      'every trail anchor touches the interpolated sleeve');
+    assert(Math.abs(Math.hypot(padded.x-edge.x,padded.y-edge.y)-2.5)<1e-8);
+  }
+}
 const sleeve={x:268,y:252,width:230,height:230},focus={x:635,y:218,width:86,height:86};
 const intoPV=artworkPath(sleeve,focus,[18,18],[43,43],420,8,undefined,1);
 const outOfPV=artworkPath(focus,sleeve,[43,43],[18,18],420,8,intoPV.velocity(.47),-1);

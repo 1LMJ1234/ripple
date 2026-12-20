@@ -27,6 +27,49 @@
     if (previous.cursor === next.cursor) return false;
     switchView(next.current, { history: false }); sync(); return true;
   }
+  function installRail(row) {
+    const aside=document.querySelector('aside.sidebar');
+    if(!aside)return;
+    const toggle=document.createElement('button');
+    toggle.id='foldSidebar';toggle.type='button';
+    toggle.innerHTML='<svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.25" width="18" height="15.5" rx="3"/><path d="M9 4.5v15m7.5-10-2.5 2.5 2.5 2.5"/></svg>';
+    row.append(toggle);
+    const key='ripple-narrow-navigation';
+    const links=Array.from(aside.querySelectorAll('.nav-item'),button=>({
+      button,label:button.querySelector('span:not(.nav-icon):not(.nav-count)')?.textContent.trim()||button.textContent.trim(),
+      title:button.title
+    }));
+    function apply(narrow,save){
+      document.body.classList.toggle('nav-rail',narrow);
+      toggle.setAttribute('aria-expanded',String(!narrow));
+      toggle.setAttribute('aria-label',toggle.title=narrow?'展开侧栏':'收起侧栏');
+      for(const {button,label,title} of links){
+        button.title=narrow?label:title;
+        if(narrow)button.setAttribute('aria-label',label);
+        else button.removeAttribute('aria-label');
+      }
+      if(save){
+        try{localStorage.setItem(key,narrow?'1':'0');}catch{}
+        root.UiMotion?.updateIndicator?.(true);
+        if(typeof requestVisualPreview==='function')requestVisualPreview();
+      }
+    }
+    let saved=false;
+    try{saved=localStorage.getItem(key)==='1';}catch{}
+    apply(saved,false);
+    toggle.onclick=()=>apply(!document.body.classList.contains('nav-rail'),true);
+    // Reuse the existing disclosures and their keyboard behaviour. A compact
+    // shortcut opens its target even if it was expanded before folding.
+    aside.addEventListener('click',event=>{
+      const summary=event.target.closest('details>summary');
+      if(!summary||!document.body.classList.contains('nav-rail'))return;
+      event.preventDefault();event.stopPropagation();
+      apply(false,true);
+      summary.parentElement.open=true;
+      summary.focus({preventScroll:true});
+      summary.parentElement.scrollIntoView({block:'nearest'});
+    },true);
+  }
   function install() {
     if (ready) return; ready = true; history = createHistory(state.activeView);
     const row = document.createElement('div'); row.className = 'navigation-history'; row.setAttribute('aria-label', '页面历史导航');
@@ -35,7 +78,7 @@
       button.addEventListener('click', () => move(direction)); row.append(button);
       if (direction < 0) back = button; else forward = button;
     }
-    document.querySelector('.sidebar nav').before(row); sync();
+    document.querySelector('.sidebar nav').before(row); installRail(row); sync();
     window.addEventListener('keydown', event => {
       if (!event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       if (event.target.closest('input,textarea,select,[contenteditable=true]')

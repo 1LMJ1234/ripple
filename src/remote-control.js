@@ -24,7 +24,7 @@
       clockRunning,
       rate: buffered ? 1 : audio.playbackRate,
       position: MusicSpace.clock(),
-      duration: buffered?.buffer.duration || (Number.isFinite(audio.duration) ? audio.duration : 0),
+      duration: track?.live ? 0 : buffered?.buffer.duration || (Number.isFinite(audio.duration) ? audio.duration : 0),
       volume: state.volume ?? 0,
     };
   }

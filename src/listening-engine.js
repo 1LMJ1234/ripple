@@ -271,6 +271,11 @@
   function sweepTimeAt(item, offset, endBoundary = false) {
     const fraction = item.boundaries ? positionAlong(item.boundaries,offset)
       : clamp((offset-item.at)/Math.max(1,item.end-item.at));
+    return sweepTimeForProgress(item,fraction,endBoundary);
+  }
+  // A shaped word can have several authored syllables with silence between
+  // them. Pixel positions and grapheme boundaries share this inverse clock.
+  function sweepTimeForProgress(item, fraction, endBoundary = false) {
     if (!item.parts) return item.startTime + fraction * (item.endTime - item.startTime);
     const part = item.parts.find(part => endBoundary ? fraction <= part.to : fraction < part.to) || item.parts.at(-1);
     const progress = clamp((fraction - part.from) / Math.max(.001, part.to - part.from));
@@ -476,6 +481,17 @@
     return {x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p};
   }
   function posterLift(rect,viewport){return Math.max(1,Math.min(1.42,(viewport.height-36)/rect.height,(viewport.width-36)/rect.width));}
+  // The camera moves the whole wall. Only translate the raised sleeve, so
+  // selecting an edge never sends its transport outside the visible area.
+  function fitPoster(rect,viewport,camera){
+    const scale=posterLift(rect,viewport);
+    function fit(start,size,extent){
+      const half=scale*size/2,mid=start+size/2;
+      if(half+6>=extent/2)return extent/2-mid;
+      return Math.min(extent-half-6,Math.max(half+6,mid))-mid;
+    }
+    return {scale,x:fit(rect.x+camera.x,rect.width,viewport.width),y:fit(rect.y+camera.y,rect.height,viewport.height)};
+  }
   function chat(lines,index,time,reduced=false){
     const messages=[];
     for(let i=Math.max(0,index-5);i<=index&&i<lines.length;i++){
@@ -485,5 +501,5 @@
     }
     return messages;
   }
-  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,vocalOverlaps,vocalIndices,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
+  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,vocalOverlaps,vocalIndices,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,sweepTimeForProgress,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,fitPoster,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

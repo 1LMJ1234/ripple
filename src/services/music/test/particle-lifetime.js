@@ -27,11 +27,28 @@ particles.setDetail('light');particles.burst(300,300,'view');const light=particl
 const {artworkPath}=require('../../../ui-motion');
 const flight=artworkPath({x:0,y:0,width:60,height:60},{x:500,y:300,width:80,height:80},[10,10],[16,16],420,8);
 let progress=0;
+const trails=[];
+let gradientStrokes=0;
+context.createLinearGradient=(...coords)=>{
+  const stops=[];
+  trails.push({coords,stops});
+  return {addColorStop:(x,c)=>stops.push([x,c])};
+};
+context.stroke=()=>{if(context.strokeStyle?.addColorStop)gradientStrokes++;};
 const still=artworkPath({x:0,y:0,width:60,height:60},{x:10,y:10,width:40,height:40},[10,10],[16,16],420,8);
 assert.equal(particles.followArtwork(still,()=>0),undefined,'A stationary resize has no trail callback to release');
 const endTrail=particles.followArtwork(flight,()=>progress);
 assert(particles.inspect().artworkTrail);
 progress=.2;advance(3584);assert(particles.inspect().families.bridge>0);
+assert.equal(trails.length,2);
+assert.equal(gradientStrokes,6,'draw each ribbon once per glow layer, independent of sample count');
+const angle=Math.atan2(310,510)+Math.PI;
+for(const [i,{coords,stops}] of trails.entries()){
+  const sign=i===0?1:-1;
+  const front=flight.rim(.2,angle+sign*(.54+.2*.72),2.5),tail=flight.rim(0,angle+sign*.54,2.5);
+  assert.deepEqual(coords,[front.x,front.y,tail.x,tail.y]);
+  assert(stops.at(-1)[1].endsWith(',0)'));
+}
 const count=particles.inspect().families.bridge;
 advance(3600);assert.equal(particles.inspect().families.bridge,count);
 const replacement=particles.followArtwork(flight,()=>.4);
@@ -81,8 +98,10 @@ assert(!particles.trail(timeline),'input flood is throttled');
 advance(9660);
 assert(particles.trail(timeline));
 assert.equal(particles.inspect().filaments,1);
+assert(particles.inspect().range.speed>0&&particles.inspect().range.extent<=76,'range light follows current thumb speed within a bounded trail');
 assert(particles.inspect().families['range-timeline']>10);
 assert(particles.endRange(timeline));
+assert.equal(particles.inspect().range,null);
 assert.equal(particles.inspect().rings,2,'the landing draws a contact wave and an accent arc');
 assert.equal(particles.inspect().filaments,2);
 assert(!particles.endRange(timeline),'pointerup and change share one landing');
@@ -91,7 +110,12 @@ assert.equal(frames.size,0);
 assert.equal(particles.inspect().filaments,0);
 particles.beginRange(timeline);
 timeline.value='220';assert(particles.trail(timeline));
+const pressed=particles.inspect().range.x;
+timeline.value='190';assert(!particles.trail(timeline),'coalesced drag does not allocate more particles');
+advance(10316);
+assert(particles.inspect().range.x<pressed&&Math.abs(particles.inspect().range.angle)>3,'the thumb and direction are current on the next paint');
 assert(!particles.endRange(timeline,false));
+assert.equal(particles.inspect().range,null);
 assert(!particles.endRange(timeline));
 assert.equal(particles.inspect().rings,0);
 advance(11000);
@@ -122,6 +146,29 @@ particles.clear();
 assert.equal(frames.size,0);
 console.log('[PASS] Startup and close particle budgets and edge cleanup');
 
+let matte;
+context.createImageData=(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)});
+context.putImageData=image=>{matte=image;};
+const alpha=(x,y)=>matte.data[4*(Math.floor(matte.width*x)+Math.floor(matte.height*y)*matte.width)+3];
+for(const theme of ['dark','light']){
+  sandbox.document.documentElement.dataset.theme=theme;
+  const start=clock;
+  particles.scatterExit(windowBounds,{count:1750,duration:690,fullWindow:true,targets:[card]});
+  advance(start+128);
+  assert(matte.width*matte.height<=195000);
+  assert(alpha(.96,.06)>240&&alpha(.05,.94)===0,'the close corner is erased first');
+  const early=matte.data.slice();
+  advance(start+365);
+  for(let i=3;i<early.length;i+=4)assert(matte.data[i]>=early[i],'dissolved pixels never reappear');
+  advance(start+620);
+  assert.equal(alpha(.05,.94),255);
+  advance(start+800);
+  assert.equal(particles.inspect().motes,0);
+  assert.equal(frames.size,0);
+}
+sandbox.document.documentElement.dataset.theme='dark';
+console.log('[PASS] Close matte travels from the title bar across both themes within its time and pixel budget');
+
 const rect={left:100,top:120,right:410,bottom:290,x:100,y:120,width:310,height:170};
 const button={getBoundingClientRect:()=>rect};
 for(const [family,filaments]of [['playback',0],['skip',3],['favorite',0],['selection',1]]){
@@ -138,6 +185,17 @@ for(const [family,filaments]of [['playback',0],['skip',3],['favorite',0],['selec
     assert(samples.length>0&&samples.every(p=>p.x>=rect.left&&p.x<=rect.right&&p.y>=rect.top&&p.y<=rect.top+9));
   }else assert(particles.inspect().kinds.shard>0);
   particles.clear();
+}
+for(const [family,reaction]of [['playback','pause'],['favorite','unlike']]){
+  const control={getBoundingClientRect:()=>({x:100,y:120,width:54,height:54}),getAttribute:k=>k==='aria-pressed'?'true':null};
+  assert(particles.interact(control,101,121,null,family));
+  assert.equal(particles.inspect().reactions[0],reaction);
+  assert(particles.inspect().families[family]<=10);
+  assert(!particles.inspect().kinds.shard);
+  samples.length=0;advance(clock+165);
+  assert(samples.length>0&&samples.every(p=>Math.hypot(p.x-127,p.y-147)<29),
+    'edge clicks still draw the closing effect around the glyph');
+  advance(clock+360);assert.equal(frames.size,0);
 }
 assert(particles.openSurface(button,{x:390,y:127}));
 assert(particles.inspect().families.menu>=65);

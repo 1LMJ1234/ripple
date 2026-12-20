@@ -14,3 +14,37 @@ for(let i=0;i<floats.length;i+=9){for(let q=0;q<9;q++)assert(Number.isFinite(flo
 assert(up>10000&&walls>10000,'roof and wall surfaces survive the Y-up conversion');
 assert(fs.statSync(path.join(root,'ortho-2024.jpg')).size>1000000);assert.equal(meta.source.orthophotoYear,2024);assert.equal(meta.source.modelRelease,'NYC-Model-20170501');
 console.log('[PASS] NYC complete source excerpt, WGS84 placements, metre scale, landmark height, normals, aerial UV coverage and asset integrity');
+
+const grid=require('../../../city-night-grid');
+const strips=grid.trafficStrips(),pads=grid.roofPads(floats,meta.buildings);
+assert.equal(strips.vertices.length,40*4*3);
+assert.equal(strips.indices.length,40*6);
+assert.equal(strips.lanes.length,40*4*4);
+assert(strips.indices.every(index=>index>=0&&index<strips.vertices.length/3));
+assert(strips.vertices.every(Number.isFinite));
+assert.equal(pads.length,520);
+for(const {id,j,x,y,z,r} of pads){
+ const b=meta.buildings[id];
+ assert(j>=b.offset*9&&j+26<(b.offset+b.count)*9);
+ assert(y>=b.max[1]*.76&&r>2.35&&Number.isFinite(r));
+ for(const [i,k] of [[0,9],[9,18],[18,0]]){
+   const dx=floats[j+k]-floats[j+i],dz=floats[j+k+2]-floats[j+i+2];
+   const distance=Math.abs(dx*(z-floats[j+i+2])-dz*(x-floats[j+i]))/Math.hypot(dx,dz);
+   assert(Math.abs(distance-r)<1e-5,'pad is contained within this roof triangle');
+   assert(Math.abs(floats[j+i+1]-y)<.03,'flat attachment surface');
+ }
+}
+// The synthetic shoreline must never occlude a measured building, run
+// through the avenue corridor, or populate the reflective water surface.
+const azimuth=29*Math.PI/180,across=(x,z)=>x*Math.cos(azimuth)+z*Math.sin(azimuth);
+for(let i=0;i<floats.length;i+=9)assert(Math.abs(across(floats[i],floats[i+2]))<grid.nearBank);
+const blocks=grid.shoreline();
+assert(blocks.length>1500&&blocks.length<12000);
+assert.deepEqual(blocks,grid.shoreline(),'identical context when switching away and back');
+for(const [x,z,width,height,depth] of blocks){
+ const u=Math.abs(across(x,z)),r=Math.hypot(width,depth)*.5;
+ assert([x,z,width,height,depth].every(Number.isFinite)&&Math.min(width,height,depth)>0);
+ assert(u+width*.5<grid.nearBank||u-width*.5>grid.farBank,'dry foundation');
+ assert(x-r>meta.extent.max[0]||x+r<meta.extent.min[0]||z-r>meta.extent.max[2]||z+r<meta.extent.min[2],'separate from real NYC extent');
+}
+console.log('[PASS] Street lights, equipment footprints and riverbanks respect the local metre grid, roof faces and measured city extent');

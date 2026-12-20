@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="feature-studio.css" />
     <link rel="stylesheet" href="motion-polish.css" />
     <link rel="stylesheet" href="prism-stage.css" />
+    <link rel="stylesheet" href="lyric-scenes.css" />
     <link rel="stylesheet" href="stage-library.css" />
     <link rel="stylesheet" href="turntable-3d.css" />
     <link rel="stylesheet" href="layout-repair.css">
@@ -44,6 +45,12 @@
     <link rel="stylesheet" href="lyric-fonts.css" />
     <link rel="stylesheet" href="glass-compositing.css" />
     <link rel="stylesheet" href="playback-timeline.css" />
+    <link rel="stylesheet" href="player-optics.css" />
+    <link rel="stylesheet" href="source-browser.css" />
+    <link rel="stylesheet" href="daily-picks.css" />
+    <link rel="stylesheet" href="daily-light.css" />
+    <link rel="stylesheet" href="browse-player.css" />
+    <link rel="stylesheet" href="scene-verse.css" />
 </head>
   <body class="app-booting">
     <div class="startup-loader" id="startupLoader" aria-live="polite">
@@ -81,7 +88,7 @@
         <span class="brand-mark"><i></i><i></i><i></i></span>
         <span>RIPPLE</span>
       </div>
-      <div class="drag-region"></div>
+      <div class="drag-region"><div class="window-song" aria-hidden="true" hidden><strong></strong><span></span></div></div>
       <div class="titlebar-tools">
         <button id="cancelLibraryImport" type="button" hidden title="取消当前导入；现有曲库不受影响">取消导入</button>
         <span id="privateIndicator" class="private-indicator" hidden>私密听歌</span>
@@ -129,15 +136,19 @@
           <button class="secondary-button subtle" id="addFolder"><span>⌁</span> 扫描文件夹</button>
         </div>
 
-        <button class="secondary-button" id="sidebarSettings" type="button" aria-label="打开设置"><span aria-hidden="true">⚙</span><span class="sidebar-settings-label">设置</span></button>
+        <button class="secondary-button" id="sidebarSettings" type="button" aria-label="打开设置">
+          <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 4 .7-2h3.8l.7 2 2.1 1.2 2.1-.4 1.9 3.3-1.4 1.6v4.6l1.4 1.6-1.9 3.3-2.1-.4-2.1 1.2-.7 2h-3.8l-.7-2-2.1-1.2-2.1.4-1.9-3.3 1.4-1.6V9.7L3.3 8.1l1.9-3.3 2.1.4Z"/><circle cx="12" cy="12" r="3.6"/></svg>
+          <span class="sidebar-settings-label">设置</span>
+        </button>
         <div class="privacy-note">
           <span class="privacy-dot"></span>
-          <div><strong>本地分析</strong><small>声音数据不会离开设备</small></div>
+          <div><strong>本地分析</strong><small>声音数据仅在本机处理</small></div>
         </div>
       </aside>
 
       <section class="content">
         <section id="playerView" class="view active" aria-hidden="false">
+          <button type="button" id="endSceneView" hidden title="返回播放器 (Esc)">返回播放器 <kbd>Esc</kbd></button>
           <div class="mode-header">
             <div class="header-actions">
               <button class="suggest-chip glass" id="sceneSuggest" hidden>⚡ <span id="sceneSuggestText"></span></button>
@@ -145,12 +156,26 @@
                 <span class="status-wave"><i></i><i></i><i></i></span>
                 <span id="renderStatus">AUTO · 60</span>
               </div>
+              <button class="icon-button" id="sceneView" type="button" aria-label="观景" title="观景，保留场景互动。按 Esc 返回">
+                <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3m6 0h3a2 2 0 0 1 2 2v3m0 6v3a2 2 0 0 1-2 2h-3m-6 0H6a2 2 0 0 1-2-2v-3M5 16l5.2-5.5 3.1 3.2 2.2-2 3.5 4.3"/><circle cx="15.7" cy="8" r="1"/></svg><span>观景</span>
+              </button>
+              <button class="icon-button" id="dailySound" type="button" aria-label="声音实验室" aria-haspopup="dialog" aria-controls="soundLab" title="声音实验室">
+                <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13v-1a9 9 0 1 1 18 0v1M6 12H5c-1.3 0-2 1-2 2.3v3.3C3 19 4 20 5.3 20H7a1 1 0 0 0 1-1v-5a2 2 0 0 0-2-2Zm12 0h1c1.3 0 2 1 2 2.3v3.3c0 1.4-1 2.4-2.3 2.4H17a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2Z"/></svg>
+                <span>调音</span>
+              </button>
+              <button class="icon-button" id="dailyRoomToggle" type="button" aria-label="快选声场" title="快选声场，保留当前音色" aria-controls="dailyRooms" aria-expanded="false" popovertarget="dailyRooms">
+                <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <button class="icon-button" id="dailyLightToggle" type="button" aria-label="光潮" hidden>
+                <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11c6 0 5-7 11-7 4 0 5 3 7 3M3 15c6 0 7-7 12-7 3 0 4 3 6 3"/><path d="M4 19c6 0 7-7 11-7 3 0 4 3 6 3"/></svg>
+              </button>
               <button class="icon-button" id="lyricToggle" aria-label="歌词舞台" title="歌词舞台 (F)">词</button>
               <button class="icon-button" id="openPanel" aria-label="打开设置" title="设置：场景、声音、界面与账号"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg></button>
             </div>
           </div>
 
           <div class="player-stage">
+            <canvas id="dailyLight" width="1" height="1" hidden aria-hidden="true"></canvas>
             <div class="cover-wrap" id="coverWrap" tabindex="0" role="button" aria-label="专辑封面，点击查看歌曲介绍，左右滑动切歌">
               <div class="cover-aura"></div>
               <div class="cover" id="cover">
@@ -176,6 +201,21 @@
                 <span id="trackAlbum">光会跟随节奏流动</span>
               </p>
               <div class="mini-lyric" id="miniLyric"></div>
+              <div id="airBand" hidden>
+                <span class="air-tag"><i></i><span id="airStatus" role="status">电台直播</span></span>
+                <time id="airClock" aria-label="本地时间">00:00:00</time>
+                <small>本地时间</small>
+                <button id="airBrowse" type="button" hidden title="打开精选电台，保留当前直播">换台</button>
+              </div>
+              <div id="episodeActions" hidden>
+                <button id="episodeBack" type="button" aria-label="后退 15 秒">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.4 8.4 0 1 1 .7 6M4 4v6h6"/></svg>15 秒
+                </button>
+                <button id="episodeForward" type="button" aria-label="前进 30 秒">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.4 8.4 0 1 0-.7 6m.7-12v6h-6"/></svg>30 秒
+                </button>
+                <small id="episodeRemaining"></small>
+              </div>
             </div>
             <button class="interaction-hint glass" id="interactionHint" type="button" hidden>
               <i>✦</i><span id="interactionHintText">可互动</span>
@@ -184,7 +224,7 @@
             <div class="transport glass">
               <div class="timeline-row">
                 <button id="currentTime" type="button" title="打开歌曲时间轴" disabled>00:00</button>
-                <div class="bookmark-timeline"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度" /><div id="bookmarkMarkers" class="bookmark-markers" aria-label="片段位置"></div></div>
+                <div class="bookmark-timeline"><canvas id="liveSignal" width="1" height="1" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度" /><div id="bookmarkMarkers" class="bookmark-markers" aria-label="片段位置"></div></div>
                 <span id="duration">00:00</span>
               </div>
               <div class="playback-timeline glass" id="playbackTimelineMenu" hidden>
@@ -227,12 +267,12 @@
                     <output id="volumeValue">82</output>
                   </div>
                   <button class="control noise-quick" id="noiseQuick" aria-label="白噪音空间" title="白噪音空间">
-                    ≈ <span id="noiseQuickLabel">白噪</span>
+                    <svg class="ui-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8c4-6 7 6 12 0s5 2 8-1M2 13c4-6 7 6 12 0s5 2 8-1M2 18c4-6 7 6 12 0s5 2 8-1"/></svg><span id="noiseQuickLabel">白噪</span>
                   </button>
                   <button class="control fx-quick" id="transportFx" aria-label="打开音效设置" title="音效与 EQ">EQ</button>
                   <button class="control rate-quick" id="playbackRate" aria-label="播放倍速" title="播放倍速：点击切换 1 / 1.25 / 1.5 / 2 / 0.75（无缝 PCM 连续播放模式下暂不生效）">1×</button>
                   <button class="control sleep-quick" id="sleepTimer" aria-label="定时关闭" title="定时关闭">
-                    ◷ <span id="sleepTimerLabel">定时</span>
+                    <svg class="ui-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.6 14.2A9 9 0 0 1 9.8 3.4a9 9 0 1 0 10.8 10.8ZM16 4h5l-5 5h5"/></svg><span id="sleepTimerLabel">定时</span>
                   </button>
                 </div>
               </div>
@@ -347,6 +387,16 @@
                 <button data-library-source="qq">QQ音乐</button>
                 <button data-library-source="kugou">酷狗</button>
                 <button data-library-source="navidrome">Navidrome</button>
+                <button data-library-source="audius" hidden>Audius</button>
+                <button data-library-source="archive" hidden>公共录音</button>
+                <button data-library-source="jamendo" hidden>Jamendo</button>
+                <button data-library-source="radio" hidden>网络电台</button>
+                <button data-library-source="podcast" hidden>播客</button>
+                <button data-library-source="feeds" hidden>RSS 订阅</button>
+                <button data-library-source="direct" hidden>个人电台</button>
+                <button data-library-source="jellyfin" hidden>Jellyfin</button>
+                <button data-library-source="webdav" hidden>WebDAV</button>
+                <button data-library-source="studio" hidden>Ripple 原声</button>
               </div>
             </div>
             <div class="library-result-toolbar">
@@ -472,16 +522,26 @@
             <div>
               <p class="eyebrow">ONLINE STREAM</p>
               <h2>在线音乐</h2>
-              <p>搜索歌曲，发现下一首喜欢。</p>
+              <p id="sourceSummary">网易云、QQ 音乐、酷狗音乐</p>
             </div>
             <div class="library-tools">
-              <label class="library-search glass">
-                <span>⌕</span>
+              <div class="library-search glass" role="search" aria-label="在线音乐">
+                <svg class="online-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true"><circle cx="10.6" cy="10.6" r="7.3"/><path d="m16 16 5 5"/></svg>
                 <input id="onlineSearch" type="search" placeholder="搜索歌名、歌手或专辑" aria-label="搜索在线音乐" aria-keyshortcuts="Ctrl+F" autocomplete="off" />
+                <button type="button" id="searchSubmit" hidden>搜索</button>
                 <kbd>Ctrl F</kbd>
-              </label>
+              </div>
             </div>
           </div>
+          <nav id="sourceDock" aria-label="切换音源">
+            <div id="sourceChoices" role="group" aria-label="常用音源"></div>
+            <button type="button" id="sourceManage" aria-haspopup="dialog" hidden>管理</button>
+            <button type="button" id="sourceHomeButton" hidden>回到发现</button>
+            <button type="button" id="sourceLibrary" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 11v2m4-7v12m5-15v18m5-15v12m4-7v2"/></svg>
+              更多音源
+            </button>
+          </nav>
           <div class="platform-connect-grid" id="platformConnectGrid">
             <button class="platform-connect-card netease" data-platform-open="netease">
               <span class="platform-logo">云</span><strong>网易云音乐</strong><small data-platform-state="netease">连接账号与个人音乐</small><i>连接</i>
@@ -507,10 +567,10 @@
             <button class="subtle-btn" id="authCloseBtn">关闭</button>
           </div>
           <div class="online-control-bar glass">
-            <div class="online-control-group">
+            <div class="online-control-group" hidden>
               <span>搜索音源</span>
               <div class="source-switch" id="onlineSourceSwitch">
-                <button data-online-source="all" class="active">全部</button>
+                <button data-online-source="mix" class="active">一起搜</button>
                 <button data-online-source="netease">网易云</button>
                 <button data-online-source="qq">QQ</button>
                 <button data-online-source="kugou">酷狗</button>
@@ -543,6 +603,7 @@
             <button data-chart="3779629">新歌榜</button>
           </div>
           <div class="library-card glass online-card">
+            <div id="sourceHome" hidden></div>
             <div id="onlineStatus" class="online-status" role="status" aria-live="polite">输入关键词，选择音源后开始搜索</div>
             <div id="onlineList" class="track-list online-list"></div>
           </div>
@@ -620,15 +681,27 @@
               <small id="miniPlayerArtist">从曲库选择音乐后可在这里控制</small>
             </span>
           </button>
-          <div class="mini-player-timeline">
-            <input id="miniSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
-            <span><time id="miniCurrentTime">00:00</time><i>／</i><time id="miniDuration">00:00</time></span>
-          </div>
+          <button class="mini-cue" id="miniCue" type="button" title="打开歌曲时间轴，查歌词和书签" aria-label="打开歌曲时间轴，查歌词和书签" aria-describedby="miniCueText miniLoopStatus" disabled>
+            <canvas id="miniRibbon" width="1" height="1" aria-hidden="true"></canvas>
+            <span id="miniCueText" dir="auto"></span>
+            <span id="miniLoopStatus"></span>
+            <svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h9M4 15h6M16 12v8l3-2 3 2v-8Z"/></svg>
+          </button>
           <div class="mini-player-actions" role="group" aria-label="播放控制">
             <button id="miniPrevious" type="button" aria-label="上一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14L8 12l10 7Z"/></svg></button>
             <button class="mini-play" id="miniPlay" type="button" aria-label="播放"><span id="miniPlayIcon" class="playback-glyph" aria-hidden="true">▶</span></button>
             <button id="miniNext" type="button" aria-label="下一首"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
             <button id="miniQueue" type="button" aria-label="打开播放队列"><svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h10m4-6 4 3-4 3Z"/></svg></button>
+          </div>
+          <div class="mini-player-timeline">
+            <canvas id="miniSignal" width="1" height="1" aria-hidden="true"></canvas>
+            <input id="miniSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+            <span><time id="miniCurrentTime">00:00</time><i>／</i><time id="miniDuration">00:00</time></span>
+          </div>
+          <div class="mini-volume">
+            <button id="miniVolumeMute" type="button" aria-label="静音" title="静音 (M)" aria-pressed="false"><svg class="ui-glyph speaker-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="speaker-wave" d="M15 9a4.5 4.5 0 0 1 0 6"/><path class="speaker-wave outer" d="M18 6a8.5 8.5 0 0 1 0 12"/><path class="speaker-cross" d="m16 10 4 4m0-4-4 4"/></svg></button>
+            <input id="miniVolume" type="range" min="0" max="100" value="82" aria-label="播放音量" />
+            <output id="miniVolumeValue" for="miniVolume" aria-hidden="true">82</output>
           </div>
         </section>
       </section>
@@ -713,6 +786,16 @@
       </section>
     </div>
 
+    <dialog id="sourceDialog" aria-labelledby="sourceDialogTitle">
+      <header><div><small id="sourceKicker">RIPPLE</small><h2 id="sourceDialogTitle">更多音源</h2></div>
+        <button type="button" id="sourceTrial" data-original>试听原声</button>
+        <button type="button" id="sourceSystem" data-system>系统播放器</button>
+        <button type="button" id="sourceBack" hidden>返回音源</button>
+        <button type="button" id="sourceClose" aria-label="关闭音源窗口">×</button>
+      </header>
+      <div id="sourcePanel"></div>
+      <p role="status" id="sourceMessage" hidden></p>
+    </dialog>
     <dialog class="matching-dialog navidrome-dialog" id="navidromeDialog" aria-labelledby="navidromeTitle">
       <header>
         <div><h2 id="navidromeTitle">连接 Navidrome</h2><p>账号加密保存在此设备。</p></div>
@@ -787,6 +870,16 @@
         <div class="range-labels"><span>静止</span><span>澎湃</span></div>
       </div>
       <div class="setting">
+        <label for="musicGlow"><span>场景随乐变化</span><output id="musicGlowValue">100%</output></label>
+        <input id="musicGlow" type="range" min="0" max="150" step="5" value="100" />
+        <div id="musicGlowChoices" role="group" aria-label="场景随乐变化强度">
+          <button type="button" data-glow="0">关闭</button><button type="button" data-glow="45">轻柔</button>
+          <button type="button" data-glow="100">自然</button><button type="button" data-glow="150">鲜明</button>
+          <canvas width="126" height="40" id="musicGlowMeter" aria-hidden="true"></canvas>
+        </div>
+        <small class="setting-note" id="musicGlowNote">音乐改变景物的运动与走向。</small>
+      </div>
+      <div class="setting">
         <label for="response"><span>响应速度</span><output id="responseValue">68%</output></label>
         <input id="response" type="range" min="10" max="100" value="68" />
         <div class="range-labels"><span>舒缓</span><span>灵敏</span></div>
@@ -825,7 +918,7 @@
       <div class="setting motion-style-setting">
         <label><span>动效性格</span><output id="motionStyleValue">流畅</output></label>
         <div class="motion-style-switch" id="motionStyleSwitch">
-          <button data-motion-style="calm"><strong>克制</strong><small>更少位移与脉冲</small></button>
+          <button data-motion-style="calm"><strong>克制</strong><small>更少位移与缩放</small></button>
           <button data-motion-style="fluid" class="active"><strong>流畅</strong><small>平衡空间与反馈</small></button>
           <button data-motion-style="vivid"><strong>灵动</strong><small>更强层次与响应</small></button>
         </div>
@@ -961,10 +1054,8 @@
           <button data-ambient-preset="melancholy"><i>☾</i><span>蓝调雨幕</span><small>月隐潮境 × 层云</small></button>
           <button data-ambient-preset="dreamscape"><i>◌</i><span>月汐幻境</span><small>镜海潮汐 × 银砂</small></button>
           <button data-ambient-preset="overdrive"><i>⚡</i><span>量子夜域</span><small>频域矩阵 × 晶尘</small></button>
-          <button data-ambient-preset="velvet"><i>◆</i><span>天鹅绒夜</span><small>光环 × 萤火</small></button>
           <button data-ambient-preset="solitude"><i>◇</i><span>孤寂星原</span><small>银河 × 流星</small></button>
           <button data-ambient-preset="sanctuary"><i>⌂</i><span>穹顶圣光</span><small>石质拱廊 × 层云</small></button>
-          <button data-ambient-preset="afterdark"><i>◐</i><span>绒夜月蚀</span><small>暮色天体 × 月尘</small></button>
           <button data-ambient-preset="instrument"><i>◎</i><span>铂环天仪</span><small>冷铂环体 × 空间微尘</small></button>
           <button data-ambient-preset="gravity"><i>◉</i><span>引力光井</span><small>暮金光盘 × 稀疏星点</small></button>
           <button data-ambient-preset="silverflow"><i>≈</i><span>流银织幕</span><small>铂金曲面 × 月辉银砂</small></button>
@@ -1262,6 +1353,13 @@
         </div>
         <details id="advancedPerformance" class="advanced-performance">
           <summary>高级性能视图</summary>
+          <div class="raster-preference">
+            <button id="cpuPainting" type="button" role="switch" aria-checked="false" aria-describedby="cpuPaintingHint cpuPaintingStatus" disabled>
+              <span>由 CPU 分担界面绘制</span><i aria-hidden="true"></i>
+            </button>
+            <small id="cpuPaintingHint">显卡繁忙时可试。保留场景硬件加速，CPU 占用可能增加。</small>
+            <small id="cpuPaintingStatus" role="status">正在读取本机设置…</small>
+          </div>
           <div class="performance-metrics">
             <span>绘制间隔 P50<strong id="frameP50">—</strong></span>
             <span>绘制间隔 P95<strong id="frameP95">—</strong></span>
@@ -1450,10 +1548,17 @@
     <audio id="audio" preload="metadata"></audio>
     <dialog id="matchingDialog" class="matching-dialog" role="dialog" aria-labelledby="matchingTitle"><header><div><h2 id="matchingTitle">本地匹配纠错</h2><p id="matchingTrack"></p></div><button id="matchingClose" type="button" aria-label="关闭匹配纠错">×</button></header><div class="matching-body"><div class="match-query"><input id="matchQuery" type="search" maxlength="160" placeholder="歌曲、歌手或版本" aria-label="搜索歌词封面候选" /><button id="matchSearch" class="secondary-button" type="button">查询候选</button></div><p id="matchCenterStatus" role="status"></p><div id="matchCandidates"></div></div><footer><button id="matchPure" class="secondary-button subtle" type="button">确认纯音乐</button><button id="matchReset" class="secondary-button subtle" type="button">解除确认并重新匹配</button></footer></dialog>
     <script src="scene-materials.js"></script>
+    <script src="reed-batch.js"></script>
     <script src="reed-meadow.js"></script>
     <script src="render-quality.js"></script>
     <script src="webgl-timing.js"></script>
+    <script src="scene-fields.js"></script>
+    <script src="celestial-fields.js"></script>
+    <script src="optical-fields.js"></script>
+    <script src="horizon-fields.js"></script>
+    <script src="tidal-field.js"></script>
     <script src="scene-cinema.js"></script>
+    <script src="sanctum.js"></script>
     <script src="monolith-gl.js"></script>
     <script src="cyber-gl.js"></script>
     <script src="rain-gl.js"></script>
@@ -1468,20 +1573,26 @@
     <script src="titanium-scene.js"></script>
     <script src="landscape-scenes.js"></script>
     <script src="narrative-core.js"></script>
-<script src="narrative-pen.js"></script>
-<script src="narrative-handwriting.js"></script>
+    <script src="narrative-pen.js"></script>
+    <script src="narrative-letterforms.js"></script>
+    <script src="narrative-handwriting.js"></script>
     <script src="narrative-led-layout.js"></script>
     <script src="narrative-building-lights.js"></script>
+    <script src="city-night-grid.js"></script>
     <script src="narrative-metropolis.js"></script>
     <script src="narrative-fog-glass.js"></script>
     <script src="narrative-city-direction.js"></script>
+    <script src="nightwalk-rain.js"></script>
+    <script src="nightwalk-district.js"></script>
     <script src="narrative-nightwalk.js"></script>
     <script src="lyric-presentation.js"></script>
     <script src="scene-director.js"></script>
     <script src="narrative-engine.js"></script>
     <script src="scene-catalog.js"></script>
     <script src="scene-registry.js"></script>
+    <script src="music-passages.js"></script>
     <script src="audio-visual-features.js"></script>
+    <script src="scene-pulse.js"></script>
     <script src="segment-bookmarks.js"></script>
     <script src="playback-timeline.js"></script>
     <script src="basalt-core.js"></script>
@@ -1489,6 +1600,10 @@
     <script src="basalt-scene.js"></script>
     <script src="bamboo-core.js"></script>
     <script src="bamboo-scene.js"></script>
+    <script src="beacon-core.js"></script>
+    <script src="beacon-shaders.js"></script>
+    <script src="beacon-scene.js"></script>
+    <script src="ink-landscape.js"></script>
     <script src="next-scenes.js"></script>
     <script src="experience-tools.js"></script>
     <script src="playback-engine.js"></script>
@@ -1510,12 +1625,30 @@
     <script src="record-geometry.js"></script>
     <script src="listening-engine.js"></script>
     <script src="lyric-backdrop.js"></script>
+    <script src="daily-palette.js"></script>
+    <script src="daily-trail.js"></script>
+    <script src="daily-surface.js"></script>
+    <script src="spectrum-line.js"></script>
+    <script src="daily-light.js"></script>
+    <script src="browse-player.js"></script>
     <script src="book-stage.js"></script>
     <script src="lyric-layout-stage.js"></script>
     <script src="stage-direction.js"></script>
     <script src="spatial-optics.js"></script>
     <script src="stage-catalog.js"></script>
+    <script src="hanabi-art.js"></script>
+    <script src="pixelport-art.js"></script>
+    <script src="giltwood-art.js"></script>
+    <script src="murmuration-art.js"></script>
+    <script src="chronograph-art.js"></script>
+    <script src="marquee-art.js"></script>
+    <script src="lyric-choreography.js"></script>
+    <script src="scene-verse-score.js"></script>
+    <script src="scene-verse-particles.js"></script>
+    <script src="scene-verse.js"></script>
+    <script src="lyric-scenes.js"></script>
     <script src="prism-stage.js"></script>
+    <script src="pv-focus.js"></script>
     <script src="pv-stage.js"></script>
     <script src="aurora-stage.js"></script>
     <script src="record-room.js"></script>
@@ -1527,14 +1660,25 @@
     <script src="listening-design.js"></script>
     <script src="listening-studio.js"></script>
     <script src="deferred-modules.js"></script>
+    <script src="peak-guard.js"></script>
     <script src="sound-lab-core.js"></script>
     <script src="sound-memory-core.js"></script>
-  <script src="sound-lab.js"></script>
+    <script src="sound-stage.js"></script>
+    <script src="sound-reference.js"></script>
+    <script src="room-picker.js"></script>
+    <script src="sound-lab.js"></script>
   <script src="sound-memory-ui.js"></script>
     <script src="playback-command-core.js"></script>
     <script src="list-batch-core.js"></script>
     <script src="entry-chime.js"></script>
     <script src="entry-motion.js"></script>
+    <script src="source-catalog.js"></script>
+    <script src="music-search-core.js"></script>
+    <script src="music-search.js"></script>
+    <script src="source-light.js"></script>
+    <script src="daily-picks.js"></script>
+    <script src="source-browser.js"></script>
+    <script src="live-signal.js"></script>
     <script src="renderer.js"></script>
     <script src="listening-stats-core.js"></script>
     <script src="smart-playlist-core.js"></script>
@@ -1558,6 +1702,7 @@
   <script src="window-motion.js"></script>
     <script src="interface-shell.js"></script>
     <script src="surface-system.js"></script>
+    <script src="glass-lens.js"></script>
     <script src="listening-personalization.js"></script>
     <script src="listening-guide.js"></script>
   </body>

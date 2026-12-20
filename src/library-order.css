@@ -7,7 +7,21 @@
 #librarySearchClear:hover { color: var(--text); background: rgba(var(--accent-rgb),.12); }
 #librarySearchClear:focus-visible { outline: 2px solid rgba(var(--accent-rgb),.8); outline-offset: -2px; }
 .library-result-toolbar { display: flex; align-items: center; gap: 12px; margin-inline: var(--ui-page-gutter); padding: 0 4px; min-height: 36px; flex: 0 0 auto; }
-#libraryView #libraryFilterSummary { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--tertiary); font-size: 11px; line-height: 1.5; }
+#libraryView #libraryFilterSummary { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+#libraryView #trackList {scroll-padding-block:5px;scrollbar-width:thin}
+#libraryView #trackList :is(.track-duration,.track-index){font-variant-numeric:tabular-nums}
+#libraryView #trackList .track-name :is(strong,small){line-height:1.38}
+#libraryView #trackList :is(.track-name small,.track-duration,.track-album){color:var(--text-secondary);font-size:clamp(12px,.89vw,14px)}
+#libraryView #trackList .mini-cover{box-shadow:0 2px 6px #10151f25,inset 0 1px #fff3,inset 0 0 0 1px #10161d0f}
+#libraryView #trackList .track-row.active .mini-cover{outline:1px solid rgba(var(--accent-rgb),.62);outline-offset:2px}
+#libraryView #trackList .track-row.active .track-name strong{color:var(--accent)}
+@media(forced-colors:none){
+  #libraryView #trackList{scrollbar-color:color-mix(in srgb,var(--text-secondary) 34%,transparent) transparent}
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.comfort-motion,.reduced-motion) #libraryView #trackList .mini-cover {transition:transform .32s cubic-bezier(.19,.76,.24,1)}
+  body:not(.comfort-motion,.reduced-motion) #libraryView #trackList .track-row:is(:hover,:focus-within) .mini-cover {transform:scale(1.045)}
+}
 .library-sort-controls { display: flex; gap: 6px; flex: 0 0 auto; }
 .library-sort-controls button { min-height: 36px; height: 36px; padding: 0 10px; color: var(--secondary); background: rgba(var(--ink-rgb),.045); border: 1px solid var(--ui-surface-line); border-radius: var(--ui-radius-compact); font-size: 11px; }
 #librarySort { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 130px; }
@@ -29,7 +43,7 @@ body .library-sort-menu { position: fixed; inset: auto; margin: 0; padding: 6px;
 .library-sort-menu button[aria-checked="true"] { color: var(--text); background: rgba(var(--accent-rgb),.12); }
 .library-sort-menu button[aria-checked="true"]::after { content: '✓'; color: var(--accent); }
 .library-sort-menu button:hover { background: rgba(var(--ink-rgb),.065); }
-@media (max-width:960px) { .library-result-toolbar { gap: 6px; } #libraryView #libraryFilterSummary { font-size: 10px; } }
+@media (max-width:960px) { .library-result-toolbar { gap: 6px; } #libraryView #libraryFilterSummary { font-size: 11px; } }
 @media (max-height:700px) {
   #libraryView .personal-dock { min-height: 58px; margin-bottom: 0; }
   #libraryView .library-explorer { margin-bottom: 0; }
