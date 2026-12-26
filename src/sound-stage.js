@@ -150,7 +150,7 @@
       enabled=active;
       room.classList.toggle('is-active',active);
       if(room.dataset.device!==prefs.device)room.dataset.device=prefs.device;
-      const id=[prefs.width,prefs.depth,prefs.intensity,prefs.envelope,prefs.yaw,prefs.device,active].join('|');
+      const id=[prefs.width,prefs.depth,prefs.intensity,prefs.envelope,prefs.yaw,prefs.device,prefs.separation,prefs.frontFocus,prefs.instrumentSpace,active].join('|');
       if(mark===id)return;
       mark=id;
       const {early,late}=SoundLabCore.plan(prefs),mix=early+late;

@@ -129,7 +129,8 @@ module.exports=async({evaluate,call,assert,capture,wait,report,seek,click})=>{
   assert(await until(`${pv}.tuning.focus===0&&JSON.parse(localStorage.getItem('ripple-listening-studio-v1')).pvFocus===0`),
     'Apply persists the lighting value on the main stage');
   assert(await position()===media,'audition, adjustment and Apply leave the song, position, speed and queue untouched');
-  await click('#studioSectionTabs [data-menu-key="category-舞台镜头"]');
+  await click('#settingsSteps [data-step$="|舞台镜头"]');
+  await click('#settingsGroup [data-step$="|舞台镜头"]');
   assert(await until(`$('#pv-control-pvFocus')?.value==='0'`),'the live studio opens with the applied spotlight setting');
   await evaluate(`$('#pv-control-pvFocus').focus()`);
   const key={key:'End',code:'End',windowsVirtualKeyCode:35};

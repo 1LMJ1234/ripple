@@ -67,24 +67,59 @@
     return normalize(lists).playlists.find((playlist) => playlist.id === id) || null;
   }
 
-  function addItem(lists, id, track, now = Date.now()) {
+  function addItems(lists, id, tracks, now = Date.now()) {
     const base = normalize(lists);
-    const playlist = base.playlists.find((entry) => entry.id === id);
-    if (!playlist) return { lists: base, added: false, reason: 'missing' };
-    const item = cleanItem(track);
-    if (!item) return { lists: base, added: false, reason: 'invalid' };
-    if (playlist.items.some((entry) => entry.id === item.id)) return { lists: base, added: false, reason: 'duplicate' };
-    playlist.items.push({ ...item, addedAt: now });
-    return { lists: base, added: true, playlist };
+    const playlist = base.playlists.find(entry => entry.id === id);
+    const fail = reason => ({ lists:base, added:false, reason });
+    if (!playlist) return fail('missing');
+    const existing = new Set(playlist.items.map(item => item.id));
+    const items = [];
+    for (const track of tracks) {
+      const item = cleanItem(track);
+      if (!item) return fail('invalid');
+      if (existing.has(item.id)) continue;
+      existing.add(item.id);
+      items.push({ ...item, addedAt:now });
+    }
+    if (!items.length) return fail('duplicate');
+    if (playlist.items.length + items.length > LIMITS.items) return fail('full');
+    playlist.items.push(...items);
+    return { lists:base, added:true, count:items.length, playlist };
+  }
+
+  function addItem(lists, id, track, now = Date.now()) {
+    return addItems(lists, id, [track], now);
   }
 
   function removeItem(lists, id, index) {
+    return takeItem(lists, id, index)?.lists || normalize(lists);
+  }
+
+  // Queue imports can contain repeated songs. Undo only this occurrence and
+  // use the next occurrence as an anchor if other songs were inserted.
+  function takeItem(lists, id, index) {
     const base = normalize(lists);
-    const playlist = base.playlists.find((entry) => entry.id === id);
-    if (!playlist) return base;
-    const at = clampIndex(index, playlist.items.length);
-    if (at >= 0) playlist.items.splice(at, 1);
-    return base;
+    const list = base.playlists.find(p => p.id === id);
+    if (!list || clampIndex(index, list.items.length) < 0) return null;
+    const [item] = list.items.splice(index, 1);
+    const nextId = list.items[index]?.id;
+    const anchor = nextId && list.items.slice(0, index).filter(t => t.id === nextId).length;
+    const count = list.items.filter(t => t.id === item.id).length;
+    return { lists:base, removal:{ id, item, index, nextId, anchor, count } };
+  }
+
+  function restoreItem(lists, removal) {
+    const base = normalize(lists);
+    const { id, item, index, nextId, anchor, count } = removal;
+    const list = base.playlists.find(p => p.id === id);
+    if (!list) return { reason:'missing' };
+    if (list.items.filter(t => t.id === item.id).length > count) return { reason:'restored' };
+    if (list.items.length >= LIMITS.items) return { reason:'full' };
+    let skipped = 0;
+    const at = list.items.findIndex(t => t.id === nextId && skipped++ === anchor);
+    const position = at < 0 ? Math.min(index, list.items.length) : at;
+    list.items.splice(position, 0, item);
+    return { lists:base, position };
   }
 
   function moveItem(lists, id, from, to) {
@@ -126,7 +161,7 @@
     return { playlist, live, missing };
   }
 
-  const api = { LIMITS, normalize, create, find, addItem, removeItem, moveItem, rename, remove, resolve, cleanItem };
+  const api = { LIMITS, normalize, create, find, addItem, addItems, removeItem, takeItem, restoreItem, moveItem, rename, remove, resolve, cleanItem };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LocalPlaylistsCore = api;
 })(typeof window === 'object' ? window : globalThis);

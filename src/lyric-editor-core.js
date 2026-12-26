@@ -152,7 +152,10 @@
   function undoStamp(lines,cursor,previous=null){
     if(!Array.isArray(lines)||!Number.isInteger(cursor)||cursor<1||cursor>lines.length)return lines;
     if (Number.isFinite(previous) && previous >= 0) return stamp(lines, cursor - 1, previous);
-    const next=lines.slice();next[cursor-1]={...next[cursor-1],t:null};return next;
+    // A line waiting for a new cue can carry word offsets relative to zero.
+    const next = stamp(lines, cursor - 1, 0);
+    next[cursor - 1] = { ...next[cursor - 1], t: null };
+    return next;
   }
   const api = { parseLrc, parseYrc, parsePlainLines, serializeLrc, stamp, undoStamp };
   if (typeof module === 'object' && module.exports) module.exports = api;

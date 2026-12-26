@@ -1,13 +1,12 @@
 /* Stage light is local; the application theme and optical controls keep their tokens. */
 #auroraStageField,#spectrumMesh { position:fixed; inset:var(--ui-header-height,48px) 0 0; width:100%; height:calc(100% - var(--ui-header-height,48px)); z-index:0; pointer-events:none; }
 #auroraStageField[hidden],#spectrumMesh[hidden] { display:none; }
-html[data-theme] body[data-view="player"][data-single-mode="stage"][data-studio-stage="aurora"] #performanceStage {
+html[data-theme] body[data-view="player"][data-single-mode="stage"][data-stage-shell="aurora"] #performanceStage {
   --aurora-a:#a68cf5; --aurora-b:#6cdac8; --aurora-c:#edb48c;
   z-index:2; color:var(--text-primary); background:transparent;
 }
-html[data-theme="dark"] body[data-view="player"][data-single-mode="stage"][data-studio-stage="aurora"] #performanceStage { --text-primary:#f3f0f7; --text-secondary:#b2b9c8; --lyric-foreground:#f3f0f7; }
-html[data-theme="light"] body[data-view="player"][data-single-mode="stage"][data-studio-stage="aurora"] #performanceStage { --text-primary:#273139; --text-secondary:#626879; --lyric-foreground:#273139; }
-#performanceStage[data-studio-style="aurora"] .performance-planes::before { display:none; }
+html[data-theme="dark"] body[data-view="player"][data-single-mode="stage"][data-stage-shell="aurora"] #performanceStage { --text-primary:#f3f0f7; --text-secondary:#b2b9c8; --lyric-foreground:#f3f0f7; }
+html[data-theme="light"] body[data-view="player"][data-single-mode="stage"][data-stage-shell="aurora"] #performanceStage { --text-primary:#273139; --text-secondary:#626879; --lyric-foreground:#273139; }
 #performanceStage[data-studio-style="aurora"] .camera-line { width:82%; }
 html[data-theme] #performanceStage[data-studio-style="aurora"] :is(.camera-text,#performanceLine) { font-weight:800; line-height:1.22; letter-spacing:-.025em; }
 #performanceStage[data-studio-style="aurora"] .camera-text .lyric-unit { display:inline; white-space:pre-wrap; }
@@ -21,3 +20,14 @@ body.focus-hide #performanceStage[data-studio-style="aurora"] .stage-record { tr
 #studioMenu .studio-option[data-stage-preview] { min-height:100px; position:relative; overflow:hidden; isolation:isolate; }
 #studioMenu .studio-option[data-stage-preview]::before { content:''; position:absolute; inset:0; z-index:-1; opacity:.15; background:radial-gradient(ellipse at 15% 100%,#ad64e9,transparent 65%),radial-gradient(ellipse at 85% 0%,#39d9ba,transparent 70%); }
 @media(max-width:1000px) { #performanceStage[data-studio-style="aurora"] .stage-record::after { display:none; } #performanceStage[data-studio-style="aurora"] .camera-line { width:88%; } }
+
+
+/* Daylight ribbons need an ink-weight highlight even with a pale album accent.
+   Keep the original accent on the light field and on the surrounding controls. */
+html[data-theme=light] #performanceStage[data-studio-style=aurora] .camera-line.current .camera-text {
+  --accent:color-mix(in srgb, var(--aurora-c,#be7549) 25%, #30201c);
+  --sweep-light:var(--accent);
+  --lyric-foreground:#23313e;
+  color:var(--lyric-foreground);
+  text-shadow:0 .012em .07em #fff9,0 .04em .32em #fffc;
+}

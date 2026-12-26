@@ -34,36 +34,3 @@ html[data-theme] #studioMenu .studio-option strong { font-size:13px; }
 html[data-theme] #studioMenu .studio-option small { font-size:11px; }
 #studioMenu header strong { font-size:16px; }
 @media(max-width:1000px) { html[data-theme] #performanceStage .performance-footer button { width:44px; } #performanceStage .stage-record { max-width:calc(100% - 174px); } }
-
-/* ---------- 沉浸聆听：把"正在唱的这句"做成视觉主角 ----------
-   之前封面缩在左下角、歌词贴在底部，1440×900 时画面中上部是空的。这里把
-   封面放大成左下角的实体锚点，当前句升到与它同一条视平线上并给下一句留出
-   淡影，场景仍占据上方的大面积留白。时间轴、Transport 和滚动逻辑都不变。 */
-#focusLyricNext { display:none; }
-html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text {
-  top:58%; bottom:auto; left:calc(var(--ui-sidebar-width) + clamp(150px,15vw,220px) + 76px); right:clamp(32px,6vw,120px);
-  translate:0 -50%; max-height:none; padding:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:left;
-}
-html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricMain {
-  font-size:calc(clamp(24px,2.55vw,40px)*var(--lyric-scale,1)); line-height:1.42; font-weight:500; max-width:min(820px,100%); text-wrap:balance;
-}
-html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricTrans { font-size:clamp(12px,1vw,14px); margin-top:8px; color:var(--text-secondary); }
-html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricNext {
-  display:block; margin-top:clamp(14px,1.6vh,26px); font-size:calc(clamp(15px,1.3vw,19px)*var(--lyric-scale,1)); line-height:1.5; max-width:min(760px,100%);
-  color:var(--text-secondary); opacity:.5; transition:opacity var(--motion-lyric) var(--motion-ease);
-}
-html[data-theme] body[data-single-mode="immersive"][data-view="player"] #coverWrap {
-  top:auto; bottom:clamp(120px,15vh,168px); left:calc(var(--ui-sidebar-width) + clamp(28px,3vw,56px));
-  width:clamp(150px,15vw,220px); height:clamp(150px,15vw,220px); border-radius:16px;
-  box-shadow:0 26px 60px rgba(0,0,0,.22),0 6px 18px rgba(0,0,0,.12); transform:none;
-}
-html[data-theme] body[data-single-mode="immersive"][data-view="player"].focus-hide #coverWrap { bottom:36px; opacity:.72; }
-html[data-theme] body[data-single-mode="immersive"][data-view="player"].focus-hide #focusLyric.has-text { top:auto; bottom:44px; translate:none; }
-@media(max-width:1080px) {
-  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text { left:calc(var(--ui-sidebar-width) + 132px + 44px); }
-  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #coverWrap { width:132px; height:132px; }
-}
-@media(max-height:720px) {
-  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyric.has-text { top:54%; }
-  html[data-theme] body[data-single-mode="immersive"][data-view="player"] #focusLyricNext { display:none; }
-}

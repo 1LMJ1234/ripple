@@ -346,7 +346,11 @@
     document.body.classList.toggle('private-listening', privateListening);
     $('#privateListening').checked = privateListening;
     $('#privateIndicator').hidden = !privateListening;
-    $('#privateQuick').setAttribute('aria-pressed', String(privateListening));
+    const privacyButton=$('#privateQuick');
+    if(privacyButton.getAttribute('aria-pressed')!==String(privateListening)){
+      privacyButton.setAttribute('aria-pressed',String(privateListening));
+      document.dispatchEvent(new CustomEvent('ripple:privacy-changed',{detail:{enabled:privateListening}}));
+    }
     const select = $('#trackAtmosphereSelect'), selectedId = bindings[track()?.id] || '';
     const options = [new Option('跟随当前搭配 / 智能导演', '')];
     for (const entry of SceneLibrary.list?.() || []) options.push(new Option(entry.name, entry.id));

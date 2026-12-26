@@ -1,0 +1,197 @@
+/* Settings share optical surfaces with the player. Content is a single sheet,
+   not a collection of independent panels or independently blurred controls. */
+html[data-theme] body[data-design] {
+  --prefs-on:color-mix(in srgb,var(--finish-accent) 65%,#67543e);
+  --prefs-off:color-mix(in srgb,var(--finish-ink) 24%,transparent);
+  --prefs-knob:#fff;
+  --prefs-selected:color-mix(in srgb,var(--finish-accent) 12%,transparent);
+  --prefs-low:color-mix(in srgb,var(--finish-ink) 5.6%,transparent);
+  --prefs-hover:color-mix(in srgb,var(--finish-ink) 8%,transparent);
+  --prefs-rule:color-mix(in srgb,var(--finish-ink) 11%,transparent);
+  --prefs-section-gap:22px;--prefs-row-gap:14px;
+  --prefs-title:var(--finish-weight) 16px/1.5 var(--finish-font);
+  --prefs-copy:400 13px/1.6 var(--finish-font);
+  --prefs-label:500 15px/1.5 var(--finish-font);
+  --prefs-direction:light;
+  --prefs-control:color-mix(in srgb,var(--finish-solid) 55%,transparent);
+}
+html[data-theme=dark] body[data-design]{
+  --prefs-on:color-mix(in srgb,var(--finish-accent) 46%,#635440);
+  --prefs-off:#a8b4c343;--prefs-rule:#eff6ff21;--prefs-direction:dark;
+  --prefs-control:color-mix(in srgb,var(--finish-ink) 8%,transparent);
+}
+html[data-theme] body[data-design][data-finish][data-material] #effectPanel.effect-panel[data-settings-category][data-settings-layout] {
+  --desk-line:var(--prefs-rule);--desk-hover:var(--prefs-selected);
+  --prefs-head:var(--finish-solid);--prefs-wall:var(--finish-reading);
+  --prefs-rail:color-mix(in srgb,var(--finish-tint) 8%,transparent);
+  --prefs-filter:var(--finish-blur);
+  --prefs-grain:var(--finish-texture);
+  box-shadow:var(--finish-shadow)!important;
+  background:var(--prefs-grain),var(--prefs-wall)!important;
+  backdrop-filter:var(--prefs-filter)!important;
+  border-color:var(--finish-edge);
+  font:400 15px/1.52 var(--finish-font);color-scheme:var(--prefs-direction);
+  & #settingsRail{
+    background:linear-gradient(148deg,var(--prefs-rail),transparent 82%);
+    border-right:1px solid var(--prefs-rule);padding-inline:12px;
+    & .desk-brand{padding-left:13px;gap:10px;font-size:20px}
+    & :is(#settingsHomeLink,#panelTabs button[data-panel-tab]){
+      min-height:47px;gap:13px;padding-inline:14px;line-height:1.45;
+      border-radius:var(--finish-control);font-weight:500;color:var(--finish-ink);
+      & svg{width:20px;height:20px;stroke-width:1.65;opacity:.82}
+      &:hover{background:var(--prefs-low)}
+      &:is([aria-current],[aria-selected=true]){
+        color:var(--finish-accent);font-weight:650;
+        background:var(--prefs-selected);
+        & svg{opacity:1;stroke-width:1.95}
+      }
+    }
+  }
+  &[data-settings-rail=left] #panelTabs{gap:5px;border-top:1px solid var(--prefs-rule);padding-top:14px;margin-top:13px}
+  &[data-settings-rail=top] #settingsRail{padding:0;background:none;border:0}
+  &[data-settings-rail=top] #settingsRail #panelTabs button[data-panel-tab]{font-size:13px;gap:5px;padding-inline:6px;min-height:39px}
+  & #panelSectionTitle{font:var(--finish-weight) 21px/1.45 var(--finish-title);letter-spacing:.015em}
+  & .panel-navigation{
+    background:var(--prefs-head)!important;
+    border-bottom:1px solid var(--prefs-rule);padding-block:14px 7px;gap:9px;margin-bottom:16px;
+    & .panel-title{min-height:38px;gap:7px}
+    & .panel-title-actions{gap:5px;align-items:center}
+    & #settingsLayout{height:34px;border:0;background-color:var(--prefs-low);padding:0 11px;border-radius:9px;color:var(--finish-ink);font:500 13px/1.45 var(--finish-font)}
+    & :is(#settingsSearchToggle,#closePanel,#settingsBack){width:35px;min-height:35px;height:35px;border-radius:50%;background:none}
+    & :is(#settingsBack,#settingsSearchToggle,#closePanel,#settingsPinTask,#settingsPreviewToggle,#settingsUndo):enabled:hover{background:var(--prefs-hover)}
+    & :is(#settingsPreviewToggle,#settingsUndo){border:0;border-radius:9px;min-height:34px;padding:0 10px;font-size:13px}
+    & #settingsPreviewToggle[aria-expanded=true]{background:var(--prefs-selected);color:var(--finish-accent)}
+    & #settingsSteps{gap:clamp(11px,1.7vw,32px)}
+    & #settingsSteps button{min-height:39px;gap:8px;padding-inline:4px;font-size:15px;font-weight:500;color:var(--finish-muted)}
+    & #settingsSteps button[aria-current]{font-weight:650;color:var(--finish-accent);box-shadow:inset 0 -2px var(--finish-accent)}
+    & #settingsSteps button:hover{color:var(--finish-ink)}
+    & #settingsSteps button::after{opacity:.72}
+  }
+  &[data-editor-width=tight] .panel-navigation{
+    & #panelSectionTitle{font-size:16px}
+    & #settingsSteps{gap:5px}
+    & #settingsSteps button{gap:6px;font-size:14px;padding-inline:2px}
+    & .panel-title-actions{gap:2px}
+    & #settingsLayout{padding-inline:6px}
+    & :is(#settingsUndo,#settingsPreviewToggle){padding-inline:6px}
+  }
+  & #settingsPlayback{height:54px;background:var(--prefs-head)!important;border-top:1px solid var(--prefs-rule)}
+  & #settingsPreview{background:var(--prefs-rail);border-left:1px solid var(--prefs-rule);padding:20px}
+  & #settingsPreview .settings-picture {border-radius:var(--finish-control);overflow:hidden}
+  &[data-preview-placement=inline] #settingsPreview {background:transparent;border:0;padding:10px 0}
+  & .preview-palette{display:none}
+  & :is(input,button,summary,select,textarea):focus-visible{outline:2px solid var(--finish-accent);outline-offset:-2px}
+  & :is(input,button,select,textarea):disabled{cursor:default}
+  & > [data-panel-section] :is(input:not([type=range],[type=checkbox],[type=radio],[type=color],[type=file]),select,textarea) {
+    max-width:100%;min-width:0;min-height:40px;line-height:1.4;box-sizing:border-box;
+    color:var(--finish-ink);border:1px solid var(--prefs-rule);
+    border-radius:var(--finish-control);font-size:14px;
+    padding-inline:12px;background-color:var(--prefs-control);box-shadow:none;
+    &:hover:enabled{border-color:color-mix(in srgb,var(--finish-accent) 34%,transparent)}
+    &:focus-visible{border-color:var(--finish-accent)}
+  }
+  & > [data-panel-section] input[type=checkbox] {
+    appearance:none;display:inline-flex;align-items:center;justify-content:flex-start;box-sizing:border-box;
+    position:relative;flex:none;vertical-align:middle;
+    width:44px;min-width:44px;height:26px;min-height:26px;max-height:26px;max-width:44px;
+    background:var(--prefs-off);border:none;border-radius:18px;
+    cursor:pointer;box-shadow:inset 0 1px 2px #11182716;
+    padding:3px;margin:0;color:var(--prefs-knob);
+    &::before{content:"";display:block;position:static;flex:none;width:20px;height:20px;
+      background:var(--prefs-knob);border-radius:50%;box-shadow:0 1px 3px #10152329;transform:translateX(0)}
+    &::after{content:none}
+    &:checked{background:var(--prefs-on)}
+    &:checked::before{transform:translateX(18px)}
+    &:focus-visible{outline-offset:2px}
+  }
+  & > [data-panel-section] input[type=range]:not(#eqBands *,[data-eq-band],[orient=vertical],.eq-bands *){
+    --prefs-thumb:15px;
+    appearance:none;min-width:0;min-height:28px;height:28px;cursor:pointer;box-sizing:border-box;
+    margin-block:1px;padding:0;background:none;border:none;box-shadow:none;
+    &::-webkit-slider-runnable-track{height:4px;border-radius:20px;border:none;box-shadow:none;
+      background:linear-gradient(to right,var(--finish-accent) 0 var(--range,0%),var(--prefs-off) var(--range,0%) 100%)}
+    &::-webkit-slider-thumb{appearance:none;width:var(--prefs-thumb);height:var(--prefs-thumb);
+      margin-top:calc((4px - var(--prefs-thumb))/2);border-radius:50%;background:var(--finish-accent);
+      border:2px solid var(--finish-solid);box-shadow:0 1px 4px #0002,0 0 0 1px var(--prefs-rule)}
+    &:enabled:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px var(--prefs-selected),0 2px 4px #0002}
+  }
+  & > [data-panel-section] output{font-variant-numeric:tabular-nums}
+  & > [data-panel-section] :is(.setting-note,.setting-help){font:var(--prefs-copy);color:var(--finish-muted)}
+}
+@media(prefers-reduced-motion:no-preference){
+ html[data-theme] body[data-design]:not(.comfort-motion,.reduced-motion) #effectPanel [data-panel-section] input[type=checkbox] {
+   transition:background-color 170ms var(--finish-ease);
+   &::before{transition:transform 220ms var(--finish-ease)}
+ }
+}
+
+/* Keep the original player visible through one light-scattering surface.
+   Sticky titles only need a heavier backing when controls pass under them. */
+@media(forced-colors:active){
+ html[data-theme] body[data-design] #effectPanel [data-panel-section] input[type=checkbox]{appearance:auto!important}
+ html[data-theme] body[data-design] #effectPanel [data-panel-section] input[type=checkbox]::before{display:none!important}
+}
+
+/* Caption and entry controls share the same row even inside a nested group.
+   Use the actual editing column, which also changes when a preview is open. */
+html[data-theme] body[data-design][data-finish][data-material] #effectPanel.effect-panel[data-settings-layout]
+  :is(#entryLayoutSettings,#captionSettings).personal-settings {
+  container:preference / inline-size;
+  --row-border:1px solid var(--prefs-rule);
+  & .personal-group {margin:0;padding:0;border:0;border-top:var(--row-border)}
+  & .personal-group > summary {
+    display:flex;align-items:center;gap:10px;min-height:50px;cursor:pointer;
+    padding:5px 0;background:none;border:0;border-radius:0;font:var(--prefs-label);
+  }
+  & .personal-field,& .pref-toggle {
+    display:grid;align-items:center;min-width:0;margin:0;padding:15px 0;
+    grid-template-columns:minmax(140px,1fr) minmax(0,1.35fr);
+    gap:4px 24px;border-top:var(--row-border);
+  }
+  & .personal-group > :is(.personal-field,.pref-toggle):nth-child(2) {border-top:0;padding-top:7px}
+  & .personal-field > label,& .pref-toggle strong {
+    grid-column:1;grid-row:1;align-self:end;letter-spacing:0;
+    margin:0;font:var(--prefs-label);color:var(--finish-ink);
+  }
+  & .personal-field > small,& .pref-toggle small {
+    grid-column:1;grid-row:2;align-self:start;display:block;text-wrap:pretty;
+    margin:0;letter-spacing:0;font:var(--prefs-copy);color:var(--finish-muted);
+  }
+  & .pref-toggle {
+    cursor:pointer;grid-template-columns:minmax(0,1fr) auto;
+    & span{grid-column:1;grid-row:1;display:grid;gap:4px}
+    & input{grid-column:2;grid-row:1;align-self:center;margin:0}
+  }
+  & .personal-field :is(.pref-range,.pref-choices) {
+    grid-row:1/3;grid-column:2;align-self:center;min-width:0;width:100%;margin:0;
+  }
+  & .pref-range {
+    display:grid;grid-template-columns:minmax(0,1fr) 4.2em;align-items:center;gap:12px;
+    & input{width:100%}
+    & output {font:560 14px/1.45 var(--finish-font);font-variant-numeric:tabular-nums;text-align:right;color:var(--finish-accent)}
+  }
+  & .pref-choices {
+    display:flex;align-items:stretch;gap:3px;flex-wrap:wrap;
+    padding:4px;border-radius:calc(var(--finish-control) + 4px);background:var(--prefs-low);
+    & button[data-pref] {
+      flex:1 1 max-content;width:auto;max-width:100%;min-width:52px;height:auto;min-height:38px;
+      margin:0;padding:7px 10px;line-height:1.5;white-space:normal;text-wrap:balance;
+      font:500 14px/1.5 var(--finish-font);letter-spacing:0;
+      color:var(--finish-muted);background:none;border:0;box-shadow:none;border-radius:var(--finish-control);
+      &:enabled:hover {color:var(--finish-ink);background:var(--prefs-low)}
+      &[aria-pressed=true] {
+        color:var(--finish-accent);font-weight:620;
+        background:var(--finish-spark),var(--finish-selection);box-shadow:var(--finish-lift);
+      }
+      &:focus-visible{outline:2px solid var(--finish-accent);outline-offset:-2px}
+      @media(forced-colors:active){&[aria-pressed=true]{outline:1px solid currentColor}}
+    }
+  }
+  & .personal-reset {margin-top:20px;font:var(--prefs-copy);color:var(--finish-ink)}
+  @container preference (max-width:600px){
+    & .personal-field {display:flex;flex-direction:column;align-items:stretch;gap:5px}
+    & .personal-field > :is(label,small){align-self:start}
+    & .personal-field :is(.pref-range,.pref-choices){margin-top:3px}
+    & .personal-field .pref-choices button[data-pref]{padding-inline:8px}
+  }
+}

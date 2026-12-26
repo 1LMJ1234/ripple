@@ -33,6 +33,9 @@
     const finish=ready=>{
       entry.image=ready?image:null;
       entry.pending=false;
+      const current=state.tracks[state.current];
+      if (ready && current && images.get(src)===entry && RecordArt.artwork(current)===src)
+        window.DailyLight?.tint(current,THEMES[state.theme]||THEMES.aurora);
       if (requested?.src===src && surface?.isConnected) {
         state.nextRenderAt=0;
         scheduleRenderTick();
@@ -82,12 +85,26 @@
     changeAt=null;
   }
 
+  // Hold the two small colour planes in place until the old controls have
+  // cleared. Reusing the surface for another room supersedes a pending hide.
+  let hold;
+  function retain(host,mode) {
+    if(!surface||surface.parentNode!==host||surface.dataset.mode!==mode)return;
+    const token=hold={hide:false};
+    return ()=>{
+      if(hold!==token)return;
+      hold=null;
+      if(token.hide)surface.remove();
+    };
+  }
   function frame(host,mode,src,palette,now,visual) {
     if (!host) {
-      if (surface?.isConnected) surface.remove();
+      if(hold)hold.hide=true;
+      else if (surface?.isConnected) surface.remove();
       lastFrame=0;
       return;
     }
+    hold=null;
     const {time,arrival,quiet,lightTheme,energy,field,passage}=visual;
     if (!surface) setup();
     if (surface.parentNode!==host) host.prepend(surface);
@@ -125,5 +142,5 @@
     light.style.opacity=(quiet?.46:.43+Math.max(0,Math.min(1,arrival))*.17+energy*.12+rise*.21).toFixed(3);
   }
 
-  window.LyricBackdrop={frame,artwork:src=>{want(src);return images.get(src)?.image;},animating:()=>Boolean(surface?.isConnected&&changeAt!==null)};
+  window.LyricBackdrop={frame,retain,artwork:src=>{want(src);return images.get(src)?.image;},animating:()=>Boolean(surface?.isConnected&&changeAt!==null)};
 })();

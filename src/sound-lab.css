@@ -101,7 +101,6 @@ html[data-theme] body #soundLab .sound-lab-body .sound-slider label{font-size:14
 #soundLab .sound-presets button[aria-pressed=true]{border-color:color-mix(in srgb,var(--tint) 70%,var(--text-primary))}
 #soundLab .sound-presets button[aria-pressed=true] .sound-preset-number{color:var(--field-accent)}
 #soundLab :is(.sound-field,.sound-room-choices,.sound-presets) svg {overflow:visible}
-#soundLab[open] {animation:sound-entrance .38s cubic-bezier(.15,.86,.2,1) both}
 #soundLab::backdrop {background:linear-gradient(145deg,rgb(17 22 27/.52),rgb(5 10 14/.76))}
 #soundLab>header {padding:16px 24px}
 #soundLab h2 {font-size:21px;font-weight:600;margin-top:2px}
@@ -161,10 +160,9 @@ html[data-theme] body #soundLab .sound-lab-body .sound-slider label{font-size:14
 #soundLab .sound-presets button strong {font-size:16px;font-weight:550}
 #soundLab .sound-presets button>span:not(.sound-preset-number) {font-size:13px;color:var(--sound-caption)}
 /* Keep hit targets stable from the first visible frame. Only the non-interactive light expands. */
-@keyframes sound-entrance {from {opacity:.1;transform:translateY(3px) scale(.992)}to {opacity:1;transform:none}}
 @keyframes sound-iris {from {opacity:.05;transform:scale(.6,.34)}to {opacity:1;transform:none}}
 body:not(.comfort-motion) #soundLab[open] .sound-channel-waves {animation:sound-iris .64s cubic-bezier(.16,.82,.18,1) both;transform-origin:center}
-body.comfort-motion #soundLab[open],body.comfort-motion #soundLab [aria-pressed="true"] i b {animation:none!important}
+body.comfort-motion #soundLab [aria-pressed="true"] i b {animation:none!important}
 @media(prefers-reduced-motion:reduce){#soundLab[open] .sound-channel-waves {animation:none!important}}
 @media(max-width:950px){.sound-signal>div{padding:0 8px}}
 @media(max-width:850px){
@@ -182,7 +180,7 @@ body.comfort-motion #soundLab[open],body.comfort-motion #soundLab [aria-pressed=
  .sound-signal{grid-template-columns:1fr 1fr;row-gap:8px}
  .sound-signal>div:nth-child(3){border:0}
 }
-@media(prefers-reduced-motion:reduce){#soundLab[open],#soundLab button,#soundLab .sound-switch input::after {animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){#soundLab button,#soundLab .sound-switch input::after {animation:none;transition:none}}
 
 
 #soundLab #soundLabTitle {font-size:20px;line-height:1.35;font-weight:550}
@@ -381,7 +379,7 @@ html[data-theme] body #soundLab [data-sound-tab]:hover{background-color:var(--la
 #soundLab .sound-now small{font-size:12px;letter-spacing:0;color:var(--sound-caption)}
 @keyframes lab-turn {to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){
-  body:not(.comfort-motion,.reduced-motion) #soundLab[open] {transition-property:--lab-glow,opacity,translate;transition-duration:.46s,.24s,.24s}
+  body:not(.comfort-motion,.reduced-motion) #soundLab[open] .sound-lab-body {transition:--lab-glow var(--motion-scene) var(--motion-ease)}
   body:not(.comfort-motion,.reduced-motion) #soundLab[open] .sound-now[data-playing=true]>span::before{animation:lab-turn 15s linear infinite}
 }
 @media(max-width:850px),(max-height:536px){#soundLab .sound-now{display:none}}
@@ -465,13 +463,4 @@ html[data-theme] body #soundLab [data-sound-tab]:hover{background-color:var(--la
   #soundLab #soundFieldMix output{grid-area:1 / 2}
   #soundLab #soundFieldMix input{grid-area:2 / 1 / auto / -1}
   #soundLab [data-preset-filter]{padding-inline:10px}
-}
-@keyframes lab-reveal-preset {
-  from{opacity:.72;translate:0 6px}
-  to{opacity:1;translate:none}
-}
-@media(prefers-reduced-motion:no-preference){
-  body:not(.comfort-motion,.reduced-motion) #soundLab[open] #soundEffectsPage:not([hidden]) [data-sound-preset]:not([hidden]){
-    animation:lab-reveal-preset .28s cubic-bezier(.2,.7,.25,1)
-  }
 }

@@ -37,10 +37,10 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
 }
 /* The full-width header extends over the book toolbar, while its buttons
    sit beside it. Keep the empty header area transparent to pointer input. */
-body[data-single-mode="stage"]:is([data-studio-stage="bound_book"],[data-studio-stage="lyric_book"],[data-studio-stage="lyric_paper"]) #playerView .mode-header {
+body[data-single-mode="stage"][data-stage-shell="book"] #playerView .mode-header {
   pointer-events:none;
 }
-body[data-single-mode="stage"]:is([data-studio-stage="bound_book"],[data-studio-stage="lyric_book"],[data-studio-stage="lyric_paper"]) #playerView .mode-header button {
+body[data-single-mode="stage"][data-stage-shell="book"] #playerView .mode-header button {
   pointer-events:auto;
 }
 html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-studio-style="lyric_book"],[data-studio-style="lyric_paper"]) .performance-footer {
@@ -86,7 +86,7 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   z-index:1;
   background:radial-gradient(circle closest-side,var(--reading-light-hot),var(--reading-light-spill) 35%,transparent 100%);
 }
-.book-view-lit .book-light-wash { opacity:1; }
+.book-view-lit.book-spotlight .book-light-wash { opacity:var(--paper-gain,1); }
 .book-light-shade {
   z-index:2;
   top:-768px;
@@ -95,7 +95,7 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   block-size:1536px;
   background:radial-gradient(circle closest-side,transparent 3.2%,var(--reading-spot-edge) 8.5%,var(--reading-spot-shadow) 16.7%);
 }
-.book-view-lit.book-spotlight .book-light-shade { opacity:1; }
+.book-view-lit.book-spotlight .book-light-shade { opacity:var(--paper-gain,1); }
 .bound-book {
   position:absolute;
   inset:var(--book-top) var(--book-margin) var(--book-bottom);
@@ -139,6 +139,7 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   min-width:0;
   display:grid;
   grid-template-rows:auto minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr);
   grid-row:1;
   padding:clamp(18px,5vh,54px) clamp(21px,5.5cqw,106px);
   border-radius:12px 27px 22px 8px / 10px 10px 15px 7px;
@@ -175,9 +176,10 @@ html[data-theme] #performanceStage:is([data-studio-style="bound_book"],[data-stu
   overflow:auto;
   overscroll-behavior:contain;
   scrollbar-width:thin;
-  scrollbar-color:#a38762 transparent;
+  scrollbar-color:transparent transparent;
   pointer-events:auto;
 }
+.book-copy:is(:hover,:focus-within) { scrollbar-color:#a38762 transparent; }
 .book-verse {
   margin:0;
   padding:.15em 0;
@@ -320,8 +322,8 @@ body.reduced-motion .bound-book {transition:none!important}
   inset:0;
   border-radius:inherit;
   pointer-events:none;
-  background:radial-gradient(ellipse at 32% 52%,#ffe6a9,transparent 65%);
-  opacity:var(--paper-lamp,0);
+  background:radial-gradient(ellipse at var(--paper-reflex,32%) 52%,#ffe6a9,transparent 65%);
+  opacity:calc(var(--paper-lamp,0) * var(--paper-gain,1));
 }
 .book-leaf :is(.book-running,.book-copy) { position:relative; }
 
@@ -368,6 +370,8 @@ body.reduced-motion .bound-book {transition:none!important}
   background:radial-gradient(ellipse at var(--paper-focus-x,35%) var(--paper-focus-y,50%),#fff2bb,transparent 59%);
 }
 .bound-book.book-focus .book-reading-leaf::before { opacity:0; }
+/* revealRow owns the scroll offset during type fitting and camera follow. */
+.bound-book.book-focus .book-copy { overflow-anchor:none; }
 .bound-book[data-print="lyric_book"][data-orientation="vertical"] .book-word {
   --sweep-direction:180deg;
 }
@@ -457,11 +461,8 @@ body.reduced-motion .bound-book {transition:none!important}
   inset:.16% -1.46% -2.7%;
   border-color:#63745b #17221e #11241c #57694e;
   border-radius:.95% .82% 1.1% 1% / 1.28% 1.3% 1.6% 1.7%;
-  background:
-    repeating-linear-gradient(94deg,#d7d1a21c 0 1px,transparent 1px 3px),
-    repeating-linear-gradient(3deg,#030e1036 0 1px,transparent 1px 2px),
-    linear-gradient(90deg,transparent 45%,#17251c 48.3%,#84774c 48.6%,#1c251e 48.8%,#071413 50%,#263629 51.8%,#817958 52%,transparent 52.5%),
-    linear-gradient(122deg,#52654e,#343f2d 45%,#263c32 78%,#263c34);
+  /* Static fabric, stock and backing are painted by tools/bake-book-light.cjs. */
+  background:#34503d url("assets/binding/cloth.png") center / 100% 100%;
   box-shadow:
     inset 1px 1px 1px #d9d28f66,inset -2px -2px 1px #09140cbd,
     0 3px 0 #101910,2px 5px 4px #120c09d4,4px 11px 14px #0f0906bd,
@@ -470,9 +471,7 @@ body.reduced-motion .bound-book {transition:none!important}
 .bound-book[data-print="lyric_book"]::after {
   inset:1.7% -.71% -1.88%;
   border-radius:1.1% / 1.9%;
-  background:
-    linear-gradient(90deg,#432f1c 0%,#77543350 4%,#6e482559 41%,#291c13eb 50%,#5d3c1c75 59%,#57351978 97%,#372215),
-    repeating-linear-gradient(0deg,#927450 0 1px,#cbb392 1px 2px,#b59d79 2px 2.7px,#e5d2aa 2.7px 4px,#b59b74 4px 5.5px);
+  background:#a99371 url("assets/binding/binding.png") center / 100% 66px;
   box-shadow:0 2px 3px #070a07d9,4px 4px 7px #0908069c;
 }
 .bound-book[data-print="lyric_book"] .book-leaf {
@@ -486,11 +485,8 @@ body.reduced-motion .bound-book {transition:none!important}
     curve to .2% 98.84% with 54% 96.75% / 27% 98.34%,
     curve to .2% 1.4% with .55% 65% / .38% 29%,close);
   --leaf-mirror:1;
-  --paper-body:linear-gradient(105deg,#f5ebd0,#f4ecd7 45%,#f2e7cf);
-  --paper-light:radial-gradient(ellipse 88% 87% at 24% 13%,#fff8eeb0,transparent 84%);
-  --gutter-shade:linear-gradient(90deg,#654c2e3d,#fff8ca45 1%,transparent 5%,transparent 61%,#8d694216 77%,
-      #78532b2b 87%,#68472a56 94%,#563b247f 97%,#38210fab 99.35%,#1b120ccc 100%);
-  --edge-dark:#735735;
+  --stock-map:url("assets/binding/left.png");
+  --edge-map:url("assets/binding/left-edge.png");
   isolation:isolate;
   background:none;
   box-shadow:none;
@@ -498,11 +494,8 @@ body.reduced-motion .bound-book {transition:none!important}
 }
 .bound-book[data-print="lyric_book"] .book-right {
   --leaf-mirror:-1;
-  --paper-body:linear-gradient(71deg,#e6d9bd,#f2e9d1 48%,#f6ecd5);
-  --paper-light:radial-gradient(ellipse 74% 93% at 83% 12%,#fff5d9a6,transparent 86%);
-  --gutter-shade:linear-gradient(90deg,#533a2475,#a47c4638 .6%,transparent 5%,transparent 53%,#fffbdb52 74%,#fffeeb6b 81%,
-      #e4c28b12 88%,#865e343b 94%,#69462269 97.8%,#49351ea1 99.4%,#2a190fc4);
-  --edge-dark:#573d27;
+  --stock-map:url("assets/binding/right.png");
+  --edge-map:url("assets/binding/right-edge.png");
 }
 .book-stock,.book-stock::after,.book-quire {
   position:absolute;
@@ -520,19 +513,17 @@ body.reduced-motion .bound-book {transition:none!important}
 .book-stock::after {
   content:"";
   background:
-    var(--gutter-shade),
+    linear-gradient(90deg,rgb(51 31 16 / var(--paper-shadow,.12)),transparent 8%),
+    radial-gradient(ellipse at var(--paper-reflex,34%) 35%,rgb(255 247 205 / calc(.13 * var(--paper-gain,1))),transparent 57%),
     url("book-paper-grain.png") 11px 2px / 154px 154px,
-    linear-gradient(158deg,transparent 32%,#8d683813 68%,#8e693629),
-    var(--paper-light),var(--paper-body);
+    #f2e8cf var(--stock-map) center / 100% 100%;
 }
 .book-quire {
   --cut:#c9b694;
-  --fanning:calc(var(--layer) * .093%);
+  --fanning:calc(var(--layer) * .093% * var(--paper-spread,1));
   translate:calc(var(--fanning) * -1) calc(var(--layer) * .325%);
   inset-inline-end:calc(var(--fanning) * -1);
-  background:
-    linear-gradient(90deg,var(--edge-dark),transparent 1.5%,#6d4c2423 34%,#fff3ca1c 58%,#79553033 80%,#36210f95 94%,#25190e 100%),
-    linear-gradient(0deg,#48331815,transparent 4%),var(--cut);
+  background:var(--cut) var(--edge-map) center / 100% 100%;
 }
 .book-quire:nth-child(even) { --cut:#a58a66; }
 .book-quire:nth-child(3n) { --cut:#e4cfab; }
@@ -839,7 +830,7 @@ html[data-theme] body[data-single-mode="stage"]:not(.focus-hide) #performanceSta
 .bound-book[data-print="lyric_paper"] .book-current {box-shadow:inset 0 -1px #8e422a4f}
 
 .bound-book[data-print="lyric_book"][data-orientation="horizontal"] .book-copy {
-  inline-size:max-content;max-inline-size:100%;min-inline-size:66%;justify-self:center;
+  inline-size:100%;min-inline-size:0;justify-self:stretch;
   padding-inline:1.7cqw 0;
 }
 .bound-book[data-print="lyric_paper"] .book-news-photo {
@@ -877,3 +868,61 @@ html[data-theme] body[data-single-mode="stage"]:not(.focus-hide) #performanceSta
   .bound-book[data-print="lyric_book"] .book-text-row {line-height:1.54}
   .bound-book[data-print="lyric_book"] .book-copy {padding-inline:2.4cqw .15em}
 }
+
+/* The controls share the existing stage toolbar and its idle/pin behavior. */
+html[data-theme] body[data-player-shell=stage] #playerView #performanceStage .performance-footer #paperLens {
+  display:flex;align-items:center;gap:2px;padding-right:6px;
+  border-right:1px solid color-mix(in srgb,currentColor 17%,transparent);
+  &[hidden], & button[hidden] {display:none!important}
+  & button {
+    min-width:37px;width:auto;padding-inline:12px;white-space:nowrap;
+    font-size:13px;color:inherit;
+  }
+  & button:has(svg) {padding-inline:5px}
+  & button svg {width:18px;height:18px;stroke:currentColor}
+  & button[aria-pressed=true],& #paperResume {color:var(--finish-accent);background:var(--rp-tint)}
+  & button[disabled] {opacity:.4}
+}
+@media (max-width:1050px) {
+  html[data-theme] body[data-player-shell=stage] #playerView #performanceStage .performance-footer:has(#paperLens:not([hidden])) {
+    gap:1px;
+    & button {padding-inline:7px}
+    & #paperLens {padding-right:4px}
+    & #paperLens button {min-width:34px;padding-inline:7px}
+    & #paperLens button:has(svg) {padding-inline:4px}
+  }
+}
+html[data-theme] body[data-player-shell=stage]:is([data-player-tight],[data-tune-dock],[data-tune-float]) #playerView #performanceStage .performance-footer:has(#paperLens:not([hidden])) {
+  gap:1px;
+  & :is(#stageQuickOpen,#performanceRead,#performanceExit,#stageDesign) {width:34px;min-width:34px;padding:0;justify-content:center}
+  & :is(#stageQuickOpen,#performanceRead,#performanceExit,#stageDesign) > span:nth-of-type(2) {display:none}
+  & #paperLens {gap:1px;padding-right:2px}
+  & #paperLens button {min-width:33px;padding-inline:5px}
+}
+
+/* When following ink the lens is already cropping the paper. Keep that same
+   typeset column and safe area while the controls fade. Reflowing the paper
+   underneath a zoomed camera clips the active line for a frame on wake. */
+html[data-theme] body[data-player-shell=stage][data-view=player].focus-hide #playerView
+#performanceStage:is([data-studio-style=lyric_book],[data-studio-style=lyric_paper]):has(> .book-view > .book-camera > .book-focus:not(.book-prepared,.book-edition-outgoing)) {
+  --ink-top:var(--rp-cap);
+  --ink-foot:var(--rp-foot);
+  --book-top:calc(var(--ink-top) + clamp(69px,9vh,109px));
+  --book-bottom:calc(var(--ink-foot) + clamp(16px,3.8vh,54px));
+  & #stageInkBounds {
+    --safe-edge:clamp(9px,1.6vw,36px);
+    left:calc(var(--ink-start) + var(--safe-edge));
+    right:calc(var(--ink-end) + var(--safe-edge));
+  }
+}
+
+/* When a column fills the screen it can run beneath the window buttons.
+   Keep those controls readable without darkening the active lyric. */
+body[data-player-shell=stage] #performanceStage .book-view:has(.bound-book.book-focus)::after {
+  content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:linear-gradient(to bottom,#091115ba,#09111596 calc(var(--rp-cap) * .64),transparent calc(var(--rp-cap) + 45px)),
+             linear-gradient(to top,#11171d65,transparent var(--rp-foot));
+  transition:opacity .25s var(--rp-ease);
+}
+body[data-player-shell=stage].focus-hide #performanceStage .book-view:has(.bound-book.book-focus)::after {opacity:0}
+body[data-player-shell=stage]:is(.comfort-motion,.reduced-motion) #performanceStage .book-view::after {transition:none}

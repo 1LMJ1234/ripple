@@ -2,7 +2,7 @@
 // Evaluated inside the application's Chromium runtime. No physical output.
 // Exercise both common signal and pure side signal, then a one-sided click.
 // Hold back the initial part of each window so filter settling isn't read as gain.
-module.exports=async function measureRooms(rates=[44100,48000,96000]){
+module.exports=async function measureRooms(rates=[44100,48000,96000],devices=['headphones','speakers']){
   const C=window.SoundLabCore;
   const hz=[50,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000];
   const db=x=>+(10*Math.log10(Math.max(1e-15,x))).toFixed(4);
@@ -51,7 +51,7 @@ module.exports=async function measureRooms(rates=[44100,48000,96000]){
     x[click]=.25;
     const opposite=click+step;
     x[opposite]=.25;y[opposite]=-.25;
-    for(const device of ['headphones','speakers']){
+    for(const device of devices){
       let previous=null;
       for(const name of ['dry','natural','stage','cinema','preset']){
         const context=new OfflineAudioContext(2,frames,rate);
@@ -73,6 +73,11 @@ module.exports=async function measureRooms(rates=[44100,48000,96000]){
         const tail=db(rms(l,r,click+Math.ceil(rate*.026),opposite)/.0625);
         const limits=bandLimits(l,r,opposite,rate);
         const reflection=db(rms(l,r,click+Math.ceil(rate*.001),click+Math.ceil(rate*.02))/.0625);
+        // Only the second impulse is pure L-R. Keep its rear arrivals
+        // separate from the delayed centre spill in the one-sided click.
+        const at=ms=>opposite+Math.ceil(rate*ms/1000);
+        const ambience={near:db(rms(l,r,at(1),at(7))/.125),far:db(rms(l,r,at(7),at(22))/.125),
+          fold:db(component(l,r,opposite,l.length,1)/.125),tail:db(rms(l,r,at(26),l.length)/.125)};
         let difference=null;
         if(previous){
           let delta=0;
@@ -80,10 +85,39 @@ module.exports=async function measureRooms(rates=[44100,48000,96000]){
           difference=db(delta/rms(x,y,cut,2*cut));
         }
         previous={l,r};
-        rows.push({name,device,rate,mono,power,lateral,side,tail,reflection,limits,deltaFromPrevious:difference,nodes,trimDb,panners,cross,rear,
+        rows.push({name,device,rate,mono,power,lateral,side,tail,reflection,ambience,limits,deltaFromPrevious:difference,nodes,trimDb,panners,cross,rear,
           ...(rate*.49<hz.at(-1)?{frequencies:hz.map(h=>Math.min(rate*.49,h))}:{})});
       }
     }
   }
-  return {hz,rows};
+  // Interrupt the front left and the 70 Hz probe near a crest, on exact
+  // Chromium render quanta. Switching to front right isolates the old tail.
+  const auditions=[];
+  const rate=48000,peak=x=>x.reduce((v,sample)=>Math.max(v,Math.abs(sample)),0);
+  for(const [name,channel,blocks] of [['switch',0,53],['stop',5,63],['immediate',0,0]]){
+    const cut=blocks*128,replace=name==='switch';
+    const context=new OfflineAudioContext(2,cut+rate*.08,rate);
+    const graph=C.create(context);
+    graph.configure({enabled:true,surround:true,device:'speakers'});
+    graph.output.connect(context.destination);
+    graph.audition(channel);
+    const boundary=context.suspend((cut+.1)/rate),rendering=context.startRendering();
+    await boundary;
+    if(replace)graph.audition(2);else graph.stopAudition();
+    const active=graph.inspect().audition;
+    await context.resume();
+    const output=await rendering;
+    const held=graph.inspect().audition;
+    graph.dispose();
+    const l=output.getChannelData(0),r=output.getChannelData(1);
+    const before=cut?Math.abs(l[cut-1]):0;
+    let step=0;
+    for(let i=Math.max(1,cut);i<l.length;i++)step=Math.max(step,Math.abs(l[i]-l[i-1]));
+    const residual=peak(l.subarray(cut?cut+rate*.015:0));
+    const following=peak(r.subarray(cut+rate*.04));
+    if(!(active===replace&&held===replace&&(!cut||before>.035)&&step<.005&&
+         residual<.00001&&(replace?following>.035:following<.00001)))throw Error('Discontinuous audition: '+name);
+    auditions.push({name,rate,cut,before,step,residual,following});
+  }
+  return {hz,rows,auditions};
 };

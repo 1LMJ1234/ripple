@@ -5,23 +5,19 @@
   const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
   // Zero velocity at both ends: a dolly that starts and stops without a jolt.
   const smoother=v=>{v=clamp(v);return v*v*v*(v*(v*6-15)+10);};
-  const views=Object.freeze({hero:[.39,.37,.48],top:[.035,.73,.16],front:[.035,.22,.68]});
+  const guide=typeof module==='object'&&module.exports?require('./record-geometry'):root.RecordGeometry;
+  const views=Object.freeze({hero:[.055,.343,.668],top:[0,.864,.106],front:[.027,.205,.766],needle:[.192,.140,.227]});
+  const homeTarget=[0,.044,0];
   // #turntable draws the deck in a 640x480 box with the platter at (270,240) r=186.
   // The flat camera reproduces that exact projection, so swapping 2D and 3D never
   // moves the record: the two layers coincide for the whole dissolve.
   const LAYOUT=Object.freeze({width:640,height:480,discX:270,discY:240,discR:186});
   const MORPH=Object.freeze({in:560,out:480,dissolve:.26});
   const DECK_VIEW_KEY='ripple-deck-view';
-  function exchangePose(phase,elapsed,exchange=true){
-    const out={x:0,y:0,lift:0};
-    if(phase==='lifting')out.lift=smooth(elapsed/140);
-    if(['removing','inserting'].includes(phase))out.lift=1;
-    if(phase==='settling')out.lift=1-smooth(elapsed/280);
-    if(exchange&&phase==='removing'){const p=smooth(elapsed/210);out.x=-.55*p;out.y=.12*p;}
-    if(exchange&&phase==='inserting'){const p=1-smooth(elapsed/310);out.x=.42*p;out.y=.13*p;}
-    return out;
-  }
-  function viewPosition(name){return [...(views[name]||views.hero)];}
+  const DECK_CAMERA_KEY='ripple-deck-camera';
+  const {exchangePose}=guide;
+  function presetName(name){return typeof name==='string'&&Object.hasOwn(views,name)?name:'hero';}
+  function viewPosition(name){return [...views[presetName(name)]];}
   // Where the drawing puts the platter, in CSS pixels inside the surface box.
   function discRect(width,height){
     const w=Math.max(1,Number(width)||1),h=Math.max(1,Number(height)||1);
@@ -54,6 +50,9 @@
   }
   function morphDuration(to3d,reduced){return reduced?0:(to3d?MORPH.in:MORPH.out);}
   function savedMode(){try{return localStorage.getItem(DECK_VIEW_KEY)==='2d'?'2d':'3d';}catch{return '3d';}}
+  // Profiles predating camera presets have only the separate 2D/3D key.
+  // Manual orbit and zoom are temporary, so never save their coordinates.
+  function savedCamera(){try{return presetName(localStorage.getItem(DECK_CAMERA_KEY));}catch{return 'hero';}}
   // Meter and lamps subscribe to the shared analyser. A paused deck never owns a timer.
   function measureDeck(input,scale=1){
     const amount=clamp(scale,0,1.5),level=k=>clamp(input?.[k])*amount;
@@ -65,17 +64,34 @@
     });
     return {warm:clamp(bass*.65+swell*.37+energy*.26),cool:clamp(.65*air+.48*voice+.28*phrase),bands};
   }
-  const core={measureDeck,exchangePose,viewPosition,discRect,flatPose,morphLayers,morphCamera,morphDuration,LAYOUT,MORPH};
+  // One mechanical phase for the sleeve, WebGL pressing and aluminium rim.
+  // Speed is relative to 33 1/3 rpm. Integrate the two parts of a ramp
+  // analytically so the same gesture travels the same arc at 30 or 120 Hz.
+  const turn=2*Math.PI,spinRate=turn/1.8;
+  function advanceRotor(rotor,seconds,requested,brake=false){
+    const goal=clamp(requested,0,4),v=rotor.speed;
+    const dt=Math.max(0,Number.isFinite(seconds)?seconds:0);
+    if(!dt||!v&&!goal)return;
+    if(goal>=v&&goal>0)rotor.nominal=goal;
+    const acceleration=(rotor.nominal||1)/(goal>v?.238:brake?.186:.346);
+    const diff=goal-v, ramp=Math.abs(diff)/acceleration;
+    const next=ramp<=dt?goal:v+Math.sign(diff)*acceleration*dt;
+    const arc=spinRate*((v+next)*.5*Math.min(ramp,dt)+goal*Math.max(0,dt-ramp));
+    rotor.speed=next;
+    rotor.angle-=arc;
+  }
+  const core={measureDeck,advanceRotor,exchangePose,presetName,viewPosition,discRect,flatPose,morphLayers,morphCamera,morphDuration,LAYOUT,MORPH};
   if(typeof module==='object'&&module.exports){module.exports=core;return;}
   let host,canvas,toolbar,modeBar,note,svgEl,veil,THREE,renderer,scene,camera,controls,model,environment,floor,observer;
   let fillLight,keyLight,rimLight;
   let artworkInTransit=false;
-  const turn=2*Math.PI,spinRate=turn*(33+1/3)/60;
-  let spinOrigin=0,spinTrack=null;
+  const rotor={angle:0,speed:0};
+  let rotorTime=null,drawingClock=null;
   let loading=null,active=false,initialized=false,failed='',lost=false,dirty=true,disposed=false;
   let viewport={width:1,height:1},lastFrame=0,settleUntil=0,orbiting=false,needleDragging=false,pointer=null,flight=null;
-  let phase='',phaseBegan=0,lastStamp='',theme='',coverKey='',coverSource='',coverTicket=0,currentTexture=null,pendingTexture=null,pendingTrack=null,pendingCoverUrl;
+  let phase='',lastStamp='',theme='',coverKey='',coverSource='',coverTicket=0,currentTexture=null,pendingTexture=null,pendingTrack=null,pendingCoverUrl;
   let renderedFrames=0,lastRenderMs=0,dpr=1,dprScale=1,dprAverage=0,dprFrames=0,recordBase=null,target3d=null,scratch=null,roomEl=null,kicking=false;
+  let preset=savedCamera();
   let preferredMode=savedMode(),mode=preferredMode,sceneOpacity=0,drawingOpacity=1,fallbackNote='';
   const $=selector=>document.querySelector(selector);
   const roomNode=()=>roomEl&&roomEl.isConnected?roomEl:(roomEl=document.getElementById('vinylRoom'));
@@ -166,12 +182,24 @@
     if(heading){heading.append(presentation);installLamps(heading);}else host.before(presentation);
     presentation.append(modeBar);
     toolbar=document.createElement('div');toolbar.className='deck3d-views';toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','唱机视角');
-    for(const[id,label,name]of [['deck3dHero','立体','hero'],['deck3dTop','俯瞰','top'],['deck3dFront','低角度','front']]){const b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;b.title='切换到'+label+'视角';b.onclick=()=>resetView(name);b.setAttribute('aria-pressed',String(name==='hero'));toolbar.append(b);}toolbar.hidden=true;presentation.append(toolbar);
+    for(const [id,label,name] of [['deck3dHero','整机','hero'],['deck3dTop','俯瞰','top'],['deck3dFront','低角度','front'],['deck3dNeedle','看唱针','needle']]){
+      const b=document.createElement('button');
+      b.id=id;b.type='button';b.textContent=label;b.title='切换到'+label+'视角';
+      b.dataset.cameraPreset=name;
+      b.setAttribute('aria-pressed',String(name===preset));
+      b.onclick=()=>{
+        if(!active||!initialized||mode!=='3d'||failed||lost)return;
+        resetView(name);
+        try{localStorage.setItem(DECK_CAMERA_KEY,name);}catch{}
+      };
+      toolbar.append(b);
+    }
+    toolbar.hidden=true;presentation.append(toolbar);
     // Reuse the room's help line, outside the platter and its front console.
     note=host.closest('.turntable-stage')?.querySelector('.needle-help');
     if(!note){note=document.createElement('small');note.className='deck3d-hint';host.append(note);}
     note.setAttribute('aria-live','polite');
-    observer=new ResizeObserver(entries=>{const r=entries[0].contentRect;if(r.width<=1||r.height<=1)return;viewport={width:r.width,height:r.height};
+    observer=new ResizeObserver(entries=>{const r=entries[0].contentRect;if(r.width<=1||r.height<=1)return;viewport={width:r.width,height:r.height};refitViewport();
       // The reveal waits for a measured surface: the flat pose is derived from it.
       if(initialized&&active&&mode==='3d'&&!flight&&sceneOpacity<=0)arrive();else invalidate(60);});observer.observe(host);
     canvas.addEventListener('webglcontextlost',e=>{
@@ -200,6 +228,7 @@
     if(!host)return;const next=visible();
     if(active===next){if(next&&mode==='3d'&&!initialized&&!loading&&!failed&&!lost)void ensure();return;}
     if(active&&!next)remember();
+    rotorTime=null;rotor.speed=0;
     active=next;dirty=true;meterTime=-Infinity;resting=false;pointer=null;needleDragging=false;orbiting=false;
     if(flight)finishFlight();
     if(controls)controls.enabled=active&&mode==='3d';
@@ -207,28 +236,69 @@
     if(mode!=='3d')return;
     if(initialized&&!lost&&!failed){
       host.classList.add('three-ready');toolbar.hidden=false;
-      if(sceneOpacity<=0){if(viewport.width>1)arrive();}else canvas.hidden=false;
+      if(sceneOpacity<=0){if(viewport.width>1)arrive();}else{canvas.hidden=false;refitViewport();}
       invalidate();
     }else if(!failed&&!lost)void ensure();
+  }
+  // This CubeUV map is the exact half-float result of filtering the static
+  // room. Local loading avoids compiling the PMREM filter on the first turn.
+  // Rebuild it with tools/bake-turntable-light.cjs after changing Three.
+  async function roomLight(){
+    try{
+      const res=await fetch(new URL('./assets/turntable-room.pmrem.gz',document.baseURI));
+      if(!res.ok)throw Error('Unavailable local probe');
+      const raw=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const header=new DataView(raw);
+      const w=header.getUint32(8,true),h=header.getUint32(12,true);
+      if(header.getUint32(0)!==0x52504c31||header.getUint32(4,true)!==Number(THREE.REVISION)||
+        w!==768||h!==1024||raw.byteLength!==16+w*h*8)throw Error('Incompatible reflection map');
+      const texture=new THREE.DataTexture(new Uint16Array(raw,16),w,h,THREE.RGBAFormat,THREE.HalfFloatType);
+      texture.mapping=THREE.CubeUVReflectionMapping;
+      texture.name='Ripple · RoomEnvironment';
+      texture.colorSpace=THREE.LinearSRGBColorSpace;
+      texture.minFilter=texture.magFilter=THREE.LinearFilter;
+      texture.needsUpdate=true;
+      return {texture,baked:true,dispose:()=>texture.dispose()};
+    }catch{
+      // A missing map (e.g. partial local update) keeps the original path.
+      const {RoomEnvironment}=await import('./vendor/RoomEnvironment.js');
+      return {create(target){
+        const filter=new THREE.PMREMGenerator(target),room=new RoomEnvironment();
+        try{return filter.fromScene(room,.04);}
+        finally{room.dispose();filter.dispose();}
+      }};
+    }
   }
   async function ensure(){
     if(loading||initialized||disposed)return loading;
     setNote('正在准备唱机…');
     loading=(async()=>{
-      const [three,orbit,room]=await Promise.all([import('./vendor/three.module.js'),import('./vendor/OrbitControls.js'),import('./vendor/RoomEnvironment.js')]);if(disposed)return;
-      THREE=three;renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'default'});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
+      // The drawing remains interactive while the first cover lands. A cold
+      // graphics context and room lighting must not starve that transition.
+      await Promise.resolve();
+      await window.UiMotion?.settling?.(document.getElementById('deckModel'));
+      if(disposed||mode!=='3d'||!visible())return;
+      const [three,orbit]=await Promise.all([import('./vendor/three.module.js'),import('./vendor/OrbitControls.js')]);
+      if(disposed||mode!=='3d'||!visible())return;
+      THREE=three;
+      const light=await roomLight();
+      if(disposed||lost||mode!=='3d'||!visible()){light.dispose?.();return;}
+      renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'default'});
+      renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
       renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-      scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(38,1,.01,5);camera.position.fromArray(views.hero);scratch=new THREE.Vector3();
+      scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(28,1,.01,5);camera.position.fromArray(views.hero);scratch=new THREE.Vector3();
       model=Turntable3DModel.build(THREE,{theme:Appearance.resolved});recordBase=model.record.position.clone();scene.add(model.group);
       const rig=SceneMaterials.stageRig('vinyl');
       fillLight=new THREE.HemisphereLight(0xeaf1f5,0x4d525a);
-      keyLight=new THREE.DirectionalLight(rig.key);keyLight.position.set(-.46,.80,.34);keyLight.castShadow=true;
+      keyLight=new THREE.DirectionalLight(rig.key);keyLight.position.set(-.36,.86,.19);keyLight.castShadow=true;
       keyLight.shadow.mapSize.set(1024,1024);keyLight.shadow.radius=5;
       Object.assign(keyLight.shadow.camera,{left:-.38,right:.38,top:.38,bottom:-.38,near:.05,far:2});
       keyLight.shadow.camera.updateProjectionMatrix();keyLight.shadow.bias=-.00018;keyLight.shadow.normalBias=.0008;
-      rimLight=new THREE.DirectionalLight(rig.bounce);rimLight.position.set(.48,.22,-.38);
+      rimLight=new THREE.DirectionalLight(rig.bounce);rimLight.position.set(.42,.24,-.51);
       scene.add(fillLight,keyLight,rimLight);
-      const pmrem=new THREE.PMREMGenerator(renderer),roomScene=new room.RoomEnvironment();environment=pmrem.fromScene(roomScene,.04);scene.environment=environment.texture;roomScene.dispose();pmrem.dispose();
+      environment=light.create?light.create(renderer):light;
+      scene.environment=environment.texture;
+      scene.environmentIntensity=.7;
       const bounds=new THREE.Box3().setFromObject(model.group);floor=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.4),new THREE.ShadowMaterial({opacity:.2,depthWrite:false}));floor.rotation.x=-Math.PI/2;floor.position.y=bounds.min.y-.001;floor.receiveShadow=true;scene.add(floor);
       const warmth={value:0};
       floor.userData.warmth=warmth;
@@ -237,21 +307,29 @@
         shader.vertexShader='varying vec2 tableXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\n tableXZ=position.xy;');
         shader.fragmentShader='varying vec2 tableXZ; uniform float warmth;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`
-          vec2 q=abs(tableXZ)-vec2(.199,.149);
-          float edge=length(max(q,vec2(0.)))+min(max(q.x,q.y),0.)-.017;
-          float shade=1.-smoothstep(-.030,.039,edge);
-          float bounce=exp(-abs(edge)*69.)*warmth;
-          gl_FragColor.rgb+=vec3(1.,.42,.08)*bounce*.57;
-          gl_FragColor.a=max(gl_FragColor.a,.37*shade+.22*bounce);
+          vec2 q=abs(tableXZ)-vec2(.201,.151);
+          float edge=length(max(q,vec2(0.)))+min(max(q.x,q.y),0.)-.008;
+          float shade=1.-smoothstep(-.045,.055,edge);
+          float feet=length(abs(tableXZ)-vec2(.175,.143));
+          float close=1.-smoothstep(.020,.046,feet);
+          float bounce=exp(-abs(edge)*53.)*warmth;
+          gl_FragColor.rgb+=vec3(1.,.56,.25)*bounce*.11;
+          gl_FragColor.a=max(gl_FragColor.a,.56*shade+.34*close+.06*bounce);
+          gl_FragColor.a*=1.-smoothstep(.032,.085,edge);
           #include <tonemapping_fragment>`);
       };
-      controls=new orbit.OrbitControls(camera,canvas);controls.target.set(0,.016,0);controls.enableDamping=true;controls.dampingFactor=.13;controls.enablePan=false;controls.minDistance=.43;controls.maxDistance=1.15;controls.minPolarAngle=.12;controls.maxPolarAngle=Math.PI*.48;controls.update();
-      controls.addEventListener('start',()=>{orbiting=true;if(flight)interrupt();toolbar.querySelectorAll('[aria-pressed]').forEach(n=>n.setAttribute('aria-pressed','false'));invalidate(100);});
+      controls=new orbit.OrbitControls(camera,canvas);controls.target.fromArray(homeTarget);controls.enableDamping=true;controls.dampingFactor=.13;controls.enablePan=false;controls.minDistance=.16;controls.maxDistance=1.9;controls.minPolarAngle=.12;controls.maxPolarAngle=Math.PI*.48;controls.update();
+      controls.addEventListener('start',()=>{orbiting=true;preset=null;if(flight)interrupt();toolbar.querySelectorAll('[aria-pressed]').forEach(n=>n.setAttribute('aria-pressed','false'));invalidate(100);});
       controls.addEventListener('change',()=>invalidate(160));controls.addEventListener('end',()=>{orbiting=false;remember();invalidate(350);});
-      bindCanvas();initialized=true;failed='';lost=false;theme='';lastStamp='';phase='';coverKey='';
+      bindCanvas();failed='';lost=false;theme='';lastStamp='';phase='';coverKey='';
       placeFlat();setLayers(0,1);if(canvas)canvas.hidden=true;toolbar.hidden=true;renderer.setSize(1,1,false);
       // 先把着色器编译完再显示：否则第一次揭示的那一帧会卡一下，看起来像"跳出来"。
-      try{renderer.compile(scene,camera);}catch{}
+      try{
+        if(renderer.compileAsync)await renderer.compileAsync(scene,camera);
+        else renderer.compile(scene,camera);
+      }catch{}
+      if(disposed||lost||!renderer)return;
+      initialized=true;
       applyModeChrome();
       // The reveal starts only once the surface has been measured, so the first
       // projected frame already sits exactly on the drawing.
@@ -265,24 +343,111 @@
     canvas.addEventListener('pointerdown',physicalDown,true);canvas.addEventListener('pointermove',physicalMove,true);canvas.addEventListener('pointerup',physicalUp,true);canvas.addEventListener('pointercancel',physicalCancel,true);
   }
   function physicalDown(e){
-    if(!ready()||e.button!==0)return;if(flight)interrupt();const hit=hitAt(e.clientX,e.clientY);if(!hit)return;
-    const action=hit.object.userData.action;if(!['play','power','previous','next','volume','tonearm'].includes(action))return;
+    if(!ready()||e.button!==0||pointer)return;
+    if(flight)interrupt();
+    const hit=hitAt(e.clientX,e.clientY);
+    if(!hit)return;
+    const action=hit.object.userData.action;
+    if(!['play','power','previous','next','volume','tonearm'].includes(action))return;
     if(action==='tonearm'){
-      const button=$('#stylus');if(button.getAttribute('aria-disabled')==='true'||['lifting','removing','inserting'].includes(phase))return;e.stopImmediatePropagation();e.preventDefault();button.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:e.pointerId,pointerType:e.pointerType,button:0,buttons:1,clientX:e.clientX,clientY:e.clientY}));return;
+      const button=$('#stylus');
+      if(button.getAttribute('aria-disabled')==='true'||root.RecordRoom.cueActive)return;
+      e.stopImmediatePropagation();e.preventDefault();
+      button.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:e.pointerId,pointerType:e.pointerType,button:0,buttons:1,clientX:e.clientX,clientY:e.clientY}));
+      return;
     }
-    e.stopImmediatePropagation();e.preventDefault();document.getElementById(action==='power'?'play':action)?.focus({preventScroll:true});pointer={id:e.pointerId,action,x:e.clientX,y:e.clientY,volume:state.volume,moved:false};canvas.setPointerCapture(e.pointerId);invalidate();
+    e.stopImmediatePropagation();e.preventDefault();
+    document.getElementById(action==='power'?'play':action)?.focus({preventScroll:true});
+    pointer={id:e.pointerId,action,x:e.clientX,y:e.clientY,moved:false};
+    if(action==='volume'){
+      const z=onPlane(e.clientX,e.clientY,.072)?.z??hit.point.z;
+      const offset=z-guide.volumeZ(state.volume);
+      pointer.cap=Math.abs(offset)<.009;
+      pointer.offset=pointer.cap?offset:0;
+    }
+    canvas.setPointerCapture(e.pointerId);invalidate();
   }
-  function physicalMove(e){if(!pointer||e.pointerId!==pointer.id)return;e.stopImmediatePropagation();if(Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>5)pointer.moved=true;if(pointer.action==='volume'&&pointer.moved){setVolume(clamp(pointer.volume+(pointer.y-e.clientY)*.6,0,100),false);invalidate();}}
-  function physicalUp(e){if(!pointer||e.pointerId!==pointer.id)return;e.stopImmediatePropagation();const p=pointer;pointer=null;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);if(!p.moved){if(p.action==='volume')toggleMute();else document.getElementById(p.action==='power'?'play':p.action)?.click();}invalidate();}
+  function moveFader(e,drag){
+    const point=onPlane(e.clientX,e.clientY,.072);
+    if(!point)return;
+    const value=guide.faderVolume(point.z-drag.offset);
+    if(value!==state.volume){setVolume(value,false);invalidate();}
+  }
+  function physicalMove(e){
+    if(!pointer||e.pointerId!==pointer.id)return;
+    e.stopImmediatePropagation();
+    if(Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>3)pointer.moved=true;
+    if(pointer.action==='volume'&&pointer.moved)moveFader(e,pointer);
+  }
+  function physicalUp(e){
+    if(!pointer||e.pointerId!==pointer.id)return;
+    e.stopImmediatePropagation();
+    const p=pointer;pointer=null;
+    if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+    if(p.action==='volume'){
+      if(!p.moved&&p.cap)toggleMute();
+      else moveFader(e,p);
+    }else if(!p.moved)document.getElementById(p.action==='power'?'play':p.action)?.click();
+    invalidate();
+  }
   function physicalCancel(){pointer=null;invalidate();}
-  function hitAt(x,y){if(!ready())return null;const rect=canvas.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);return ray.intersectObjects(model.controls,false)[0]||null;}
+  function cameraRay(x,y){
+    if(!ready())return null;
+    const rect=canvas.getBoundingClientRect();
+    if(rect.width<=0||rect.height<=0)return null;
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);
+    return ray;
+  }
+  function hitAt(x,y){return cameraRay(x,y)?.intersectObjects(model.controls,false)[0]||null;}
+  function onPlane(x,y,height){
+    const ray=cameraRay(x,y);
+    return ray?.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-height),new THREE.Vector3())||null;
+  }
+  function volumePoint(level){return ready()?project(new THREE.Vector3(guide.deck.faderX,.072,guide.volumeZ(level))):null;}
+  // Frame the cabinet, the feet and the counterweight at the current panel
+  // aspect. A user orbit is left untouched. The extreme close-up stays tight.
+  function presetGoal(name=preset||'hero'){
+    const close=name==='needle';
+    const target=close?model.needlePosition(.5).toArray():homeTarget;
+    const pose=poseFor({position:viewPosition(name),target});
+    if(close)return pose;
+    const inv=pose.quaternion.clone().invert();
+    const dist=pose.position.distanceTo(pose.target);
+    const direction=pose.position.clone().sub(pose.target).normalize();
+    const edge=new THREE.Vector3(),tanV=Math.tan(camera.fov*Math.PI/360);
+    const tanH=tanV*Math.max(.45,viewport.width/Math.max(1,viewport.height));
+    let fit=dist;
+    function include(x,y,z){
+      edge.set(x,y,z).sub(pose.target).applyQuaternion(inv);
+      fit=Math.max(fit,edge.z+Math.abs(edge.x)/(.904*tanH),edge.z+Math.abs(edge.y)/(.908*tanV));
+    }
+    for(const x of [-.22,.22])for(const z of [-.17,.17]){
+      include(x,.018,z);include(x,.063,z);include(x*.8,0,z*.85);
+    }
+    include(.148,.13,-.17);include(.185,.126,-.133);
+    pose.position.copy(pose.target).addScaledVector(direction,Math.min(controls.maxDistance,fit));
+    return pose;
+  }
+  function refitViewport(){
+    if(!initialized||!active||mode!=='3d'||orbiting||!preset)return;
+    target3d=presetGoal(preset);
+    if(flight?.to==='3d')flight.goal=target3d;
+    else if(sceneOpacity>=1&&!flight){
+      camera.position.copy(target3d.position);camera.quaternion.copy(target3d.quaternion);
+      controls.target.copy(target3d.target);
+      controls.update(0);
+    }
+  }
   function resetView(name='hero'){
     if(!initialized||mode!=='3d')return;
     if(flight)interrupt();
     if(controls){controls.enableDamping=false;controls.update(0);controls.enableDamping=true;}
-    target3d=poseFor({position:viewPosition(name),target:[0,.016,0],up:[0,1,0]});
+    // Aim at the full playable groove arc. The tip moves against a stable
+    // frame as the track advances, including during a drag or a seek.
+    preset=presetName(name);target3d=presetGoal(preset);
     flyTo('3d',target3d);
-    toolbar.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n.id===({hero:'deck3dHero',top:'deck3dTop',front:'deck3dFront'}[name]||'deck3dHero'))));
+    toolbar.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.cameraPreset===preset)));
   }
   /* ---------------------------------------------------------------- deck mode */
   function setMode(next,options){
@@ -340,31 +505,51 @@
     return svgEl?.querySelector('#spinningRecord')?.getAnimations().find(a=>a.animationName==='recordSpin');
   }
   function alignDrawing(spin){
-    if(!spin||!model||quiet())return;
-    const phase=-model.record.rotation.y/turn;
-    spin.currentTime=(phase-Math.floor(phase))*spin.effect.getTiming().duration;
+    if(!spin)return;
+    const turns=-rotor.angle/turn;
+    spin.currentTime=(turns-Math.floor(turns))*spin.effect.getTiming().duration;
   }
-  function rotateRecord(track,still){
-    const rotation=model.record.rotation;
-    if(still){rotation.y=0;spinTrack=null;return;}
-    if(track!==spinTrack){spinTrack=track;spinOrigin=0;}
-    const arc=MusicSpace.clock()*spinRate;
-    // Increasing CSS angles and a Y rotation viewed from above have opposite
-    // signs. Share the visible angle during the dissolve, then let the existing
-    // playback clock drive the 33 1/3 rpm model from that point.
-    if(artworkInTransit){spinOrigin=rotation.y+arc;return;}
-    if(flight?.to==='3d'&&drawingOpacity>0){
-      const phase=flight.spin?.effect.getComputedTiming().progress;
-      if(phase!=null)spinOrigin=arc-phase*turn;
+  function rotateRecord(now){
+    const room=roomNode(),nextPhase=room?.dataset.phase||'idle';
+    const exchange=room?.classList.contains('record-exchanging');
+    const drawing=drawingOpacity>0||Boolean(flight);
+    const dt=rotorTime===null?0:Math.max(0,(now-rotorTime)/1000);
+    rotorTime=now;
+    const start=rotor.angle;
+    if(nextPhase!==phase){
+      phase=nextPhase;
+      // The new pressing only changes orientation while off the spindle.
+      if(phase==='inserting')rotor.angle=0;
+      invalidate(160);
     }
-    rotation.y=spinOrigin-arc;
-    if(flight?.to==='2d'&&drawingOpacity>0)alignDrawing(flight.spin);
+    if(quiet()||!state.tracks[state.current]){
+      rotor.angle=rotor.speed=0;
+    }else if(artworkInTransit||phase==='removing'||phase==='inserting'){
+      rotor.speed=0;
+    }else{
+      // A seek changes only the arm radius. Same-album cues can continue
+      // spinning, but a physical exchange brakes before the disc lifts off.
+      const brake=exchange&&phase==='lifting';
+      const rate=audio.paused||brake?0:(audio.playbackRate||1);
+      advanceRotor(rotor,dt,rate,brake);
+    }
+    if(!drawing||start===rotor.angle&&!flight)return;
+    if(!drawingClock||drawingClock.playState==='idle')drawingClock=drawingSpin();
+    alignDrawing(drawingClock);
+    if(exchange&&phase==='lifting'){
+      const label=room.querySelector('#outgoingRecord>g');
+      if(label)label.style.transform='rotate('+(-rotor.angle)+'rad)';
+    }
   }
   // Pick up from whatever is on screen, so an interrupted switch never jumps.
   function flyTo(to,goal){
     if(!camera)return;
     const startLayers=morphLayers(0,to==='3d');
-    flight={to,goal:goal||null,spin:drawingSpin(),began:performance.now(),duration:morphDuration(to==='3d',quiet()),from:{position:camera.position.clone(),quaternion:camera.quaternion.clone()},layers:{scene:sceneOpacity,drawing:drawingOpacity},
+    if(to==='3d'&&drawingOpacity>0&&!quiet()){
+      const progress=drawingSpin()?.effect.getComputedTiming().progress;
+      if(progress!=null)rotor.angle=-progress*turn;
+    }
+    flight={to,goal:goal||null,began:performance.now(),duration:morphDuration(to==='3d',quiet()),from:{position:camera.position.clone(),quaternion:camera.quaternion.clone()},layers:{scene:sceneOpacity,drawing:drawingOpacity},
       // 当前透明度偏离这条时间线的起点时（例如淡入到一半又切回去），才需要基线混合。
       blend:Math.abs(sceneOpacity-startLayers.scene)>.01||Math.abs(drawingOpacity-startLayers.drawing)>.01};
     if(flight.blend)flight.duration*=.65;
@@ -380,8 +565,8 @@
   }
   function flightGoal(){
     if(!flight)return null;
-    if(flight.to==='2d')return flatGoal()||poseFor({position:viewPosition('hero'),target:[0,.016,0],up:[0,1,0]});
-    return flight.goal||target3d||poseFor({position:viewPosition('hero'),target:[0,.016,0],up:[0,1,0]});
+    if(flight.to==='2d')return flatGoal()||presetGoal();
+    return flight.goal||target3d||presetGoal();
   }
   function endFlight(){if(!flight)return;const to=flight.to;flight=null;host?.classList.remove('deck3d-morphing');if(to==='2d')settle2d();else settle3d();}
   function finishFlight(){const to=flight?.to;endFlight();if(to==='3d')remember();}
@@ -407,7 +592,7 @@
   }
   function settle3d(){
     flight=null;host?.classList.remove('deck3d-morphing');
-    const goal=target3d||poseFor({position:viewPosition('hero'),target:[0,.016,0],up:[0,1,0]});
+    const goal=target3d||presetGoal();
     if(camera){
       camera.position.copy(goal.position);
       camera.quaternion.copy(goal.quaternion||aimQuaternion(goal.position,goal.target,goal.up||[0,1,0]));
@@ -419,7 +604,7 @@
   }
   function remember(){
     if(!THREE||!camera||!initialized||lost||failed||!active||mode!=='3d'||flight||sceneOpacity<=0)return;
-    const target=controls?controls.target.clone():new THREE.Vector3(0,.016,0);
+    const target=controls?controls.target.clone():new THREE.Vector3(...homeTarget);
     target3d={position:camera.position.clone(),target,up:[0,1,0],quaternion:camera.quaternion.clone()};
   }
   function arrive(){
@@ -427,6 +612,9 @@
     // On cold entry the cover lands on the flat drawing first. The existing
     // 3D take then starts from that same projection.
     if(artworkInTransit&&sceneOpacity<=0)return;
+    // Frame the chosen lens for this viewport, even after a resize in 2D.
+    // A freely orbited camera has no preset and keeps its in-memory pose.
+    if(preset)target3d=presetGoal(preset);
     if(flight){flyTo('3d',target3d||null);renderOnce();return;}
     placeFlat();setLayers(0,1);
     if(canvas)canvas.hidden=false;
@@ -446,6 +634,7 @@
   }
   async function loadCover(track){
     const key=(track?.id||'')+'|'+(track?.coverUrl||'');if(coverKey===key)return;coverKey=key;const ticket=++coverTicket;
+    pendingTexture?.dispose();pendingTexture=null;
     let url=RecordArt.artwork(track||{});if(url.startsWith('file:')){try{url=await ripple.mediaArtwork(url)||url;}catch{}}
     if(ticket!==coverTicket||disposed)return;
     const image=new Image();if(/^https?:/i.test(url))image.crossOrigin='anonymous';
@@ -459,9 +648,11 @@
   function applyPendingCover(){if(!pendingTexture)return;const old=currentTexture;currentTexture=pendingTexture;pendingTexture=null;model.materials.recordArt.map=currentTexture;model.materials.recordArt.needsUpdate=true;old?.dispose();}
   function renderAllowed(){return initialized&&active&&!lost&&!failed&&!disposed;}
   function resize(){
-    const level=state.materialLevel==='soft'?1.15:1.5;
-    const cap=dprScale*Math.sqrt(1400000/Math.max(1,viewport.width*viewport.height));
-    const oversample=state.materialLevel!=='soft'&&viewport.width<590?1.25:1;
+    const manual=state.quality==='ultra',eco=state.quality==='eco'||(!manual&&state.qualityLevel===0);
+    const pixels=manual?3300000:eco?740000:1750000;
+    const level=manual?2:eco?1.1:1.5;
+    const cap=(manual?1:dprScale)*Math.sqrt(pixels/Math.max(1,viewport.width*viewport.height));
+    const oversample=manual?1.4:!eco&&viewport.width<1040?1.15:1;
     dpr=Math.max(.5,Math.min(Math.max(devicePixelRatio||1,oversample),level,cap));
     const width=Math.max(1,Math.floor(viewport.width*dpr)),height=Math.max(1,Math.floor(viewport.height*dpr));
     if(canvas.width===width&&canvas.height===height)return false;
@@ -470,7 +661,7 @@
   }
   // Sustained frame cost trims resolution instead of dropping frames.
   function adapt(ms){
-    if(!Number.isFinite(ms)||ms<=0)return;
+    if(state.quality==='ultra'||!Number.isFinite(ms)||ms<=0)return;
     dprAverage=dprAverage*.9+ms*.1;
     if(++dprFrames<20)return;dprFrames=0;
     if(dprAverage>21&&dprScale>.7)dprScale=Math.max(.7,+(dprScale-.1).toFixed(2));
@@ -480,7 +671,17 @@
   }
   function renderOnce(){if(!renderAllowed()||!renderer)return;resize();renderer.render(scene,camera);renderedFrames++;dirty=false;}
   function frame(now=performance.now()){
-    if(!host)return;sync();if(active)illuminate(now);if(!renderAllowed())return;
+    if(!host)return;
+    sync();
+    if(active){
+      if(root.RecordRoom.cueActive){
+        root.RecordRoom.advance(now);
+        if(audio.paused)root.MusicSpace?.frame();
+      }
+      rotateRecord(now);
+      illuminate(now);
+    }
+    if(!renderAllowed())return;
     // In 2D the drawing owns the surface and the GPU stays idle.
     if(mode==='2d'&&!flight)return;
     const started=performance.now(),dt=Math.min(.1,Math.max(0,(now-(lastFrame||now))/1000));lastFrame=now;
@@ -490,34 +691,32 @@
     }
     const snapshot=MusicSpace.inspect(),duration=state.playbackEngine?.buffer?.duration||(Number.isFinite(audio.duration)?audio.duration:0);
     const p=clamp(snapshot.preview??(duration?MusicSpace.clock()/duration:0));
-    const room=roomNode(),nextPhase=room?.dataset.phase||'idle';
-    if(nextPhase!==phase){phase=nextPhase;phaseBegan=now;invalidate(450);}
-    const pose=exchangePose(phase,now-phaseBegan,Boolean(room?.classList.contains('record-exchanging')));
-    const still=quiet();if(still)pose.x=pose.y=pose.lift=0;
+    const room=roomNode();
+    const pose=root.RecordRoom.pose(p,now),still=quiet();
+    if(still){pose.x=pose.y=pose.lift=0;pose.yaw=track?guide.yaw(p):guide.deck.park;}
     if(!['lifting','removing'].includes(phase))applyPendingCover();
-    model.setProgress(p);model.setArmLift(needleDragging?.45:pose.lift);
+    model.setPictureDisc(room?.hasAttribute('data-picture-disc'));
+    model.setProgress(p);model.setArmAngle(pose.yaw);model.setArmLift(needleDragging?.45:pose.lift);
     scratch.set(recordBase.x+pose.x,recordBase.y+pose.y,recordBase.z);
     model.record.position.copy(scratch);model.record.visible=Boolean(track)&&!artworkInTransit;
-    rotateRecord(track,still);
+    model.spin(rotor.angle);
     const light=Appearance.resolved;
     if(theme!==light){
       theme=light;
       const dark=theme==='dark';
       model.setTheme(theme);
-      renderer.toneMappingExposure=dark?1.06:1.03;
-      fillLight.intensity=dark?1.06:1.21;
-      keyLight.intensity=dark?2.95:3.15;
-      rimLight.intensity=dark?1.72:1.24;
-      floor.material.opacity=dark?.18:.11;
+      renderer.toneMappingExposure=dark?.95:.93;
+      fillLight.intensity=dark?.68:.76;
+      floor.material.opacity=dark?.092:.083;
       dirty=true;
     }
     floor.userData.warmth.value=signal.warm;
-    model.setMeters(signal,state.volume);
-    rimLight.intensity=(theme==='dark'?1.36:1.05)+signal.cool*1.72;
-    keyLight.intensity=(theme==='dark'?2.68:3.05)+signal.warm*.66;
+    model.setMeters(signal,state.volume,!audio.paused);
+    rimLight.intensity=(theme==='dark'?1.45:1.26)+signal.cool*.84;
+    keyLight.intensity=(theme==='dark'?2.36:2.53)+signal.warm*.45;
     if(flight){
       const goal=flightGoal(),t=flight.duration>0?clamp((now-flight.began)/flight.duration):1;
-      const travel=smoother(morphCamera(t,flight.to==='3d')),blend=smoother(t);
+      const blend=smoother(t),travel=flight.to==='3d'&&flight.layers.scene>=1?blend:smoother(morphCamera(t,flight.to==='3d'));
       camera.position.lerpVectors(flight.from.position,goal.position,travel);
       camera.quaternion.copy(flight.from.quaternion).slerp(goal.quaternion,travel);
       const layers=morphLayers(t,flight.to==='3d');
@@ -535,7 +734,7 @@
     }
     if(resize())dirty=true;
     camera.updateMatrixWorld();model.group.updateMatrixWorld(true);
-    const stamp=[track?.id,theme,p,phase,pose.x,pose.y,pose.lift,model.record.rotation.y,state.volume,sceneOpacity,dprScale].join('|');
+    const stamp=[track?.id,theme,p,phase,pose.x,pose.y,pose.lift,pose.yaw,model.record.rotation.y,state.volume,audio.paused,sceneOpacity,dprScale].join('|');
     if(dirty||stamp!==lastStamp||orbiting||flight){
       renderer.render(scene,camera);renderedFrames++;lastRenderMs=performance.now()-started;adapt(lastRenderMs);dirty=false;lastStamp=stamp;
     }
@@ -555,10 +754,14 @@
     // ellipse, correcting for the aspect ratio of the travelling cover.
     const edge=rim(-model.record.rotation.y);
     const angle=Math.atan2((edge.y-c.y)/height,(edge.x-c.x)/width);
-    return {...c,radius:width/2,box:{x,y,width,height},angle};
+    return {...c,radius:width/2,box:{x,y,width,height},angle,labelScale:model.labelRadius/model.recordRadius};
   }
   function needlePoint(p){return ready()?project(model.needlePosition(p)):null;}
-  function progressAtScreen(x,y){if(!ready())return null;const rect=canvas.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);const point=new THREE.Vector3(),hit=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-model.recordSurfaceY),point);return hit?model.progressForPoint(point.x,point.z):null;}
+  function progressAtScreen(x,y){
+    if(!ready())return null;
+    const point=onPlane(x,y,model.recordSurfaceY);
+    return point?model.progressForPoint(point.x,point.z):null;
+  }
   function ready(){return initialized&&active&&!lost&&!failed&&!disposed&&sceneOpacity>0;}
   function setArtworkInTransit(value){
     if(artworkInTransit===value)return;
@@ -573,18 +776,18 @@
     invalidate(160);
   }
   function dragState(value){needleDragging=Boolean(value);if(controls)controls.enabled=!needleDragging&&active&&mode==='3d';invalidate(300);}
-  function animating(){return visible()&&((mode==='2d'&&!audio.paused&&!quiet()&&state.intensity>0&&state.musicGlow!==0&&Boolean(root.ScenePulse?.value))||initialized&&!failed&&!lost&&(mode==='3d'||Boolean(flight))&&((!audio.paused&&!quiet())||orbiting||needleDragging||Boolean(flight)||dirty||performance.now()<settleUntil));}
+  function animating(){return visible()&&(root.RecordRoom?.cueActive||!quiet()&&(rotor.speed>0||!audio.paused)||initialized&&!failed&&!lost&&(mode==='3d'||Boolean(flight))&&(orbiting||needleDragging||Boolean(flight)||dirty||performance.now()<settleUntil));}
   function releaseScene(){
-    spinTrack=null;pendingTrack=null;
+    pendingTrack=null;
     ++coverTicket;controls?.dispose();model?.dispose();currentTexture?.dispose();pendingTexture?.dispose();currentTexture=pendingTexture=null;environment?.dispose();scene?.traverse(node=>node.shadow?.dispose?.());floor?.geometry.dispose();floor?.material.dispose();renderer?.dispose();
-    renderer=null;model=null;controls=null;scene=null;camera=null;fillLight=keyLight=rimLight=null;initialized=false;lastStamp='';lastFrame=0;sceneOpacity=0;drawingOpacity=1;
+    renderer=null;model=null;controls=null;scene=null;camera=null;environment=null;fillLight=keyLight=rimLight=null;initialized=false;lastStamp='';lastFrame=0;sceneOpacity=0;drawingOpacity=1;
   }
   function release(){
     releaseScene();target3d=null;pendingTrack=null;
     if(canvas){canvas.removeEventListener('pointerdown',physicalDown,true);canvas.removeEventListener('pointermove',physicalMove,true);canvas.removeEventListener('pointerup',physicalUp,true);canvas.removeEventListener('pointercancel',physicalCancel,true);}
   }
   function controlPoint(action){if(!ready())return null;const item=model.controls.find(n=>n.userData.action===action);return item?project(item.getWorldPosition(new THREE.Vector3())):null;}
-  root.RecordPlayer3D={mount,sync,frame,animating,projectDisc,needlePoint,progressAtScreen,dragState,resetView,controlPoint,setMode,setArtworkInTransit,
+  root.RecordPlayer3D={mount,sync,frame,requestFinish:()=>invalidate(120),animating,projectDisc,needlePoint,volumePoint,progressAtScreen,dragState,resetView,controlPoint,setMode,setArtworkInTransit,
     get ready(){return ready();},get mode(){return mode;},
-    inspect:()=>({meters:{warm:signal.warm,cool:signal.cool,bands:[...signal.bands]},ready:ready(),active,loading:!!loading,error:failed,theme,mode,camera:camera?.position.toArray()||null,renderedFrames,lastRenderMs,model:model?.inspect()||null,recordAngle:model?.record.rotation.y??0,coverKey,coverSource,coverReady:!!currentTexture,artworkInTransit,interacting:orbiting||needleDragging,dpr,dprScale,pixels:canvas?canvas.width*canvas.height:0,canvasCount:canvas?1:0,phase,viewport:{...viewport},morphing:Boolean(flight),sceneOpacity,drawingOpacity,remembered:Boolean(target3d),flight:flight?{to:flight.to,duration:flight.duration,elapsed:performance.now()-flight.began}:null})};
+    inspect:()=>({meters:{warm:signal.warm,cool:signal.cool,bands:[...signal.bands]},ready:ready(),active,loading:!!loading,bakedRoom:!!environment?.baked,error:failed,theme,mode,camera:camera?.position.toArray()||null,renderedFrames,lastRenderMs,model:model?.inspect()||null,recordAngle:rotor.angle,rpm:rotor.speed*100/3,coverKey,coverSource,coverReady:!!currentTexture,artworkInTransit,interacting:orbiting||needleDragging,dpr,dprScale,pixels:canvas?canvas.width*canvas.height:0,canvasCount:canvas?1:0,phase,viewport:{...viewport},morphing:Boolean(flight),sceneOpacity,drawingOpacity,remembered:Boolean(target3d),flight:flight?{to:flight.to,duration:flight.duration,elapsed:performance.now()-flight.began}:null})};
 })(typeof window==='undefined'?globalThis:window);

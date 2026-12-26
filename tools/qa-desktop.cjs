@@ -7,6 +7,15 @@ const pkg=require('../package.json'),root=path.resolve(__dirname,'..');
 const output=path.resolve(root,pkg.build.directories.output.replaceAll('${version}',pkg.version));
 const qa=path.join(root,'artifacts','qa-'+pkg.version);
 const cases={
+  'settings-page':['dpi1','small','dpi2'],
+  'stage-library':['dpi1'],
+  'stage-output':['dpi1','small'],
+  'night-visual':['dpi1','small'],
+  'feature-stage':['dpi1','small'],
+  'settings-route':['dpi1','small','dpi2'],
+  'lyric-library':['dpi1','small'],
+  'stage-compare':['dpi1','small'],
+  'blind-room':['dpi1','small'],
   'daily-picks':['dpi1','small','wide','dpi2'],'light-show':['dpi1'],'weather-stability':['wide','dpi2'],'paper-proof':['wide','small'],editions:['wide','small'],'interface-flow':['wide','small','dpi2'],vinyl:['dpi1','small'],'vinyl-fallback':['dpi1'],
   welcome:['dpi1','small'],'mixed-search':['dpi1','small','dpi2'],
   'browse-player':['dpi1','small','wide','dpi2'],'held-seek':['dpi1'],

@@ -68,7 +68,7 @@
   function position() {
     if (!open()) return;
     const ceiling = ($('.titlebar')?.getBoundingClientRect().bottom || 56) + 12;
-    const width=280, gap=6, anchor=trigger.getBoundingClientRect();
+    const width=302, gap=8, anchor=trigger.getBoundingClientRect();
     const parent=trigger.closest('.browse-menu-popover')?.getBoundingClientRect();
     const side=!!parent&&(parent.left>=width+gap+12||innerWidth-parent.right>=width+gap+12);
     const target=side?{left:parent.left,right:parent.right,top:anchor.top,bottom:anchor.bottom}:anchor;
@@ -95,21 +95,30 @@
     reverse.textContent = order.direction === 'desc' ? '↓' : '↑';
     reverse.title = order.direction === 'desc' ? '当前为降序，点击切换升序' : '当前为升序，点击切换降序';
     reverse.setAttribute('aria-label', reverse.title);
-    for (const button of menu.querySelectorAll('[data-order]')) button.setAttribute('aria-checked', String(button.dataset.order === order.key));
+    for (const button of menu.querySelectorAll('[data-order]')){
+      const active=button.dataset.order===order.key;
+      button.setAttribute('aria-checked',String(active));
+      const description=button.querySelector('small');
+      const text=active&&order.key!=='default'?
+        order.key==='duration'?(order.direction==='desc'?'从长到短':'从短到长'):
+        order.key==='added'?(order.direction==='desc'?'从新到旧':'从旧到新'):
+        order.direction==='desc'?'按名称降序':'按名称升序':button.title;
+      if(description.textContent!==text)description.textContent=text;
+    }
     if (groups) dismiss();
   }
   function apply(raw) {
     state.libraryOrder = normalize(raw);
     try { localStorage.setItem(KEY, JSON.stringify(state.libraryOrder)); } catch { toast('排序已应用，本次无法保存偏好'); }
-    state.libraryRenderLimit = 120;
     renderTrackList(); sync();
-    $('#trackList').scrollTop = 0;
   }
   function install() {
     if (installed) return; installed = true;
     trigger = $('#librarySort'); reverse = $('#librarySortReverse');
     menu = document.createElement('div'); menu.id = 'librarySortMenu'; menu.className = 'library-sort-menu';
     menu.setAttribute('popover', 'auto'); menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', '歌曲排序方式');
+    const heading=document.createElement('h3');
+    heading.textContent='歌曲排序';menu.append(heading);
     for (const [key, label, note] of choices) {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.order = key;
       button.setAttribute('role', 'menuitemradio'); button.setAttribute('aria-checked', 'false');
@@ -152,10 +161,17 @@
     window.addEventListener('resize',followPosition,{passive:true});
     new ResizeObserver(followPosition).observe(trigger);
     document.addEventListener('scroll', event => { if (open() && !menu.contains(event.target)) position(); }, true);
-    new MutationObserver(() => {
-      if (document.body.dataset.view !== 'library' || !trigger.getClientRects().length
+    // Track invalidation only for an open menu. Reading the bounds of a
+    // collapsed sort action otherwise forces layout for every class change.
+    const owner=new MutationObserver(()=>{
+      if(!open())return;
+      if (state.activeView !== 'library' || !trigger.getClientRects().length
         || document.querySelector('#effectPanel.open,#queueDrawer.open,#trackDetailOverlay.show,#commandCenter.show,#shortcutOverlay.show')) dismiss();
-    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'data-view', 'hidden'] });
+    });
+    menu.addEventListener('beforetoggle',event=>{
+      if(event.newState==='open')owner.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','data-view','hidden']});
+      else owner.disconnect();
+    });
     sync();
   }
   root.LibraryOrder = { ...api, install, sync, menuOpen: open, dismiss };

@@ -5,92 +5,223 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Ripple 遥控</title>
-<style>
-  :root { --gold:#c9ae76; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { height:100%; margin:0; }
-  body {
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
-    padding:32px 22px calc(28px + env(safe-area-inset-bottom));
-    background:radial-gradient(120% 90% at 50% 0%, #20261f, #141714 68%);
-    color:#e9e7de; font:15px/1.5 "HarmonyOS Sans SC","Segoe UI Variable",sans-serif;
-    user-select:none; text-align:center;
-  }
-  small.brand { letter-spacing:4px; font-size:10px; color:#c9ae76; }
-  .title { font-size:21px; font-weight:650; min-height:30px; }
-  .artist { color:#acb3a8; font-size:13px; min-height:20px; }
-  .time { font-variant-numeric:tabular-nums; color:#acb3a8; font-size:12px; display:flex; justify-content:space-between; width:100%; max-width:340px; }
-  input[type=range] { width:100%; max-width:340px; accent-color:#c9ae76; height:26px; }
-  .transport { display:flex; align-items:center; gap:26px; margin-top:6px; }
-  button { border:1px solid rgba(233,231,222,.16); background:rgba(233,231,222,.07); color:#e9e7de;
-    border-radius:50%; width:56px; height:56px; font-size:19px; }
-  button:active { background:rgba(201,174,118,.25); }
-  #toggle { width:74px; height:74px; font-size:26px; background:var(--gold); color:#171a18; border-color:transparent; }
-  .msg { color:#acb3a8; font-size:13px; max-width:320px; }
-  .vol { display:flex; align-items:center; gap:10px; width:100%; max-width:340px; font-size:12px; color:#acb3a8; }
-</style>
 <link rel="stylesheet" href="companion-ui.css">
+<link rel="stylesheet" href="finish-palette.css">
+<link rel="stylesheet" href="companion-material.css">
+<link rel="stylesheet" href="remote-surface.css">
 </head>
 <body data-companion="remote">
-  <small class="brand">RIPPLE · 遥控</small>
-  <div>
+  <header class="remote-head"><span class="brand">Ripple <span>遥控</span></span><small id="remoteState" role="status">连接中</small></header>
+  <main class="remote-main">
+  <section class="remote-track" aria-label="当前歌曲">
+    <img id="art" alt="" hidden>
+    <div class="remote-disc" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><path class="mark" d="M9 18v12m7-17v22m8-28v34m8-28v22m7-17v12"/>
+        <path class="lock" d="M15 21v-6a9 9 0 1 1 18 0v6M24 29v4M11 21h26v19H11z"/>
+        <path class="off" d="m16 9-6 6 3 3-5 5a6 6 0 0 0 8 8l3-3m10-8 3-3a6 6 0 0 1 8 8l-5 5 3 3-6 6M7 7l34 34"/>
+      </svg>
+    </div>
+    <div class="remote-title">
     <div class="title" id="title">连接中…</div>
     <div class="artist" id="artist"></div>
-  </div>
+    </div>
+    <p id="line" hidden></p>
+  </section>
+  <section class="remote-time" aria-label="歌曲进度">
   <span class="time"><span id="cur">00:00</span><span id="dur">00:00</span></span>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
-  <div class="transport">
-    <button id="prev" aria-label="上一首">⏮</button>
-    <button id="toggle" aria-label="播放或暂停">▶</button>
-    <button id="next" aria-label="下一首">⏭</button>
+  </section>
+  <div class="transport" role="group" aria-label="播放控制">
+    <button id="prev" aria-label="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button>
+    <button id="toggle" aria-label="播放或暂停"></button>
+    <button id="next" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7z"/></svg></button>
   </div>
-  <div class="vol"><span>🔈</span><input id="volume" type="range" min="0" max="100" value="50" aria-label="音量"><span id="volVal">50</span></div>
-  <p class="msg" id="msg" hidden></p>
+  <div class="vol"><button id="mute" aria-label="静音" aria-pressed="false">静音</button><input id="volume" type="range" min="0" max="100" value="50" aria-label="音量"><span id="volVal">50</span></div>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <details id="queue" hidden><summary>接下来播放</summary><div id="tracks"></div></details>
+  </main>
 <script src="particle-motes.js"></script>
 <script src="window-motion.js"></script>
+<script src="companion-finish.js"></script>
+<script src="companion-motion.js"></script>
+<script src="playback-clock.js"></script>
+<script src="seek-control.js"></script>
 <script>
 (() => {
   'use strict';
   const token = (location.hash.match(/tk=([0-9a-f]+)/i) || [])[1] || '';
   const $ = (id) => document.getElementById(id);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
-  let duration = 0, seeking = false;
-  function fail(text) { $('msg').hidden = false; $('msg').textContent = text; }
-  async function cmd(action, value) {
+  let sequence=0,queueStamp='',muted=false,playback=null,progressTimer=0;
+  const scrub=SeekControl.attach($('seek'),{
+    read:()=>playback,preview:showTime,refresh:updateProgress,
+    commit(value,selection){
+      playback={...playback,position:value,updatedAt:Date.now()};
+      void cmd('seek',value,selection);
+    }
+  });
+  function showTime(seconds){
+    const time=fmt(seconds);
+    $('cur').textContent=time;
+    $('seek').setAttribute('aria-valuetext',time);
+  }
+  function updateProgress(){
+    clearTimeout(progressTimer);
+    if(!playback||scrub.dragging||document.hidden)return;
+    const position=PlaybackClock.positionAt(playback);
+    const {duration}=playback;
+    $('seek').value=duration?Math.round(position/duration*1000):0;
+    fill('seek');showTime(position);
+    if(playback.clockRunning&&position<duration)progressTimer=setTimeout(updateProgress,180);
+  }
+  const fill=id=>$(id).style.setProperty('--through',100*$(id).value/$(id).max+'%');
+  function showStatus(text){
+    const indicator=$('remoteState');
+    if(indicator.textContent!==text)indicator.textContent=text;
+  }
+  function clearSong(label){
+    document.body.dataset.private=label==='私密听歌'?'listening':'offline';
+    window.CompanionFinish?.apply({resolvedTheme:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'});
+    $('title').textContent=label;$('artist').textContent='';
+    showStatus(label==='私密听歌'?'已连接':label==='连接暂停'?'已断开':'等待连接');
+    $('line').hidden=true;$('line').textContent='';
+    $('art').hidden=true;$('art').removeAttribute('src');
+    $('queue').hidden=true;$('queue').open=false;$('tracks').replaceChildren();queueStamp='';
+    playback=null;scrub.cancel();clearTimeout(progressTimer);
+    $('seek').disabled=true;$('seek').value=0;$('seek').removeAttribute('aria-valuetext');
+    $('cur').textContent=$('dur').textContent='--:--';fill('seek');
+  }
+  function disableTransport(disabled){
+    for(const id of ['prev','next','toggle','mute','volume'])$(id).disabled=disabled;
+  }
+  const pollMs=1200;
+  let pending=null,expiry=0,closed=false,events=null,poller=0;
+  function invalidate(){
+    sequence++;
+    clearTimeout(expiry);expiry=0;
+    pending?.abort();pending=null;
+    disableTransport(true);
+  }
+  function fail(text) {
+    invalidate();clearSong('连接暂停');
+    $('msg').hidden=false;$('msg').textContent=text;
+    if(closed){
+      $('title').textContent='遥控已断开';
+      $('volume').value=0;fill('volume');$('volVal').textContent='—';
+      $('toggle').setAttribute('aria-pressed','false');
+    }
+  }
+  // The deadline follows the last valid response. Starting a new poll must
+  // never extend the lifetime of a previous song or an authorised queue.
+  function expireAfterSilence(){
+    clearTimeout(expiry);
+    expiry=setTimeout(()=>fail('连接超时，正在重新连接'),3*pollMs);
+  }
+  function renderSharing(s){
+    $('line').hidden=!s.lyric;$('line').textContent=s.lyric||'';
+    if(!s.cover)$('art').removeAttribute('src');
+    else if($('art').getAttribute('src')!==s.cover)$('art').src=s.cover;
+    $('art').hidden=!s.cover;
+    const stamp=JSON.stringify(s.queue||[]);
+    if(stamp===queueStamp)return;
+    queueStamp=stamp;$('queue').hidden=!s.queue?.length;
+    if($('queue').hidden)$('queue').open=false;
+    $('tracks').replaceChildren(...(s.queue||[]).map(item=>{
+      const b=document.createElement('button'),name=document.createElement('strong'),artist=document.createElement('span');
+      name.textContent=item.title;artist.textContent=item.artist;b.append(name,artist);
+      b.onclick=()=>cmd('pick',item.key);return b;
+    }));
+  }
+  async function cmd(action,value,selection){
+    if(closed||document.hidden)return;
     try {
-      const res = await fetch(`/api/cmd?tk=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ action, value }) });
+      const res = await fetch(`/api/cmd?tk=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({action,value,selection}) });
+      if(res.status===409){await tick(true);return;}
       if(!res.ok){fail(res.status===403?'令牌无效：请重新扫码':'指令未送达，请确认电脑播放器正在运行');return;}
-      await tick();
-    } catch { fail('网络不可用'); }
+      await tick(true);
+    } catch { if(!closed)fail('网络不可用'); }
   }
-  async function tick() {
+  async function tick(refresh=false) {
+    if(closed||document.hidden||(pending&&!refresh))return;
+    pending?.abort();
+    const request=++sequence;
+    pending=new AbortController();
+    if(!expiry)expireAfterSilence();
     try {
-      const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`);
-      if (res.status === 403) return fail('令牌无效：请重新扫码');
+      const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`,{signal:pending.signal,cache:'no-store'});
+      if(request!==sequence)return;
+      if(!res.ok)return fail(res.status===403?'连接已失效，请重新扫码':'暂时无法连接');
       const s = await res.json();
-      if (s.empty) { $('title').textContent = '尚未播放'; return; }
-      $('title').textContent = s.title || '未知曲目';
-      $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
-      $('toggle').textContent = s.playing ? 'Ⅱ' : '▶';
-      duration = s.duration || 0;
-      if (!seeking) {
-        $('seek').value = duration ? Math.round((s.position / duration) * 1000) : 0;
-        $('cur').textContent = fmt(s.position);
+      if(request!==sequence)return;
+      expireAfterSilence();
+      $('msg').hidden=true;
+      if(s.empty){disableTransport(true);clearSong('等待播放器…');return;}
+      disableTransport(false);
+      if(s.private)clearSong('私密听歌');
+      else{
+        delete document.body.dataset.private;
+        showStatus(s.buffering?'缓冲中':s.playing?'正在播放':'已暂停');
+        if(s.palette)window.CompanionFinish?.apply(s.palette);
+        $('title').textContent = s.title || '尚未播放';
+        $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
+        renderSharing(s);
       }
-      $('dur').textContent = fmt(duration);
+      muted=s.muted===true;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'恢复':'静音';
+      if(!s.private){
+        // Server position is projected for this response. Give it a local
+        // timestamp so phone and desktop clocks need not be synchronized.
+        playback={position:s.position,duration:s.duration,selection:s.selection,
+          rate:s.rate,clockRunning:s.clockRunning,updatedAt:Date.now()};
+        scrub.reconcile();
+        $('seek').disabled=!s.duration||!s.selection;
+        $('dur').textContent=fmt(s.duration);
+        updateProgress();
+      }
+      $('toggle').setAttribute('aria-pressed',String(s.playing));
+      $('toggle').setAttribute('aria-label',s.playing?'暂停':'播放');
       if (!$('volume').matches(':active')) { $('volume').value = s.volume ?? 0; $('volVal').textContent = Math.round(s.volume ?? 0); }
-      $('msg').hidden = true;
-    } catch { fail('无法连接电脑，请检查同一网络'); }
+      fill('volume');
+    } catch { if(request===sequence)fail('无法连接电脑，请检查同一网络'); }
+    finally{if(request===sequence)pending=null;}
   }
+  $('volume').addEventListener('input',()=>{fill('volume');$('volVal').textContent=$('volume').value});
+  $('mute').onclick=()=>cmd('mute',!muted);
   $('toggle').addEventListener('click', () => cmd('toggle'));
   $('prev').addEventListener('click', () => cmd('prev'));
   $('next').addEventListener('click', () => cmd('next'));
-  $('seek').addEventListener('input', () => { seeking = true; $('cur').textContent = fmt(($('seek').value / 1000) * duration); });
-  $('seek').addEventListener('change', () => { cmd('seek', ($('seek').value / 1000) * duration); seeking = false; });
   $('volume').addEventListener('change', () => { cmd('volume', Number($('volume').value)); $('volVal').textContent = $('volume').value; });
-  if (!token) fail('链接不完整：请使用扫码或完整链接打开');
-  void tick();
-  setInterval(tick, 1200);
+  $('queue').querySelector('summary').addEventListener('click',()=>{
+    const move=CompanionMotion.capture('.remote-main');
+    requestAnimationFrame(move);
+  });
+  disableTransport(true);
+  if (!token) return fail('链接不完整，请使用扫码或完整链接打开');
+  function watch(){
+    if(closed||events||document.hidden||!window.EventSource)return;
+    events=new EventSource('/api/events?tk='+encodeURIComponent(token));
+    events.onmessage=({data})=>{
+      if(data==='closed'){
+        closed=true;events?.close();events=null;clearInterval(poller);
+        fail('请在电脑上开启遥控，重新扫码连接');
+        return;
+      }
+      if(data==='clear'){
+        invalidate();clearSong('正在同步…');
+      }else if(data==='revoke'){
+        invalidate();renderSharing({});
+        window.CompanionFinish?.apply({resolvedTheme:document.documentElement.dataset.theme});
+      }
+      void tick(true);
+    };
+  }
+  watch();void tick();
+  poller=setInterval(tick,pollMs);
+  window.addEventListener('offline',()=>{if(!closed)fail('网络不可用')});
+  document.addEventListener('visibilitychange',()=>{
+    if(closed)return;
+    if(document.hidden){events?.close();events=null;invalidate();clearSong('恢复连接中…');}
+    else {watch();void tick(true);}
+  });
 })();
 </script>
 </body>

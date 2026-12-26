@@ -1,0 +1,117 @@
+/* Collection surfaces share a reading grid, with the current finish on the
+   frame only. Rows stay flat and legible over both appearance families. */
+html[data-theme] body[data-design][data-material] {
+  --collection-cast:color-mix(in srgb,var(--shade) 48%,transparent);
+  --collection-tint:color-mix(in srgb,var(--finish-accent) 10%,transparent);
+  /* Browser snap would adjust a restored scrollTop as virtual rows materialize. */
+  & #libraryView #trackList {scroll-snap-type:none;overflow-anchor:none}
+  --collection-wash:var(--finish-matte);
+  --shelf-ink:var(--finish-ink);--shelf-muted:var(--finish-muted);--shelf-gold:var(--finish-accent);
+  --shelf-line:var(--finish-edge);--shelf-ground:var(--finish-solid);--shelf-wash:var(--collection-wash);
+  --shelf-sheet:var(--finish-solid);--shelf-tint:var(--collection-tint);--shelf-fold:var(--finish-texture);
+  --shelf-light:var(--finish-lip);--shelf-cast:var(--collection-cast);--shelf-depth:var(--finish-shadow);
+  --shelf-rail:var(--finish-face);--shelf-finish:var(--finish-texture);
+  --shelf-button:var(--finish-ink);--shelf-on-button:var(--finish-solid);
+  /* Only the reading surface and detached menus sample their backdrop.
+     Use the same variables as surface-system for native popover layers. */
+  &[data-view="browse"] .app-shell .content,
+  & :is(#queueDrawer.glass,#libraryDiscovery:popover-open,#librarySortMenu,
+      #songActionMenu,#sourceDialog,#navidromeDialog,#qqNativeDialog,
+      #libraryView .source-dropdown #librarySource,
+      :is(#libraryView,#onlineView,#mineView) .room-submenu[open] > .room-submenu-body) {
+    --optical-fill:var(--finish-texture),var(--finish-face);
+    --optical-blur:var(--finish-blur);--optical-edge:var(--finish-edge);--optical-shadow:var(--finish-shadow);
+    background:var(--optical-fill)!important;backdrop-filter:var(--optical-blur)!important;
+    color:var(--finish-ink);box-shadow:var(--optical-shadow)!important;
+    border:1px solid var(--finish-edge);border-radius:var(--finish-radius);
+  }
+  & #libraryView .source-dropdown #librarySource:popover-open {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;grid-auto-rows:40px;
+    position:fixed;inset:auto;margin:0;padding:8px;box-sizing:border-box;min-width:0;
+    overflow-y:auto;overscroll-behavior:contain;transform-origin:var(--popup-x) var(--popup-y);
+    & button {min-width:0;height:40px;padding:5px 10px;text-align:left;font-size:14px}
+  }
+  /* A veil dims the player. Blurring both the veil and the panel softens
+     every layer twice and makes the three finishes indistinguishable. */
+  & #queueBackdrop, & #qqNativeDialog::backdrop {backdrop-filter:none!important}
+  & :is(#libraryView .glass,#onlineView .glass,#mineView .glass,#queueDrawer.glass) {
+    &::before,&::after {content:none}
+  }
+  & :is(#libraryDiscovery,#librarySortMenu,#librarySource,#songActionMenu,
+      :is(#libraryView,#onlineView,#mineView) .room-submenu-body) {
+    --text-primary:var(--finish-ink);--text-secondary:var(--finish-muted);--accent:var(--finish-accent);
+    & :is(button,.quick-card) {
+      font-family:var(--finish-font);color:var(--finish-ink);background:transparent;
+      box-shadow:none!important;backdrop-filter:none!important;border-radius:var(--finish-control);
+      &:enabled:hover {background:var(--collection-wash)}
+      &:is(.active,[aria-checked=true],[aria-pressed=true]) {background:var(--collection-tint);color:var(--finish-accent)}
+      & small {color:var(--finish-muted)}
+    }
+  }
+  & :is(#libraryView,#mineView,#onlineView) {
+    --text-primary:var(--finish-ink);--text-secondary:var(--finish-muted);--accent:var(--finish-accent);
+    font-family:var(--finish-font);color:var(--finish-ink);
+    & :is(button,input,select,summary,.glass:not([popover],dialog),.track-row,.list-head,
+        .browse-gallery,.mine-platform,.local-playlist-card,.playlist-card,.collection-layout,
+        .picks) {
+      backdrop-filter:none!important;
+    }
+    & :is(.library-card,.list-head,.mine-platform,.mine-login-card,.online-card,
+        .ai-radio-summary,.ai-radio-list,.auth-flow-bar,.library-explorer,.picks) {
+      background:transparent;box-shadow:none;
+    }
+    & h2 {font-family:var(--finish-title);font-weight:var(--finish-weight);letter-spacing:.035em}
+    & .library-header .eyebrow {display:none}
+    & .library-search:not([hidden]) {background:var(--collection-wash);border-radius:var(--finish-control);min-height:40px;box-shadow:none}
+    & :is(input,button,summary) {font-family:var(--finish-font)}
+    & :is(.collection-layout) button:not(.primary-button) {
+      border:0;box-shadow:none;background:transparent;min-height:34px;padding:6px 10px;
+      color:var(--finish-muted);font-size:13px;font-weight:500;border-radius:var(--finish-control);
+      &:enabled:hover {background:var(--collection-wash);color:var(--finish-ink)}
+      &[aria-pressed=true] {color:var(--finish-accent);font-weight:630;background:var(--collection-tint)}
+    }
+  }
+  & :is(#libraryView,#onlineView,#mineView) {
+    & :is(.playlist-detail,.feature-studio,.ai-radio-studio,.playlist-detail .library-card,#libraryLyrics,.online-card) {
+      background:none;border:0;box-shadow:none;border-radius:0;min-width:0;
+    }
+    & :is(.playlist-detail-head,.feature-studio>header,.ai-radio-studio>header,.lyric-library-heading) {
+      border:0;border-bottom:1px solid var(--finish-edge);padding:10px 0 14px;min-width:0;
+    }
+    & :is(.online-row,.local-playlist-row,.playlist-card) {
+      border:0;box-shadow:none;background:none;min-width:0;border-radius:var(--finish-control);
+      &:hover,&[data-open-cloud] {background:var(--collection-tint)}
+      & strong {font-size:14px;font-weight:var(--finish-weight)}
+      & small {color:var(--finish-muted);font-size:13px}
+    }
+  }
+  /* The same reserve applies to a still-visible departing browser page.
+     All content scrolls above one mini transport, including detail views. */
+  &[data-collection-track] :is(#libraryView,#onlineView,#mineView) {
+    --collection-player:100px;
+    @media(max-width:1200px){--collection-player:126px}
+    & #playlistWorkspace {margin-bottom:var(--collection-player)}
+    & #libraryList {
+      padding-bottom:104px;
+      @media(max-width:1200px){padding-bottom:124px}
+      @media(max-height:740px){padding-bottom:110px}
+    }
+    & .track-list {scroll-padding-bottom:82px}
+  }
+  @media(max-width:1090px){
+    & #libraryView #libraryFacet > [data-library-facet] {padding-inline:7px;font-size:13px}
+  }
+  @media(max-height:695px){
+    & #libraryView #trackList.collection-index[data-group-kind=albums] {
+      grid-template-columns:repeat(auto-fill,minmax(min(100%,118px),1fr));gap:9px;
+      & .library-group-card {padding:3px;gap:6px}
+      & .library-group-card small {font-size:12px;margin-top:1px}
+    }
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    &:not(.comfort-motion,.reduced-motion,.reduce-motion,[data-motion=reduce]) :is(#libraryView,#mineView,#onlineView,#queueDrawer,#musicFinder) :is(.queue-row,.library-group-card,.finder-row,.collection-layout button,.playlist-card,.local-playlist-row){
+      transition:background-color .17s var(--finish-ease),color .17s var(--finish-ease),transform .2s var(--finish-ease);
+    }
+    &:not(.comfort-motion,.reduced-motion,.reduce-motion,[data-motion=reduce]) #libraryView #trackList .library-group-card:hover {transform:translateY(-1px)}
+  }
+}

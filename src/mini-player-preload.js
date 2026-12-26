@@ -11,6 +11,8 @@ function subscribe(channel, callback) {
 
 contextBridge.exposeInMainWorld('mini', Object.freeze({
   onState: (callback) => subscribe('miniPlayer:state', callback),
-  command: (action, value) => ipcRenderer.send('playback:command', value === undefined ? action : { action, value }),
+  command: (action, value, selection) => ipcRenderer.send('playback:command',
+    value === undefined ? action : action==='seek' ? {action,value,selection} : {action,value}),
+  frame: data=>ipcRenderer.send('miniPlayer:frame',data),
   close: () => ipcRenderer.send('miniPlayer:close'),
 }));

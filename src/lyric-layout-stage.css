@@ -26,12 +26,17 @@
   display: grid;
   gap: clamp(10px, 2cqw, 24px);
   align-content: safe center;
+  align-items: center;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent;
+  scrollbar-color: transparent transparent;
   overscroll-behavior: contain;
   padding: clamp(8px, 3cqw, 48px);
   font: 550 clamp(13px, calc(2.5cqw * var(--folio-size)), 27px)/1.28 var(--lyric-font-family, system-ui);
+}
+.folio-lines:is(:hover,:focus-within) { scrollbar-color:color-mix(in srgb,var(--accent) 35%,transparent) transparent; }
+.folio-lines[data-fade-edge] {
+  mask-image:linear-gradient(to bottom,transparent,#000 var(--edge-start,0px),#000 calc(100% - var(--edge-end,0px)),transparent);
 }
 .folio-row { min-inline-size: 0; max-inline-size: 100%; color: var(--text-secondary); }
 .folio-row:is([data-role="current"],[data-role="co-current"]) { color: var(--text-primary); font-weight: 700; }
@@ -50,7 +55,16 @@
 #performanceStage:is([data-lyric-section="interlude"],[data-lyric-section="outro"]) .folio-stage .folio-companions { opacity:.75; }
 .folio-prelude { justify-self: center; color: var(--text-secondary); font-size: clamp(15px, 2.8cqw, 26px); }
 
-[data-layout="folio_still"] .folio-lines { text-align: center; justify-items: center; }
+[data-layout="folio_still"] .folio-lines {
+  text-align:center; justify-items:center;
+  row-gap:calc(clamp(10px, 2cqw, 24px) + var(--folio-pressure,0) * 5px);
+  background:radial-gradient(ellipse at calc(32% + var(--folio-return,0) * 40%) 42%,
+    rgb(219 182 112 / calc(var(--folio-pressure,0) * .08)),transparent 63%);
+}
+[data-layout="folio_still"] .folio-row:not([data-role="current"]) {
+  opacity:calc(1 - var(--folio-pressure,0) * .22 + var(--folio-return,0) * .08);
+}
+[data-layout="folio_still"] .folio-row[data-role="current"] {line-height:calc(1.28 + var(--folio-pressure,0) * .06)}
 [data-layout="folio_still"] .folio-row[data-role="current"] .folio-line { font-weight: 550; font-size: clamp(18px, calc(3.8cqw * var(--folio-size)), 57px); }
 [data-layout="folio_glow"] .folio-lines {
   background: radial-gradient(ellipse at 18% 46%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%);
@@ -79,9 +93,10 @@
 
 [data-layout="folio_rail"] .folio-lines { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); align-content: stretch; padding-block: 4px; }
 .folio-rail { display: grid; gap: 8px; min-block-size: 0; }
+.folio-rail-before,.folio-rail-after { align-self:stretch; overflow:clip; }
 .folio-rail-before { align-content: end; }
 .folio-rail-after { align-content: start; }
-.folio-rail-current { padding-block: .44em; padding-inline-start: 1em; border-inline-start: 2px solid var(--accent); }
+.folio-rail-current { min-block-size:max-content; padding-block: .32em; padding-inline-start: 1em; border-inline-start: 2px solid var(--accent); }
 [data-layout="folio_rail"] .folio-rail:not(.folio-rail-current) .folio-line { -webkit-line-clamp: 1; }
 [data-layout="folio_voice"] .folio-row[data-role="current"] { max-inline-size: 88%; }
 [data-layout="folio_voice"] .lyric-phrase { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
@@ -203,6 +218,13 @@ span.folio-avatar { background:radial-gradient(circle, var(--accent) 0 13%, tran
   [data-layout="folio_rail"] .folio-lines { grid-template-rows:auto auto auto; align-content:safe center; }
 }
 
+/* Preserve every shaped token as a unit. Geometry still belongs to the layout. */
+[data-stage-entrance] .lyric-unit {
+  display:inline-block;
+  max-inline-size:100%;
+  overflow-wrap:anywhere;
+  transform-origin:50% 66%;
+}
 /* Three editions share the timing engine, the artwork stays below live type. */
 [data-layout="folio_contact"] .folio-lines{
   position:relative;isolation:isolate;padding-inline-start:43%;gap:2.5cqw;

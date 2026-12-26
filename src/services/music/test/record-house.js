@@ -34,11 +34,14 @@ async function main(){
   const renderer=fs.readFileSync(require.resolve('../../../renderer.js'),'utf8');
   let replies=[];const cached=new Map();
   const context={state:{mine:{loaded:false,loading:false},authFlow:{statuses:{}}},navigator:{onLine:true},window:{ripple:{myPlaylists:()=>new Promise(r=>replies.push(r))}},localStorage:{getItem:k=>cached.get(k),setItem:(k,v)=>cached.set(k,v)},MINE_IDS:{qq:'Qq',netease:'Netease',kugou:'Kugou'},mineRequestGeneration:0,renderMinePlatform:()=>{},updatePersonalDock:()=>{},updateAccountRow:(p,i)=>context.state.authFlow.statuses[p]=i,toast:()=>{},AUTH_PLATFORM_LABELS:{qq:'QQ'},$:(selector)=>({textContent:'',classList:{contains:()=>false}})};
+  const released=[];
+  context.PlaylistWorkspace={accountLeft:platform=>released.push(platform)};
   context.streamPreflight={platform:'qq'};context.cancelStreamPreflight=()=>{context.streamPreflight=null;};
-  vm.createContext(context);vm.runInContext(renderer.slice(renderer.indexOf('async function loadMyPlaylists('),renderer.indexOf('function renderMinePlatform(')),context);vm.runInContext(renderer.slice(renderer.indexOf('function handleAuthChanged('),renderer.indexOf('async function checkPlatformLogin(')),context);
+  vm.createContext(context);vm.runInContext(renderer.slice(renderer.indexOf('function cloudPlaylistsVisible('),renderer.indexOf('function renderMinePlatform(')),context);vm.runInContext(renderer.slice(renderer.indexOf('function handleAuthChanged('),renderer.indexOf('async function checkPlatformLogin(')),context);
   const a=context.loadMyPlaylists(true);await tick();context.handleAuthChanged({platform:'qq',generation:1,logged:true,uin:'B'});assert.equal(context.streamPreflight,null);const b=context.loadMyPlaylists(true);await tick();
   replies[1]({qq:{logged:true,uin:'B',playlists:[{id:'B-list'}]}});await b;replies[0]({qq:{logged:true,uin:'A',playlists:[{id:'A-list'}]}});await a;assert.equal(context.state.mine.qq.uin,'B');assert.equal(context.state.mine.qq.playlists[0].id,'B-list');
   context.handleAuthChanged({platform:'qq',generation:2,logged:false,sessionReady:false});assert.equal(context.state.mine.qq.playlists.length,0);assert(!JSON.parse(cached.get('ripple-mine-cache')).qq);
+  assert.deepEqual(released,['qq','qq'],'identity change and logout both release the prior detail');
   console.log('[PASS] Late A playlists cannot overwrite B; logout removes only this account cache');
   const service=createMusicService({cacheDir:fs.mkdtempSync(path.join(os.tmpdir(),'ripple-removed-source-')),getCookies:async()=>[],fileUrlFor:f=>f,fetchImpl:async()=>{throw Error('No network expected');}});
   const rejected=await service.search({query:'old link',source:'qishui'});assert.match(rejected.error,/来源已移除/);assert.equal(service.providers.qishui,undefined);assert.equal((await service.authStatus('qishui')).logged,false);service.disposeCaches();

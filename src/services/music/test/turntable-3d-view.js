@@ -3,7 +3,41 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const THREE=require('three');
 const {exchangePose,viewPosition,discRect,flatPose,morphLayers,morphCamera,morphDuration,LAYOUT,MORPH}=require('../../../turntable-3d');
 const Model=require('../../../turntable-3d-model');
-const {measureDeck}=require('../../../turntable-3d');
+const {measureDeck,advanceRotor,presetName}=require('../../../turntable-3d');
+for(const id of ['hero','front','top','needle'])assert.equal(presetName(id),id);
+for(const id of [undefined,null,'','2d','3d','constructor','__proto__','unknown',true,{},['top']]){
+  assert.equal(presetName(id),'hero','Unknown or absent camera uses the full deck');
+  assert.deepEqual(viewPosition(id),viewPosition('hero'));
+}
+const stepper=(fps,rate=1)=>{
+  const disc={speed:0,angle:0};
+  for(let i=0;i<fps;i++)advanceRotor(disc,1/fps,rate);
+  assert.equal(disc.speed,rate);
+  const start=disc.angle;
+  for(let i=0;i<fps;i++)advanceRotor(disc,1/fps,rate);
+  assert(Math.abs((start-disc.angle)*1.8/(2*Math.PI)-rate)<1e-10,'33 1/3 rpm at normal speed');
+  const playing=disc.angle;
+  advanceRotor(disc,.15,0);
+  assert(disc.angle<playing&&disc.speed>0&&disc.speed<rate,'The platter coasts after pause');
+  advanceRotor(disc,.4,0);
+  const resting=disc.angle;
+  advanceRotor(disc,1,0);
+  assert.equal(disc.speed,0);assert.equal(disc.angle,resting);
+  advanceRotor(disc,.28,rate);
+  assert.equal(disc.speed,rate,'New disc reaches speed before stylus settles');
+  advanceRotor(disc,.21,0,true);
+  assert.equal(disc.speed,0,'Exchange brake stops the pressing before removal');
+  return playing;
+};
+const changing={speed:0,angle:0};
+advanceRotor(changing,.3,3);
+advanceRotor(changing,.4,.5);
+assert.equal(changing.speed,.5,'Speed changes settle without spinning backwards');
+for(const speed of [.5,1,1.5,2,3]){
+  const arc=stepper(120,speed);
+  for(const hz of [12,24,30,60])assert(Math.abs(stepper(hz,speed)-arc)<1e-10,'Frame-rate independent spin ramp');
+}
+
 const low=measureDeck({bass:.65,bands:[1]}),high=measureDeck({air:.88});
 assert(low.warm>0&&!low.cool&&low.bands[0]>low.bands[11]);
 assert(high.cool>0&&!high.warm&&high.bands[9]>high.bands[1]);

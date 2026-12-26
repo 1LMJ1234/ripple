@@ -20,7 +20,7 @@
     grass:[.34,.34,.19], pine:[.10,.155,.137]
   };
   const materials={rock:0,plaster:1,metal:2,lit:3,roof:4,glass:5,lens:6,turf:7,needle:8};
-  const {rock,plaster,metal,lit,roof,glass,lens,turf,needle}=materials;
+  const {rock,plaster,metal,lit,roof,glass,turf,needle}=materials;
   const lampY=16.06;
   const depth=46,eye=4.6,horizon=.546;
   function view(aspect,framing=1,drift=0,center=.775){
@@ -30,6 +30,18 @@
     return {focal,eye,horizon,aspect,depth,shift:(anchor-.5)*aspect*depth/focal,
       lampX:anchor,lampY:horizon-(lampY-eye)*focal/depth,
       water:horizon+eye*focal/depth};
+  }
+  // Match the moon and the lens in the fallback still. Wait until
+  // the GPU is fully visible before moving the camera.
+  function entry(target,elapsed){
+    const mix=smooth(0,190,elapsed),travel=smooth(190,730,elapsed);
+    if(travel>=1)return {mix:1,moonRise:.373,view:target};
+    const focal=1.075+(target.focal-1.075)*travel;
+    const anchor=.775+(target.lampX-.775)*travel;
+    return {mix,moonRise:.307+.066*travel,view:{...target,focal,
+      shift:(anchor-.5)*target.aspect*depth/focal,
+      lampX:anchor,lampY:horizon-(lampY-eye)*focal/depth,
+      water:horizon+eye*focal/depth}};
   }
   function project(v,x,y,z){
     const s=v.focal/(z+v.depth);
@@ -233,5 +245,5 @@
     }
     return {vertices:data.subarray(0,used),stride:11,triangles:used/33,counts,lights};
   }
-  return {clamp,view,project,waterAt,advanceWake,terrain,model,materials,random,lampY};
+  return {clamp,view,entry,project,waterAt,advanceWake,terrain,model,materials,random,lampY};
 });

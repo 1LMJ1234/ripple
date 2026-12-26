@@ -109,6 +109,47 @@ exports.run=async({evaluate,call,click,capture,assert,wait,report})=>{
   }
   report.sound835.layouts.push({theme,material});
  }
+ // No hardware changes here. Drive the real picker with controlled latency,
+ // rejection and disappearance, including a stale enumeration after success.
+ const routes=report.sound835.outputPicker=await evaluate(`(async()=>{
+   const c=state.audioContext,media=navigator.mediaDevices;
+   const select=$('#soundOutput'),refresh=$('#soundOutputRefresh'),note=$('#soundOutputNote');
+   const devices=['A','B'].map(id=>({kind:'audiooutput',deviceId:id,label:'QA '+id}));
+   const tone=()=>JSON.stringify([SoundLab.inspect().prefs,state.volume,state.eqGains,state.audioFx]);
+   const original=tone(),read=()=>({value:select.value,disabled:select.disabled,
+     current:[...select.options].filter(o=>o.text.includes('当前输出')).map(o=>o.value),
+     missing:!!select.selectedOptions[0]?.disabled,note:note.textContent});
+   let sink='A',complete,late,requests=0;
+   const saved=[[media,'enumerateDevices'],[c,'sinkId'],[c,'setSinkId']].map(([obj,key])=>[obj,key,Object.getOwnPropertyDescriptor(obj,key)]);
+   try{
+     Object.defineProperty(c,'sinkId',{configurable:true,get:()=>sink});
+     c.setSinkId=id=>new Promise(resolve=>{requests++;complete=()=>{sink=id;resolve();};});
+     media.enumerateDevices=async()=>devices;
+     await refresh.onclick();
+     media.enumerateDevices=()=>new Promise(resolve=>{late=resolve;});
+     const pending=refresh.onclick();
+     media.enumerateDevices=async()=>devices;
+     select.value='B';
+     const switching=select.onchange(),busy=select.disabled&&refresh.disabled;
+     if(busy)await select.onchange();
+     complete();await switching;
+     late(devices.slice(0,1));await pending;
+     const success=read();
+     c.setSinkId=async()=>{throw new Error('simulated rejection');};
+     select.value='A';await select.onchange();
+     const rejected=read();
+     media.enumerateDevices=async()=>devices.slice(0,1);await refresh.onclick();
+     const lost=read();
+     return {busy,requests,success,rejected,lost,same:original===tone()};
+   }finally{
+     for(const [obj,key,desc] of saved)if(desc)Object.defineProperty(obj,key,desc);else delete obj[key];
+     await refresh.onclick();
+   }
+ })()`);
+ assert(routes.busy&&routes.requests===1&&!routes.success.disabled,'only one sink request can be pending');
+ assert(routes.success.value==='B'&&routes.success.current.join()==='B','stale enumeration cannot replace the active sink');
+ assert(routes.rejected.value==='B'&&routes.rejected.note.includes('切换未完成'),'rejected selection restores the sink and keeps the failure visible');
+ assert(routes.lost.value==='B'&&routes.lost.missing&&!routes.lost.disabled&&routes.same,'missing output can be replaced without changing tone or volume');
  await evaluate('(async()=>{if(state.audioContext.setSinkId)await state.audioContext.setSinkId("");})()');assert(await evaluate('!audio.paused&&state.tracks[state.current].id==='+JSON.stringify(before.track)),'Actual default output switching retains playback');
  await click('#soundLabToggle');assert(await evaluate('!SoundLab.inspect().prefs.enabled'),'Bypass comparison disables lab processing');await wait(350);assert(await evaluate('SoundLab.inspect().graph.nodes===0&&!SoundLab.inspect().graph.releaseTimer'),'Bypass releases HRTF, EQ, room and dynamics nodes');
  await click('#soundLabToggle');await click('#soundLab [data-sound-tab="field"]');await evaluate('SoundLab.set({surround:true});');await click('#soundLab [data-sound-audition="0"]');await click('#soundLabClose');

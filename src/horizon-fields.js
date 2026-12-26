@@ -163,7 +163,7 @@ window.SceneFields.add("lunar",null,["tide","cloud","moon"],`
     }
     vec2 cx=vec2(p.x*1.4+.056*uMotion.y+.021*uTime+.97*uStory.y+.71*uStory.z,p.y*14.6);
     cx.x+=.19*uGroove.y+.08*uGroove.x*cos(cx.y*.37);
-    for(int i=0;i<4;i++){
+    for(int i=0;i<uWaveCount;i++){
       if(uWaves[i].w<=0.)continue;
       vec2 offset=touchDelta(i)*vec2(3.8,8.4);
       float age=uWaves[i].z;
@@ -174,7 +174,7 @@ window.SceneFields.add("lunar",null,["tide","cloud","moon"],`
     float rimCloud=cloud*(1.-cloud);
     ink=mix(ink,vec3(.061,.054,.083)+moon*.24*fall(r*2.61),sat(cloud*uControls.y)*.75);
     ink+=moon*rimCloud*.42*fall((r-size)*4.5)*sat(uControls.y)*(.47+.51*uCrest);
-    for(int i=0;i<4;i++){
+    for(int i=0;i<uRidgeCount;i++){
       float j=float(i);
       float x=p.x+.018*j*uFrame.x;
       float y=-.14-.072*j+(.56-.061*j)*fractal(vec2(x*2.38,j*12.53+1.5));
@@ -207,24 +207,20 @@ window.SceneFields.add("lunar",null,["tide","cloud","moon"],`
     // The distant bank recedes towards the middle of the valley.
     float bank=-.258-.044*smoothstep(.36,1.82,abs(p.x-.29))-.012*value2(vec2(p.x*6.8,91.));
     float y=bank-p.y;
-    vec3 c;
+    // Mirror the sample coordinate first so the sky and its reflection
+    // share one copy of the terrain, moon and mist shader.
     float dock=p.x+.559;
-    if(y<0.){
-      c=moonlit(p,m,0.);
-      float lights=fall((dock+.083)*162.)+.61*fall((dock-.056)*229.)+.85*fall((dock+.062)*197.);
-      float halo=fall((dock+.074)*22.)+.48*fall((dock-.058)*34.);
-      c+=vec3(1.,.48,.157)*(lights*fall((y+.013)*292.)+.044*halo*fall((y+.013)*34.));
-    }
-    else{
+    float swell=0.,depth=0.,lane=0.,touch=0.,rip=0.,shadow=0.;
+    vec2 sampleAt=p;
+    if(y>=0.){
       // The longer, oblique swell carries the bass. Short transverse
       // capillaries break up its reflection without moving the shoreline.
-      float swell=sin(17.*y-1.14*uMotion.x-2.73*p.x+.93*uGroove.x);
-      float depth=smoothstep(0.,.51,y);
+      swell=sin(17.*y-1.14*uMotion.x-2.73*p.x+.93*uGroove.x);
+      depth=smoothstep(0.,.51,y);
       float lateral=(p.x-m.x)*(.86+.22*depth);
-      float lane=lateral+.137*y*swell*(.37+uMusic.x)+.14*y*uGroove.x*cos(13.*y+p.x);
-      float touch=0.;
+      lane=lateral+.137*y*swell*(.37+uMusic.x)+.14*y*uGroove.x*cos(13.*y+p.x);
       float eddy=value2(p*vec2(4.,18.)+uMotion.x*.31)-.5;
-      for(int i=0;i<4;i++){
+      for(int i=0;i<uWaveCount;i++){
         if(uWaves[i].w<=0.)continue;
         float age=uWaves[i].z;
         vec2 delta=touchDelta(i)*vec2(1.,1.83);
@@ -234,14 +230,20 @@ window.SceneFields.add("lunar",null,["tide","cloud","moon"],`
       touch*=smoothstep(.0,.113,y);
       vec2 h=vec2(p.x*5.36,log(1.+1.38*max(.0,-p.y-.248))*90.-uTime*.79-uMotion.x);
       h.y+=1.6*uGroove.z*cos(5.*y+p.x)+1.87*swell+.84*sin(3.7*p.x+uMotion.y*.47)+1.48*touch;
-      float rip=value2(h+value2(h*.31)*.73)-.5;
+      rip=value2(h+value2(h*.31)*.73)-.5;
       rip+=(value2(h*vec2(2.1,1.84)+7.28)-.5)*.38;
-      float shadow=value2(h*.41+.49)-.5;
+      shadow=value2(h*.41+.49)-.5;
       float tilt=.31*rip+.17*shadow+.37*touch;
       vec2 shift=vec2(.33*tilt+.023*swell,tilt+.061*swell);
-      vec2 water=vec2(p.x,y+bank)+shift*(.29+.91*depth)*uControls.x;
-      vec3 valley=moonlit(water,m,.014+.106*depth);
-      c=valley*vec3(.17,.229,.331)*(.96-.48*depth)+vec3(.003,.008,.022);
+      sampleAt=vec2(p.x,y+bank)+shift*(.29+.91*depth)*uControls.x;
+    }
+    vec3 c=moonlit(sampleAt,m,y<0.?0.:.014+.106*depth);
+    if(y<0.){
+      float lights=fall((dock+.083)*162.)+.61*fall((dock-.056)*229.)+.85*fall((dock+.062)*197.);
+      float halo=fall((dock+.074)*22.)+.48*fall((dock-.058)*34.);
+      c+=vec3(1.,.48,.157)*(lights*fall((y+.013)*292.)+.044*halo*fall((y+.013)*34.));
+    }else{
+      c=c*vec3(.17,.229,.331)*(.96-.48*depth)+vec3(.003,.008,.022);
       float pathWidth=.077+.251*y+.135*uCrest*(.49+y)+.045*uStory.w;
       float streak=(lane+.17*y*rip+.048*touch)/pathWidth;
       float beads=smoothstep(.053,.44,rip+.19*shadow+.39*touch);
@@ -311,7 +313,7 @@ window.SceneFields.add("lunar",null,["tide","cloud","moon"],`
     // Backlit reeds at two depths frame the moon without a second skyline.
     if((p.x<-.44||p.x>.78)&&p.y<-.08){
       float left=p.x<0.?1.:-1.;
-      for(int j=0;j<18;j++){
+      for(int j=0;j<uReedCount;j++){
         float f=float(j),rand=seed2(vec2(f,left));
         float x=-1.54+rand*.46-(left<0.?.33:0.);
         float h=.24+.52*seed2(vec2(f,3.+left));

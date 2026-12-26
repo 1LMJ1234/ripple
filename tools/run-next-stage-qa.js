@@ -1,10 +1,21 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),{spawn}=require('node:child_process');
-const crypto=require('node:crypto'),asar=require('@electron/asar'),{fileURLToPath}=require('node:url');
+const crypto=require('node:crypto');
 const [file,output,size='common',mode='full',profileOverride]=process.argv.slice(2);
 const root=path.resolve(__dirname,'..'),out=path.resolve(output),exe=path.resolve(file);
-const conditions={common:[1180,780,1.5],wide:[1480,860,1],small:[820,620,1.5],dpi1:[1180,780,1],dpi2:[1180,780,2]}[size];
-if(!conditions)throw Error('Invalid size');fs.mkdirSync(out,{recursive:true});
+const legacyReport=new Map([['layout','ui-qa'],['native-ui','menu-motion-qa'],['queue-stress','queue-experience-qa']]).get(mode);
+const interfaceTest=mode==='ui-review'||!!legacyReport;
+const conditions={common:[1180,780,1.5],wide:legacyReport?[1920,1080,1]:[1480,860,1],small:[820,620,1.5],dpi1:[1180,780,1],dpi2:[1180,780,2],max:[2560,1368,1],tablet:[1024,710,1],tiny:[710,540,1]}[size];
+if(!conditions)throw Error('Invalid size');
+if(mode==='ui-review'){
+  const expected=path.join(root,'work','unified-ui')+path.sep;
+  if(!out.startsWith(expected)||profileOverride||fs.existsSync(path.join(out,'profile'))||
+      exe!==path.join(root,'node_modules','electron','dist','electron.exe')){
+    throw Error('Interface review needs a fresh source profile under work/unified-ui');
+  }
+  process.env.RIPPLE_NATIVE_QA='background';
+}
+fs.mkdirSync(out,{recursive:true});
 const report={ok:false,checks:[],screenshots:[],conditions:{requested:conditions,native:true},rendererErrors:[],boundaries:[]};
 let child,connection,timeout,log='';const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){
@@ -27,6 +38,7 @@ async function connect(port){for(const until=Date.now()+90000;Date.now()<until;)
       if(m.method==='Runtime.exceptionThrown'){
         const details=m.params.exceptionDetails;
         (report.uncaught||=[]).push((details.exception?.description||details.text).slice(0,480));
+        console.error(report.uncaught.at(-1));
       }
       if(p){requests.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}};
     ws.onclose=()=>{for(const p of requests.values())p.reject(Error('Inspector closed'));requests.clear();};
@@ -38,6 +50,7 @@ async function click(selector){const p=await evaluate(`(()=>{const n=document.qu
   assert(p.hit&&!p.disabled,'native pointer reaches '+selector);await connection.call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',clickCount:1});await connection.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1});await wait(100);}
 async function key(key,code,virtual){await connection.call('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:virtual});await connection.call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:virtual});await wait(160);}
 async function start(){const port=await freePort(),env={...process.env,RIPPLE_CAPTURE_WIDTH:String(conditions[0]),RIPPLE_CAPTURE_HEIGHT:String(conditions[1]),RIPPLE_SKIP_GUIDE:'1'};for(const k of ['RIPPLE_CAPTURE_PATH','RIPPLE_CAPTURE_EVAL','ELECTRON_RUN_AS_NODE'])delete env[k];
+  if(interfaceTest)report.port=port;
   const args=[...(path.basename(exe).toLowerCase()==='electron.exe'?[root]:[]),`--user-data-dir=${profileOverride?path.resolve(profileOverride):path.join(out,'profile')}`,`--remote-debugging-port=${port}`,`--force-device-scale-factor=${conditions[2]}`,'--disable-features=CalculateNativeWinOcclusion,HardwareMediaKeyHandling'];
   // Keep the startup chord and calibration audio off the user's speakers.
   args.push('--mute-audio');
@@ -48,17 +61,20 @@ async function start(){const port=await freePort(),env={...process.env,RIPPLE_CA
   if(mode==='fallback'||mode==='reed-field-fallback'||mode==='vinyl-fallback'||mode==='daily-fallback'||mode==='passages-fallback')args.push('--disable-webgl');
   if(mode==='beacon-fallback'||mode==='reed-field-fallback'||mode==='vinyl-fallback'||mode==='daily-fallback'||mode==='passages-fallback'||mode==='coast-light-fallback')args.push('--disable-3d-apis');
   child=spawn(exe,args,{env,windowsHide:true});child.done=new Promise(r=>child.on('close',r));for(const s of[child.stdout,child.stderr])s.on('data',x=>log+=x);
-  connection=await connect(port);await connection.call('Runtime.enable');await evaluate(`(async()=>{while(document.readyState==='loading'||!document.body||document.body.classList.contains('app-booting'))await new Promise(r=>setTimeout(r,80));window.__nextErrors=[];window.addEventListener('error',e=>__nextErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__nextErrors.push(String(e.reason)));Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});state.autoHide=false;state.autoRotate=false;state.intensity=80;setFrameRateLimit(60,false);if(!${['welcome','daily','daily-fallback','tidal-preview','space-preview','pulse-reel','dissolve-reel','first-open','versions-live','browse-player','catalog','catalog-live','stations','live-quiet','long-listen','mixed-search','mixed-live','rooms','passages','passages-fallback','sound-path','windows-control','flow','audio-routes','audio-lab','audio-memory'].includes(mode)})setMode('immersive');closePanel();closeTrackDetail();switchView('player',{transition:false});})()`);
+  connection=await connect(port);await connection.call('Runtime.enable');
+  if(interfaceTest){
+    await connection.call('Network.enable');
+    await connection.call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+  }
+  await evaluate(`(async()=>{const deadline=performance.now()+30000;while(document.readyState==='loading'||!document.body||document.body.classList.contains('app-booting')){if(performance.now()>deadline)throw Error('Startup did not finish after 30 seconds');await new Promise(r=>setTimeout(r,80));}window.__nextErrors=[];window.addEventListener('error',e=>__nextErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__nextErrors.push(String(e.reason)));Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});state.autoHide=false;state.autoRotate=false;${interfaceTest?'':'state.intensity=80;'}setFrameRateLimit(60,false);if(!${interfaceTest||['welcome','daily','daily-fallback','listening-shell','settings-usability','tidal-preview','space-preview','pulse-reel','dissolve-reel','first-open','versions-live','browse-player','catalog','catalog-live','stations','live-quiet','long-listen','mixed-search','mixed-live','rooms','passages','passages-fallback','sound-path','windows-control','flow','audio-routes','audio-lab','audio-memory'].includes(mode)})setMode('immersive');closePanel();closeTrackDetail();switchView('player',{transition:false});})()`);
   if(background)await connection.call('Emulation.setFocusEmulationEnabled',{enabled:true});
   else await evaluate("ripple.windowAction('focus')");
   report.conditions.actual=await evaluate('[innerWidth,innerHeight,devicePixelRatio,document.hidden]');assert(report.conditions.actual[2]===conditions[2]&&!report.conditions.actual[3],'active native renderer and requested DPR');
   report.environment={userAgent:await evaluate('navigator.userAgent'),os:require('node:os').release()};
-  const runtimeURL=await evaluate('location.href');
-  if(runtimeURL.includes('.asar/')){
-    const runtimeFile=fileURLToPath(runtimeURL),archive=runtimeFile.slice(0,runtimeFile.indexOf('.asar')+5),hash=data=>crypto.createHash('sha256').update(data).digest('hex');let files=0;
-    function visit(directory){for(const entry of fs.readdirSync(directory,{withFileTypes:true})){const file=path.join(directory,entry.name),nativeRelative=path.relative(root,file),relative=nativeRelative.replaceAll('\\','/');if(relative.startsWith('src/services/music/test/'))continue;if(entry.isDirectory())visit(file);else{if(hash(asar.extractFile(archive,nativeRelative))!==hash(fs.readFileSync(file)))throw Error('Actual portable contains stale source '+relative);files++;}}}
-    visit(path.join(root,'src'));const pkg=JSON.parse(asar.extractFile(archive,'package.json'));assert(pkg.version===JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,'actual portable archive version matches the current package');
-    report.packagedSource={runtimeURL,archiveSha256:hash(fs.readFileSync(archive)),files,exeSha256:hash(fs.readFileSync(exe)),executable:exe};assert(files>50,'all source files and preview assets inside the actual running portable match the workspace');
+  report.packagedSource=await require('./verify-runtime-package')(evaluate,exe,root);
+  if(!report.packagedSource.sourceRun){
+    assert(report.packagedSource.files>50,'source files and preview assets match the current workspace');
+    assert(!!report.packagedSource.version,'actual portable version verified');
   }
 }
 async function closeQAWindow(session){
@@ -79,10 +95,75 @@ function expire(label){
 async function stop(){if(connection){await closeQAWindow(connection);connection=null;}
   if(child){await Promise.race([child.done,wait(3000)]);if(child.exitCode===null)child.kill();child=null;}}
 const seek=seconds=>evaluate(`(async()=>{audio.currentTime=${seconds};const at=performance.now();while((audio.seeking||Math.abs(audio.currentTime-${seconds})>.15)&&performance.now()-at<3000)await new Promise(r=>setTimeout(r,20));if(Math.abs(audio.currentTime-${seconds})>.15)throw Error('Seek not settled');})()`);
-async function importAudio(){await evaluate(`(async()=>{const tracks=await ripple.importAudioPaths(${JSON.stringify(['tools/fixtures/audio/tone.wav','tools/fixtures/audio/calibration-second.wav'].map(p=>path.join(root,p)))});if(tracks.length!==2)throw Error('Two local WAV files required');state.tracks=tracks;for(const t of tracks){await ripple.matchSelect({trackId:t.id,pure:true});t.userConfirmed=true;}selectTrack(0,false,{deferEnrichment:true});ensureAudioAnalysis();state.volume=0;applyMasterGain();audio.loop=true;const start=performance.now();while(!Number.isFinite(audio.duration)&&performance.now()-start<5000)await new Promise(r=>setTimeout(r,30));})()`);}
-async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuality(${JSON.stringify(quality)},false);state.qualityLevel=${{eco:0,balanced:1,ultra:2}[quality]};applyAmbientPreset(${JSON.stringify(scene)},{announce:false});await new Promise(r=>setTimeout(r,350));draw(performance.now(),true);})()`);await capture(name);
-  const data=await evaluate('NextScenes.inspect()');assert(data.active===scene&&!data.error||mode==='fallback'&&data.active===scene,'new scene visible '+scene+' '+quality);return data;}
-(async()=>{try{timeout=setTimeout(()=>expire('Native QA timeout'),['soak','scene-motion','gallery','previews','light-show'].includes(mode)?450000:180000);await start();
+async function importAudio() {
+  const paths = ['tone.wav', 'calibration-second.wav'].map(name => path.join(root, 'tools/fixtures/audio', name));
+  if(process.env.RIPPLE_UI_CHECK==='stage-contact'&&process.env.RIPPLE_REVIEW_FILM==='yes'){
+    // Do not cross a forced 8-second fixture loop in the middle of a drag.
+    // Extend only this synthetic mono QA signal, inside the isolated profile.
+    const src=fs.readFileSync(paths[0]);
+    if(src.toString('ascii',36,40)!=='data'||src.readUInt32LE(40)!==src.length-44)
+      throw Error('Expected a PCM calibration signal with a 44-byte header');
+    const wave=Buffer.concat([src,src.subarray(44),src.subarray(44),src.subarray(44)]);
+    wave.writeUInt32LE(wave.length-8,4);wave.writeUInt32LE(wave.length-44,40);
+    paths[0]=path.join(out,'stage-test-tone.wav');
+    fs.writeFileSync(paths[0],wave,{flag:'wx'});
+  }
+  await evaluate(`(async () => {
+    const tracks = await ripple.importAudioPaths(${JSON.stringify(paths)});
+    if (tracks.length !== 2) throw Error('Two local WAV files required');
+    state.tracks = tracks;
+    for (const track of tracks) {
+      await ripple.matchSelect({ trackId: track.id, pure: true });
+      track.userConfirmed = true;
+    }
+    selectTrack(0, false, { deferEnrichment: true });
+    ensureAudioAnalysis();
+    state.volume = 0;
+    applyMasterGain();
+    audio.loop = true;
+    // The WAV may be ready before the deferred match. Wait for both so the
+    // pending "instrumental" result cannot overwrite a scenario's sample lyrics.
+    const start = performance.now();
+    while (!Number.isFinite(audio.duration) || state.lyricEmptyReason !== 'pure') {
+      if (performance.now() - start > 9000) {
+        throw Error('Calibration import did not settle: ' + audio.readyState + '/' + state.lyricEmptyReason);
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  })()`);
+}
+async function sceneTest(scene,quality,name){
+  await evaluate(`setQuality(${JSON.stringify(quality)},false);
+    state.qualityLevel=${{eco:0,balanced:1,ultra:2}[quality]};
+    applyAmbientPreset(${JSON.stringify(scene)},{announce:false});
+    new Promise(resolve=>setTimeout(resolve,350)).then(()=>{draw(performance.now(),true)})`);
+  if(mode==='fallback'&&scene==='alpine_frost'){
+    const deadline=Date.now()+6500;
+    while(await evaluate('NextScenes.inspect().softwareWorker')){
+      if(Date.now()>deadline)throw Error('Waiting for the mountain plate timed out');
+      await wait(45);
+    }
+    await evaluate('draw(performance.now(),true)');
+  }
+  await capture(name);
+  const data=await evaluate('NextScenes.inspect()');
+  assert(data.active===scene&&(!data.error||mode==='fallback'),'new scene visible '+scene+' '+quality);
+  if(mode==='fallback'&&scene==='alpine_frost'){
+    assert(!data.webgl&&data.softwareSize?.[0]>=500&&!data.softwareWorker,'software ridge ready '+quality);
+  }
+  return data;
+}
+(async()=>{try{timeout=setTimeout(()=>expire('Native QA timeout'),interfaceTest||['soak','scene-motion','gallery','previews','light-show'].includes(mode)?450000:180000);await start();
+  if(interfaceTest){
+    report.conditions.pointerInput=true;
+    await require('./ui-review/index.cjs')({
+      task:legacyReport?mode:process.env.RIPPLE_UI_CHECK,connection,
+      start,stop,wait,capture,evaluate,click,key,importAudio,report,out,assert,
+      socket:()=>connection.ws,call:(op,params)=>connection.call(op,params)
+    });
+    delete report.port;
+    report.ok=true;return;
+  }
   if(mode==='particles'||mode==='welcome'){
     await require(mode==='welcome'?'./qa-welcome':'./qa-entry-particles')({evaluate,assert,capture,wait,report,click,key});
     report.ok=true;return;
@@ -137,6 +218,42 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
     await require('./qa-'+(fallback?mode.slice(0,-9):mode))({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,root,seek,click,key,fallback});
     report.ok=true;return;
   }
+  if(mode==='blind-room'){
+    await require('./qa-blind-room')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='settings-route'){
+    await require('./qa-settings-route')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='feature-stage'){
+    await require('./qa-feature-stage')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='night-visual'){
+    await require('./qa-night-visual')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='stage-output'){
+    await require('./qa-stage-output')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='stage-library'){
+    await require('./qa-stage-library')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='listening-shell'){
+    await require('./qa-listening-shell')({evaluate,connection,assert,capture,wait,report,click,key});
+    report.ok=true;return;
+  }
+  if(mode==='settings-usability'){
+    await require('./qa-settings-usability')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
+  if(mode==='settings-page'){
+    await require('./qa-settings-page')({evaluate,connection,assert,capture,wait,report,root,out,seek,click,key,importAudio});
+    report.ok=true;return;
+  }
   if(mode==='previews'){
     await require('./qa-gallery')({evaluate,assert,capture,wait,report,seek,out,previews:true});
     report.ok=true;return;
@@ -168,6 +285,14 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
   }
   if(mode==='collage-camera'){
     await require('./qa-collage-camera')({evaluate,call:(...args)=>connection.call(...args),assert,capture,wait,report,seek,click,key});
+    report.ok=true;return;
+  }
+  if(mode==='lyric-library'){
+    await require('./qa-lyric-library')({evaluate,assert,capture,wait,report,seek,click,key,out});
+    report.ok=true;return;
+  }
+  if(mode==='stage-compare'){
+    await require('./qa-stage-compare')({evaluate,assert,capture,wait,report,seek,click,key});
     report.ok=true;return;
   }
   if(mode==='rehearsal'){
@@ -257,7 +382,7 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
     const sceneIds=await evaluate('SceneRegistry.items.filter(x=>!x.modeOnly).map(x=>x.id)');
     for(let i=0;i<72;i++){
       const id=sceneIds[i%sceneIds.length];await evaluate(`setScene(${JSON.stringify(id)});setAtmosphere('none')`);await wait(60);
-      if((i+1)%24===0){const counters=await evaluate('({next:NextScenes.inspect(),cinema:SceneCinema.inspect(),materials:SceneMaterials.inspect(),transition:SceneTransitions.status(),preview:SceneRegistry.inspect()})');
+      if((i+1)%24===0){const counters=await evaluate('({next:NextScenes.inspect(),cinema:SceneCinema.inspect(),materials:SceneMaterials.inspect(),transition:SceneTransitions.status(),preview:SceneBrowser.inspect()})');
         assert(counters.next.programs<=5&&counters.next.contexts<=1&&counters.cinema.programs<=3&&counters.materials.plates<=3&&counters.next.raf===0&&counters.preview.raf===0,'bounded resources after '+(i+1)+' scene switches');report.resources.push(counters);}
     }
     await evaluate("setScene('bamboo_dawn');setAtmosphere('bamboo_leaves');setMode('lite');setMode('immersive');setMode('lite');setMode('immersive')");await wait(550);await capture('rapid-modes');
@@ -283,7 +408,7 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
   await evaluate("closePanel();setLyrics([{t:0,text:'校准歌词段落一'},{t:1,text:'校准歌词段落二'},{t:3,text:'校准歌词段落三'},{t:7,text:'结尾'}]);toggleLyricStage(true)");await wait(350);
   await click('[data-lyric-index="1"][data-lyric-action="save"]');
   assert(await evaluate('SegmentBookmarks.list().some(e=>e.startSeconds===1.2&&e.endSeconds===3.2)'),'lyric bookmark saves actual audio time exactly once');
-  await evaluate('toggleLyricStage(false);openTrackDetail()');await wait(240);
+  await evaluate('toggleLyricStage(false);openTrackDetail("marks")');await wait(240);
   await evaluate("$('#bookmarkListSection').scrollIntoView({block:'center'})");await capture('bookmarks-detail');
   await click('#bookmarkAddPoint');await capture('bookmark-editor');
   await evaluate("$('#bookmarkLabel').value='单点位置';$('#bookmarkStart').value='4';$('#bookmarkEnd').value=''");await click('#bookmarkEditor button[type="submit"]');
@@ -306,29 +431,55 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
   await evaluate("openTrackDetail();window.__staleBookmarkButton=$('#bookmarkList .bookmark-jump');selectTrack(1,false,{deferEnrichment:true})");await wait(250);
   await evaluate('__staleBookmarkButton.click()');assert(await evaluate('state.current===1&&audio.currentTime<.2&&!ListeningTools.status().enabled'),'detached old bookmark callback cannot seek the newly selected track');
   await evaluate('selectTrack(0,false,{deferEnrichment:true});closeTrackDetail();ListeningTools.clear();openPanel("visual");UiLayout.reveal(".scenes")');await wait(420);
-  assert(await evaluate("$('.scene-grid').children.length===28&&$('.scene[data-scene=dusk_beacon]')?.hasAttribute('aria-pressed')&&$('.scene[data-scene=rain_platform]')?.hasAttribute('aria-pressed')&&$('.scene[data-scene=bamboo_dawn]')?.hasAttribute('aria-pressed')&&$('[data-ambient-preset=sanctuary] span').textContent===AMBIENT_PRESETS.sanctuary.label&&$('[data-ambient-preset=sanctuary] small').textContent.includes('天穹圣殿')"),'background and narrative cards and the sanctuary preset use the registered copy');
+  assert(await evaluate("$('.scene-grid').children.length===31&&$('.scene[data-scene=dusk_beacon]')?.hasAttribute('aria-pressed')&&$('.scene[data-scene=rain_platform]')?.hasAttribute('aria-pressed')&&$('.scene[data-scene=bamboo_dawn]')?.hasAttribute('aria-pressed')&&$('[data-ambient-preset=sanctuary] span').textContent===AMBIENT_PRESETS.sanctuary.label&&$('[data-ambient-preset=sanctuary] small').textContent.includes('天穹圣殿')"),'background and narrative cards and the sanctuary preset use the registered copy');
   const playbackIdentity=await evaluate('({id:state.tracks[state.current].id,generation:state.trackSelectionGeneration,src:audio.currentSrc})');
-  await click('[data-scene-category="建筑"]');assert(await evaluate("$('.scene-grid .scene:not([hidden])').map(x=>x.dataset.scene).sort().join(',')==='sanctum,tidal'"),'architecture category narrows scene list');
+  await click('[data-scene-category="建筑"]');assert(await evaluate("$$('.scene-grid .scene:not([hidden])').map(x=>x.dataset.scene).sort().join(',')==='metal_tide,sanctum,tidal'"),'architecture category narrows scene list');
   await click('[data-scene-category="全部"]');await click('#sceneSearch');await connection.call('Input.insertText',{text:'山'});await wait(160);
   assert(await evaluate("$$('.scene-grid .scene:not([hidden])').some(n=>n.dataset.scene==='alpine_frost')"),'native text input searches registered keywords');
   await click('#sceneSearchClear');await click('[data-scene-category="自然"]');
   const categoryBox=await evaluate("(()=>{const bar=$('#sceneCategories').getBoundingClientRect(),list=$('.scene-grid').getBoundingClientRect(),panel=$('#effectPanel').getBoundingClientRect();return{panelTop:panel.y,bar:{x:bar.x,y:bar.y,bottom:bar.bottom,height:bar.height},list:{x:list.x,y:list.y,bottom:list.bottom,height:list.height},visibleListHeight:Math.min(list.bottom,panel.bottom)-list.y,viewport:[innerWidth,innerHeight]};})()");
-  report.categoryLayout=categoryBox;assert(categoryBox.bar.bottom<=categoryBox.list.y+2&&categoryBox.list.height>=120,'category toolbar stays outside the independently scrolling list');await capture('scene-categories');
+  report.categoryLayout=categoryBox;assert(categoryBox.bar.bottom<=categoryBox.list.y+2&&categoryBox.list.height>=120,'category toolbar precedes the scene gallery');await capture('scene-categories');
   if(size==='small')assert(categoryBox.list.y-categoryBox.panelTop<conditions[1]/2&&categoryBox.visibleListHeight>=120,'small-window fixed controls occupy less than half the height and leave a visible list');
   await connection.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:20,y:80});
   // Pointer focus intentionally doesn't preview a card. Traverse with real
   // Tab events so Chromium applies :focus-visible as it does for keyboard users.
   for(let i=0;i<32&&!await evaluate("document.activeElement.matches('.scene[data-scene=alpine_frost]')");i++)await key('Tab','Tab',9);
   await wait(420);
-  assert(await evaluate("SceneRegistry.inspect().preview==='alpine_frost'&&SceneRegistry.inspect().raf===0"),'keyboard preview uses one local snapshot and zero animation loops');
-  await evaluate('closePanel()');assert(await evaluate('!SceneRegistry.inspect().preview&&!SceneRegistry.inspect().pending'),'closing settings cancels the preview timer and image');
+  assert(await evaluate("SceneBrowser.inspect().preview==='alpine_frost'&&SceneBrowser.inspect().raf===0"),'keyboard preview uses one local snapshot and zero animation loops');
+  await evaluate('closePanel()');assert(await evaluate('!SceneBrowser.inspect().preview&&!SceneBrowser.inspect().pending'),'closing settings cancels the preview timer and image');
   assert(JSON.stringify(playbackIdentity)===JSON.stringify(await evaluate('({id:state.tracks[state.current].id,generation:state.trackSelectionGeneration,src:audio.currentSrc})')),'browsing and preview leave current source and selection generation intact');
   await evaluate("ListeningDesign.go('immersive')");
   for(const scene of ['alpine_frost','bamboo_dawn'])for(const quality of ['eco','balanced','ultra'])await sceneTest(scene,quality,scene+'-'+quality);
+  if(mode==='fallback'){
+    const stopped=await evaluate(`(()=>{
+      const temp=document.createElement('canvas');
+      temp.width=851;temp.height=493;
+      const render=sun=>NextScenes.render(temp.getContext('2d'),'alpine_frost',{
+        width:temp.width,height:temp.height,quality:2,ridge:1,cloud:.8,sun,now:performance.now(),intensity:.8
+      });
+      render(.73);render(.42);render(.5);
+      const active=NextScenes.inspect().softwareWorker;
+      NextScenes.suspend();
+      const after=NextScenes.inspect();
+      return active&&!after.softwareWorker&&!after.active;
+    })()`);
+    assert(stopped,'a pending sky update is cancelled when the room closes');
+  }
   await evaluate("state.lyrics=[];state.lyricEmptyReason='pure';state.lyricIndex=-2;updateLyricsDisplay()");await capture('bamboo-pure');
   assert(await evaluate("getComputedStyle($('#focusLyricTrans')).color==='rgb(214, 201, 191)'&&getComputedStyle($('#miniLyric .ml-trans')).color==='rgb(214, 201, 191)'"),'bamboo empty-lyric explanation remains readable in both player modes');
   await evaluate("state.lyricTrans=true;setLyrics([{t:0,text:'音乐经过林间，留下微小的回声',trans:'石阶上的回声'},{t:1,text:'把喜欢的这一段，留给下一次聆听',trans:'留到下一次聆听'},{t:3,text:'晨光从叶尖缓缓落下'}]);state.lyricIndex=-2;updateLyricsDisplay()");await capture('bamboo-lyrics');
   assert(await evaluate("['#focusLyricMain','#miniLyric'].every(s=>{const c=getComputedStyle($(s));return c.color==='rgb(246, 237, 226)'&&c.webkitTextFillColor==='rgb(246, 237, 226)'})"),'bamboo main and mini lyrics render warm ivory text without a gradient');
+  const inks=await evaluate(`(async()=>{
+    const ink=async value=>{
+      ListeningPersonalization.set('captionInk',value);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return [getComputedStyle($('#focusLyricMain')).webkitTextFillColor,getComputedStyle($('#focusLyricTrans')).color];
+    };
+    const saved=document.body.dataset.captionInk;
+    try { return [await ink('dark'),await ink('cool')]; }
+    finally { await ink(saved); }
+  })()`);
+  assert(inks[0][0]==='rgb(32, 42, 44)'&&inks[1][1]==='rgb(194, 216, 232)','manual caption and translation ink override the bamboo palette');
   // The standard card and reading room now follow the application theme.
   // Check both schemes through the real room switch, including text fill.
   const checkInk=async (selectors,theme)=>evaluate(`(${((selectors,theme)=>selectors.every(selector=>{
@@ -346,17 +497,20 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
     assert(await checkInk(['#trackTitle','#trackArtist','#trackAlbum','#miniLyric','#miniLyric .ml-trans'],theme),'standard player title, lyrics and translation follow '+theme+' surfaces');
     await evaluate("ListeningDesign.go('lyrics')");await wait(610);
     await capture('bamboo-reading-'+theme);
-    assert(await checkInk(['.lyric-line.active','.lyric-line.active .lyric-actions button'],theme),'reading line and action ink follow '+theme+' surfaces');
+    assert(await checkInk(['.lyric-line.active','#readingStatus .lyric-actions button'],theme),'reading line and action ink follow '+theme+' surfaces');
   }
   await evaluate("Appearance.set('light');ListeningDesign.go('immersive')");await wait(540);
   await evaluate("state.tune.bamboo_dawn={...(state.tune.bamboo_dawn||{}),beam:0};draw(performance.now(),true)");await capture('bamboo-shade');
   await evaluate("state.tune.bamboo_dawn={...(state.tune.bamboo_dawn||{}),beam:70};draw(performance.now(),true)");
-  const before=await evaluate('NextScenes.inspect().time');await evaluate("state.tune.bamboo_dawn.pace=0");await wait(280);
+  const before=await evaluate("(()=>{state.tune.bamboo_dawn.pace=0;return NextScenes.inspect().time})()");
+  await wait(280);
   assert(Math.abs(await evaluate('NextScenes.inspect().time')-before)<.03,'zero speed freezes integrated scene time');
   await evaluate("state.tune.bamboo_dawn.pace=65;setAtmosphere('none');state.comfortMotion=true;syncComfortMotion()");await capture('bamboo-comfort');
   await evaluate("state.comfortMotion=false;syncComfortMotion();setPlaybackIntent(false);audio.pause();setScene('alpine_frost');setAtmosphere('frost_needles')");
   assert(await evaluate('AudioVisualFeatures.value.onset===0'),'paused music does not synthesize transient events');
-  const quietTime=await evaluate('NextScenes.inspect().time');await evaluate('state.intensity=0');await wait(180);
+  // Sample and stop within one renderer task. A frame can land between CDP calls.
+  const quietTime=await evaluate('(()=>{state.intensity=0;return NextScenes.inspect().time})()');
+  await wait(180);
   assert(await evaluate('NextScenes.inspect().time')===quietTime,'zero visual intensity stops new scene simulation');await evaluate('state.intensity=80');
   if(mode!=='fallback'){
     // Actual context loss/restoration through the production-owned canvas.
@@ -367,6 +521,8 @@ async function sceneTest(scene,quality,name){await evaluate(`(async()=>{setQuali
   }
   await evaluate("persistLibrary();localStorage.setItem('qa-next-saved',JSON.stringify(SegmentBookmarks.list()))");
   report.bookmarks=await evaluate('SegmentBookmarks.inspect()');report.renderer=await evaluate('NextScenes.inspect()');
-  report.boundaries.push('Input.insertText and CDP native clicks tested; operating-system IME candidate window not tested','Output hardware and live online authorization unchanged and not verified','Music mapping checked with local synthetic WAV; commercial recordings not present in workspace','Ink uses Canvas 2D bounded advection/diffusion/deposit approximation, not the planned GPU fluid textures','Soak mode samples supported WebGL segments and records Chromium compositing time as unavailable');
+  report.boundaries.push('Input.insertText and CDP native clicks tested; operating-system IME candidate window not tested','Output hardware and live online authorization unchanged and not verified','Music mapping checked with local synthetic WAV; commercial recordings not present in workspace','Soak mode samples supported WebGL segments and records Chromium compositing time as unavailable');
   report.ok=true;
-}catch(error){report.error=report.error||error.stack;}finally{if(report.error)report.ok=false;if(connection){try{report.rendererErrors=await evaluate('__nextErrors');report.gpu=await evaluate("(()=>{const g=NextScenes.surface()?.getContext('webgl2');if(!g)return null;const ext=g.getExtension('WEBGL_debug_renderer_info');return{renderer:g.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:g.RENDERER),vendor:g.getParameter(ext?ext.UNMASKED_VENDOR_WEBGL:g.VENDOR),version:g.getParameter(g.VERSION)}})()");}catch{}}report.ok=report.ok&&report.rendererErrors.length===0&&!report.uncaught?.length;await stop();clearTimeout(timeout);fs.writeFileSync(path.join(out,'next-stage-qa.json'),JSON.stringify(report,null,2));fs.writeFileSync(path.join(out,'native.log'),log);console.log(JSON.stringify({ok:report.ok,checks:report.checks.length,error:report.error,rendererErrors:report.rendererErrors}));if(!report.ok)process.exitCode=1;}})();
+}catch(error){report.error=report.error||error.stack;}finally{if(report.error)report.ok=false;if(connection){try{report.rendererErrors=await evaluate('__nextErrors');report.gpu=await evaluate("(()=>{const g=NextScenes.surface()?.getContext('webgl2');if(!g)return null;const ext=g.getExtension('WEBGL_debug_renderer_info');return{renderer:g.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:g.RENDERER),vendor:g.getParameter(ext?ext.UNMASKED_VENDOR_WEBGL:g.VENDOR),version:g.getParameter(g.VERSION)}})()");}catch{}}report.ok=report.ok&&report.rendererErrors.length===0&&!report.uncaught?.length;await stop();clearTimeout(timeout);delete report.port;
+  fs.writeFileSync(path.join(out,(legacyReport||'next-stage-qa')+'.json'),JSON.stringify(report,null,2));
+  fs.writeFileSync(path.join(out,(legacyReport||'native')+'.log'),log);console.log(JSON.stringify({ok:report.ok,checks:report.checks.length,error:report.error,rendererErrors:report.rendererErrors}));if(!report.ok)process.exitCode=1;}})();

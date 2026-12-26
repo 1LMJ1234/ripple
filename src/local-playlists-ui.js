@@ -10,46 +10,51 @@
 
   function read() { try { return Core.normalize(JSON.parse(localStorage.getItem(KEY))).playlists; } catch { return []; } }
   function write(lists) {
-    try { localStorage.setItem(KEY, JSON.stringify(Core.normalize({ playlists: lists }))); } catch { toast('歌单保存失败，请检查可用空间'); return false; }
+    // Core mutations return a collection, while imports can pass a raw array.
+    // Wrapping an existing collection twice normalizes to an empty library.
+    if (!Array.isArray(lists) && !Array.isArray(lists?.playlists)) return false;
+    try { localStorage.setItem(KEY, JSON.stringify(Core.normalize(lists))); } catch { toast('歌单保存失败，请检查可用空间'); return false; }
     document.dispatchEvent(new CustomEvent('ripple:local-playlists'));
     return true;
   }
   const find = (id) => Core.find(read(), id);
 
   // ---- 我的歌单页区块 ----
-  function renderSection() {
-    const home = document.getElementById('mineHome');
-    if (!home || document.getElementById('localPlaylists')) return;
-    const section = document.createElement('section');
-    section.id = 'localPlaylists';
-    section.className = 'mine-platform local-playlists';
-    section.innerHTML = `
-      <div class="mine-platform-head"><span class="platform-badge local">本地</span><strong>本地歌单</strong><small id="localPlaylistCount"></small>
-        <div class="local-playlist-actions"><input id="localPlaylistName" maxlength="40" placeholder="新歌单名称…" aria-label="新歌单名称" autocomplete="off"><button type="button" class="secondary-button" id="localPlaylistCreate">新建歌单</button><button type="button" class="secondary-button subtle" id="importM3uButton" title="从 .m3u8 播放列表文件创建本地歌单（匹配曲库中的本地文件）">导入 M3U</button><input type="file" id="importM3uFile" accept=".m3u,.m3u8" hidden></div>
-      </div>
-      <div class="playlist-grid" id="localPlaylistGrid"></div>
-      <div id="localPlaylistDetail" class="local-playlist-detail" hidden></div>`;
-    const first = home.querySelector('.mine-platform');
-    home.prepend(section);
+  function bindSection() {
+    const section = document.getElementById('localPlaylists');
     section.addEventListener('click', onSectionClick);
-    section.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && event.target.id === 'localPlaylistName') { event.preventDefault(); createPlaylist(); }
-    });
-    section.addEventListener('change', (event) => {
-      if (event.target.id === 'importM3uFile' && event.target.files?.[0]) {
-        void window.LibraryToolsUI?.importM3u(event.target.files[0]);
-        event.target.value = '';
+    document.getElementById('localPlaylistDetail').addEventListener('click', onSectionClick);
+    section.addEventListener('keydown', event => {
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+      if (event.target.matches('.local-playlist-card') && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.target.click();
       }
+    });
+    document.getElementById('localPlaylistName').addEventListener('keydown', event => {
+      if (!event.isComposing && event.keyCode !== 229 && event.key === 'Enter') {
+        event.preventDefault(); event.stopPropagation(); createPlaylist();
+      }
+    });
+    const picker = document.getElementById('importM3uFile');
+    document.getElementById('importM3uButton').addEventListener('click', () => {
+      picker.click();
+      picker.closest('details').open = false;
+    });
+    picker.addEventListener('change', () => {
+      if (picker.files?.[0]) void window.LibraryToolsUI?.importM3u(picker.files[0]);
+      picker.value = '';
     });
   }
 
   function render() {
-    renderSection();
     const lists = read();
     document.getElementById('localPlaylistCount').textContent = lists.length ? `${lists.length} 个歌单` : '还没有本地歌单';
     const grid = document.getElementById('localPlaylistGrid');
+    if (!lists.some(p => p.id === openId)) openId = '';
     grid.innerHTML = lists.map((playlist) => `
-      <div class="local-playlist-card${playlist.id === openId ? ' open' : ''}" data-id="${esc(playlist.id)}" role="button" tabindex="0" aria-expanded="${String(playlist.id === openId)}">
+      <div class="local-playlist-card${playlist.id === openId ? ' open' : ''}" data-id="${esc(playlist.id)}" role="button" tabindex="0" aria-controls="localPlaylistDetail" aria-expanded="${String(playlist.id === openId)}">
         <span class="local-playlist-icon" aria-hidden="true">♫</span>
         <span class="local-playlist-copy"><strong>${esc(playlist.name)}</strong><small>${playlist.items.length} 首</small></span>
         <span class="local-playlist-buttons">
@@ -59,14 +64,44 @@
           <button type="button" data-delete="${esc(playlist.id)}" title="删除歌单">×</button>
         </span>
       </div>`).join('');
-    renderDetail();
+    CollectionConsole.playlistCards(lists);
+    renderDetail(lists);
   }
 
-  function renderDetail() {
+  function cardFor(id) {
+    return [...document.querySelectorAll('#localPlaylistGrid .local-playlist-card')].find(card => card.dataset.id === id);
+  }
+  function reveal(id) {
+    const card = cardFor(id);
+    if (!card) return;
+    if (card.hidden) PlaylistWorkspace.revealLocal();
+    card.focus({ preventScroll: true });
+    const home = document.getElementById('mineHome');
+    if (!card.getClientRects().length) {
+      document.getElementById('localPlaylistBack')?.focus({preventScroll:true});
+      return;
+    }
+    const bounds = home.getBoundingClientRect(), rect = card.getBoundingClientRect();
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+      home.scrollTop += rect.top - bounds.top - 8;
+    }
+  }
+  function renderDetail(lists = read(), notify = true) {
     const detail = document.getElementById('localPlaylistDetail');
     if (!detail) return;
-    const resolved = openId ? Core.resolve(read(), openId, state.tracks) : null;
-    if (!resolved) { detail.hidden = true; detail.innerHTML = ''; return; }
+    const selected = cardFor(openId);
+    for (const card of document.querySelectorAll('#localPlaylistGrid .local-playlist-card')) {
+      card.classList.toggle('open', card === selected);
+      card.setAttribute('aria-expanded', String(card === selected));
+    }
+    const resolved = selected ? Core.resolve(lists, openId, state.tracks) : null;
+    if (!resolved) {
+      detail.hidden = true; detail.innerHTML = ''; detail.dataset.playlist = '';
+      if (notify) PlaylistWorkspace.localChanged('');
+      return;
+    }
+    const top = detail.dataset.playlist === openId ? detail.querySelector('.local-playlist-rows')?.scrollTop : 0;
+    detail.dataset.playlist = openId;
     const available = new Map(resolved.live.map(({ track }) => [track.id, track]));
     const rows = resolved.playlist.items.map((item) => {
       const track = available.get(item.id);
@@ -81,14 +116,133 @@
       </div>`;
     });
     detail.innerHTML = `
-      <header><strong>${esc(resolved.playlist.name)}</strong><small>${resolved.live.length} 首可播放${resolved.missing.length ? ` · ${resolved.missing.length} 首已失效` : ''}</small>
-        <span class="local-detail-actions"><button type="button" class="secondary-button" id="localPlaylistPlayAll" ${resolved.live.length ? '' : 'disabled'}>▶ 播放全部</button><button type="button" class="secondary-button subtle" id="localPlaylistExport" ${resolved.live.length ? '' : 'disabled'}>导出 M3U</button></span>
+      <header class="playlist-detail-head">
+        <button id="localPlaylistBack" type="button" aria-label="返回歌单" title="返回歌单（Esc）"></button>
+        <div class="playlist-detail-title"><strong title="${esc(resolved.playlist.name)}">${esc(resolved.playlist.name)}</strong>
+          <small>${resolved.live.length} 首可播放${resolved.missing.length ? ` · ${resolved.missing.length} 首已失效` : ''}</small></div>
+        <span class="local-detail-actions">
+          <button type="button" class="primary-button playlist-play-all" id="localPlaylistPlayAll" ${resolved.live.length ? '' : 'disabled'}>播放全部</button>
+          <button type="button" id="localPlaylistAdd" title="从曲库添加歌曲" ${rows.length ? '' : 'hidden'}>加歌</button>
+          <button type="button" class="secondary-button subtle" id="localPlaylistExport" ${resolved.live.length ? '' : 'disabled'}>导出 M3U</button>
+        </span>
       </header>
-      <div class="local-playlist-rows">${rows.join('') || '<p class="studio-note">歌单是空的：在歌曲的“更多”菜单里选择“添加到歌单”。</p>'}</div>`;
-    detail.hidden = false;
+      <div class="local-playlist-rows">${rows.join('') || `
+        <div class="playlist-empty">
+          <strong>歌单里还没有歌曲</strong>
+          <button type="button" id="playlistFirstSong">${state.tracks.length?'从曲库选歌':'导入音乐'}</button>
+        </div>`}</div>`;
+    CollectionConsole.playlistDetail(resolved.playlist);
+    if (notify) PlaylistWorkspace.localChanged(openId);
+    if(top)detail.querySelector('.local-playlist-rows').scrollTop=top;
+  }
+
+  function showDetail(id) {
+    const card=cardFor(id),lists=read();
+    if(!card||!lists.some(item=>item.id===id))return false;
+    if (card.hidden || document.getElementById('mineView').dataset.playlistScope === 'cloud') PlaylistWorkspace.revealLocal();
+    PlaylistWorkspace.rememberRows();
+    openId=id;
+    renderDetail(lists);
+    reveal(id);
+    return true;
+  }
+
+  function pickTracks(trigger) {
+    const id = openId, detail = document.getElementById('localPlaylistDetail');
+    const list = find(id);
+    if (!list || detail.querySelector('.playlist-picker')) return;
+    if (!state.tracks.length) return document.getElementById('addFiles').click();
+    const capacity = Core.LIMITS.items - list.items.length;
+    if (!capacity) return toast('歌单的曲目数量已达上限');
+    const existing = new Set(list.items.map(t=>t.id)), selected = new Set();
+    const candidates = state.tracks.filter(t=>!existing.has(t.id));
+    const picker = document.getElementById('playlistPickerTemplate').content.firstElementChild.cloneNode(true);
+    const field = picker.querySelector('input'), results = picker.querySelector('.playlist-candidates');
+    const confirm = picker.querySelector('[data-add]');
+    const rows = detail.querySelector('.local-playlist-rows'), top = rows.scrollTop;
+    let matches=[], limit=0;
+    function cancel() {
+      picker.remove(); rows.hidden=false; rows.scrollTop=top;
+      detail.querySelector('.local-detail-actions').hidden=false;
+      trigger.focus({preventScroll:true});UiMotion.content(rows,-1);
+    }
+    function renderMore() {
+      const first=limit, batch=document.createDocumentFragment();
+      limit=Math.min(matches.length, first+80);
+      results.querySelector('[data-more]')?.remove();
+      for(let i=first;i<limit;i++){
+        const song=matches[i], b=document.createElement('button');
+        b.type='button'; b.dataset.songId=song.id;
+        b.setAttribute('aria-pressed',String(selected.has(song.id)));
+        b.innerHTML='<span><strong>'+esc(song.title)+'</strong><small>'+esc([song.artist,song.album].filter(Boolean).join(' · '))+'</small></span>';
+        b.prepend(CollectionConsole.jacket(song));
+        b.append(CollectionConsole.menuIcon('checked'));
+        batch.append(b);
+      }
+      results.append(batch);
+      if(limit<matches.length){
+        const more=document.createElement('button');more.type='button';more.dataset.more='';
+        more.textContent='再显示 '+Math.min(80,matches.length-limit)+' 首';results.append(more);
+      }
+    }
+    function filter() {
+      const terms=LibrarySearch.terms(field.value);
+      matches=terms.length?candidates.filter(t=>LibrarySearch.matches(indexedLibraryText(t),terms)):candidates;
+      limit=0;results.replaceChildren();results.scrollTop=0;
+      if(!matches.length)results.textContent=candidates.length?'没有匹配的歌曲':'曲库里的歌曲都已在这张歌单中';
+      else renderMore();
+    }
+    function commit() {
+      if(!selected.size||id!==openId)return;
+      const byId=queueTrackLookup();
+      const update=Core.addItems(read(),id,Array.from(selected,x=>byId.get(x)).filter(Boolean));
+      if(!update.added)return toast(update.reason==='full'?'数量超过歌单上限，请减少选择':'可用曲目已变化，请重新选择');
+      if(!write(update.lists))return;
+      const next=detail.querySelector('.local-playlist-rows');
+      const item=next?.children[next.children.length-update.count];
+      item?.querySelector('button')?.focus({preventScroll:true});
+      item?.scrollIntoView({block:'nearest',behavior:'instant'});
+      toast('已添加 '+update.count+' 首到「'+update.playlist.name+'」');
+    }
+    picker.addEventListener('click',event=>{
+      event.stopPropagation();
+      const b=event.target.closest('button');
+      if(!b)return;
+      if(b===confirm)return commit();
+      if(b.hasAttribute('data-cancel'))return cancel();
+      if(b.hasAttribute('data-more')){
+        const first=limit;renderMore();results.children[first]?.focus();return;
+      }
+      const key=b.dataset.songId;
+      if(!key)return;
+      if(selected.has(key))selected.delete(key);
+      else if(selected.size>=capacity)return toast('歌单最多还可添加 '+capacity+' 首');
+      else selected.add(key);
+      b.setAttribute('aria-pressed',String(selected.has(key)));
+      confirm.disabled=!selected.size;
+      confirm.textContent=selected.size?'加入 '+selected.size+' 首':'加入歌单';
+    });
+    picker.addEventListener('keydown',event=>{
+      if(event.isComposing||event.keyCode===229)return;
+      if(event.key==='Escape'||event.key==='Enter'&&event.ctrlKey){
+        event.preventDefault();event.stopPropagation();
+        if(event.key==='Escape')cancel();else commit();
+      }else if((event.key==='ArrowDown'||event.key==='Enter')&&event.target===field){
+        event.preventDefault();event.stopPropagation();results.querySelector('button')?.focus();
+      }else if(results.contains(event.target)&&['ArrowUp','ArrowDown','Home','End'].includes(event.key)){
+        BrowseMenu.step(event,[field,...BrowseMenu.buttons(results)]);
+      }
+    });
+    field.addEventListener('input',e=>{if(!e.isComposing)filter();});
+    field.addEventListener('compositionend',filter);
+    detail.querySelector('.local-detail-actions').hidden=true;
+    rows.hidden=true;detail.append(picker);filter();
+    field.focus({preventScroll:true});
+    UiMotion.content(picker,1);
   }
 
   function onSectionClick(event) {
+    if (event.target.closest('input')) return;
     const target = event.target.closest('button, .local-playlist-card');
     if (!target) return;
     const card = target.closest('.local-playlist-card');
@@ -96,12 +250,32 @@
     if (target.matches('[data-export]')) return exportPlaylist(target.dataset.export);
     if (target.matches('[data-rename]')) return renameInline(card, target.dataset.rename);
     if (target.matches('[data-delete]')) return deletePlaylist(target.dataset.delete);
-    if (target.id === 'localPlaylistCreate' || target.id === 'localPlaylistName') return;
-    if (target.id === 'importM3uButton') { document.getElementById('importM3uFile')?.click(); return; }
+    if (target.id === 'playlistFirstSong' || target.id === 'localPlaylistAdd') return pickTracks(target);
+    if (target.id === 'localPlaylistBack') return PlaylistWorkspace.back();
     if (target.id === 'localPlaylistPlayAll') return playPlaylist(openId);
     if (target.id === 'localPlaylistExport') return exportPlaylist(openId);
     if (target.matches('[data-remove-item]')) {
-      write(Core.removeItem(read(), openId, [...target.closest('.local-playlist-rows').children].indexOf(target.closest('.local-playlist-row'))));
+      const rows = target.closest('.local-playlist-rows');
+      const index = [...rows.children].indexOf(target.closest('.local-playlist-row'));
+      const top = rows.scrollTop;
+      const change = Core.takeItem(read(), openId, index);
+      if (!change || change.removal.item.id !== target.dataset.removeItem) { render(); return; }
+      const { removal } = change;
+      if (write(change.lists)) {
+        toast('已从歌单移除「' + removal.item.title + '」', { actionLabel:'撤销', action:() => {
+          const result = Core.restoreItem(read(), removal);
+          if (result.reason === 'missing') return toast('这张歌单已删除');
+          if (result.reason === 'full') return toast('歌单已满，无法恢复');
+          if (!result.lists || !write(result.lists) || openId !== removal.id) return;
+          const row = document.querySelectorAll('#localPlaylistDetail [data-remove-item]')[result.position];
+          row?.focus({preventScroll:true});
+        }});
+        const replacement = document.querySelector('#localPlaylistDetail .local-playlist-rows');
+        if (!replacement) return;
+        replacement.scrollTop = top;
+        const next = replacement.querySelectorAll('[data-remove-item]');
+        (next[Math.min(index, next.length - 1)] || document.getElementById('localPlaylistBack'))?.focus({ preventScroll: true });
+      }
       return;
     }
     if (target.matches('[data-play-index]')) {
@@ -110,17 +284,22 @@
       if (index >= 0) { switchView('player'); selectTrack(index, true); }
       return;
     }
-    if (card) { openId = openId === card.dataset.id ? '' : card.dataset.id; render(); }
+    if (card) {
+      if(openId!==card.dataset.id)showDetail(card.dataset.id);
+      else PlaylistWorkspace.close();
+    }
   }
 
   function createPlaylist() {
     const input = document.getElementById('localPlaylistName');
     const { lists, playlist } = Core.create(read(), input.value);
     if (!playlist) return toast('歌单数量已达上限（50 个）');
-    write(lists.playlists);
+    if (!write(lists)) return;
+    PlaylistWorkspace.revealLocal();
     input.value = '';
-    openId = playlist.id;
-    toast(`已创建「${playlist.name}」`);
+    const menu = input.closest('details');
+    if (menu) menu.open = false;
+    showDetail(playlist.id);
   }
 
   function renameInline(card, id) {
@@ -135,24 +314,38 @@
     copy.replaceChildren(input);
     input.focus();
     input.select();
-    const commit = () => {
-      write(Core.rename(read(), id, input.value));
-      if (openId === id) renderDetail();
-      render();
-    };
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') { event.preventDefault(); commit(); }
-      if (event.key === 'Escape') { event.preventDefault(); render(); }
+    let finished = false;
+    function finish(save, restoreFocus) {
+      if (finished) return;
+      finished = true;
+      const changed = save && input.value.trim() && input.value.trim() !== current.name;
+      if (!changed || !write(Core.rename(read(), id, input.value))) render();
+      if (restoreFocus) cardFor(id)?.focus({ preventScroll:true });
+    }
+    input.addEventListener('keydown', event => {
+      if (event.isComposing || event.keyCode === 229 || !['Enter','Escape'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(event.key === 'Enter', true);
     });
-    input.addEventListener('blur', commit);
+    input.addEventListener('blur', () => finish(true, false));
   }
 
   function deletePlaylist(id) {
-    const playlist = find(id);
-    if (!playlist) return;
-    if (openId === id) openId = '';
-    write(Core.remove(read(), id).playlists);
-    toast(`已删除「${playlist.name}」`, { actionLabel: '撤销', action: () => write(Core.normalize({ playlists: [playlist] }).playlists) });
+    const lists = read();
+    const index = lists.findIndex(entry => entry.id === id);
+    if (index < 0) return;
+    const playlist = lists[index];
+    if (!write(Core.remove(lists, id))) return;
+    const cards = document.querySelectorAll('#localPlaylistGrid .local-playlist-card:not([hidden])');
+    (cards[Math.min(index, cards.length - 1)] || document.querySelector('.playlist-create-menu summary'))?.focus({ preventScroll:true });
+    toast(`已删除「${playlist.name}」`, { actionLabel: '撤销', action: () => {
+      const current = read();
+      if (current.some(entry => entry.id === id)) return;
+      if (current.length >= Core.LIMITS.playlists) return toast('歌单已满，无法恢复');
+      current.splice(Math.min(index, current.length), 0, playlist);
+      if (write(current)) reveal(id);
+    }});
   }
 
   function playPlaylist(id) {
@@ -176,77 +369,16 @@
     else if (result.reason !== 'canceled') toast('导出失败，请重试');
   }
 
-  // ---- 歌曲“添加到歌单”弹层 ----
-  let addMenu = null;
-  function openAddMenu(song, trigger) {
-    if (!song) return;
-    addMenu ||= (() => {
-      const menu = document.createElement('div');
-      menu.id = 'addToPlaylistMenu';
-      menu.className = 'workflow-popover song-action-menu';
-      menu.setAttribute('popover', 'auto');
-      menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', '添加到歌单');
-      document.body.append(menu);
-      return menu;
-    })();
-    const lists = read();
-    addMenu.replaceChildren();
-    const title = document.createElement('header');
-    const name = document.createElement('strong');
-    name.textContent = song.title;
-    title.append(name);
-    addMenu.append(title);
-    if (!lists.length) {
-      const empty = document.createElement('p');
-      empty.className = 'studio-note';
-      empty.textContent = '还没有本地歌单，先新建一个：';
-      addMenu.append(empty);
+  function addSong(song, {id, name}) {
+    const result = id ? Core.addItem(read(), id, song) : Core.create(read(), name, Date.now(), [song]);
+    if (!result.playlist) {
+      const reasons = { duplicate:'这首歌已经在这个歌单里', full:'歌单的曲目数量已达上限',
+        missing:'这张歌单已删除', invalid:'无法添加这首歌' };
+      return { ok:false, message:reasons[result.reason] || '歌单数量已达上限（50 个）' };
     }
-    for (const playlist of lists) {
-      const node = document.createElement('button');
-      node.type = 'button';
-      node.setAttribute('role', 'menuitem');
-      node.className = 'song-menu-action';
-      node.innerHTML = `<span aria-hidden="true">♫</span><span>${esc(playlist.name)}</span><small>${playlist.items.length}</small>`;
-      node.addEventListener('click', () => {
-        const result = Core.addItem(read(), playlist.id, { id: song.id, title: song.title, artist: song.artist, album: song.album, duration: song.duration });
-        write(result.lists.playlists);
-        toast(result.added ? `已添加到「${playlist.name}」` : result.reason === 'duplicate' ? '这首歌已经在这个歌单里' : '添加失败');
-        addMenu.hidePopover();
-        render();
-      });
-      addMenu.append(node);
-    }
-    const newRow = document.createElement('div');
-    newRow.className = 'add-playlist-row';
-    const input = document.createElement('input');
-    input.placeholder = '新歌单名称…';
-    input.maxLength = 40;
-    input.setAttribute('aria-label', '新歌单名称');
-    const create = document.createElement('button');
-    create.type = 'button';
-    create.textContent = '创建';
-    create.className = 'secondary-button';
-    create.addEventListener('click', () => {
-      const { lists: next, playlist } = Core.create(read(), input.value);
-      if (!playlist) return toast('歌单数量已达上限（50 个）');
-      write(next.playlists);
-      const result = Core.addItem(next, playlist.id, { id: song.id, title: song.title, artist: song.artist, album: song.album, duration: song.duration });
-      write(result.lists.playlists);
-      toast(`已创建「${playlist.name}」并添加歌曲`);
-      addMenu.hidePopover();
-      render();
-    });
-    newRow.append(input, create);
-    addMenu.append(newRow);
-    addMenu.style.left = '12px';
-    addMenu.style.top = '12px';
-    addMenu.showPopover();
-    const bounds = addMenu.getBoundingClientRect(), anchor = (trigger || document.activeElement || document.body).getBoundingClientRect();
-    addMenu.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - bounds.width - 12))}px`;
-    addMenu.style.top = `${Math.max(12, Math.min(anchor.bottom + 6, innerHeight - bounds.height - 12))}px`;
-    addMenu.querySelector('input, button:not(:disabled)')?.focus({ preventScroll: true });
+    if (!write(result.lists)) return { ok:false, message:'歌单保存失败，请检查可用空间' };
+    const label = '「' + result.playlist.name + '」';
+    return { ok:true, message:id ? '已添加到' + label : '已创建' + label + '并添加歌曲' };
   }
 
   // ---- 队列“存为歌单” ----
@@ -263,11 +395,18 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    bindSection();
     render();
     document.getElementById('localPlaylistCreate')?.addEventListener('click', createPlaylist);
     document.getElementById('queueSavePlaylist')?.addEventListener('click', saveQueue);
     document.addEventListener('ripple:local-playlists', render);
   });
 
-  window.LocalPlaylistsUI = { openAddMenu, saveQueue, render };
+  function closeDetail(notify=true){
+    if(!openId)return;
+    openId='';
+    renderDetail([],notify);
+  }
+  window.LocalPlaylistsUI = { addSong, saveQueue, render, read, showDetail, closeDetail,
+    refreshDetail:()=>{if(openId)renderDetail();} };
 })();

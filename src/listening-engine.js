@@ -66,6 +66,68 @@
     }
     return tail;
   }
+  // Share natural word boundaries between the DOM proof and canvas. Each
+  // weight belongs to the space before a token, never to the audio clock.
+  function breakWeights(tokens){
+    const n=tokens.length;
+    const stops=new Set();
+    let offset=0;
+    for(const word of units(tokens.join(''),'words')){
+      offset+=word.length;
+      stops.add(offset);
+    }
+    const penalty=new Float64Array(n+1);
+    offset=0;
+    for(let i=1;i<n;i++){
+      const left=tokens[i-1],right=tokens[i];
+      offset+=left.length;
+      if(closingPunctuation.test(right)||/[\p{Ps}\p{Pi}]$/u.test(left))penalty[i]=4;
+      else if(/^\s/u.test(right))penalty[i]=1.2;
+      else if(!stops.has(offset))penalty[i]=.52;
+      else if(/[、，。；：？！,.;:!?]$/u.test(left))penalty[i]=-.11;
+      else if(/^[的地得了着过吗呢吧啊]/u.test(right)||/[的把被在与和向]$/u.test(left))penalty[i]=.16;
+    }
+    return penalty;
+  }
+  function readingGroups(tokens){
+    const weights=breakWeights(tokens),groups=[];
+    for(let i=0;i<tokens.length;i++){
+      const token=tokens[i];
+      // Each whitespace span is an independent layout opportunity.
+      if(i&&weights[i]>=.5&&token.trim()&&tokens[i-1].trim())groups.at(-1).push(token);
+      else groups.push([token]);
+    }
+    return groups;
+  }
+  // Return exclusive indices. A break is a layout decision, never a new
+  // timing range. Joining scripts, emoji and timed syllables stay intact.
+  function lineEnds(tokens,advances,width){
+    const n=tokens.length;
+    if(!n)return [];
+    const prefix=new Float64Array(n+1);
+    for(let i=0;i<n;i++)prefix[i+1]=prefix[i]+advances[i];
+    if(prefix[n]<=width)return [n];
+    const penalty=breakWeights(tokens.map(item=>item.text));
+    const cost=new Float64Array(n+1),next=new Uint32Array(n);
+    const limit=Math.max(.01,width);
+    let end=n;
+    for(let i=n-1;i>=0;i--){
+      while(end>i+1&&prefix[end]-prefix[i]>limit)end--;
+      // A malformed or exceptionally long cue must still have bounded
+      // layout work. No cut is permitted inside one measured token.
+      const start=Math.max(i+1,end-63);
+      let best=Infinity;
+      for(let j=end;j>=start;j--){
+        const gap=1-(prefix[j]-prefix[i])/limit;
+        const score=.72+gap*gap+penalty[j]+cost[j];
+        if(score<best){best=score;next[i]=j;}
+      }
+      cost[i]=best;
+    }
+    const ends=[];
+    for(let i=0;i<n;){i=next[i]||i+1;ends.push(i);}
+    return ends;
+  }
   function phraseGroups(text,timed){
     const phrases=[];
     let prefix='',offset=0,timingIndex=0,previousTiming=-1;
@@ -110,6 +172,23 @@
       timed.push({at:offsets[at],end:offsets[cursor-1]+1,startTime:word.startTime,endTime:word.endTime});
     }
     return isGap(compact.slice(cursor))?timed:[];
+  }
+  // A short, silent replay of the selected line. Preserve the provider's
+  // relative pace and rests on a separate clock. Plain lines stay untimed.
+  function previewCue(line,duration=2.8){
+    const text=line?.text||'',cue={text,t:0};
+    const ranges=timedOffsets(text,line?.words);
+    if(!ranges.length||!Number.isFinite(duration)||duration<=0)return cue;
+    const start=ranges[0].startTime;
+    const span=ranges.reduce((end,word)=>Math.max(end,word.endTime),start)-start;
+    if(!Number.isFinite(span)||span<.001)return cue;
+    const scale=duration*.86/span;
+    cue.words=ranges.map(word=>({
+      text:text.slice(word.at,word.end),
+      startTime:(word.startTime-start)*scale,
+      endTime:(word.endTime-start)*scale
+    }));
+    return cue;
   }
   function wordsOverlap(first,second,from,minimum){
     let a=0,b=0,edge=from,duration=0;
@@ -492,14 +571,18 @@
     }
     return {scale,x:fit(rect.x+camera.x,rect.width,viewport.width),y:fit(rect.y+camera.y,rect.height,viewport.height)};
   }
+  function composeText(text,progress){
+    const tokens=units(text,'words');
+    return tokens.slice(0,Math.ceil(tokens.length*progress)).join('');
+  }
   function chat(lines,index,time,reduced=false){
     const messages=[];
     for(let i=Math.max(0,index-5);i<=index&&i<lines.length;i++){
-      const l=lines[i],own=i%2===1,current=i===index,duration=Math.max(.1,(lines[i+1]?.t??l.t+6)-l.t),sendAt=l.t+Math.min(1.8,duration*.48),tokens=units(l.text,'words');
+      const l=lines[i],own=i%2===1,current=i===index,duration=Math.max(.1,(lines[i+1]?.t??l.t+6)-l.t),sendAt=l.t+Math.min(1.8,duration*.48);
       const typing=own&&current&&time<sendAt&&!reduced,progress=typing?clamp((time-l.t)/Math.max(.001,sendAt-l.t)):1;
-      messages.push({index:i,own,typing,text:typing?tokens.slice(0,Math.ceil(tokens.length*progress)).join(''):l.text,delivered:!typing,arrival:reduced?1:ease((time-(own?sendAt:l.t))/.35)});
+      messages.push({index:i,own,typing,text:typing?composeText(l.text,progress):l.text,delivered:!typing,arrival:reduced?1:ease((time-(own?sendAt:l.t))/.35)});
     }
     return messages;
   }
-  const api={wallLayout,spatialIndex,units,indexAt,cuePeers,cueTail,vocalOverlaps,vocalIndices,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,sweepTimeForProgress,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,fitPoster,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
+  const api={wallLayout,spatialIndex,units,lineEnds,readingGroups,previewCue,indexAt,cuePeers,cueTail,vocalOverlaps,vocalIndices,reveal,isInk,joinsLetters:text=>rtlLetter.test(text),cuePacing,timedOffsets,sweepPlan,sweepProgress,sweepTimeAt,sweepTimeForProgress,paintSweep,inkPlan,inkEnvelope,phraseRoles,mountInk,paintInk,paintRipple,echoMotion,textDirection,stageAnchor,stageCamera,semanticFocus,posterLift,fitPoster,chat};if(typeof module!=='undefined')module.exports=api;else root.ListeningEngine=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -16,6 +16,10 @@
     organic: { roughness: .82, metal: 0, emission: 0, finish: .54 }
   };
   const assignments = {
+    sun_gate:['stone','玄武岩与夕照石阶'],ferro_tide:['metal','黑磁液与金色反光'],rain_court:['water','青瓦雨幕与涟漪'],
+    glass_chimes:['glass','水晶棱柱与彩光'],paper_hill:['cloth','手工纸与透光窗'],night_radio:['organic','胡桃木与黄铜'],
+    forest_glow:['organic','苔藓、水珠与菌褶'],
+    sleeve_exhibit:['glass','压纹封套与磨砂展架'],metal_tide:['metal','拉丝青钢与赤铜'],sand_garden:['stone','象牙色振板与细砂'],
     hanabi:['water','烟火与江面余光'],pixelport:['light','云端像素夕照'],giltwood:['cloth','青绢与金箔'],
     chronograph:['metal','刻度与拉丝金壳'],marquee:['cloth','酒红幕布与舞台追光'],murmuration:['organic','飞羽与湖面'],
     fogged_car:['glass','雾气与清玻璃'],city_lights:['light','街区窗灯'],rain_platform:['stone','湿站台'],
@@ -37,6 +41,16 @@
   // Image-space emitter, key color, bounced color, spread and shadow strength.
   // The scene uses these values in addition to its authored light and material.
   const worldLights = {
+    sun_gate:[.50,.33,'#ffa14e','#dd7659',.59,.78],
+    ferro_tide:[.36,.21,'#efc98d','#8596ad',.32,.69],
+    rain_court:[.19,.27,'#f7ba63','#8cb4a3',.38,.64],
+    glass_chimes:[.11,.15,'#f9e8c3','#8bd8ea',.47,.57],
+    paper_hill:[.74,.30,'#f5c990','#8ba8e0',.46,.49],
+    night_radio:[.18,.16,'#ffc984','#789cc8',.42,.57],
+    forest_glow:[.24,.21,'#ffeaa7','#89b5c2',.35,.68],
+    sleeve_exhibit:[.164,.287,'#efbc87','#929fb4',.39,.57],
+    metal_tide:[.681,.168,'#b6d3df','#c5865d',.45,.54],
+    sand_garden:[.376,.245,'#e4c896','#7e96a1',.49,.59],
     hanabi:[.735,.244,'#ffc681','#729ed4',.58,.49],
     pixelport:[.283,.345,'#ffb48b','#84a6ef',.46,.44],
     giltwood:[.217,.261,'#e0b367','#719b91',.58,.61],
@@ -97,6 +111,18 @@
   const stageLights = Object.freeze(Object.fromEntries(Object.entries({
     // Stage construction materials keep their own source even when the ambient scene changes.
     prism:[.17,.29,'#a5d7eb','#c0a6e5',.53,.46],
+    darkroom:[.29,.47,'#ffc07e','#a64037',.36,.29],
+    facade:[.35,.21,'#83c2fd','#f6b579',.51,.42],
+    glass_type:[.17,.32,'#a7e3da','#6f98b2',.53,.39],
+    movable_type:[.32,.35,'#e2b474','#a46a51',.46,.32],
+    longtake:[.22,.44,'#e8ae77','#71889d',.45,.36],
+    arena_live:[.41,.28,'#8ad4ff','#ba95fb',.69,.48],
+    // Project the light at rest into window coordinates. The UI shares
+    // the dominant source without forcing every control to reflow as it pans.
+    piano_action:[.195,.135,'#ffc071','#c87849',.39,.59],
+    tide_reef:[.713,.176,'#e0fbff','#6aacbc',.48,.56],
+    signal_valley:[.34,.228,'#ffe3ae','#cd7d79',.41,.55],
+    silk_veil:[.51,.09,'#ffe5bf','#bd5963',.57,.47],
     halo:[.33,.28,'#ccb8f1','#87cdd5',.46,.46],
     letterpress:[.19,.19,'#ebc69c','#9bb3bd',.49,.52],
     pv:[.71,.22,'#fad19a','#a49ec7',.40,.45],
@@ -152,7 +178,6 @@
   }
   const plates = new Map();
   function finish(ctx, id, width, height, intensity, environment = true) {
-    if (id === 'ink_wash') return;
     if (!profiles[id] || intensity <= 0 || width <= 0 || height <= 0) return;
     const w = Math.min(480, Math.max(1, Math.round(width / 3)));
     const h = Math.min(270, Math.max(1, Math.round(height / 3)));

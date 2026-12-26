@@ -4,7 +4,36 @@
   const bands = [250, 500, 1000, 2000, 4000, 8000];
   const clamp = (v, a, b, d = 0) => Number.isFinite(Number(v)) ? Math.max(a, Math.min(b, Number(v))) : d;
   const devices = {neutral:[0,0,0], headphones:[0,.15,-.15], speakers:[0,0,0], laptop:[-2,.65,-.25], bluetooth:[-.35,.3,-.15]};
-  const defaults = {enabled:false, surround:false, intensity:68, depth:44, width:60, center:50, sub:50, yaw:0,
+  // Relative sends only. Keep the original mid, per-ear EQ and master
+  // gain separate from the reflected centre and the recorded side signal.
+  const roomSends = {
+    neutral:    {centre:1,   rear:.255, reflection:.121},
+    headphones: {centre:.36, rear:.205, reflection:.088},
+    speakers:   {centre:.22, rear:.140, reflection:.084},
+    laptop:     {centre:.18, rear:.115, reflection:.074}
+  };
+  // Device tuning is deliberately outside effectKeys. Swapping a song preset
+  // must not enable the treatment or copy a headphone calibration to speakers.
+  const separationDefaults = Object.freeze({separation:false,frontFocus:76,instrumentSpace:68,bassAnchor:62});
+  function separationPlan(p, wet, phones) {
+    if (!p.separation || !wet || !(p.frontFocus || p.instrumentSpace || p.bassAnchor)) return null;
+    const scale = Math.sqrt(wet) / 100;
+    const focus = p.frontFocus * scale, space = p.instrumentSpace * scale;
+    const anchor = p.bassAnchor * scale;
+    return {
+      // Keep the direct centre stable. Only remove some low-mid masking;
+      // don't turn the vocal gain up or feed additional copies to the sides.
+      body: -1.15 * focus, sideBody: -.55 * focus, duck: -1.85 * focus,
+      wall: 1 - .59 * focus, follow: -.91 * focus,
+      bass: -10.5 * anchor,
+      // Redistribute energy towards earlier L−R cues, away from delayed
+      // copies. Preserve the existing room angles and headphones' HRTF.
+      lateral: .85 * space * (1 - p.spread / 100),
+      rear: 1 + space * (phones ? .85 : .67),
+      diffuse: 1 - .42 * space, return: 1 - .73 * space
+    };
+  }
+  const defaults = {...separationDefaults,enabled:false, surround:false, intensity:68, depth:44, width:60, center:50, sub:50, yaw:0,
     ambience:0, diffusion:55, envelope:80, spread:0, impact:0, air:0, bass:0, clarity:0, warmth:0, night:0, vocalReduce:0, vocalFocus:0,
     device:'neutral', detail:0, crossfeed:45, softness:0, levelMatch:true, balance:0, left:bands.map(()=>0), right:bands.map(()=>0), mono:false};
   const effectKeys = ['surround','intensity','depth','width','center','sub','yaw','ambience','diffusion','envelope','impact','air','spread','bass','clarity','warmth','night','vocalReduce','vocalFocus','softness'];
@@ -50,10 +79,10 @@
     tape:{label:'旧磁带',description:'收窄声像 · 暗暖高频',surround:true,intensity:67,width:19,depth:10,warmth:94,air:-86,softness:48,impact:-53,envelope:0}
   };
   function normalize(v = {}) {
-    const p = {...defaults, enabled:v?.enabled===true, surround:v?.surround===true, mono:v?.mono===true, levelMatch:v?.levelMatch!==false,
+    const p = {...defaults, separation:v?.separation===true,enabled:v?.enabled===true, surround:v?.surround===true, mono:v?.mono===true, levelMatch:v?.levelMatch!==false,
       device:Object.hasOwn(devices,v?.device)?v.device:'neutral', balance:clamp(v?.balance,-100,100), yaw:clamp(v?.yaw,-90,90),
       left:bands.map((_,i)=>clamp(v?.left?.[i],-6,6)), right:bands.map((_,i)=>clamp(v?.right?.[i],-6,6))};
-    for (const key of ['intensity','depth','width','center','sub','ambience','diffusion','envelope','spread','bass','clarity','warmth','night','detail','vocalReduce','vocalFocus','softness','crossfeed'])
+    for (const key of ['frontFocus','instrumentSpace','bassAnchor','intensity','depth','width','center','sub','ambience','diffusion','envelope','spread','bass','clarity','warmth','night','detail','vocalReduce','vocalFocus','softness','crossfeed'])
       p[key] = clamp(v?.[key],0,100,defaults[key]);
     for (const key of ['impact','air']) p[key]=clamp(v?.[key],-100,100);
     return p;
@@ -94,7 +123,7 @@
     const field = preset(legacy);
     const base = p.enabled ? p : {...defaults, device:p.device, crossfeed:p.crossfeed};
     const space = Object.fromEntries(['surround','intensity','width','depth','center','sub','ambience','diffusion','spread'].map(k=>[k,field[k]]));
-    return {prefs:normalize({...base,...(p.enabled ? space : field),enabled:true}),exclusive:false,replaced:false,legacy};
+    return {prefs:normalize({...base,...(p.enabled ? space : field),enabled:true,separation:false}),exclusive:false,replaced:false,legacy};
   }
   const gainOf = db => Math.pow(10, db / 20);
   const dbOf = x => 20 * Math.log10(Math.max(1e-6, x));
@@ -102,6 +131,7 @@
     const p = normalize(raw), device = devices[p.device];
     const phones = ['headphones','bluetooth'].includes(p.device);
     const speakers = ['speakers','laptop'].includes(p.device);
+    const sends=roomSends[phones?'headphones':p.device];
     const wet = p.enabled && p.surround && !p.mono ? p.intensity / 100 : 0;
     const spatial = wet > 0;
     // Measured with Chromium's HRTF panner from 32 through 192 kHz. Its
@@ -119,11 +149,10 @@
     const lateral=(width-.56)*wet;
     const shelf = lateral < 0 ? Math.max(-2.45,lateral*22) : lateral*7.15*(1-.60*depth**2);
     const expand = 3.1 * p.spread / 100 + shelf;
-    // Narrow stereo recordings have little L-R energy. Add two quiet,
-    // complementary lateral arrivals from the mid band. Their sum is
-    // bounded independently of the width shelf. Keep sub and sibilance
-    // out and leave the centre of the unrotated mix intact on fold-down.
-    const amount=wet*(p.envelope/100)**.62*.345*(speakers?.86:phones?.916:1);
+    // Narrow mixes get two quiet, opposite-polarity arrivals. The two
+    // cancel on fold-down. Only recorded L-R feeds the rear field.
+    const layers=separationPlan(p,wet,phones);
+    const amount=wet*(p.envelope/100)**.62*.345*sends.centre*(layers?.wall??1);
     const early=amount*width*(1-depth**2), late=amount*depth**2;
     const tone = [
       ['lowshelf', 145, device[0] + p.bass * .043 - night * 2.3],
@@ -142,9 +171,9 @@
       // Loudspeakers already interact in the room. Their side channel stays
       // dry in the bass, with no headphone crossfeed and no HRTF simulation.
       hrtf:spatial && phones, cross:phones ? wet*p.crossfeed*.0026*(1-.67*width) : 0,
-      rear:rearScale*wet*depth*(phones?.233:speakers?.263:.255),
-      space:rearScale*Math.max(room*(phones?.099:.116),wet*depth*p.diffusion*(phones?.00088:.00121)),
-      yaw:wet*p.yaw, diffusion:p.diffusion/100,
+      layers, rear:rearScale*wet*depth*sends.rear*(layers?.rear??1),
+      space:rearScale*Math.max(room*(phones?.099:.116),wet*depth*p.diffusion/100*sends.reflection*(layers?.return??1)),
+      yaw:wet*p.yaw, diffusion:p.diffusion/100*(layers?.diffuse??1),
       rearAngle:geometry(p)[4].angle, width, depth
     };
   }
@@ -200,8 +229,9 @@
       const averageDb=10*Math.log10(Math.max(1e-12,average));
       // The peak guard takes short transients. Volume matching only attenuates,
       // so the quiet parts of a record never trigger automatic amplification.
-      const trimDb = Math.max(0, peakDb - 3, p.levelMatch ? averageDb + Math.max(0,dbOf(mid))*.68 : 0);
-      return {peakDb,averageDb,trimDb,remainingDb:Math.max(0,peakDb-trimDb)};
+      const sideReserve = f.layers ? f.layers.lateral * .36 + (f.layers.rear-1) * f.rear : 0;
+      const trimDb = sideReserve + Math.max(0, peakDb - 3, p.levelMatch ? averageDb + Math.max(0,dbOf(mid))*.68 : 0);
+      return {peakDb,averageDb,trimDb,remainingDb:Math.max(0,peakDb+sideReserve-trimDb)};
     };
   }
   function create(context) {
@@ -218,13 +248,29 @@
       else param.cancelScheduledValues(t);
       param.setTargetAtTime(v,t,glide);
     }
+    const auditions=new Set(), attack=.035, fadeAt=.45, duration=.6;
+    function releaseAudition(active) {
+      active.source.onended=null;
+      active.source.disconnect();
+      active.envelope.disconnect();
+      auditions.delete(active);
+      if(probe===active)probe=null;
+    }
     function stopAudition() {
       if(!probe)return;
       const old=probe; probe=null;
-      try{old.source.stop();}catch{}
-      old.source.disconnect(); old.envelope.disconnect();
+      const now=context.currentTime, end=now+.012, age=now-old.start;
+      if(end>=old.start+duration)return; // The natural release finishes sooner.
+      // Anchor to the scheduled envelope. Before the first audio block
+      // gain.value can still be 1, even if the probe has emitted nothing.
+      const gain=old.envelope.gain;
+      const level=Math.min(1,age/attack,(duration-age)/(duration-fadeAt));
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(level,now);
+      gain.linearRampToValueAtTime(0,end);
+      old.source.stop(end);
     }
-    function build(hrtf) {
+    function build(hrtf,speakers) {
       const nodes=[], keep=n=>(nodes.push(n),n);
       const gain=v=>{const n=keep(context.createGain());n.gain.value=v;return n;};
       const filter=(type,freq,db=0,q=.72)=>{
@@ -248,19 +294,48 @@
       const sources=positions.map(()=>gain(1));
       const rms=sources.map(s=>{const meter=keep(context.createAnalyser());meter.fftSize=256;s.connect(meter);return meter;});
       const [fl,c,fr,sl,sr,sub]=sources;
+      // Analyse only the presence band. A fast, smoothed estimate of
+      // |mid| − 0.67 |side| follows centred phrases, ignoring hard-panned
+      // instruments. The control signal is not mixed into the audio.
+      let layers, frontMid=mid, frontSide=side, wallMid=mid;
+      if (field.layers) {
+        function shape(curve) {
+          const n=keep(context.createWaveShaper());
+          n.curve=Float32Array.from({length:1025},(_,i)=>curve(i/512-1));
+          return n;
+        }
+        function detector(source) {
+          return source.connect(filter('bandpass',1620,0,.56)).connect(shape(Math.abs));
+        }
+        const energy=detector(mid).connect(filter('lowpass',10,0,-7));
+        feed(detector(side),energy,-.67);
+        const envelope=energy.connect(shape(x=>x>0?x/(x+.024):0)).connect(filter('lowpass',16,0,-7));
+        const focus=filter('peaking',2050,0,.82);
+        const body=filter('peaking',345,0,.81);
+        const bass=filter('lowshelf',124);
+        const lateral=filter('highshelf',4800);
+        const wall=gain(1);
+        const duck=gain(0), follow=gain(0);
+        envelope.connect(duck).connect(focus.gain);
+        envelope.connect(follow).connect(wall.gain);
+        frontMid=mid.connect(body);
+        frontSide=side.connect(bass).connect(focus).connect(lateral);
+        wallMid=mid.connect(wall);
+        layers={body,bass,lateral,focus,duck,follow};
+      }
       const subShelf=filter('lowshelf',100);
-      mid.connect(subShelf).connect(c);
+      frontMid.connect(subShelf).connect(c);
       c.connect(fl); c.connect(fr);
       // The sub meter is a tap only. Adding a delayed low-pass copy to the
       // original signal would shift the phase around the crossover.
       c.connect(filter('lowpass',110,0,-3)).connect(sub);
       const width=filter('highshelf',235), directSide=gain(1);
-      side.connect(width).connect(directSide);
-      const bleed=feed(side.connect(filter('lowpass',655,0,-3)).connect(delay(.00025)),directSide,0);
+      frontSide.connect(width).connect(directSide);
+      const bleed=feed(frontSide.connect(filter('lowpass',655,0,-3)).connect(delay(.00025)),directSide,0);
       // Opposite polarity on the two front channels means these taps
       // create width while the dry vocal is still in the middle. Change
       // the tap gains, never the delays, to avoid pitch sweeps on drag.
-      const walls=mid.connect(filter('highpass',245,0,-3)).connect(filter('lowpass',6350,0,-3));
+      const walls=wallMid.connect(filter('highpass',245,0,-3)).connect(filter('lowpass',6350,0,-3));
       // A second, fixed phase path disperses the near wall over the
       // presence band. On speakers keep the first lateral arrival shorter.
       const sideWall=walls.connect(filter('allpass',hrtf?840:1230,0,.59));
@@ -274,7 +349,9 @@
 
       // Rear information comes exclusively from L-R. Reflections are short,
       // attenuated, band-limited and have no feedback path.
-      const band=side.connect(filter('highpass',215,0,-4)).connect(filter('lowpass',5900,0,-3));
+      // The dry low end never passes this filter. Speakers already
+      // radiate into a room, so send less low midrange to their rear pair.
+      const band=frontSide.connect(filter('highpass',hrtf?345:speakers?415:215,0,-4)).connect(filter('lowpass',5900,0,-3));
       // Keep the direct mid and bass out of the room. Two short all-pass
       // chains redistribute phase independently on the left and right.
       // Their short reflections have different arrival times and no feedback.
@@ -287,8 +364,11 @@
       const rearL=focused.connect(filter('allpass',895,0,.64)).connect(delay(hrtf?.0034:.0022));
       const rearR=focused.connect(filter('allpass',1540,0,.64)).connect(delay(hrtf?.0048:.0033));
       rearL.connect(sl);feed(rearR,sr,-1);
+      // Keep the diffuse image behind the focused pair. A single fixed
+      // delay before the two diffusers preserves pitch while depth changes.
+      const distant=hrtf||speakers?diffuse.connect(delay(hrtf?.011:.0075)):diffuse;
       function wall(target,sign,frequencies,arrival){
-        let path=diffuse;
+        let path=distant;
         for(const f of frequencies)path=path.connect(filter('allpass',f,0,.71));
         const bus=sign===1?target:gain(sign);
         path.connect(bus);reflections.connect(delay(arrival)).connect(bus);
@@ -328,7 +408,7 @@
       merge.connect(normal).connect(master); merge.connect(mono).connect(master);
       master.connect(sum); entry.connect(input);
       created++;
-      return {nodes,input,master,hrtf,mid,side,panL,panR,subShelf,width,bleed,early,late,focused,diffuse,reflections,rms,
+      return {nodes,input,master,hrtf,speakers,layers,mid,side,panL,panR,subShelf,width,bleed,early,late,focused,diffuse,reflections,rms,
         audition:[fl,c,fr,sl,sr,c],panners,tone,eq,earGains,mono,normal,nightDry,nightWet,compressor};
     }
     function release(b){
@@ -352,15 +432,29 @@
       const f=field, p=prefs;
       response=measure(p,f,upstream);
       value(output.gain,gainOf(-response.trimDb),false,.018);
-      if (!p.enabled || (bank && f.hrtf!==bank.hrtf)) retire();
+      const matches=b=>b && f.hrtf===b.hrtf && f.speakers===b.speakers && !!f.layers===!!b.layers;
+      // Rapid A/B toggles can return to a still-fading branch. Resume that
+      // branch in place instead of discarding its tail or restarting HRTF.
+      if (!p.enabled || !matches(bank)) {
+        const reuse=p.enabled && matches(retired) ? retired : null;
+        if(reuse){clearTimeout(timer);retired=null;timer=0;}
+        retire();
+        if(reuse){bank=reuse;value(bank.master.gain,1);}
+      }
       value(dry.gain,p.enabled?0:1);
       if (!p.enabled)return normalize(p);
       if (!f.spatial)stopAudition();
       const init=!bank;
-      bank ||= build(f.hrtf);
+      bank ||= build(f.hrtf,f.speakers);
       const b=bank;
       const set=(param,v)=>value(param,v,init);
       set(b.mid.gain,f.mid); set(b.side.gain,.5*f.side);
+      if (b.layers) {
+        const l=b.layers, shape=f.layers;
+        set(l.body.gain,shape.body);set(l.bass.gain,shape.bass);
+        set(l.focus.gain,shape.sideBody);set(l.duck.gain,shape.duck);
+        set(l.follow.gain,shape.follow);set(l.lateral.gain,shape.lateral);
+      }
       set(b.subShelf.gain,f.subDb);
       set(b.early.gain,f.early);set(b.late.gain,f.late);
       set(b.width.gain,f.expand);set(b.bleed.gain,-f.cross);
@@ -389,7 +483,7 @@
       if(disposed||!bank||!field.spatial||!Number.isInteger(index)||index<0||index>5)return false;
       stopAudition();
       const source=context.createBufferSource(), envelope=context.createGain();
-      const length=Math.round(context.sampleRate*.6);
+      const length=Math.round(context.sampleRate*duration);
       const buffer=context.createBuffer(1,length,context.sampleRate),data=buffer.getChannelData(0);
       for(let i=0;i<length;i++){
         const phase=2*Math.PI*i/context.sampleRate;
@@ -397,21 +491,27 @@
       }
       source.buffer=buffer;source.connect(envelope).connect(bank.audition[index]);
       const now=context.currentTime;
-      envelope.gain.setValueAtTime(0,now);envelope.gain.linearRampToValueAtTime(1,now+.035);
-      envelope.gain.setValueAtTime(1,now+.45);envelope.gain.linearRampToValueAtTime(0,now+.6);
-      const active={source,envelope};probe=active;
-      source.onended=()=>{source.disconnect();envelope.disconnect();if(probe===active)probe=null;};
-      source.start();return true;
+      envelope.gain.setValueAtTime(0,now);envelope.gain.linearRampToValueAtTime(1,now+attack);
+      envelope.gain.setValueAtTime(1,now+fadeAt);envelope.gain.linearRampToValueAtTime(0,now+duration);
+      const active={source,envelope,start:now};probe=active;
+      auditions.add(active);
+      source.onended=()=>releaseAudition(active);
+      source.start(now);return true;
     }
     return {input:entry,output,configure,audition,stopAudition,meters:()=>bank?.rms||[],
       inspect:()=>({prefs:normalize(prefs),geometry:geometry(prefs),nodes:bank?.nodes.length||0,
-        panners:bank?.hrtf?2:0,mode:field.mode,cross:field.cross,rear:field.rear,early:field.early,late:field.late,room:roomFor(prefs),diffusion:field.diffusion,
+        panners:bank?.hrtf?2:0,mode:field.mode,layers:field.layers&&{...field.layers},cross:field.cross,rear:field.rear,early:field.early,late:field.late,room:roomFor(prefs),diffusion:field.diffusion,
         ...response,created,releaseTimer:!!timer,audition:!!probe}),
-      dispose(){disposed=true;clearTimeout(timer);timer=0;stopAudition();release(bank);release(retired);
+      dispose(){disposed=true;clearTimeout(timer);timer=0;
+        for(const active of auditions){
+          try{active.source.stop();}catch{}
+          releaseAudition(active);
+        }
+        release(bank);release(retired);
         bank=retired=null;entry.disconnect();dry.disconnect();sum.disconnect();output.disconnect();}
     };
   }
-  const api={defaults,bands,toneSteps,positions,devices,effectKeys,rooms,roomFor,presets,preset,geometry,normalize,metrics,
+  const api={defaults,separationDefaults,bands,toneSteps,positions,devices,effectKeys,rooms,roomFor,presets,preset,geometry,normalize,metrics,
     vocalMatrix,legacyProfiles,route,plan,eqFrequencies,eqFilters,responseMeter,create};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.SoundLabCore=api;
 })(typeof window==='object'?window:globalThis);

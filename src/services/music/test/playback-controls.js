@@ -15,7 +15,8 @@ assert.equal(positionAt({ position: 2, updatedAt: 1000, playing: true }, 1500), 
 function request(port,route,body){return new Promise((resolve,reject)=>{const req=http.request({hostname:'127.0.0.1',port,path:route,method:body===undefined?'GET':'POST'},res=>{let text='';res.on('data',b=>text+=b);res.on('end',()=>resolve({status:res.statusCode,body:JSON.parse(text)}));});req.on('error',reject);req.end(body===undefined?undefined:JSON.stringify(body));});}
 (async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ripple-control-test-')),configPath=path.join(dir,'remote.json'),calls=[];let accept=true;
- const server=createRemoteControlServer({configPath,pagePath:path.join(__dirname,'../../../remote-page.html'),onCommand:cmd=>{calls.push(cmd);return accept;}});
+ const picks=[];
+ const server=createRemoteControlServer({configPath,loopbackOnly:true,onPick:key=>picks.push(key),pagePath:path.join(__dirname,'../../../remote-page.html'),onCommand:cmd=>{calls.push(cmd);return accept;}});
  try{
   const first=server.start();assert.equal(server.start(),first);assert.equal(await first,true);
   const status=server.status(),token=new URL(status.url).hash.slice(4);assert(status.enabled&&status.port>0);
@@ -32,13 +33,43 @@ function request(port,route,body){return new Promise((resolve,reject)=>{const re
   assert.equal(waiting.clockRunning, false);
   assert.equal(waiting.position, 2);
   assert.equal(waiting.rate, 2);
+  const share={lyric:'当前歌词',cover:'data:image/jpeg;base64,AABB',queue:[{key:'2-0',title:'待播',artist:'歌手',path:'local-secret'}]};
+  const pick={action:'pick',value:'2-0'},read=async()=>(await request(status.port,'/api/state?tk='+token)).body;
+  server.setSnapshot({art:'local-secret',share,queue:share.queue});
+  const unshared=await read();
+  assert(!('queue' in unshared||'cover' in unshared||'lyric' in unshared||'art' in unshared||'share' in unshared));
+  assert.equal((await request(status.port,'/api/cmd?tk='+token,pick)).status,403);
+  server.setSnapshot({share:{...share,allowCover:true}});
+  const cover=await read();assert.equal(cover.cover,share.cover);assert(!('lyric' in cover||'queue' in cover));
+  server.setSnapshot({share:{...share,allowLyrics:true}});
+  const lyrics=await read();assert.equal(lyrics.lyric,share.lyric);assert(!('cover' in lyrics||'queue' in lyrics));
+  const full={title:'演出',artist:'同伴',duration:99,share:{...share,allowQueue:true,allowLyrics:true,allowCover:true}};
+  server.setSnapshot(full);
+  assert.deepEqual((await read()).queue,[{key:'2-0',title:'待播',artist:'歌手'}]);
+  assert.equal((await request(status.port,'/api/cmd?tk='+token,{action:'pick',value:'unknown'})).status,403);
+  assert.equal((await request(status.port,'/api/cmd?tk='+token,pick)).status,200);
+  server.setSnapshot({share:{...share,allowQueue:false}});
+  assert.equal((await request(status.port,'/api/cmd?tk='+token,pick)).status,403);
+  server.setSnapshot({...full,private:true});
+  assert.deepEqual(await read(),{private:true,playing:false,volume:0,muted:false});
+  assert.equal((await request(status.port,'/api/cmd?tk='+token,pick)).status,403);
+  assert.deepEqual(picks,['2-0']);
+  let previous=token;
   for(let restart=0;restart<5;restart++){
+    server.setSnapshot(full);
     await server.stop();assert(!server.status().enabled);
     assert.equal(await server.start(),true);
     const current=server.status();
     assert(current.port>0);
     assert.equal(Number(new URL(current.url).port),current.port);
-    assert.equal((await request(current.port,'/api/state?tk='+token)).status,200);
+    const next=new URL(current.url).hash.slice(4);
+    assert.notEqual(next,previous);
+    assert.equal((await request(current.port,'/api/state?tk='+previous)).status,403);
+    assert.equal((await request(current.port,'/api/cmd?tk='+previous,{action:'toggle'})).status,403);
+    const fresh=await request(current.port,'/api/state?tk='+next);
+    assert.equal(fresh.status,200);assert.deepEqual(fresh.body,{empty:true});
+    assert.equal((await request(current.port,'/api/cmd?tk='+next,pick)).status,403);
+    previous=next;
   }
  }finally{await server.stop();if(path.dirname(dir)!==path.resolve(os.tmpdir()))throw Error('Temporary test path escaped');fs.rmSync(dir,{recursive:true,force:true});}
  console.log('[PASS] Playback commands, HTTP dispatch, companion clock rates and buffering, and server restart');

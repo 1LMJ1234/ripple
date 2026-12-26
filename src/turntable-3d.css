@@ -1,6 +1,6 @@
 /* One surface keeps the drawing and the 3D projection in the same layout. */
 #turntableSurface { position:relative; width:100%; aspect-ratio:4/3; flex:none; min-width:0; isolation:isolate; }
-html[data-theme] #deckModel #turntableSurface>#turntable { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; filter:none; }
+html[data-theme] #deckModel #turntableSurface>#turntable { position:absolute; inset:0; width:100%; height:100%; min-height:0; overflow:visible; max-width:none; max-height:none; filter:none; }
 #turntable3dCanvas { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:grab; outline:none; }
 #turntable3dCanvas:active { cursor:grabbing; }
 #turntable3dCanvas[hidden] { display:none; }
@@ -16,6 +16,36 @@ html[data-theme] #deckModel #turntableSurface>#turntable { position:absolute; in
 #turntableSurface .needle-hit:hover,#turntableSurface .needle-hit:focus-visible { background:rgba(var(--accent-rgb),.10); border-color:var(--accent); box-shadow:0 0 0 5px rgba(var(--accent-rgb),.05); }
 #turntableSurface .needle-hit:active { cursor:grabbing; background:rgba(var(--accent-rgb),.18); }
 #turntableSurface .needle-hit[aria-disabled="true"] { pointer-events:none; }
+
+/* The SVG and the 3D canvas use the same drop rectangle throughout a camera move. */
+#turntableSurface::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:4;
+  border-radius:var(--finish-radius,20px);opacity:0;
+}
+.record-dragging #turntableSurface::after {
+  opacity:1;outline:1.5px dashed color-mix(in srgb,var(--finish-accent) 65%,transparent);
+  background:color-mix(in srgb,var(--finish-accent) 4%,transparent);
+}
+.drop-ready #turntableSurface::after {
+  outline:2px solid var(--finish-accent);
+  box-shadow:inset 0 0 0 5px color-mix(in srgb,var(--finish-accent) 14%,transparent);
+  background:color-mix(in srgb,var(--finish-accent) 8%,transparent);
+}
+#recordGhost {
+  position:fixed;left:0;top:0;z-index:999;pointer-events:none;
+  translate:-50% -54%;width:clamp(108px,12vw,148px);will-change:transform;
+  padding:4px;overflow:hidden;border-radius:14px;
+  color:var(--finish-ink);background:var(--finish-solid);
+  box-shadow:0 12px 34px rgba(0,0,0,.24),0 3px 7px rgba(0,0,0,.08);
+}
+#recordGhost img {display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:11px}
+#recordGhost span {display:block;text-align:center;font:600 13px/1.5 var(--finish-font);padding:6px 0 3px}
+#recordGhost[data-ready] span {color:var(--finish-accent)}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.comfort-motion,.reduced-motion) #turntableSurface::after {
+    transition:opacity .14s,background-color .14s,box-shadow .14s;
+  }
+}
 /* 2D / 3D ownership. One control, two states, no mode menu to hunt for. */
 .deck3d-mode { position:absolute; top:0; left:4px; z-index:5; display:flex; gap:2px; padding:3px; border:1px solid var(--border-subtle); border-radius:11px; background:rgba(var(--paper-rgb),.85); backdrop-filter:blur(12px); }
 .deck3d-mode[hidden] { display:none; }
@@ -29,18 +59,6 @@ html[data-theme] #deckModel #turntableSurface>#turntable { position:absolute; in
 .deck3d-views button:hover { background:var(--state-hover); color:var(--text-primary); }
 .deck3d-views button[aria-pressed="true"] { background:var(--state-selected); color:var(--text-primary); }
 .deck3d-hint { position:absolute; bottom:0; left:50%; translate:-50% 0; z-index:2; width:max-content; max-width:100%; text-align:center; color:var(--text-secondary); font-size:10px; line-height:1.6; pointer-events:none; }
-html[data-theme] body.listening-vinyl #deckModel .deck-console {
-  box-sizing:border-box; min-width:0; margin-top:0; width:91.25%; max-width:91.25%; min-height:52px;
-  padding:6px 8px; border-radius:14px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:7px;
-  position:relative; z-index:4; color:var(--text-primary);
-  background:var(--bg-raised); border:1px solid var(--control-edge); box-shadow:var(--elev-1);
-}
-html[data-theme] body.listening-vinyl #deckModel .deck-console :where(#deckPrimary > .control,#deckSound .control,#deckOptions > summary) {
-  width:32px; min-width:32px; height:32px; min-height:32px;
-}
-html[data-theme] body.listening-vinyl #deckModel .deck-console #play {
-  width:40px; min-width:40px; height:40px;
-}
 html[data-theme] body.listening-vinyl #deckModel { filter:none; }
 #deckModel { container:record-deck / inline-size; }
 .deck-presentation-tools { width:91.25%; min-height:40px; flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
@@ -48,20 +66,7 @@ html[data-theme] body.listening-vinyl #deckModel { filter:none; }
 .deck-presentation-tools [hidden] { display:none; }
 /* The status stays available to assistive technology without sitting on the chassis. */
 #turntableSurface .deck3d-hint { width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-html[data-theme] body.listening-vinyl #deckModel #deckPrimary { min-width:0; flex-wrap:nowrap; }
-html[data-theme] body.listening-vinyl #deckModel #deckSound { min-width:0; justify-self:end; }
-html[data-theme] body.listening-vinyl #deckModel #deckSound .volume-control { box-sizing:border-box; display:grid; grid-template-columns:32px minmax(22px,1fr) 3ch; align-items:center; gap:5px; width:clamp(85px,31cqi,140px); min-width:0; padding:3px 6px; background:transparent; }
-html[data-theme] body.listening-vinyl #deckModel #deckSound #volumeMute { width:32px; min-width:32px; height:32px; color:var(--text-primary); }
-html[data-theme] body.listening-vinyl #deckModel #deckSound #volume { display:block; width:100%; min-width:0; margin:0; }
-html[data-theme] body.listening-vinyl #deckModel #deckSound #volumeValue { display:block; min-width:3ch; color:var(--text-primary); font:600 11px/1.4 'Segoe UI',sans-serif; text-align:right; opacity:1; padding:0; }
-@container record-deck (max-width:352px) {
-  html[data-theme] body.listening-vinyl #deckModel .deck-console { grid-template-columns:minmax(0,1fr) 32px; gap:4px; padding:5px 7px; }
-  #deckModel #deckPrimary { grid-column:1; grid-row:1; justify-content:center; }
-  #deckModel #deckSound { grid-column:1; grid-row:2; justify-self:stretch; }
-  html[data-theme] body.listening-vinyl #deckModel #deckSound .volume-control { width:100%; max-width:180px; margin-inline:auto; }
-  #deckModel #deckOptions { grid-column:2; grid-row:1 / 3; }
-}
-@media(max-width:1000px) { .deck3d-views button { padding:5px 7px; font-size:10px; } .deck3d-mode button { min-width:34px; padding:4px 7px; font-size:10px; } html[data-theme] body.listening-vinyl .deck-console { padding:7px; } .deck3d-hint { font-size:10px; } }
+@media(max-width:1000px) { .deck3d-views button { padding:5px 7px; font-size:10px; } .deck3d-mode button { min-width:34px; padding:4px 7px; font-size:10px; } .deck3d-hint { font-size:10px; } }
 @media(max-height:700px) {
   html[data-theme] body.listening-vinyl #vinylRoom { top:96px; grid-template-rows:18px minmax(0,1fr); row-gap:10px; }
   html[data-theme] body.listening-vinyl .turntable-stage { gap:6px; }
@@ -85,7 +90,6 @@ html[data-theme] body.listening-vinyl #playerView #vinylRoom {
   top:88px; bottom:88px; gap:0 var(--deck-gap); grid-template-rows:minmax(0,1fr);
   grid-template-columns:var(--rack-width) minmax(0,1fr);
 }
-#vinylRoom > .record-room-heading { display:none }
 html[data-theme] body.listening-vinyl #playerView #vinylRoom .turntable-stage {
   position:relative; isolation:isolate; border-radius:21px;
   align-items:center; justify-content:space-between; gap:4px; perspective:none;
@@ -102,6 +106,7 @@ html[data-theme="dark"] body.listening-vinyl #playerView #vinylRoom .turntable-s
   position:absolute; inset:0; pointer-events:none; z-index:-1; overflow:hidden; border-radius:inherit;
 }
 #vinylRoom .deck-ambient {
+  mask-image:radial-gradient(ellipse 54% 65%, #000 36%, transparent);
   background:radial-gradient(ellipse 48% 25% at 50% 69%,rgba(var(--lamp-warm),.09),transparent);
 }
 #vinylRoom .deck-ambient > i {
@@ -147,13 +152,7 @@ html[data-theme] body.listening-vinyl #vinylRoom #deckModel {
 html[data-theme] body.listening-vinyl #vinylRoom #turntableSurface {
   flex:1 1 0; aspect-ratio:auto; min-height:0; max-height:645px;
 }
-html[data-theme] body.listening-vinyl #deckModel #turntableSurface #turntable { min-height:0; }
 #vinylRoom:not(.has-record) #vinylInlay,#vinylRoom.record-exchanging #vinylInlay { opacity:0 !important; }
-html[data-theme] body.listening-vinyl #vinylRoom #deckModel .deck-console {
-  order:2; width:min(94%,476px); max-width:none; padding:7px 13px; margin-bottom:11px;
-  border-radius:22px; box-shadow:inset 0 1px 0 var(--surface-highlight),0 6px 12px -5px var(--surface-contact);
-}
-#vinylRoom #deckModel #deckPrimary { gap:9px; }
 html[data-theme] body.listening-vinyl #vinylRoom .turntable-stage :is(.needle-help,#deckLyric:not([hidden])) {
   flex:none; display:block; text-align:center; margin:0; width:90%; max-width:100%; height:var(--cue-height); max-height:var(--cue-height); white-space:nowrap;
   overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; line-height:var(--cue-height);
@@ -216,7 +215,6 @@ html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord {
   html[data-theme] body.listening-vinyl { --cue-height:38px; }
   html[data-theme] body.listening-vinyl #playerView #vinylRoom { top:79px; bottom:82px; }
   html[data-theme] body.listening-vinyl #vinylRoom .now-record { height:58px; padding-block:8px 2px; }
-  html[data-theme] body.listening-vinyl #vinylRoom #deckModel .deck-console { margin-bottom:6px; padding-block:5px; }
 }
 @media(max-width:910px) and (min-height:670px){ #vinylRoom .deck-rails { display:none; } }
 @media(prefers-reduced-motion:reduce){
@@ -251,3 +249,93 @@ html[data-theme] body.listening-vinyl #vinylRoom #pickedRecord:not([hidden]) {
   #vinylRoom #pickedRecord #pickedClose { top:6px; right:6px; }
   #vinylRoom #pickedRecord #pickedName { font-size:18px; margin-right:18px; }
 }
+
+/* The cabinet and drawing use one flex box. Perspective is framed by the
+   camera and viewBox, never by forcing a fixed 4:3 box into the window. */
+html[data-theme] body[data-player-shell=vinyl].listening-vinyl[data-view=player] #playerView #vinylRoom {
+  & #deckModel,& #deckModel #turntableSurface { width:100%; max-height:none; min-width:0; }
+  & #deckModel { max-width:none; }
+  & .deck-presentation-tools {
+    gap:10px;align-items:center;
+    & .deck3d-mode {background:var(--rp-wash);padding:3px;border-radius:var(--rp-m)}
+    & .deck3d-mode button {min-width:40px;border-radius:calc(var(--rp-m) - 3px);font:600 13px/1.25 var(--finish-font)}
+    & .deck3d-mode [aria-pressed=true] {background:var(--control-fill);color:var(--finish-ink);box-shadow:0 1px 3px #10182021}
+    & .deck3d-views button {min-height:38px;padding-inline:11px}
+  }
+  & .record-shelf {
+    & .rack-heading {flex-direction:row;align-items:center}
+    & .rack-pagination:has(#rackPrev:disabled):has(#rackNext:disabled) {display:none}
+    & .rack-scroll {padding:2px 2px 0;scrollbar-gutter:stable;overscroll-behavior:contain}
+    & #rackStatus {color:var(--finish-muted);font-size:12px;line-height:1.5}
+    & #rackSearch {margin-block:0 6px;font-size:13px}
+    & #recordShelf .sleeve-cover {border-radius:7px}
+    & #recordShelf .sleeve {gap:3px 14px}
+    & #recordShelf .sleeve strong {font-family:var(--finish-font);font-size:14px;line-height:1.4}
+    & #recordShelf .sleeve small {font-size:12px;color:var(--finish-muted)}
+    & .rack-heading h2 {display:flex;align-items:baseline;gap:7px}
+    & #rackTotal {font-size:12px;color:var(--finish-muted);font-weight:500;font-variant-numeric:tabular-nums}
+  }
+  &:not([data-browsing]) .record-shelf #recordShelf .sleeve {padding:8px;grid-template-columns:clamp(40px,3.5vw,56px) minmax(0,1fr)}
+  &:not([data-browsing]) .record-shelf #recordShelf .sleeve .sleeve-number {display:none}
+  &:not([data-browsing]) .record-shelf #recordShelf .sleeve.on-deck strong {color:var(--finish-accent)}
+  &:not([data-browsing]) .record-shelf #recordShelf .sleeve.on-deck .sleeve-cover::after {
+    inset:auto -3px -3px auto;width:10px;height:10px;border-radius:50%;background:var(--finish-accent);
+    border:2px solid var(--rp-surface);box-shadow:0 1px 3px #1114;
+  }
+  @media(max-height:715px),(max-width:1050px){
+    & .deck-presentation-tools {gap:7px}
+    & .deck-presentation-tools .deck3d-views button {min-height:34px;font-size:12px;padding-inline:8px}
+    & .deck-presentation-tools .deck3d-mode button {min-height:30px;min-width:33px;font-size:12px}
+    & .record-shelf :is(#rackStatus,#recordShelf .sleeve small) {font-size:11px}
+    & .record-shelf #deckAlbum {width:min(72%,calc(var(--room-height)*.222))}
+    &:not([data-browsing]) .record-shelf #recordShelf .sleeve {padding:5px 4px;gap:1px 12px}
+    & .record-shelf #recordShelf .sleeve strong {font-size:13px}
+  }
+  @media(max-height:660px){
+    & .record-shelf #deckAlbum {width:min(65%,calc(var(--room-height)*.185))}
+  }
+}
+/* Keep the sleeve art visible while its browsing controls recede. */
+html[data-theme] body[data-player-shell=vinyl].listening-vinyl:not(.reduced-motion,.comfort-motion) #playerView #vinylRoom:not([data-browsing]) .record-shelf {
+  transition:background-color .35s,border-color .35s,box-shadow .35s;
+  & >:not(#deckAlbum) {transition:opacity .22s,visibility .22s}
+  & #deckAlbum {transition:translate .5s cubic-bezier(.25,.7,.16,1),scale .5s cubic-bezier(.25,.7,.16,1),transform .22s}
+}
+html[data-theme] body[data-player-shell=vinyl].listening-vinyl.focus-hide[data-view=player] #playerView #vinylRoom:not([data-browsing]) .record-shelf {
+  background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;pointer-events:none;
+  &::before,&::after,& >:not(#deckAlbum) {opacity:0;visibility:hidden;pointer-events:none}
+  & #deckAlbum {translate:0 calc((var(--room-height) - 100%) * .48);scale:1.24}
+}
+
+/* The record tray replaces the album text while open, so its translucent
+   surface only receives light and the turntable beneath the editor. */
+html[data-theme] body[data-player-shell=vinyl].listening-vinyl[data-view=player] #playerView #vinylRoom {
+  &:has(#pickedRecord:not([hidden])) {
+    & .now-record,& .needle-help,& #deckLyric {opacity:0;visibility:hidden;pointer-events:none}
+    & #deckModel {opacity:.45;pointer-events:none}
+  }
+  & #pickedRecord:not([hidden]) {
+    --tray-total:calc(100% - var(--rack-width) - var(--deck-gap));
+    --tray-width:min(690px,var(--tray-total));
+    left:calc(100% - (var(--tray-total) + var(--tray-width)) * .5);right:auto;
+    top:10px;width:var(--tray-width);max-height:calc(100% - 20px);
+    height:auto;align-content:start;isolation:isolate;
+    & .picked-copy small#pickedType {margin:0;letter-spacing:.03em;font:500 13px/1.5 var(--finish-font);color:var(--finish-muted)}
+    & #pickedName {font:600 clamp(19px,1.8vw,26px)/1.35 var(--finish-title)}
+    & #pickedMeta {font:400 14px/1.4 var(--finish-font);color:var(--finish-muted)}
+    & #recordTracks {padding-top:6px;border-top:1px solid var(--finish-edge)}
+    & #recordTracks button strong {font:600 14px/1.3 var(--finish-font)}
+    & #recordTracks button small {font:400 12px/1.5 var(--finish-font)}
+    & :is(#recordLoad,#recordNext) {font:600 13px var(--finish-font);border-radius:var(--finish-control)}
+    & #recordLoad {background:var(--finish-accent);color:var(--accent-ink,var(--bg-raised))}
+    & #pickedClose {display:grid;place-items:center;line-height:1;background:var(--rp-wash)}
+  }
+  &[data-browsing] #pickedRecord:not([hidden]) {width:min(610px,100%);left:auto;right:0}
+  @media(max-width:980px) {
+    & #pickedRecord:not([hidden]) {grid-template-columns:92px minmax(0,1fr);padding:18px;gap:18px}
+  }
+  @media(max-width:735px) {
+    & #pickedRecord:not([hidden]) {width:100%;left:0;right:auto}
+  }
+}
+html[data-theme] body.focus-hide[data-player-shell=vinyl] #playerView #vinylRoom .turntable-stage .needle-help {opacity:0;visibility:hidden}

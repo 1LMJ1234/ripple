@@ -12,6 +12,7 @@ module.exports=async({ev,assert,report,capture,wait})=>{
       {t:85,text:'暮色落在指尖'}];
     setLyrics(lines);state.lyricTrans=true;state.lyricIndex=-2;updateLyricsDisplay(2.56,0);
     const native=ListeningStudio.frame,draw=SceneVerse.frame,active=window.__verse={time:2.56,k:.9,quiet:false};
+    active.draw=draw;
     ListeningStudio.frame=()=>native({time:active.time,index:0});
     SceneVerse.frame=(node,spans,id,cue,next,t,rev,score,q)=>draw(node,spans,id,cue,next,t,rev,
       {crest:active.k,story:{lead:active.k,wake:active.k*.8},groove:{low:.13,mid:.24,high:.36}},q||active.quiet);
@@ -47,5 +48,40 @@ module.exports=async({ev,assert,report,capture,wait})=>{
     const stop=await ev(`(()=>{const q=__verse.read;const a=q(2.56,.9,true);q(2.56,.9);return a.hidden&&!a.active})()`);
     assert(stop,'reduced motion removes live surface in '+id);
   }
-  assert(new Set(Object.values(result).map(x=>x.ink)).size===18&&new Set(Object.values(result).map(x=>x.particle)).size===18,'18 different glyph and particle choreographies');
+  // Move a real DOM lyric between two cues at the same media time. The old
+  // particle should still draw over the same pixel after a line wraps.
+  const continuity=report.verseContinuity=await ev(`(()=>{
+    const node=document.querySelector('#focusLyricMain'),c=document.querySelector('.verse-particles');
+    const a={t:0,text:'静',words:[{text:'静',startTime:0,endTime:1.05}]};
+    const b={t:1.05,text:'Wind 风'},next={t:4,text:'海'};
+    const ctx=c.getContext('2d'),apply=ctx.setTransform,prior=node.style.cssText;
+    let origin;
+    const show=(line,following,t,rev)=>{
+      origin=null;
+      const spans=Array.from(line.text,ch=>{
+        const span=document.createElement('span');span.textContent=ch;span.className='lyric-unit';return span;
+      });
+      node.replaceChildren(...spans);
+      __verse.draw(node,spans,'dusk_beacon',line,following,t,rev,{crest:.86,story:{encore:.7}},false);
+      const box=c.getBoundingClientRect(),v=SceneVerse.inspect();
+      return {carry:v.carry,seeds:v.seeds,x:origin&&box.left+origin[0],y:origin&&box.top+origin[1],left:node.getBoundingClientRect().left};
+    };
+    try{
+      ctx.setTransform=function(a,b,c,d,x,y){
+        if(a!==1&&!origin)origin=[x/Math.min(devicePixelRatio,1.75),y/Math.min(devicePixelRatio,1.75)];
+        return apply.apply(this,arguments);
+      };
+      const first=show(a,b,1.04,'song');
+      node.style.setProperty('left','57px','important');
+      node.style.setProperty('top','-19px','important');
+      const after=show(b,next,1.05,'song');
+      const seek=show(b,next,1.05,'seek');
+      return {first,after,seek};
+    }finally{delete ctx.setTransform;node.style.cssText=prior;SceneVerse.clear();}
+  })()`);
+  const {first,after,seek}=continuity;
+  assert(first.seeds>0&&after.seeds>0&&after.carry===1&&Math.abs(first.left-after.left)>10&&
+    Math.hypot(first.x-after.x,first.y-after.y)<2,'previous word particles remain in place through a changed caption origin');
+  assert(!seek.seeds&&!seek.carry,'seek removes the previous line even at the same time');
+  assert(new Set(Object.values(result).map(x=>x.ink)).size===21&&new Set(Object.values(result).map(x=>x.particle)).size===21,'21 different glyph and particle choreographies');
 };

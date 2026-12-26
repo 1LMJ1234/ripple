@@ -1,0 +1,43 @@
+/* Reuse the player's material stack. Only dense controls need the reading surface. */
+html[data-theme] body[data-companion][data-material] {
+  --comp-face:var(--finish-face);
+  --comp-edge:var(--finish-edge);
+  --comp-shadow:var(--finish-shadow);
+  --comp-blur:var(--finish-blur);
+  --comp-radius:var(--finish-radius);
+  --comp-texture:var(--finish-texture);
+  font-family:var(--finish-font);
+  color-scheme:light;
+}
+html[data-theme=dark] body[data-companion][data-material]{color-scheme:dark}
+html[data-theme] body[data-companion][data-material] :is(button,select,input){font-family:var(--finish-font)}
+html[data-theme] body[data-companion][data-material] :is(#title,#track){font-family:var(--finish-title)}
+html[data-theme] body[data-companion][data-material][data-title-mode=song] :is(#title,#track){font-family:var(--finish-serif)}
+/* A common tonal scale, including the local album or a fixed user colour. */
+html[data-theme] body[data-companion] {
+  --console-base:#121d25;--console-ink:#f4f8fa;--console-muted:#b9c9d1;
+  --console-key:#8fe3d5;--console-on:#0f2229;
+  --console-rule:color-mix(in srgb,var(--console-ink) 12%,transparent);
+  --console-wash:color-mix(in srgb,var(--console-ink) 6%,transparent);
+  --console-hover:color-mix(in srgb,var(--console-key) 14%,transparent);
+  --console-accent:color-mix(in srgb,var(--console-key) 56%,var(--finish-accent));
+  --console-face:color-mix(in srgb,var(--console-base) 18%,var(--comp-face));
+  --console-core:color-mix(in srgb,var(--console-base) 52%,var(--finish-reading));
+  --console-edge:color-mix(in srgb,var(--console-ink) 14%,transparent);
+  --console-radius:22px;--console-control:12px;
+}
+html[data-theme=light] body[data-companion]{
+  --console-base:#f4f8fa;--console-ink:#132933;--console-muted:#50646e;
+  --console-key:#126f73;--console-on:#fff;
+}
+html[data-theme] body[data-companion][data-accent=fixed]{--console-accent:var(--finish-accent)}
+html[data-theme] body[data-companion][data-material=default]{
+  --console-face:color-mix(in srgb,var(--console-base) 66%,var(--finish-solid));
+}
+html[data-theme] body[data-companion] :is(button,summary,input):focus-visible{
+  outline:2px solid var(--console-accent);outline-offset:2px;
+}
+html[data-theme] body[data-companion] :is(button,summary) svg{
+  width:18px;height:18px;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;
+  fill:none;pointer-events:none;flex:none
+}

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 class Element {
   constructor(){this.children=[];this.listeners={};this.dataset={};this.style={};this.hidden=false;this.textContent='';this.classes=new Set();this.classList={contains:x=>this.classes.has(x),remove:(...xs)=>xs.forEach(x=>this.classes.delete(x)),toggle:(x,on)=>on?this.classes.add(x):this.classes.delete(x)};}
   addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}setAttribute(k,v){(this.attributes??={})[k]=String(v);}getAttribute(k){return this.attributes?.[k]??null;}append(n){this.children.push(n);}replaceChildren(...ns){this.children=ns;}querySelector(){return new Element();}querySelectorAll(){return this.children;}getAnimations(){return [];}remove(){}
-  fire(name,event){return this.listeners[name]?.[0]?.(event);}
+  fire(name,event={type:name,target:this,currentTarget:this,detail:0}){return this.listeners[name]?.[0]?.(event);}
 }
 async function main(){
   const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);},responses=[],cacheReads=[],cacheWrites=[];

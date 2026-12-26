@@ -34,7 +34,7 @@ module.exports=async({evaluate,assert,capture,wait,report,click,call})=>{
   assert(await evaluate(`SoundLab.inspect().prefs.impact===86&&document.querySelector('[data-sound-out=impact]').textContent==='+4.3 dB'`),'club setting drives a new low-frequency filter');
   await click('[data-preset-filter=space]');
   await click('[data-sound-preset=vault]');
-  assert(await evaluate('SoundLab.inspect().graph.late>.3&&SoundLab.inspect().prefs.envelope===100'),'vault uses the deeper late arrival');
+  assert(await evaluate('Math.abs(SoundLab.inspect().graph.late-.345*.36*.99**2)<1e-6&&SoundLab.inspect().graph.late>SoundLab.inspect().graph.early&&SoundLab.inspect().prefs.envelope===100'),'vault keeps the delayed arrival dominant at the calibrated headphone centre send');
   await click('[data-preset-filter=all]');
   await click('[data-sound-preset=cinema]');
   const fastPresets=await evaluate(`(()=>{
@@ -99,7 +99,7 @@ module.exports=async({evaluate,assert,capture,wait,report,click,call})=>{
   // output has the stronger reflection. Check the rendered outputs below.
   assert(desk.mode==='speakers'&&desk.panners===0&&desk.cross===0&&desk.rear>0&&desk.created>hp.created,
     'loudspeakers switch to a separate stereo graph without headphone crossfeed');
-  assert(Math.abs(desk.rear/(desk.intensity*desk.depth/1e4)-.263)<1e-6,
+  assert(Math.abs(desk.rear/(desk.intensity*desk.depth/1e4)-.140)<1e-6,
     'speaker send is calibrated to the current depth and intensity');
   assert(desk.yaw===0&&report.drag.yaw!==0,'an uncalibrated speaker pair starts centered');
   assert(desk.trial&&desk.elapsed>held.elapsed&&Math.abs(desk.time-held.time)<.06,'a live device change does not advance the held track');

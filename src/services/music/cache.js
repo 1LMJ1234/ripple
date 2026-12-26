@@ -326,12 +326,12 @@ class DiskJsonCache {
     return path.join(this.directory, `${safe}.json`);
   }
 
-  async get(key) {
+  async get(key, { touch = true } = {}) {
     const file = this.fileFor(key);
     try {
       const raw = await fs.promises.readFile(file, 'utf8');
       const value = JSON.parse(raw);
-      this.index.touch(file).catch(() => {});
+      if (touch) this.index.touch(file).catch(() => {});
       return value;
     } catch {
       return undefined;

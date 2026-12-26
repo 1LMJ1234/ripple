@@ -1,6 +1,9 @@
 (function (root) {
   'use strict';
+  // The cache holds at most 96 MiB. The current source owns its buffer
+  // independently until the last frame. Never decode that same source again.
   const MAX_PCM_BYTES = 96 * 1024 * 1024;
+  const pcmBytes = buffer => buffer.length * buffer.numberOfChannels * 4;
   function equalPower(points = 128) {
     const outgoing = new Float32Array(points), incoming = new Float32Array(points);
     for (let i = 0; i < points; i += 1) { const phase = i / (points - 1) * Math.PI / 2; outgoing[i] = Math.cos(phase); incoming[i] = Math.sin(phase); }
@@ -15,6 +18,39 @@
     const safe = peak > 0 ? Math.pow(10, -(2 + Math.max(0, headroomDb)) / 20) / peak : 1;
     return Math.max(.01, Math.min(gain, safe));
   }
+  function albumPair(current,next) {
+    if (!current || !next || current.id===next.id || current.live || next.live) return false;
+    const normalize=x=>String(x||'').normalize('NFKC').toLowerCase().trim();
+    if(current.albumId && next.albumId && current.source===next.source)
+      return String(current.albumId)===String(next.albumId);
+    const album=normalize(current.album);
+    if(!album||album!==normalize(next.album)||/^(未知专辑|无专辑|unknown(?: album)?|untitled|单曲)$/.test(album))return false;
+    const a=normalize(current.albumArtist||current.artist),b=normalize(next.albumArtist||next.artist);
+    if(a&&a===b)return true;
+    const folder=x=>normalize(x).replace(/[^\\/]+$/,'');
+    const parent=folder(current.path);
+    return !!parent&&parent===folder(next.path);
+  }
+  // The drawer and the audio scheduling paths share this decision. A
+  // protected album boundary never falls back to overlapping two songs.
+  function transitionPlan(current,next,settings={}, {ordered=true,rate=1,blocked=''}={}) {
+    const plain=reason=>({mode:'ordinary',reason});
+    if(blocked)return plain(blocked);
+    if(!current||!next||next.sourceUnavailable)return plain('等待下一首');
+    if(current.live||next.live)return plain('直播 · 不预载');
+    if(current.id===next.id)return plain('同曲 · 从头播放');
+    const album=!!settings.albumFlow&&ordered&&albumPair(current,next);
+    const local=current.path&&next.path;
+    if(album){
+      if(!local)return plain('同专辑 · 不交叠');
+      if(rate!==1)return plain('同专辑 · 保调不交叠');
+      return {mode:'pcm',album,reason:'同专辑 · 保留接缝'};
+    }
+    if(settings.gapless&&local&&rate===1)return {mode:'pcm',reason:'本地 · 连续播放'};
+    if(settings.crossfadeSeconds&&next.url)
+      return {mode:'fade',reason:(rate===1?'等功率':'变速同步')+' · 交叠 '+settings.crossfadeSeconds+' 秒'};
+    return plain(rate===1?'按序 · 不交叠':'变速 · 保持音调');
+  }
   class Engine {
     constructor(options) {
       this.options = options; this.audio = options.audio; this.context = options.context;
@@ -23,17 +59,20 @@
       this.secondary = new Audio(); this.secondary.preload = 'auto'; this.secondary.crossOrigin = 'anonymous';
       this.secondaryGain = this.context.createGain(); this.secondaryGain.gain.value = 0;
       this.secondarySource = this.context.createMediaElementSource(this.secondary); this.secondarySource.connect(this.secondaryGain); this.secondaryGain.connect(options.inputNode);
-      this.settings = { crossfadeSeconds: 0, gapless: false, normalization: false };
+      this.activeRate=this.rate();
+      this.secondary.defaultPlaybackRate=this.activeRate;this.secondary.playbackRate=this.activeRate;
+      this.settings = { albumFlow:false, crossfadeSeconds: 0, gapless: false, normalization: false };
       this.generation = 0; this.buffers = new Map(); this.loading = new Map(); this.records = new Map(); this.bufferBytes = 0;
       this.decodeQueue = Promise.resolve(); this.analysisRevision = 0; this.prepareRevision = 0; this.destroyed = false; this.metadataWaiters = new Set(); this.promotionTimer = null;
       this.bufferState = null; this.prepared = null; this.fade = null; this.pendingPromotion = null; this.analysis = null; this.analysisQueue = []; this.listeners = [];
       this.committingTransition = false; this.advanceBlocked = false;
       this.status = { mode: 'ordinary', message: '普通切歌', normalization: 'off' };
       this.listen('timeupdate', () => this.tick());
+      this.listen('ratechange', () => this.setRate());
       this.listen('pause', () => {
         if (this.internalPause) return;
         // The media element emits pause before ended at a natural boundary.
-        if (this.audio.ended && this.fade && this.options.canAdvance?.() !== false) return;
+        if (this.audio.ended && (this.fade || this.bufferState?.next) && this.options.canAdvance?.() !== false) return;
         this.pauseBuffers();
       });
       this.listen('play', () => { if (this.bufferState?.paused) this.resumeBuffers(); this.prepareNext(); });
@@ -50,9 +89,9 @@
       });
     }
     configure(settings = {}) {
-      this.settings = { crossfadeSeconds: Math.max(0, Math.min(12, Number(settings.crossfadeSeconds) || 0)), gapless: settings.gapless === true, normalization: settings.normalization === true };
+      this.settings = { albumFlow:settings.albumFlow===true, crossfadeSeconds: Math.max(0, Math.min(12, Number(settings.crossfadeSeconds) || 0)), gapless: settings.gapless === true, normalization: settings.normalization === true };
       if (!this.settings.crossfadeSeconds) this.cancelFade();
-      if (!this.settings.gapless && this.bufferState) this.releaseBuffered();
+      if (!this.settings.gapless && !this.settings.albumFlow && this.bufferState) this.releaseBuffered();
       if (!this.settings.normalization) this.cancelAnalysis();
       this.applyLoudness(); this.loadLoudness(this.options.getTrack?.()); this.prepareNext();
       return { ...this.settings };
@@ -75,7 +114,7 @@
             await this.waitMetadata(1200);
             if (this.pendingPromotion !== promotion) return;
             this.suppressSeekUntil = this.context.currentTime + .25;
-            this.internalSeek = true; this.audio.currentTime = elapsed + Math.max(0, this.context.currentTime - promotion.at); this.internalSeek = false;
+            this.internalSeek = true; this.audio.currentTime = this.secondary.currentTime || elapsed + Math.max(0, this.context.currentTime - promotion.at)*this.rate(); this.internalSeek = false;
             await this.audio.play();
             if (this.pendingPromotion !== promotion || this.destroyed) return;
             const now = this.context.currentTime, gain = this.trackGain(track);
@@ -130,8 +169,10 @@
     cancelAnalysis() { this.analysisRevision += 1; if (this.analysis) { clearTimeout(this.analysis.timeout); try { this.analysis.worker.postMessage({ token: this.analysis.token, cancel: true }); } catch {} this.analysis.worker.terminate(); this.analysis = null; } }
     async decode(track) {
       if (!track?.path) throw new Error('仅本地歌曲支持 PCM 预取');
-      if (this.buffers.has(track.id)) return this.buffers.get(track.id);
       if (this.destroyed) throw new Error('播放器已经关闭');
+      if (this.bufferState?.track.id === track.id) return this.bufferState.buffer;
+      if (this.prepared?.track.id === track.id && this.prepared.buffer) return this.prepared.buffer;
+      if (this.buffers.has(track.id)) return this.buffers.get(track.id);
       if (this.loading.get(track.id)?.generation === this.generation) return this.loading.get(track.id);
       const generation = this.generation;
       const task = this.decodeQueue.then(async () => {
@@ -142,20 +183,62 @@
         const array = bytes.bytes instanceof Uint8Array ? bytes.bytes : new Uint8Array(bytes.bytes);
         const buffer = await this.context.decodeAudioData(array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength));
         if (this.destroyed || generation !== this.generation) throw new Error('预取已取消');
-        const size = buffer.length * buffer.numberOfChannels * 4;
+        const size = pcmBytes(buffer);
         if (size > MAX_PCM_BYTES || buffer.duration > 900) throw new Error('PCM 预取超过内存或时长限制');
         for (const [id, old] of this.buffers) {
           if (this.bufferBytes + size <= MAX_PCM_BYTES) break;
-          if (id === this.bufferState?.track.id || id === this.prepared?.track.id) continue;
-          this.bufferBytes -= old.length * old.numberOfChannels * 4; this.buffers.delete(id);
+          // Evict the cache entry only. The node keeps a strong reference
+          // while playing, just as it does at the first album boundary.
+          this.bufferBytes -= pcmBytes(old); this.buffers.delete(id);
         }
-        if (this.bufferBytes + size > MAX_PCM_BYTES) throw new Error('两首 PCM 超过 96 MiB 预算');
         this.buffers.set(track.id, buffer); this.bufferBytes += size;
         return buffer;
       }).finally(() => { if (this.loading.get(track.id) === task) this.loading.delete(track.id); });
       task.generation = generation;
       this.decodeQueue = task.catch(() => {});
       this.loading.set(track.id, task); return task;
+    }
+    rate() { return Number(this.audio.playbackRate)||1; }
+    plan(current,next) {
+      return transitionPlan(current,next,this.settings,{ordered:this.options.isOrdered?.(current,next)!==false,rate:this.rate()});
+    }
+    setRate() {
+      const rate=this.rate();
+      if(this.secondary.defaultPlaybackRate!==rate)this.secondary.defaultPlaybackRate=rate;
+      if(this.secondary.playbackRate!==rate)this.secondary.playbackRate=rate;
+      if('preservesPitch' in this.secondary)this.secondary.preservesPitch=true;
+      if (this.activeRate===rate) return;
+      this.activeRate=rate;
+      // AudioBufferSource playbackRate transposes the music. Switch the
+      // audible path to its pitch-preserving media element before changing
+      // pace, and prefetch PCM afresh as soon as normal speed is restored.
+      if (this.bufferState&&rate!==1)this.releaseBuffered();
+      if(this.fade?.timeout) {
+        const f=this.fade;
+        const position=f.start+(1-f.start)*Math.min(1,Math.max(0,(this.context.currentTime-f.at)/f.seconds));
+        try { this.fadeEnvelope(f,(this.audio.duration-this.audio.currentTime)/rate,position); }
+        catch {this.cancelFade();this.report('ordinary','变速调整中，使用普通切歌');}
+      }
+      void this.prepareNext();
+    }
+    fadeEnvelope(fade,seconds,progress=0) {
+      const at=this.context.currentTime;
+      const duration=Math.max(.03,seconds), curves=equalPower();
+      const outGain=this.trackGain(this.options.getTrack?.()),inGain=this.trackGain(fade.track);
+      // The same attenuation is maintained when retiming partway through a
+      // crossfade. Never seek the secondary back to the start.
+      for(let i=0;i<curves.incoming.length;i++){
+        const phase=(progress+(1-progress)*i/(curves.incoming.length-1))*Math.PI*.5;
+        curves.outgoing[i]=Math.cos(phase)*outGain*Math.SQRT1_2;
+        curves.incoming[i]=Math.sin(phase)*inGain*Math.SQRT1_2;
+      }
+      for(const [param,curve] of [[this.primaryGain.gain,curves.outgoing],[this.secondaryGain.gain,curves.incoming]]){
+        if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(at);else param.cancelScheduledValues(at);
+        param.setValueCurveAtTime(curve,at,duration);
+      }
+      clearTimeout(fade.timeout);
+      fade.at=at;fade.seconds=duration;fade.start=progress;
+      fade.timeout=setTimeout(()=>{if(this.fade===fade)this.finishFade();},duration*1000);
     }
     nextCandidate() {
       const current = this.options.getTrack?.();
@@ -189,29 +272,43 @@
     async prepareNext() {
       if (this.destroyed || this.committingTransition || this.pendingPromotion) return;
       const request = ++this.prepareRevision;
-      const current = this.options.getTrack?.(), next = this.nextCandidate();
+      const current=this.options.getTrack?.(), next=this.nextCandidate();
+      const plan=this.plan(current,next);
+      if((this.prepared?.buffer&&plan.mode!=='pcm')||(this.prepared?.url&&plan.mode!=='fade'))this.reconcileNext(null);
       this.reconcileNext(next);
-      if (!next || this.fade) return;
-      const generation = this.generation;
-      const fresh = () => !this.destroyed && request === this.prepareRevision && generation === this.generation
-        && this.options.getTrack?.()?.id === current.id && this.nextCandidate()?.id === next.id;
-      if (this.settings.gapless && current.path && next.path) {
+      if(!next || this.fade)return;
+      const generation=this.generation;
+      const fresh=()=>!this.destroyed&&request===this.prepareRevision&&generation===this.generation&&
+        this.options.getTrack?.()?.id===current.id&&this.nextCandidate()?.id===next.id;
+      let fallback=false;
+      if(plan.mode==='pcm') {
         try {
-          const currentBuffer = await this.decode(current), nextBuffer = await this.decode(next);
-          if (!fresh() || !this.settings.gapless) return;
-          this.prepared = { track: next, buffer: nextBuffer };
-          if (!this.audio.paused && !this.bufferState) this.startBuffered(current, currentBuffer, Number(this.audio.currentTime) || 0);
-          else if (this.bufferState && !this.bufferState.paused) this.scheduleBufferNext();
-          this.report('gapless-ready', '本地 PCM 已预取，连续调度待就绪');
+          const currentBuffer=await this.decode(current);
+          if(!fresh())return;
+          const nextBuffer=await this.decode(next);
+          if(!fresh()||this.plan(current,next).mode!=='pcm')return;
+          this.prepared={track:next,buffer:nextBuffer,reason:plan.reason};
+          if(!this.audio.paused&&!this.bufferState)this.startBuffered(current,currentBuffer,Number(this.audio.currentTime)||0);
+          else if(this.bufferState&&!this.bufferState.paused)this.scheduleBufferNext();
+          this.report('gapless-ready',plan.album?'同专辑 · 已准备连续播放':'本地 PCM 已预取，连续调度待就绪');
           return;
-        } catch (error) { if (fresh()) this.report('ordinary', `${error.message}，使用普通切歌`); }
+        }catch {
+          if(!fresh())return;
+          this.reconcileNext(null);
+          fallback=!plan.album&&this.settings.crossfadeSeconds&&next.url;
+          if(!fallback){this.report('ordinary',plan.album?'同专辑 · 预取失败，不交叠':'本地预取失败，普通切歌');return;}
+        }
       }
-      if (fresh() && this.settings.crossfadeSeconds && next.url) {
-        if (this.prepared?.track.id === next.id && this.prepared.url === next.url) return;
-        this.prepared = { track: next, url: next.url };
-        this.secondary.src = next.url; this.secondary.load();
-        this.report('crossfade-ready', '下一首已预载，可用时等功率交叠');
-      }
+      // Keep the audible PCM source intact while the media element loads.
+      // tick() returns to its shadow only when a new overlap is due.
+      if(fresh()&&(plan.mode==='fade'||fallback)) {
+        if(this.prepared?.track.id===next.id&&this.prepared.url===next.url)return;
+        this.prepared={track:next,url:next.url,reason:fallback?'预取失败 · 改为交叠':plan.reason};
+        this.secondary.defaultPlaybackRate=this.rate();
+        this.secondary.src=next.url;this.secondary.load();this.secondary.playbackRate=this.rate();
+        if('preservesPitch' in this.secondary)this.secondary.preservesPitch=true;
+        this.report('crossfade-ready',this.prepared.reason);
+      } else if(plan.mode==='ordinary')this.report('ordinary',plan.reason);
     }
     tick() {
       if (this.options.canAdvance?.() === false) {
@@ -222,36 +319,31 @@
       if (this.bufferState && !this.bufferState.paused) {
         const state = this.bufferState, clock = this.clock();
         if (state.next && this.context.currentTime >= state.next.at) this.promoteBuffer();
-        else if (!state.next && clock >= state.buffer.duration - .05) this.releaseBuffered();
+        else if (!state.next && (clock >= state.buffer.duration - .05 ||
+          (this.prepared?.url && !this.audio.paused && this.audio.readyState >= 2 &&
+            clock >= state.buffer.duration - this.settings.crossfadeSeconds - .5)))this.releaseBuffered();
         else if (!state.next && this.prepared?.buffer) this.scheduleBufferNext();
         return;
       }
-      if (!this.bufferState && this.settings.gapless && this.prepared?.buffer && !this.audio.paused) {
+      if (!this.bufferState && this.rate()===1 && this.prepared?.buffer && !this.audio.paused) {
         const track = this.options.getTrack?.(), buffer = this.buffers.get(track?.id);
         if (buffer) { this.startBuffered(track, buffer, Number(this.audio.currentTime) || 0); return; }
       }
       if (this.audio.paused || this.fade || this.pendingPromotion || !this.prepared || !this.settings.crossfadeSeconds || !Number.isFinite(this.audio.duration)) return;
-      const remaining = this.audio.duration - this.audio.currentTime;
+      const remaining = (this.audio.duration - this.audio.currentTime)/this.rate();
       if (remaining > .15 && remaining <= this.settings.crossfadeSeconds && this.secondary.readyState >= 2) this.startFade(Math.min(this.settings.crossfadeSeconds, remaining));
     }
     async startFade(seconds) {
       const track = this.prepared?.track;
       if (!track || this.nextCandidate()?.id !== track.id) { this.prepareNext(); return; }
       const generation = this.generation, now = this.context.currentTime;
+      this.secondary.playbackRate=this.rate();
       this.secondary.currentTime = 0; this.secondaryGain.gain.value = 0;
       const fade = this.fade = { track, generation, at: now, seconds };
       try {
         await this.secondary.play();
         if (this.fade !== fade || generation !== this.generation || this.destroyed) return;
-        const curves = equalPower(), outGain = this.trackGain(this.options.getTrack?.()), inGain = this.trackGain(track), at = this.context.currentTime;
-        const duration = Math.min(seconds, Math.max(.05, this.audio.duration - this.audio.currentTime));
-        // 3 dB margin bounds even correlated overlap peaks. Equal-power
-        // weighting is not advertised as sample-accurate gapless playback.
-        for (let i = 0; i < curves.outgoing.length; i += 1) { curves.outgoing[i] *= outGain * Math.SQRT1_2; curves.incoming[i] *= inGain * Math.SQRT1_2; }
-        this.primaryGain.gain.cancelScheduledValues(at); this.primaryGain.gain.setValueCurveAtTime(curves.outgoing, at, duration);
-        this.secondaryGain.gain.cancelScheduledValues(at); this.secondaryGain.gain.setValueCurveAtTime(curves.incoming, at, duration);
-        this.fade.at = at; this.fade.seconds = duration;
-        this.fade.timeout = setTimeout(() => { if (this.fade === fade) this.finishFade(); }, duration * 1000);
+        this.fadeEnvelope(fade, Math.min(seconds,(this.audio.duration-this.audio.currentTime)/this.rate()));
         this.report('crossfade', '等功率交叠进行中');
       } catch { if (this.fade === fade) { this.cancelFade(); this.report('ordinary', '下一首预载不可播放，使用普通切歌'); } }
     }
@@ -344,10 +436,17 @@
       if (this.fade) return this.finishFade();
       return false;
     }
-    inspect() { return { ...this.status, settings: { ...this.settings }, bufferBytes: this.bufferBytes, buffers: this.buffers.size, analyzing: Boolean(this.analysis), preparedId: this.prepared?.track.id || '', clock: this.clock(), gaplessBoundary: this.bufferState?.next ? { currentEnd: this.bufferState.end, nextStart: this.bufferState.next.at, differenceMs: (this.bufferState.next.at - this.bufferState.end) * 1000 } : null }; }
+    residentBytes() {
+      const held = new Set([...this.buffers.values(), this.bufferState?.buffer,
+        this.bufferState?.next?.buffer, this.prepared?.buffer]);
+      let total=0;
+      for (const buffer of held) if (buffer) total+=pcmBytes(buffer);
+      return total;
+    }
+    inspect() { return { ...this.status, settings: { ...this.settings }, bufferBytes: this.bufferBytes, residentPcmBytes: this.residentBytes(), buffers: this.buffers.size, analyzing: Boolean(this.analysis), preparedId: this.prepared?.track.id || '', clock: this.clock(), gaplessBoundary: this.bufferState?.next ? { currentEnd: this.bufferState.end, nextStart: this.bufferState.next.at, differenceMs: (this.bufferState.next.at - this.bufferState.end) * 1000 } : null }; }
     destroy() { this.destroyed = true; this.generation += 1; this.prepareRevision += 1; clearInterval(this.timer); for (const finish of [...this.metadataWaiters]) finish(); this.cancelAnalysis(); this.cancelFade(); this.stopBuffers(); for (const [type, callback] of this.listeners) this.audio.removeEventListener(type, callback); this.listeners = []; this.secondary.pause(); this.secondary.removeAttribute('src'); this.secondarySource.disconnect(); this.secondaryGain.disconnect(); this.primaryGain.disconnect(); this.buffers.clear(); this.loading.clear(); this.bufferBytes = 0; }
   }
-  const api = { attach: (options) => new Engine(options), equalPower, normalizationGain, MAX_PCM_BYTES };
+  const api = { albumPair,transitionPlan,attach: (options) => new Engine(options), equalPower, normalizationGain, MAX_PCM_BYTES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlaybackEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

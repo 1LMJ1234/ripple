@@ -1,0 +1,332 @@
+/* One light source per tool. Each sheet inherits the player's chosen
+   finish and corner scale. Flat rows keep the optical texture continuous. */
+html[data-theme] body[data-finish] {
+  --layer-color:color-mix(in srgb,var(--rp-paper) 75%,#fffaf1);
+  --tool-ink:#242720;
+  --tool-muted:#5d6059;
+  --tool-metal:#7b5327;
+  --tool-bevel:#ffffffdb;
+  --tool-depth:#4a371917;
+  --layer-light:#ffffffd1;
+  --layer-edge:color-mix(in srgb,var(--tool-ink) 12%,transparent);
+  --layer-scrim:linear-gradient(165deg,#14171a42,#15141666);
+}
+html[data-theme=dark] body[data-finish] {
+  --layer-color:color-mix(in srgb,var(--rp-paper) 38%,#17191e);
+  --layer-light:#ffffff15;
+  --tool-ink:#f5f2eb;
+  --tool-muted:#b9bcb6;
+  --tool-metal:#e9c78f;
+  --tool-bevel:#ffffff26;
+  --tool-depth:#0003;
+  --layer-edge:#ffffff20;
+  --layer-scrim:linear-gradient(155deg,#06080b6b,#06070ac4);
+}
+html[data-theme] body[data-finish=clear] {
+  --layer-color:var(--rp-paper);
+  --layer-glass:blur(28px) saturate(120%);
+}
+html[data-theme] body[data-finish] {
+  & :is(#soundLab,#blindListening,#queueDrawer.glass,#quickSettings,
+    #trackDetailOverlay .track-detail,#matchingDialog,#navidromeDialog,
+    #sourceDialog,#projectionDialog,.transport-popover,.workflow-popover:not(#settingsFinder)) {
+    /* The immersive player uses pale lettering even in light mode. Read
+       from the tool's own surface, not from the scenery visible behind it. */
+    --rp-ink:var(--tool-ink);
+    --rp-quiet:var(--tool-muted);
+    --rp-gold:var(--tool-metal);
+    --rp-wash:color-mix(in srgb,var(--tool-ink) 7%,transparent);
+    --accent:var(--tool-metal);
+    --tool-key:var(--album-key,var(--tool-metal));
+    --tool-foil:var(--album-foil,var(--tool-metal));
+    --layer-line:color-mix(in srgb,var(--rp-ink) 10%,transparent);
+    --layer-low:color-mix(in srgb,var(--rp-ink) 4%,transparent);
+    --layer-soft:color-mix(in srgb,var(--rp-gold) 12%,transparent);
+    --layer-active:linear-gradient(115deg,color-mix(in srgb,var(--rp-gold) 17%,transparent),var(--layer-soft));
+    --layer-inset:inset 0 -1px var(--layer-line),inset 0 1px var(--layer-light);
+    --layer-rim:inset 0 1px 0 var(--layer-light);
+    /* Existing native glass surfaces read these tokens directly. */
+    --optical-fill:
+      radial-gradient(ellipse 90% 36% at 7% -5%,color-mix(in srgb,var(--tool-key) 10%,transparent),transparent 90%),
+      radial-gradient(ellipse 62% 38% at 105% 103%,color-mix(in srgb,var(--tool-foil) 7%,transparent),transparent),
+      var(--rp-glow),var(--layer-color);
+    --optical-blur:var(--layer-glass,none);
+    --optical-shadow:var(--layer-rim),var(--rp-raise);
+    background:var(--optical-fill);
+    border:1px solid var(--layer-edge);
+    border-radius:var(--rp-xl);
+    &:is(#quickSettings,.transport-popover,.workflow-popover) {border-radius:var(--rp-l)}
+    & :is(input,output,time) {font-variant-numeric:tabular-nums}
+    & :is(button,summary,select,input) {accent-color:var(--tool-metal)}
+    box-shadow:var(--optical-shadow);
+    color:var(--rp-ink);
+    backdrop-filter:var(--optical-blur);
+    & :is(button,summary,select):focus-visible {outline:2px solid var(--rp-gold);outline-offset:1px}
+    & :is(.sound-lab-body>main,.queue-list) {
+      scrollbar-color:color-mix(in srgb,var(--rp-ink) 20%,transparent) transparent;
+      scrollbar-width:thin;
+    }
+  }
+  & :is(#queueBackdrop),
+  & :is(#soundLab,#blindListening,#matchingDialog,#navidromeDialog,#sourceDialog,#projectionDialog)::backdrop {
+    background:var(--layer-scrim);
+  }
+  & :is(#queueDrawer,#quickSettings,#soundLab)
+    :is(#queueClose,#quickClose,#soundLabClose) {
+    border-color:transparent;
+    border-radius:var(--rp-m);
+    background:transparent;
+    font-size:20px;
+    color:var(--rp-quiet);
+    box-shadow:none;
+    &:hover {color:var(--rp-ink);background:var(--rp-wash)}
+  }
+}
+/* The stage diagram carries the sound field colours. The frame stays neutral. */
+html[data-theme] body[data-finish] #soundLab {
+  --sound-caption:var(--rp-quiet);
+  --field-accent:var(--rp-gold);
+  --lab-rule:var(--layer-line);
+  & > header {
+    background:none;
+    border-color:var(--layer-line);
+    gap:6px;
+  }
+  & > header > button {
+    background:transparent;
+    border-color:transparent;
+    box-shadow:none;
+    border-radius:var(--rp-m);
+    padding-inline:12px;
+    &:enabled:hover {background:var(--rp-wash);border-color:transparent}
+    &:disabled {cursor:default}
+  }
+  & #soundLabToggle {background:var(--layer-low)}
+  & #soundLabToggle[aria-pressed=true],& #soundReference[aria-pressed=true] {
+    color:var(--rp-gold);background:var(--layer-active);border-color:transparent;box-shadow:none;
+  }
+  & :is(#soundLabTitle,h3) {
+    color:var(--rp-ink);font-family:inherit;font-size:21px;letter-spacing:.015em;font-weight:600;
+  }
+  & :is(header>div,.sound-page-heading>div,#soundPersonalPage)>small {
+    color:var(--rp-gold);font-size:10px;font-weight:550;letter-spacing:.17em;
+  }
+  & .sound-lab-body>nav {
+    border-color:var(--layer-line);
+    background:linear-gradient(165deg,var(--layer-low),transparent 60%,var(--layer-soft) 150%);
+  }
+  & [data-sound-tab] {
+    border-color:transparent;border-radius:var(--rp-m);
+    &:hover {background:var(--rp-wash);border-color:transparent;color:var(--rp-ink)}
+    &[aria-selected=true] {
+      background:var(--layer-active);border-color:transparent;
+      box-shadow:inset 2px 0 var(--rp-gold);color:var(--rp-ink);
+    }
+  }
+  & .sound-device-pills {
+    background:var(--layer-low);border:0;border-radius:var(--rp-m);
+    box-shadow:inset 0 1px 2px #090b1012;
+    & [data-tune] {
+      border-radius:calc(var(--rp-m) - 3px);border-color:transparent;color:var(--rp-quiet);
+      &:hover {color:var(--rp-ink);background:var(--rp-wash)}
+      &[aria-pressed=true] {border-color:transparent;background:var(--layer-color);color:var(--rp-ink);box-shadow:var(--layer-rim),0 2px 5px #0002}
+    }
+  }
+  & .sound-room-choices {
+    border-radius:var(--rp-l);background:var(--layer-low);padding:3px;gap:3px;
+    & [data-room] {
+      background:none;border-color:transparent;box-shadow:none;
+      border-radius:calc(var(--rp-l) - 3px);color:var(--rp-ink);
+      &:enabled:hover {background:var(--rp-wash);border-color:transparent}
+      &[aria-pressed=true] {
+        border-color:transparent;
+        background:radial-gradient(65% 140% at 12% 30%,color-mix(in srgb,var(--hue) 14%,transparent),transparent),var(--layer-color);
+        box-shadow:var(--layer-rim),0 2px 6px #08091224;
+      }
+    }
+    & b {font-size:15px;font-weight:590}
+  }
+  & .sound-spatial-room {
+    border-color:var(--layer-line);border-radius:var(--rp-l);
+    background:radial-gradient(ellipse at 50% 55%,var(--lab-soft),transparent 64%),var(--layer-low);
+    box-shadow:inset 0 3px 10px #1113170d,inset 0 1px 2px #11131713,0 1px var(--layer-light);
+  }
+  & .sound-auditions button {
+    color:var(--rp-ink);border-color:transparent;border-radius:var(--rp-s);background:var(--layer-low);
+    &:enabled:hover {border-color:transparent;background:var(--rp-wash)}
+    &:enabled[data-audible] {background:var(--layer-active);color:var(--rp-gold);box-shadow:inset 0 -2px var(--rp-gold)}
+  }
+  & .sound-signal {
+    border:0;border-top:1px solid var(--layer-line);border-radius:0;background:none;box-shadow:none;
+  }
+  & .sound-presets {
+    gap:4px 14px;
+    & button {
+      border-color:transparent;box-shadow:none;background:transparent;
+      border-radius:var(--rp-m);padding:12px 14px;min-height:96px;
+      & .sound-preset-number {color:var(--rp-quiet);font-variant-numeric:tabular-nums}
+      & strong {font-weight:580;font-size:15px}
+      &:hover {background:var(--layer-low);border-color:transparent}
+      &[aria-pressed=true] {
+        background:var(--layer-active);color:var(--rp-ink);
+        border-color:transparent;box-shadow:inset 2px 0 var(--rp-gold);
+      }
+    }
+  }
+  & :is([data-preset-filter],#soundFineTune,#soundBackToRecipes,#soundOutputRefresh,#soundPersonalReset) {
+    border-radius:var(--rp-m);border-color:transparent;box-shadow:none;
+    &:hover {background:var(--rp-wash);border-color:transparent}
+  }
+  & [data-preset-filter][aria-pressed=true] {background:var(--layer-active);color:var(--rp-gold);border-color:transparent;box-shadow:none}
+  & #soundPersonalPage {
+    & select {border-color:transparent;border-radius:var(--rp-m);background-color:var(--layer-low);font-size:13px}
+    & :is(#soundOutputRefresh,#soundPersonalReset) {background:var(--layer-soft);color:var(--rp-gold)}
+    & :is(#soundOutputRefresh,#soundPersonalReset):hover {background:var(--layer-active)}
+    & .sound-help {font-size:12px;line-height:1.65;margin:0;color:var(--rp-quiet)}
+    & details {border-top:1px solid var(--layer-line);padding-top:6px}
+    & summary {font-weight:560}
+  }
+}
+@media(min-width:700px) {
+  html[data-theme] body[data-finish] #soundLab #soundPersonalPage:not([hidden]) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:14px 32px;
+    align-items:center;
+    & > * {grid-column:1/-1;min-width:0}
+    & > h3 {margin:-9px 0 5px}
+    & > label {margin:0}
+    & > label:has(#soundOutput) {padding-right:122px}
+    & > label:has(#soundOutput),& > #soundOutputRefresh {grid-row:3}
+    & > #soundOutputRefresh {justify-self:end;align-self:end}
+    & > .sound-slider {grid-column:auto;align-self:start;margin-top:10px}
+    & > .sound-check {margin:6px 0}
+    & > #soundDeviceInfo {margin-top:-11px}
+    & > label:has([data-sound=device]) {border-top:1px solid var(--layer-line);padding-top:18px}
+  }
+}
+@media(max-width:850px) {
+  html[data-theme] body[data-finish] #soundLab {
+    & [data-sound-tab] {justify-content:center}
+    & [data-sound-tab][aria-selected=true] {box-shadow:inset 0 -2px var(--rp-gold)}
+    & > header > button {padding-inline:9px}
+    & .sound-room-choices {padding-block:1px}
+  }
+}
+
+html[data-theme] body[data-finish] #quickSettings {
+  & header strong {font-size:17px;font-weight:600}
+  & #quickScope {font-size:12px;color:var(--rp-quiet)}
+  & :is(header,footer,.eq-links,.eq-presets) button {
+    background:transparent;border-color:transparent;border-radius:var(--rp-s);box-shadow:none;
+    &:hover:enabled {background:var(--rp-wash);color:var(--rp-ink)}
+  }
+  & .eq-presets {
+    padding:4px;background:var(--layer-low);gap:2px;
+    border-radius:var(--rp-m);
+    & button {color:var(--rp-quiet)}
+    & button.active {color:var(--rp-gold);background:var(--layer-color);box-shadow:var(--layer-rim),0 1px 4px #13141714}
+  }
+  & .eq-bands {
+    border:0;background:none;box-shadow:none;
+    /* A short central datum stays visible when a gain moves. The lit
+       part of the rail indicates boost or cut from 0 dB. */
+    & label {
+      font-variant-numeric:tabular-nums;color:var(--rp-quiet);
+      background:linear-gradient(var(--layer-edge),var(--layer-edge)) center / 76% 1px no-repeat;
+      &:is(:hover,:focus-within) {background-color:var(--layer-low);border-radius:var(--rp-s)}
+    }
+    & label :is(output,span) {color:var(--rp-quiet)}
+    & label:is(:hover,:focus-within) output {color:var(--rp-gold);font-weight:600}
+    & input[type=range] {
+      --lower:min(50%,var(--range,50%));
+      --upper:max(50%,var(--range,50%));
+      height:24px;margin:0;cursor:pointer;
+      background:linear-gradient(to right,var(--layer-edge) var(--lower),var(--rp-gold) var(--lower) var(--upper),var(--layer-edge) var(--upper)) center / 100% 3px no-repeat;
+      &::-webkit-slider-thumb {
+        width:11px;height:18px;border-radius:3px;
+        border:1px solid color-mix(in srgb,var(--tool-metal) 60%,transparent);
+        background:linear-gradient(90deg,transparent 42%,var(--tool-metal) 43% 56%,transparent 57%),
+          linear-gradient(95deg,var(--tool-depth),var(--tool-bevel) 78%),
+          color-mix(in srgb,var(--layer-color) 72%,var(--tool-metal));
+        box-shadow:inset -1px 0 var(--tool-bevel),-1px 0 3px #0809122b;
+      }
+      &:is(:hover,:focus-visible,[data-range-drag])::-webkit-slider-thumb {
+        border-color:var(--tool-metal);box-shadow:inset -1px 0 var(--tool-bevel),0 0 0 3px var(--layer-soft);
+      }
+    }
+  }
+  & footer {border-top-color:var(--layer-line)}
+  & #quickFull {background:var(--layer-soft);color:var(--rp-gold);border-color:transparent;box-shadow:none}
+  & #quickFull:hover {background:var(--layer-active)}
+}
+
+/* Menus attached to the deck share one control scale and one focus path. */
+html[data-theme] body[data-finish] .transport-popover {
+  & :is(.noise-menu-head,.listening-tool-label),&#sleepMenu >div {
+    gap:8px;border-bottom:1px solid var(--layer-line);padding:0 0 9px;
+    & strong {font-size:15px;white-space:nowrap;font-weight:600;color:var(--rp-ink)}
+    & :is(small,output) {font-size:12px;line-height:1.45;color:var(--rp-quiet)}
+    & output {margin-inline-start:auto}
+  }
+  & button {
+    border-radius:var(--rp-s);border-color:transparent;background:var(--layer-low);
+    color:var(--rp-ink);box-shadow:none;font-size:13px;font-variant-numeric:tabular-nums;
+    &:enabled:hover {background:var(--rp-wash);color:var(--rp-ink)}
+    &:enabled:active {box-shadow:inset 0 1px 3px var(--tool-depth)}
+  }
+  & .popover-close {
+    font-size:21px;line-height:1;background:transparent;color:var(--rp-quiet);border:0;box-shadow:none;padding:0;
+    &:hover {background:var(--rp-wash);color:var(--rp-ink)}
+  }
+  & :is(#noiseToggle,#loopToggle,#playbackTimelineLoop[aria-pressed=true]):enabled {
+    background:var(--layer-active);color:var(--rp-gold);font-weight:580;
+    &:hover {box-shadow:inset 0 0 0 1px var(--layer-edge)}
+  }
+  & :is(#loopClear,[data-sleep="0"]):not(:hover) {background:transparent;color:var(--rp-quiet)}
+  & #loopStatus {color:var(--rp-gold)}
+  & #sleepTimerStatus {margin-inline-start:auto}
+  & >small {font-size:12px;line-height:1.6;color:var(--rp-quiet)}
+  & .noise-mode-switch {
+    padding:3px;background:var(--layer-low);border-radius:var(--rp-m);box-shadow:inset 0 1px 2px var(--tool-depth);
+    & button {background:transparent;color:var(--rp-quiet)}
+    & button.active {background:var(--layer-color);box-shadow:var(--layer-rim),0 2px 5px var(--tool-depth);color:var(--rp-ink)}
+  }
+  & .noise-preset-grid {
+    gap:4px;
+    & button {font-size:12px;padding:6px 2px;background:transparent;min-width:0}
+    & button.active {background:var(--layer-active);color:var(--rp-gold);font-weight:570}
+  }
+  & .noise-volume {
+    color:var(--rp-quiet);font-size:12px;margin-top:9px;border-top:1px solid var(--layer-line);padding-top:9px;
+    & input {height:23px;margin:0;background-size:100% 4px;background-repeat:no-repeat;background-position:center}
+  }
+  & .playback-timeline-heading p {color:var(--rp-quiet)}
+  & .playback-timeline-position {background:var(--layer-active);border-radius:var(--rp-m)}
+  & #playbackTimelineSearch {
+    color:var(--rp-ink);background:var(--layer-low);border-color:transparent;border-radius:var(--rp-s);
+    &::placeholder {color:var(--rp-quiet)}
+    &:focus {outline:none;box-shadow:inset 0 0 0 1.5px var(--rp-gold)}
+  }
+  & .playback-timeline-rows {
+    & button {background:transparent}
+    & :is(time,p) {color:var(--rp-quiet)}
+    & button[aria-current=true] {background:var(--layer-active);box-shadow:inset 2px 0 var(--rp-gold)}
+    & button:focus-visible {outline-offset:-2px}
+  }
+}
+html[data-theme] body[data-finish] :is(#soundLab,#noiseMenu) input[type=range]::-webkit-slider-thumb {
+  width:14px;height:14px;border-radius:50%;
+  background:linear-gradient(150deg,var(--tool-bevel),transparent 50%,var(--tool-depth)),var(--tool-metal);
+  border:1px solid var(--layer-color);
+  box-shadow:inset 0 1px var(--tool-bevel),0 0 0 1px var(--layer-edge),0 2px 4px var(--tool-depth);
+}
+html[data-theme] body[data-finish] :is(#soundLab,#noiseMenu) input[type=range]:enabled:is(:hover,:focus-visible,[data-range-drag])::-webkit-slider-thumb {
+  box-shadow:inset 0 1px var(--tool-bevel),0 0 0 4px var(--layer-soft),0 2px 4px var(--tool-depth);
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-theme] body[data-finish]:not(.comfort-motion,.reduced-motion)
+    :is(#quickSettings[data-task=eq],#soundLab,.transport-popover,#queueDrawer) button {
+    transition:background-color .15s ease,color .15s ease,box-shadow .15s ease,border-color .15s ease;
+  }
+}

@@ -1,54 +1,75 @@
 (() => {
   'use strict';
-  // 睡前模式：一键组合 定时关闭(30分钟) + 细雨白噪(叠加) + 深夜 EQ；再次点击按快照还原。
-  const active = { on: false, snapshot: null };
-
+  // Sleep is a temporary listening session. Keep the normal EQ, mix and
+  // previous timer off the write path even if the app exits unexpectedly.
+  let previous = null;
   function snapshot() {
     return {
       noiseEnabled: state.noiseEnabled === true,
-      noisePreset: state.noisePreset,
+      mix: AmbientMixer.snapshot(),
       noiseMode: state.noiseMode,
-      eqPreset: state.eqPreset,
-      sleep: state.sleep ? JSON.parse(JSON.stringify(state.sleep)) : { mode: 'off', endAt: 0 },
+      eq: Equalizer.snapshot(),
+      sleep: state.sleep ? JSON.parse(JSON.stringify(state.sleep)) : { mode:'off', endAt:0 }
     };
   }
-
   function sync() {
-    document.body.classList.toggle('sleep-mode', active.on);
-    document.querySelectorAll('[data-quick-setting="sleepmode"],#sleepModeToggle,#command-sleep-mode').forEach((node) => {
-      if (node.matches('[data-quick-setting]')) node.setAttribute('aria-pressed', String(active.on));
-      else if (node.id === 'command-sleep-mode') node.setAttribute('aria-selected', String(active.on));
-      else node.textContent = active.on ? '关闭睡前模式' : '开启睡前模式';
+    const active = !!previous;
+    document.body.classList.toggle('sleep-mode', active);
+    document.querySelectorAll('[data-quick-setting="sleepmode"],#sleepModeToggle,#command-sleep-mode').forEach(node => {
+      if (node.matches('[data-quick-setting]')) node.setAttribute('aria-pressed', String(active));
+      else if (node.id === 'command-sleep-mode') node.setAttribute('aria-selected', String(active));
+      else node.textContent = active ? '关闭睡前模式' : '开启睡前模式';
     });
   }
-
-  function toggle() {
-    if (active.on) {
-      const snap = active.snapshot;
-      if (state.noiseEnabled && !snap.noiseEnabled) stopNoise(true);
-      else if (!state.noiseEnabled && snap.noiseEnabled) startNoise();
-      if (snap.noiseEnabled) { setNoisePreset(snap.noisePreset); setNoiseMode(snap.noiseMode); }
-      setEqPreset(snap.eqPreset);
-      setSleepTimer(snap.sleep?.mode === 'time' && snap.sleep.endAt > Date.now() ? String(Math.max(1, Math.round((snap.sleep.endAt - Date.now()) / 60000))) : snap.sleep?.mode === 'end' ? 'end' : '0');
-      active.on = false;
-      active.snapshot = null;
-      toast('已退出睡前模式，声音设置已还原');
-    } else {
-      active.snapshot = snapshot();
-      if (!state.noiseEnabled) { setNoisePreset('rain'); startNoise(); }
-      setNoiseMode('mix');
-      setEqPreset('sleep');
-      setSleepTimer('30');
-      active.on = true;
-      toast('睡前模式已开启：30 分钟后定时关闭 · 细雨叠加 · 深夜 EQ');
+  function leave({manual=false, keepAmbience=false}={}) {
+    if (!previous) return;
+    const snap = previous;
+    previous = null;
+    try {
+      if (keepAmbience && state.noiseEnabled) {
+        // The user asked to keep this exact sound playing. The mix editor
+        // returns to the pre-sleep selection when they stop the ambience.
+        AmbientMixer.restoreOnStop(snap.mix,snap.noiseMode);
+      } else {
+        if (state.noiseEnabled && (!manual || !snap.noiseEnabled)) {
+          AmbientMixer.stop(manual,!manual);
+        }
+        AmbientMixer.apply(snap.mix);
+        AmbientMixer.setMode(snap.noiseMode);
+        if (manual && !state.noiseEnabled && snap.noiseEnabled) void startNoise();
+      }
+    } finally {
+      try {Equalizer.restore(snap.eq,{record:false});}
+      finally {state.sleepModeActive = false;}
     }
+    // Only the explicit toggle may bring back a previous timer or audio.
+    if (manual) ListeningTimer.restore(snap.sleep);
     sync();
   }
-
+  function toggle() {
+    if (previous) {
+      leave({manual:true});
+      toast('已退出睡前模式，声音设置已还原');
+      return;
+    }
+    previous = snapshot();
+    state.sleepModeActive = true;
+    try {
+      if (!state.noiseEnabled) {setNoisePreset('rain');void startNoise();}
+      setNoiseMode('mix');
+      Equalizer.select('sleep',{record:false});
+      setSleepTimer('30',{scope:'all'});
+    } catch (error) {
+      leave({manual:true});
+      throw error;
+    }
+    toast('睡前模式已开启，30 分钟后停止 · 环境声叠加 · 深夜 EQ');
+    sync();
+  }
   document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('sleepModeToggle')?.addEventListener('click', toggle);
+    document.getElementById('sleepModeToggle')?.addEventListener('click',toggle);
     sync();
   });
-
-  window.SleepMode = { toggle, inspect: () => ({ on: active.on }) };
+  window.addEventListener('pagehide', () => leave());
+  window.SleepMode = {toggle, finish:keepAmbience=>leave({keepAmbience}), inspect:()=>({on:!!previous})};
 })();

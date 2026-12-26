@@ -1,58 +1,4 @@
 /* Spatial lyric camera. The world stays mounted while the media-clock camera moves. */
-/* A clear focal aperture, with progressively stronger blur toward the outside. */
-#collageCenterBlur {
-  position:absolute; left:0; top:0; z-index:4; pointer-events:none; user-select:none;
-  will-change:transform;
-  animation:collage-blur-enter 120ms ease-out both;
-}
-#collageCenterBlur[data-fallback] {
-  backdrop-filter:blur(var(--collage-effective-blur,var(--collage-blur-strength,16px)));
-  mask-image:radial-gradient(
-    circle var(--collage-focus-radius,240px) at var(--collage-focus-x,50%) var(--collage-focus-y,50%),
-    transparent 30%,rgba(0,0,0,.12) 55%,rgba(0,0,0,.5) 100%,#000 180%
-  );
-}
-#collageCenterBlur[hidden] { display:none; }
-#collageViewport[data-blur="center"] .queue-poster { z-index:0; }
-html[data-theme] body #collageViewport[data-blur="center"] .queue-poster:is(.expanded,:focus-visible) { z-index:8; }
-@keyframes collage-blur-enter { from { opacity:0; } to { opacity:1; } }
-body:is(.comfort-motion,.reduced-motion) #collageCenterBlur { animation:none; }
-@media(prefers-reduced-motion:reduce) { #collageCenterBlur { animation:none; } }
-/* Queue filtering is a browsing layer; its strip leaves the playback rail clear. */
-#collageSearchBar { position:fixed; left:24px; bottom:154px; z-index:22; display:flex; align-items:center; gap:9px; width:min(470px,calc(100vw - 48px)); box-sizing:border-box; padding:8px 10px; border:1px solid var(--border-subtle); border-radius:16px; color:var(--text-primary); background:rgba(var(--paper-rgb),.92); box-shadow:var(--surface-shadow); backdrop-filter:blur(16px); }
-#collageSearchBar[hidden] { display:none; }
-#collageSearch { min-width:0; width:100%; flex:1; border:0; outline:0; background:transparent; color:inherit; font:inherit; font-size:12px; padding:8px 0; }
-#collageSearch::placeholder { color:var(--text-secondary); }
-#collageSearchBar:focus-within { border-color:var(--accent); }
-#collageFollowState:empty { display:none; }
-#collageFollowState { margin-inline-start:7px; color:var(--text-secondary); font-size:10px; }
-html[data-theme] body #collageTools #collageFocus[data-follow-paused] {
-  color:var(--accent);
-  border-color:color-mix(in srgb,var(--accent) 52%,var(--border-subtle));
-  background:color-mix(in srgb,var(--accent) 12%,var(--bg-raised));
-}
-html[data-theme] body #collageViewport .queue-poster:focus-visible {
-  z-index:8;
-  outline:2px solid var(--focus-ring);
-  outline-offset:-3px;
-}
-#collageNowMark {
-  position:absolute; z-index:6; transform:translateY(-100%); box-sizing:border-box;
-  display:grid; gap:3px; padding:30px 12px 12px; pointer-events:none;
-  border-radius:0 0 10px 10px;
-  background:linear-gradient(transparent,rgba(12,16,15,.88));
-  color:#fff8e9;
-  animation:poster-head-appear 180ms ease-out both;
-}
-#collageNowMark small { color:#f4dcaa; font-size:10px; }
-#collageNowMark strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:550; }
-#collageNowMark[hidden] { display:none; }
-@keyframes poster-head-appear { from { opacity:.58; } to { opacity:1; } }
-body:is(.comfort-motion,.reduced-motion) #collageNowMark { animation:none; }
-@media(prefers-reduced-motion:reduce) { #collageNowMark { animation:none; } }
-#collageSearchStatus { font-size:10px; color:var(--text-secondary); white-space:nowrap; }
-#collageClearSearch { flex:none; width:36px; height:36px; border:0; border-radius:10px; background:var(--state-hover); color:inherit; }
-.room-toolbar #collageDestination { min-height:40px; padding:8px 12px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-raised); color:var(--text-primary); }
 #studioMenu .reading-layout-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 #studioMenu .reading-layout-options .studio-option { position:relative; display:flex; flex-direction:column; align-items:stretch; gap:12px; padding:14px; min-width:0; border:1px solid var(--border-subtle); border-radius:14px; }
 #studioMenu .reading-layout-options .option-mark { position:absolute; right:12px; bottom:12px; }
@@ -69,18 +15,6 @@ body:is(.comfort-motion,.reduced-motion) #collageNowMark { animation:none; }
 [data-layout="performance"] .reading-layout-preview i:nth-child(2) { font-size:15px; font-weight:700; }
 [data-layout="compact"] .reading-layout-preview { gap:1px; }
 [data-layout="editorial"] .reading-layout-preview { border-left:2px solid var(--accent); }
-html[data-theme] body[data-lyric-style="parallel"] #lyricStage .lyric-line { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.85fr); align-items:baseline; gap:24px; text-align:left; padding:25px 0; border-bottom:1px solid var(--border-subtle); }
-html[data-theme] body[data-lyric-style="parallel"] #lyricStage .lyric-line:not(:has(.lyric-trans)) { grid-template-columns:minmax(0,1fr); }
-html[data-theme] body[data-lyric-style="parallel"] #lyricStage .lyric-trans { margin:0; font-size:.7em; line-height:1.8; }
-html[data-theme] body[data-lyric-style="folio"] #lyricStage .lyric-line { padding:28px 8px 28px 50px; border-bottom:1px solid var(--border-subtle); text-align:left; font-family:Georgia,'Songti SC',serif; letter-spacing:.025em; }
-html[data-theme] body[data-lyric-style="folio"] #lyricStage .lyric-line::before { content:attr(data-line-number); position:absolute; left:0; top:32px; font:11px/1.5 'Segoe UI',sans-serif; letter-spacing:.12em; color:var(--accent); }
-html[data-theme] body[data-lyric-style="cascade"] #lyricStage .lyric-line { width:88%; box-sizing:border-box; padding:24px 10px; text-align:left; font-family:Georgia,'Songti SC',serif; }
-html[data-theme] body[data-lyric-style="cascade"] #lyricStage .lyric-line:nth-child(even) { margin-left:12%; text-align:right; }
-html[data-theme] body:is([data-lyric-style="parallel"],[data-lyric-style="folio"],[data-lyric-style="cascade"]) #lyricStage .studio-line { min-width:0; overflow-wrap:anywhere; }
-html[data-theme] body[data-lyric-style] #lyricStage[data-align="left"] .lyric-line { text-align:left; }
-html[data-theme] body[data-lyric-style] #lyricStage[data-align="center"] .lyric-line { text-align:center; }
-html[data-theme] body[data-lyric-style] #lyricStage[data-align="right"] .lyric-line { text-align:right; }
-@media(max-width:1000px) { #collageSearchBar { bottom:172px; } #collageSearchStatus { max-width:110px; overflow:hidden; text-overflow:ellipsis; } html[data-theme] body[data-lyric-style="parallel"] #lyricStage .lyric-line { grid-template-columns:minmax(0,1fr); gap:8px; } }
 html[data-theme] body[data-single-mode="stage"] #performanceStage {
   position:fixed; inset:152px 36px 154px calc(var(--ui-sidebar-width) + 36px);
   overflow:hidden; isolation:isolate; background:transparent; color:var(--text-primary);
@@ -109,7 +43,7 @@ html[data-theme] #performanceStage :is(.camera-text,#performanceLine) {
   text-wrap:balance; color:var(--text-primary); transform:none; animation:none;
   overflow:visible; text-shadow:none; flex:none;
 }
-.camera-translation { display:block; margin-top:14px; font-size:12px; line-height:1.6; color:var(--text-secondary); }
+.camera-translation { display:block; margin-top:clamp(8px,1.5vh,18px); font-size:clamp(13px,1.17vw,23px); line-height:1.6; color:var(--text-secondary); }
 .camera-translation:empty { display:none; }
 #performanceStage :is(#performancePrevious,#performanceNext,#performanceTranslation),
 .stage-layout-layer [hidden] { display:none!important; }
@@ -126,9 +60,6 @@ html[data-theme] #performanceStage[data-studio-style="panorama"] :is(.camera-tex
 #performanceStage[data-studio-style="constellation"] .camera-line { width:70%; }
 #performanceStage[data-studio-style="constellation"] .camera-line::before { content:''; display:block; width:26px; height:2px; margin:0 auto 18px; background:var(--accent); opacity:.5; }
 #performanceStage[data-studio-style="horizon"] .camera-line { width:66%; }
-#performanceStage .performance-planes { pointer-events:none; }
-#performanceStage .performance-planes::before { inset:10% 0; width:auto; height:auto; border:0; background:radial-gradient(ellipse,rgba(var(--accent-rgb),.045),transparent 70%); transform:none; }
-#performanceStage .performance-planes::after { display:none; }
 /* Album identity is one compact anchor; actions have a separate reserved rail. */
 html[data-theme] #performanceStage .stage-record {
   position:absolute; top:0; bottom:auto; left:0; width:clamp(140px,32%,320px);
@@ -145,7 +76,7 @@ html[data-theme] #performanceStage .performance-footer {
   display:flex; align-items:center; gap:4px; padding:4px; border-radius:16px;
   background:var(--ui-menu-fill); border:1px solid var(--border-subtle);
   box-shadow:inset 0 1px rgba(255,255,255,.12); backdrop-filter:var(--ui-menu-blur);
-  transition:opacity 300ms,visibility 300ms;
+  transition:opacity 300ms;
 }
 #performanceStage .performance-footer>span,#performanceStage .performance-footer::before { display:none; }
 html[data-theme] #performanceStage .performance-footer button {
@@ -155,43 +86,27 @@ html[data-theme] #performanceStage .performance-footer button {
 html[data-theme] #performanceStage .performance-footer button>span:first-child { display:inline-flex; font-size:17px; }
 #performanceStage .performance-footer button:hover { background:var(--state-hover); }
 #performanceStage .performance-footer button:active { background:var(--state-pressed); }
-#performanceStage #stageSection { position:absolute; bottom:14px; right:0; top:auto; font-size:9px; letter-spacing:2px; color:var(--text-secondary); }
-#performanceStage #performanceDots { position:absolute; bottom:18px; left:0; transform:none; gap:7px; }
-#performanceStage #performanceDots i { height:3px; width:18px; border-radius:2px; }
+#performanceStage #stageSection {
+  display:flex;align-items:center;gap:10px;position:absolute;
+  font:500 11px/1.4 var(--finish-font);letter-spacing:.07em;color:var(--text-secondary);
+  font-variant-numeric:tabular-nums;transition:opacity .2s ease;
+}
+#performanceStage #stageSection:has(#stageCount:empty),body.focus-hide #performanceStage #stageSection { opacity:0 }
+#performanceStage #performanceDots:not([hidden]) {display:flex;align-items:center;gap:3px}
+#performanceStage #performanceDots i {height:3px;width:8px;border-radius:2px;background:currentColor;opacity:.25;transition:opacity .2s}
+#performanceStage #performanceDots i.filled {opacity:.85;background:var(--accent)}
 /* 界面自动隐藏时把演出封面压到窗口底部上方；用 Transport 高度推导，窗口变矮时仍然贴底。 */
 body.focus-hide #performanceStage .stage-record { translate:0 calc(100vh - var(--ui-transport-height) - 278px); opacity:.72; }
-body.focus-hide #performanceStage .performance-footer:not(:focus-within) { opacity:0; visibility:hidden; pointer-events:none; }
-html[data-theme] #performanceStage[data-studio-style="chat"] .stage-record { display:none; }
-#performanceStage[data-studio-style="chat"] #stageSection { top:14px; left:0; bottom:auto; right:auto; }
-html[data-theme] #performanceStage #chatStage { inset:76px 2% 0; width:auto; padding:0; border:0; background:transparent; }
-#chatStage .chat-header { padding-bottom:14px; margin-bottom:20px; }
-#chatStage .chat-header strong { font-size:17px; }
-#chatStage #chatMessages { gap:24px; padding:12px 4px 32px; scroll-behavior:smooth; }
-#chatStage .chat-message { max-width:84%; }
-#chatStage .chat-message p { font-size:clamp(18px,2vw,31px); padding:16px 22px; }
-#chatStage .chat-message img { width:42px; height:42px; border-radius:13px; }
+body.focus-hide #performanceStage .performance-footer:not(:focus-within) { opacity:0; visibility:hidden; pointer-events:none; transition:opacity 300ms,visibility 0s 300ms; }
 /* Pick a cover belongs beside mode navigation, never above the right-hand tools. */
 html[data-theme] body[data-single-mode="immersive"][data-view="player"] .room-toolbar #immersiveChoose {
   position:static; inset:auto; margin-left:8px; min-height:40px; padding:8px 13px;
   font-size:11px; flex-shrink:0; border:1px solid var(--border-subtle); background:var(--ui-menu-fill); color:var(--text-primary);
 }
-/* A scene may be darker than the selected paper theme. A local foreground keeps
-   scene captions legible without changing account/settings/transport palettes. */
-html[data-theme] body[data-single-mode="immersive"]:not(.studio-scene-off) #focusLyric {
-  --text-primary:#f5f3ec; --text-secondary:#deddd7; --lyric-foreground:#f5f3ec;
-  text-shadow:0 2px 8px rgba(0,0,0,.85),0 0 22px rgba(0,0,0,.7);
-}
 html[data-theme="light"] body[data-single-mode="immersive"]:not(.studio-scene-off) #roomBack { color:var(--text-primary); background:rgba(var(--paper-rgb),.94); border-radius:12px; padding:10px; }
 /* The cover rises without rebuilding lyrics while its transform settles. */
-html[data-theme] body .queue-poster.expanded,
 html[data-theme] body .browse-gallery[data-field="collage"] .browse-poster.expanded { transform:scale(var(--poster-lift,1.42)); }
-html[data-theme] body .queue-poster .poster-copy,
 html[data-theme] body .browse-gallery[data-field="collage"] .browse-copy { transition:opacity 220ms ease 100ms; }
-html[data-theme] body .queue-poster.expanded .poster-copy { inset:auto 0 0; transform:none; box-sizing:border-box; max-height:100%; padding:24px 14px 14px; overflow:auto; background:linear-gradient(transparent,rgba(10,15,13,.88) 25%); }
-html[data-theme] body .queue-poster.expanded .poster-copy h3 { flex:none; font-size:16px; line-height:1.4; }
-html[data-theme] body .queue-poster.expanded .poster-lyric { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:0; font-size:15px; line-height:1.45; margin:8px 0; }
-html[data-theme] body .queue-poster.expanded .poster-details button { margin:4px 4px 0 0; padding:6px 9px; min-height:34px; }
-html[data-theme] body .queue-poster:not(.expanded) .poster-copy,
 html[data-theme] body .browse-gallery[data-field="collage"] .browse-poster:not(.expanded) .browse-copy { transition-delay:0ms; }
 @media(max-width:1000px) {
   html[data-theme] body[data-single-mode="stage"] #performanceStage { inset:144px 20px 195px calc(var(--ui-sidebar-width) + 20px); }
@@ -201,14 +116,10 @@ html[data-theme] body .browse-gallery[data-field="collage"] .browse-poster:not(.
   #performanceStage .stage-record img { width:36px; height:36px; }
   #performanceStage .stage-record>div { display:block; }
   body.focus-hide #performanceStage .stage-record { translate:0 calc(100vh - var(--ui-transport-height) - 309px); }
-  #chatStage .chat-message p { font-size:18px; padding:12px 16px; }
-  #chatStage .chat-message img { width:32px; height:32px; }
-  #chatStage #chatMessages { gap:18px; }
   html[data-theme] body[data-single-mode="immersive"] .room-toolbar #immersiveChoose { margin-left:0; }
 }
-@media(prefers-reduced-motion:reduce) { #performanceStage .stage-record,#chatMessages { transition:none; scroll-behavior:auto!important; } }
+@media(prefers-reduced-motion:reduce) { #performanceStage .stage-record { transition:none; scroll-behavior:auto!important; } }
 body.reduced-motion #performanceStage .stage-record { transition:none; }
-body.reduced-motion #chatMessages { scroll-behavior:auto; }
 /* Standard lives inside the paper pane. Its controls use that pane's width,
    rather than a viewport width added to an already-offset containing block. */
 html[data-theme] body.lite[data-single-mode="standard"][data-view="player"] #playerView .transport {

@@ -8,7 +8,7 @@ vm.runInNewContext(fs.readFileSync(path.join(root,'scene-catalog.js'),'utf8'), s
 const registry = require('../../../scene-registry').build(sandbox.window.ExpansionCatalog.items);
 const active = registry.map(item => item.id);
 assert.deepEqual(Object.keys(materials.profiles).sort(), active.sort(), 'every active scene has an explicit material');
-assert.equal(active.length,28);
+assert.equal(active.length,38);
 const renderer=fs.readFileSync(path.join(root,'renderer.js'),'utf8');
 const labels=renderer.slice(renderer.indexOf('const SCENE_LABELS = '),renderer.indexOf('const PLATFORM_LABELS'));
 const catalog={window:{SceneRegistry:{labels:Object.fromEntries(registry.map(item=>[item.id,item.name]))}}};
@@ -41,7 +41,15 @@ for (const id of active) {
   placements.add(`${rig.x}:${rig.y}`);
 }
 assert.equal(placements.size,active.length,'the source occupies a deliberate position in every world');
+const classic='hanabi pixelport giltwood murmuration chronograph marquee lyric_book lyric_paper bound_book city_lights fogged_car rain_platform neon_alley folio_contact folio_arcade folio_cut folio_still folio_glow folio_steps folio_press folio_rail folio_voice folio_scatter folio_ensemble folio_loop folio_clock folio_paint folio_frames prism halo letterpress pv aurora spotlight duet wave scatter stairs dial kinetic orbit ribbon horizon dusk poem cinema panorama constellation chat'.split(' ');
+const added=['longtake','arena_live','glass_type','movable_type','darkroom','facade','piano_action','tide_reef','signal_valley','silk_veil'];
+assert.deepEqual(StageCatalog.stages.map(s=>s.id).sort(),classic.concat(added).sort());
 for (const {id,group} of StageCatalog.stages) assert.ok(materials.stageRig(id,group),id);
+assert.equal(new Set(added.map(id=>JSON.stringify(materials.stageRig(id)))).size,added.length);
+const sun=materials.stageRig('signal_valley'),moon=materials.stageRig('tide_reef');
+assert.ok(Math.abs(sun.x-(.348*1.05-.025))<.002&&sun.shadowOffset[0]>0);
+assert.ok(Math.abs(moon.x-.713)<.002&&moon.shadowOffset[0]<0);
+assert.ok(Math.abs(moon.y-(.182*1.02-.01))<.002);
 assert.notDeepEqual(materials.stageRig('lyric_book'),materials.stageRig('lyric_paper'));
 assert.notDeepEqual(materials.rig('rain_platform'),materials.rig('neon_alley'));
 assert.ok(materials.rig('rain_platform').shadowOffset[0]>0);

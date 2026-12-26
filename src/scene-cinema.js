@@ -29,6 +29,9 @@
     uniform vec4 uStory;
     uniform vec4 uControls;
     uniform vec4 uWaves[4];
+    uniform int uWaveCount;
+    uniform int uShadowSteps,uRingCount,uReefCount,uSeaSteps,uNormalSamples;
+    uniform int uReedCount,uRidgeCount,uBeadCount,uSkySamples,uRippleBands,uGullCount;
     uniform float uTime,uIntensity,uImpulse,uQuality,uExposure;
     out vec4 outColor;
     const float PI=3.14159265359;
@@ -46,7 +49,7 @@
     float capsule(vec3 p,vec3 a,vec3 b,float r){vec3 q=p-a,v=b-a;return length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.))-r;}
     float ellipsoid(vec3 p,vec3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/max(k1,.0001);}
     vec2 nearest(vec2 a,vec2 b){return a.x<b.x?a:b;}
-    float waveAt(vec2 point,float speed){float sum=0.;for(int i=0;i<4;i++){if(uWaves[i].w<=0.)continue;float age=uWaves[i].z,d=length(point-uWaves[i].xy);sum+=exp(-pow((d-age*speed)/.055,2.))*exp(-age*1.7)*(1.-exp(-age*10.))*uWaves[i].w;}return min(.8,sum);}
+    float waveAt(vec2 point,float speed){float sum=0.;for(int i=0;i<uWaveCount;i++){if(uWaves[i].w<=0.)continue;float age=uWaves[i].z,d=length(point-uWaves[i].xy);sum+=exp(-pow((d-age*speed)/.055,2.))*exp(-age*1.7)*(1.-exp(-age*10.))*uWaves[i].w;}return min(.8,sum);}
     vec3 camera(vec2 uv,vec3 eye,vec3 target,float focal){vec3 z=normalize(target-eye),x=normalize(cross(z,vec3(0,1,0))),y=cross(x,z);return normalize(x*uv.x+y*uv.y+z*focal);}
     `;
   // Compile only the active world. Parsing the other two large shaders on
@@ -70,7 +73,7 @@
         cloudUV+=uCrest*vec2(.61*d.x*d.y,.077*fall(delta*2.3)-.089);
         cloudUV+=vec2(.16*uStory.x-.52*uStory.z,.06*uStory.w);
         if(d.y>.015&&spread==0.){
-          for(int i=0;i<4;i++){
+          for(int i=0;i<uWaveCount;i++){
             if(uWaves[i].w<=0.)continue;
             vec2 offset=touchDelta(i)*vec2(3.4,8.7);
             float age=uWaves[i].z;
@@ -100,7 +103,7 @@
         // Gulls riding the updraft over the bright water. Different
         // wingspans, inclinations and phases avoid a mechanical row.
         if(d.y>.014&&d.y<.43&&d.x<.36&&spread==0.){
-          for(int j=0;j<5;j++){
+          for(int j=0;j<uGullCount;j++){
             float k=float(j),seed=seed2(vec2(31.7,k));
             float bank=.4*sin(.21*uTime+seed*7.);
             float scale=.016+.032*seed;
@@ -175,7 +178,7 @@
       // Include the moon in the distance field, including shadow rays.
       hit=nearest(hit,vec2(length(center-uSatellite)-.089,9.));
       if(sphere<.681)return nearest(hit,vec2(.75-sphere,5.));
-      for(int i=0;i<3;i++){
+      for(int i=0;i<uRingCount;i++){
         float id=float(i);
         vec3 q=localPoint(center,id);
         float radius=orbitRadius(id);
@@ -218,7 +221,7 @@
     }
     float shadow(vec3 p,vec3 l){
       float shade=1.,t=.026;
-      for(int i=0;i<9;i++){
+      for(int i=0;i<uShadowSteps;i++){
         float d=model(p+l*t).x;
         shade=min(shade,10.*d/t);
         if(d<.003)break;
@@ -341,15 +344,17 @@
       float closest=length(cross(ray,heart()-eye));
       vec3 color=vault(uv);
       if(closest>1.38)return color;
-      float t=eyeDistance-1.4;
+      float t=eyeDistance-1.4,materialId=-1.;
       for(int i=0;i<uMarchSteps;i++){
         vec3 p=eye+ray*t;
         vec2 hit=model(p);
-        if(hit.x<max(.0013,t*.00042))return surface(p,normalAt(p,hit.y),-ray,hit.y);
+        if(hit.x<max(.0013,t*.00042)){materialId=hit.y;break;}
         t+=max(.0024,hit.x*.877);
         if(t>eyeDistance+1.41)break;
       }
-      return color;
+      if(materialId<0.)return color;
+      vec3 point=eye+ray*t;
+      return surface(point,normalAt(point,materialId),-ray,materialId);
     }
   `;
   const ocean=`
@@ -380,7 +385,7 @@
       float ripple=0.,frequency=3.2,amplitude=.0123;
       float footprint=distanceToEye*distanceToEye/uResolution.y;
       vec2 direction=normalize(vec2(.78,.63));
-      for(int band=0;band<4;band++){
+      for(int band=0;band<uRippleBands;band++){
         float bandWeight=1.-smoothstep(.39,2.3,frequency*footprint);
         if(bandWeight<=0.)break;
         float phase=dot(p,direction)*frequency+uMotion.z*(.64+float(band)*.19);
@@ -437,7 +442,7 @@
       c+=vec3(.68,.69,.65)*seaFoam*(.21+.25*pebble);
       // Scattered basalt breaks the swash. Each rock has a flat wet foot,
       // an illuminated crest and a rough reflection beneath it.
-      for(int i=0;i<6;i++){
+      for(int i=0;i<uReefCount;i++){
         float k=float(i);
         float seed=seed2(vec2(k,39.8));
         // Two uneven reefs flanking the open reflection path.
@@ -467,22 +472,18 @@
       }
       return c;
     }
-    vec3 sea(vec2 uv){
-      uv.x+=uFrame.z+.059;
-      uv.y-=.054;
-      vec3 eye=vec3(0,1.48,4.4),ray=camera(uv,eye,vec3(0,.25,-6.),1.5);
-      if(ray.y>=-.004)return coastalSky(ray,0.);
+    vec3 seaNormal(vec2 uv,vec3 eye,vec3 ray,out vec3 p,out float t,out float tap,out vec2 micro){
       float bound=(.32+.124*uCrest)*clamp(uControls.x,.2,2.);
       float stretch=eye.y/-ray.y;
       // Fade out unresolved displacement before the distant-plane cutoff.
       float depth=uControls.x*(1.-smoothstep(22.,32.,stretch))/(1.+.0021*sq(stretch));
-      float t=stretch;vec3 p=eye+ray*t;
+      t=stretch;p=eye+ray*t;
       if(stretch<32.){
         // Secant correction on a bounded height field keeps the near
         // reflection continuous, even across sub-pixel changes in camera tilt.
         float a=(eye.y-bound)/(-ray.y),b=(eye.y+bound)/(-ray.y);
         float above=bound,below=bound;
-        for(int i=0;i<8;i++){
+        for(int i=0;i<uSeaSteps;i++){
           t=mix(a,b,clamp(above/max(.00001,above+below),.06,.94));
           p=eye+ray*t;
           float gap=p.y-water(p.xz)*depth;
@@ -492,32 +493,66 @@
       }
       vec2 e=vec2(.011+.27*t*t/uResolution.y,0);
       vec3 n=vec3(0,1,0);
-      if(stretch<32.)n=normalize(vec3((water(p.xz-e)-water(p.xz+e))*depth,2.*e.x,(water(p.xz-e.yx)-water(p.xz+e.yx))*depth));
+      if(stretch<32.){
+        // Keep a single copy of the wave field for all four normal samples.
+        vec2 slope=vec2(0.);
+        for(int i=0;i<uNormalSamples;i++){
+          vec2 axis=i<2?vec2(1.,0.):vec2(0.,1.);
+          vec2 direction=(i%2==0)?axis:-axis;
+          slope+=direction*water(p.xz-direction*e.x);
+        }
+        n=normalize(vec3(slope.x*depth,2.*e.x,slope.y*depth));
+      }
       vec2 wake=vec2(0.);
-      for(int i=0;i<4;i++){
+      for(int i=0;i<uWaveCount;i++){
         if(uWaves[i].w<=0.)continue;
         vec2 touch=touchDelta(i)*vec2(1.,1.9);
         float age=uWaves[i].z,radius=length(touch),front=(radius-.39*age)/(.031+.036*age);
         wake+=touch/max(.001,radius)*sin(5.*front)*fall(front)*uWaves[i].w*(1.-exp(-age*18.))*exp(-1.41*age);
       }
-      float tap=length(wake);
+      tap=length(wake);
       vec2 fineNoise=p.xz*vec2(26.,52.)+vec2(uTime*.53,uTime*.64);
-      vec2 micro=vec2(value2(fineNoise),value2(fineNoise+19.))-.5;
+      micro=vec2(value2(fineNoise),value2(fineNoise+19.))-.5;
       vec2 fleck=micro*.047*(1.-smoothstep(.014,.127,t*t/uResolution.y))+.124*wake;
       vec2 ripples=vec2(value2(uv*vec2(17.,168.)+uMotion.z*.43),value2(uv*vec2(11.,129.)-uMotion.z*.57))-.5;
       ripples+=.44*(vec2(value2(uv*vec2(41.,247.)-uMotion.x*.51),value2(uv*vec2(22.,201.)+uMotion.x*.61))-.5);
       fleck+=ripples*.056*smoothstep(6.,18.,t)*(1.-smoothstep(44.,178.,t));
-      n=normalize(n+vec3(fleck.x,0.,fleck.y));
-      vec3 reflected=reflect(ray,n),sun=seaSun();
+      return normalize(n+vec3(fleck.x,0.,fleck.y));
+    }
+    vec3 sea(vec2 uv){
+      uv.x+=uFrame.z+.059;
+      uv.y-=.054;
+      vec3 eye=vec3(0,1.48,4.4),ray=camera(uv,eye,vec3(0,.25,-6.),1.5);
+      bool aboveWater=ray.y>=-.004;
+      vec3 p,n,reflected=ray;
+      float t=0.,tap;
+      vec2 micro;
+      if(!aboveWater){
+        n=seaNormal(uv,eye,ray,p,t,tap,micro);
+        reflected=reflect(ray,n);
+      }
+      // Direct and reflected views share one compiled sky, including
+      // the silhouettes at the horizon. Only water needs a second ray.
+      float distanceBlur=smoothstep(5.,26.,t);
+      float horizonWeight=.22*smoothstep(15.,55.,t)+.78*smoothstep(37.,245.,t);
+      vec3 horizon=vec3(0.),reflection=vec3(0.);
+      // Near water only needs the reflected ray. Far away the reflected
+      // sky converges to the horizon, so skip the unused sample there too.
+      for(int i=0;i<uSkySamples;i++){
+        if(i==0&&horizonWeight>=1.)continue;
+        if(i==1&&horizonWeight<=0.)break;
+        vec3 direction=i==0?reflected:vec3(ray.x,.002,ray.z);
+        float blur=i==0?.029+.054*distanceBlur:.032*(1.-smoothstep(49.,206.,t));
+        vec3 sky=coastalSky(direction,aboveWater?0.:blur);
+        if(aboveWater)return sky;
+        if(i==0)reflection=sky;else horizon=sky;
+      }
+      vec3 sun=seaSun();
       float grazing=sat(1.-dot(n,-ray));
       float fresnel=.02+.98*pow(grazing,5.);
       vec3 body=mix(vec3(.003,.018,.028),vec3(.010,.044,.051),smoothstep(-.08,.15,p.y));
-      // A reflected ray below the waterline sees the shaded wave face.
-      // Fade through that boundary to avoid hard copper-on-blue speckle.
-      float distanceBlur=smoothstep(5.,26.,t);
-      vec3 horizon=coastalSky(vec3(ray.x,.002,ray.z),.032*(1.-smoothstep(49.,206.,t)));
       vec3 lee=mix(vec3(.016,.021,.037),vec3(.131,.066,.054),fall((ray.x-sun.x)*2.7));
-      vec3 environment=mix(lee,coastalSky(reflected,.029+.054*distanceBlur),smoothstep(-.103,.105,reflected.y));
+      vec3 environment=mix(lee,reflection,smoothstep(-.103,.105,reflected.y));
       vec3 color=mix(body,environment,fresnel*.79+.08);
       float spec=pow(sat(dot(reflected,sun)),mix(653.,219.,smoothstep(12.,80.,t)));
       color+=uKeyColor*tap*(.047+.25*max(0.,micro.y));
@@ -537,7 +572,7 @@
         (.19+.68*uCrest+.21*uStory.w)*(.54+.79*surf);
       float line=fall((p.y-.098+micro.x*.016)*23.);
       color+=uKeyColor*.047*line*pow(sat(1.-n.y+.73),6.);
-      color=mix(color,horizon,.22*smoothstep(15.,55.,t)+.78*smoothstep(37.,245.,t));
+      color=mix(color,horizon,horizonWeight);
       return strandline(color,uv,p.xz,vec3(1.,.46,.209),p.y);
     }
   `;
@@ -805,11 +840,23 @@
       return resolve(entry);
     }catch(error){programs.delete(scene);releaseEntry({program,shaders});throw error;}
   }
+  // Driver compilers can expand nested constant loops into thousands of
+  // instructions. Pin the original sample counts once per linked program.
+  const sampleCounts={
+    uLensSteps:96,uMarchSteps:76,uRingCount:3,uShadowSteps:9,
+    uReefCount:6,uSeaSteps:8,uNormalSamples:4,
+    uReedCount:18,uRidgeCount:4,uBeadCount:10,uSkySamples:2,uRippleBands:4,uGullCount:5
+  };
   function resolve(entry){
     if(entry.uniforms)return entry;
     if(parallel&&!gl.getProgramParameter(entry.program,parallel.COMPLETION_STATUS_KHR))return null;
     if(!gl.getProgramParameter(entry.program,gl.LINK_STATUS))throw Error(entry.shaders.map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join(' ')||gl.getProgramInfoLog(entry.program)||'Cinematic shader link failed');
-    const uniforms={};for(const name of ['uResolution','uMotion','uControls','uTime','uIntensity','uImpulse','uQuality','uAccent','uExposure','uKeyColor','uBounceColor','uRig','uMusic','uGroove','uCrest','uGravity','uLensSteps','uMarchSteps','uStory','uOrbits[0]','uSatellite','uWaves[0]','uFrame'])uniforms[name]=gl.getUniformLocation(entry.program,name);
+    const uniforms={};for(const name of ['uResolution','uMotion','uControls','uTime','uIntensity','uImpulse','uQuality','uAccent','uExposure','uKeyColor','uBounceColor','uRig','uMusic','uGroove','uCrest','uGravity','uWaveCount','uStory','uOrbits[0]','uSatellite','uWaves[0]','uFrame'])uniforms[name]=gl.getUniformLocation(entry.program,name);
+    gl.useProgram(entry.program);
+    for(const [name,count] of Object.entries(sampleCounts)){
+      const location=gl.getUniformLocation(entry.program,name);
+      if(location!==null)gl.uniform1i(location,count);
+    }
     entry.uniforms=uniforms;for(const shader of entry.shaders){
       gl.detachShader?.(entry.program,shader);
       gl.deleteShader(shader);
@@ -898,8 +945,6 @@
       gl.viewport(0,0,w,h);gl.useProgram(entry.program);gl.bindVertexArray(vao);
       const u=entry.uniforms;gl.uniform2f(u.uResolution,w,h);gl.uniform3fv(u.uMotion,c.motion);gl.uniform4fv(u.uControls,p.controls||[1,1,1,.5]);
       if(u.uMusic)gl.uniform4fv(u.uMusic,c.score);
-      if(u.uLensSteps)gl.uniform1i(u.uLensSteps,96);
-      if(u.uMarchSteps)gl.uniform1i(u.uMarchSteps,76);
       if(u.uGravity){
         const g=scene==='singularity'?p.music?.well:p.music?.gravity,depth=p.reduced?0:clamp(p.musicGlow,0,1.5);
         gl.uniform4f(u.uGravity,g?.[0]||0,(g?.[1]||0)*depth,g?.[2]||0,(g?.[3]||0)*depth);
@@ -922,6 +967,7 @@
         // The same bounded finger gesture can heat a filament in the disc.
         impulse=Math.max(impulse,(1-Math.exp(-age*10))*Math.exp(-age*1.7)*strength);
       }
+      gl.uniform1i(u.uWaveCount,index/4);
       gl.uniform4fv(u['uWaves[0]'],waves);
       gl.uniform3fv(u.uAccent,p.accent||[.65,.75,.9]);gl.uniform1f(u.uExposure,clamp(p.exposure??.5,0,1));
       gl.uniform1f(u.uTime,c.time);gl.uniform1f(u.uIntensity,clamp(p.intensity,0,1));gl.uniform1f(u.uQuality,p.effectsQuality??q);

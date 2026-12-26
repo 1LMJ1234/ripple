@@ -42,9 +42,10 @@
     }
 
     function cover({ rect, image }, ctx) {
-      const x = rect.x + anchor.x + margin + 4;
-      const y = rect.y + anchor.y + margin + 4;
-      const w = rect.width - 8, h = rect.height - 8;
+      const gap = rect.gap ?? 8;
+      const x = rect.x + anchor.x + margin + gap/2;
+      const y = rect.y + anchor.y + margin + gap/2;
+      const w = rect.width - gap, h = rect.height - gap - (rect.footer || 0);
       if (w <= 0 || h <= 0 || x >= geometry.plateWidth / geometry.scale || y >= geometry.plateHeight / geometry.scale || x + w <= 0 || y + h <= 0) return;
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, Math.min(10, w / 2, h / 2));

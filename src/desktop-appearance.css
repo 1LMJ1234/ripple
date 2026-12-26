@@ -1,30 +1,29 @@
-:root[data-theme="light"] { --desktop-surface:rgba(252,250,245,.95); --desktop-text:#29312D; --desktop-secondary:#62685F; --desktop-edge:rgba(46,51,43,.23); --desktop-control-fill:linear-gradient(150deg,rgba(254,253,250,.98),rgba(240,237,230,.94)); }
-:root[data-theme="dark"] { --desktop-surface:rgba(32,37,33,.95); --desktop-text:#E9E7DE; --desktop-secondary:#ACB3A8; --desktop-edge:rgba(219,224,211,.23); --desktop-control-fill:linear-gradient(150deg,rgba(40,46,41,.97),rgba(23,27,24,.94)); }
-body { background:transparent; }
-.lyric-shell { background:var(--desktop-surface,rgba(32,37,33,.95)); color:var(--desktop-text,#E9E7DE); }
-#mainLine,#track { color:var(--desktop-text,#E9E7DE); text-shadow:none; }
-#transLine,#artist,#source { color:var(--desktop-secondary,#ACB3A8); }
-/* Transparent desktop lyrics are the default; the optional plate is one surface. */
-.lyric-shell { background:transparent; }
-.drag-surface { background:var(--desktop-surface); color:var(--desktop-text); backdrop-filter:none; }
-.drag-surface::before { display:none; animation:none; }
-.aura { display:none; }
-body[data-surface="clear"] .drag-surface { background:transparent; border-color:transparent; box-shadow:none; grid-template-columns:1fr; padding:12px 24px; }
-body[data-surface="panel"] .drag-surface {
-  background-image:linear-gradient(148deg,rgba(236,221,188,.15),transparent 56%,rgba(0,0,0,.07));
+/* One reading plate follows Ripple's surface. Clear mode has no backdrop at all. */
+body[data-companion=desktop]{--desktop-text:var(--console-ink);--desktop-secondary:var(--console-muted)}
+body[data-surface=panel] .drag-surface{
+  background:var(--comp-texture),var(--console-face);backdrop-filter:var(--comp-blur);
+  box-shadow:var(--comp-shadow);border-color:var(--console-edge);
 }
-:root[data-theme="light"] body[data-surface="panel"] .drag-surface {
-  background-image:linear-gradient(148deg,rgba(255,255,255,.84),transparent 56%,rgba(102,85,58,.08));
+.toolbar,.locked-controls:is(.hotspot-active,:focus-within){
+  border-color:var(--console-edge);
+  background:var(--comp-texture),var(--console-core);
+  box-shadow:0 4px 18px -5px #00121c38,inset 0 1px var(--finish-lip);
+  backdrop-filter:var(--comp-blur);
 }
-:root:is([data-form="stage"],[data-form="ribbon"]) body .drag-surface,body .lyric-shell:not(.locked) .drag-surface { padding-top:46px; }
-body[data-surface="clear"] .track-line,body[data-surface="clear"] .progress,body[data-surface="clear"] .resize-hint { display:none; }
-body[data-surface="clear"] #mainLine { color:#fff; -webkit-text-fill-color:#fff; background:none; -webkit-text-stroke:.7px rgba(0,0,0,.7); paint-order:stroke fill; text-shadow:0 2px 5px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.55); }
-body[data-surface="clear"] #transLine { color:#fff; text-shadow:0 1px 4px #000,0 0 6px #000; }
-body[data-surface="clear"] :is(#nextLine,#nextTransLine,#outgoingLine) { color:#fff; text-shadow:0 2px 5px #000; }
-body[data-surface="panel"] :is(#nextLine,#nextTransLine,#outgoingLine) { color:var(--desktop-text); }
+html[data-theme] body[data-companion=desktop] #desktopLockedControls [data-action=unlock]{
+  color:var(--console-accent);border:1px solid var(--console-edge);background:var(--console-core);
+  box-shadow:0 3px 12px #06192522;
+}
+body[data-surface=clear]{
+  --desktop-text:white;--desktop-secondary:#f0f5fa;
+  & .progress,& .resize-hint{display:none}
+  & .lyrics{filter:drop-shadow(0 1px 3px #000b)}
+  & #mainLine{-webkit-text-stroke:.7px #000a;paint-order:stroke fill;text-shadow:0 2px 5px #000b}
+  & :is(#transLine,#nextLine,#nextTransLine,#outgoingLine){text-shadow:0 1px 4px black}
+}
+#mainLine{color:var(--desktop-text)}
 #mainLine:lang(ja) { font-family:"Yu Mincho","Noto Serif JP","Meiryo",var(--lyric-font-family); }
 #mainLine:lang(ko) { font-family:"Malgun Gothic","Noto Sans KR",var(--lyric-font-family); }
-body[data-surface="panel"] #mainLine { background:none; -webkit-text-fill-color:var(--desktop-text); color:var(--desktop-text); }
 body[data-surface] #mainLine[data-entrance="words"] { text-shadow:none; -webkit-text-stroke:0; }
 body[data-surface="panel"] #mainLine[data-entrance="words"] { --desktop-word-ink:var(--desktop-text); }
 #mainLine[data-entrance="ripple"] .desktop-lyric-unit {

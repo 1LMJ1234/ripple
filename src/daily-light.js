@@ -199,6 +199,15 @@
     }
     return swatch;
   }
+  // Share only two resolved colours. The existing decoder/cache owns artwork.
+  function tint(track,theme,fromCover=true){
+    const {colors}=colorsFor(track,theme,fromCover);
+    const style=document.body.style;
+    for(const [token,start] of [['--album-key',0],['--album-foil',3]]){
+      const value='rgb('+rgb(colors,start)+')';
+      if(style.getPropertyValue(token)!==value)style.setProperty(token,value);
+    }
+  }
   function syncColor(track,theme,fromCover,now){
     const result=colorsFor(track,theme,fromCover),{src,image}=result;
     if(origin===src&&choice===fromCover&&lastImage===image&&lastTheme===theme)return;
@@ -253,6 +262,8 @@
     if(toggle.hidden===!!enabled)toggle.hidden=!enabled;
     if(toggle.dataset.flow!==option){
       toggle.dataset.flow=option;
+      const nav=document.querySelector('.nav-item[data-view="player"]');
+      if(nav)nav.dataset.flow=option;
       toggle.title='光潮 · '+modes[option]+'，点击切换到'+modes[next()];
       toggle.setAttribute('aria-label',toggle.title);
     }
@@ -353,7 +364,7 @@
     if(active&&(e.target===cover||e.target===copy||e.target===bar)&&e.propertyName==='transform'){resize=true;wake();}
   });
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hide();else{resize=true;wake();}});
-  window.DailyLight={frame,colorsFor,animating:()=>animated,inspect:()=>({active,animated,kind,error,option,quiet,day,source,frames,presses,
+  window.DailyLight={frame,colorsFor,tint,animating:()=>animated,inspect:()=>({active,animated,kind,error,option,quiet,day,source,frames,presses,
     releasePending:!!releaseTimer,time,traceFrames,tracePeak:traceCanvas?Math.max(...trace):0,anchor:[...anchor],base:scene.base,levels:[...levels],palette:[...palette],taps:[...taps],
     space:[...space],section:[...section],trail:trail.count,pixels:canvas.width*canvas.height})};
 })();

@@ -9,17 +9,13 @@ html[data-theme] body #miniPlayer {
   padding:10px 16px;
   border-radius:19px;
 }
-#miniPlayer[data-light]::after {
-  z-index:-1;
-  inset:0;
-  height:auto;
-  opacity:1;
-  pointer-events:none;
-  border-radius:inherit;
-  background:
-    linear-gradient(90deg,transparent 2%,rgb(var(--mini-key) / .44) 23%,rgb(var(--mini-foil) / .23) 64%,transparent 96%) bottom / 100% 1px no-repeat,
-    radial-gradient(ellipse 42% 130% at 6% 0,rgb(var(--mini-key) / .115),transparent 95%),
-    radial-gradient(ellipse 44% 130% at 82% 104%,rgb(var(--mini-foil) / .082),transparent 94%);
+/* The ribbon shares its outer surface with the primary controls. A
+   single colour wash can move with the bar without repainting a second
+   set of inset shadows and rims as it changes size. */
+#miniPlayer[data-light]:not([data-light="off"])::after {
+  content:"";position:absolute;inset:0;z-index:-1;
+  pointer-events:none;border-radius:inherit;
+  background:linear-gradient(122deg,rgb(var(--mini-key)/.118),transparent 38%,rgb(var(--mini-foil)/.084));
 }
 #miniPlayer #miniPlayerOpen { grid-column:1;grid-row:1/3;gap:11px; }
 #miniPlayer #miniPlayerTitle { color:var(--text-primary);font-size:14px;font-weight:640;line-height:1.4; }
@@ -80,7 +76,7 @@ html[data-theme] body.show-mini-player :is(#toast,.play-error) {bottom:116px;}
 #miniPlayer .mini-player-actions {grid-column:3;grid-row:1/3;justify-self:end;gap:7px;}
 #miniPlayer .mini-player-timeline {grid-column:2;grid-row:2;gap:10px;min-width:0;}
 #miniPlayer .mini-player-timeline > span {color:var(--text-secondary);white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;}
-#miniPlayer #miniCurrentTime {color:var(--text-primary);font-weight:600;}
+#miniPlayer #miniCurrentTime {color:var(--text-primary);font-weight:600;min-width:var(--clock-span,0px);text-align:right}
 body.stream-live #miniPlayer #miniCue {display:none;}
 body.stream-live #miniPlayer .mini-player-timeline {grid-row:1/3;}
 #miniPlayer .mini-volume {

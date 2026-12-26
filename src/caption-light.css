@@ -1,0 +1,84 @@
+/* Preserve the live lyric, word timing, original type and camera projection.
+   Limit relief to SceneVerse captions. Handwritten scenes have their own ink. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  html[data-theme] body[data-listen=immersive][data-view=player][data-caption-ink=auto]:not(
+    .comfort-motion,.reduced-motion,.scene-observing,.narrative-active,.studio-scene-off,.listening-collage
+  ) #focusLyric.has-text:not(.is-status) #focusLyricMain[data-verse][data-relief] {
+    --bounce:color-mix(in srgb,var(--relief-tint) 82%,var(--album-foil,var(--verse-hue)));
+    --edge:color-mix(in srgb,var(--verse-hue) 65%,white);
+    --sheen:color-mix(in srgb,var(--bounce) calc(48% + 17% * var(--relief-open)),white);
+    --key-angle:calc(var(--relief-direction,162deg) + 16deg * var(--relief-pan));
+    --cast:calc(.075em + .095em * var(--relief-open));
+
+    /* Real word sweeps retain their own background and direction. */
+    &[data-reveal=words] .lyric-unit {
+      --band:calc(48% - 13% * var(--relief-open) + .13 * var(--verse-ink,0%));
+      --rim:color-mix(in srgb,var(--relief-key,var(--verse-hue)) 58%,var(--verse-hue));
+      --sung-key:color-mix(in srgb,var(--rim) 80%,white);
+      --unlit:color-mix(in srgb,currentColor 91%,var(--relief-tint));
+      /* The top coating ends exactly at the provider's sweep boundary.
+         A moving facet can never reveal an unsung syllable. */
+      background-image:
+        linear-gradient(var(--sweep-direction),transparent var(--sung,0%),var(--unlit) var(--sung,0%)),
+        var(--facet);
+      background-clip:text;
+      -webkit-text-fill-color:transparent;
+      -webkit-text-stroke:.008em color-mix(in srgb,var(--edge) 65%,transparent);
+      paint-order:stroke fill;
+    }
+    &[data-reveal=words][data-relief=print] .lyric-unit {
+      --facet:linear-gradient(var(--key-angle),var(--edge) 0%,var(--sung-key) 56%,var(--rim) 92%);
+    }
+    &[data-reveal=words][data-relief=glass] .lyric-unit {
+      --facet:linear-gradient(var(--key-angle),white 0%,var(--sung-key) 23%,
+        var(--rim) var(--band),var(--sheen) calc(var(--band) + 13%),var(--sung-key) 92%);
+    }
+    &[data-reveal=words][data-relief=metal] .lyric-unit {
+      --facet:linear-gradient(var(--key-angle),var(--sung-key) 12%,white calc(var(--band) - 9%),
+        var(--rim) var(--band),var(--sung-key) 68%,var(--edge) 96%);
+    }
+    &:is([data-reveal=normal],[data-reveal=fade],[data-reveal=characters],[data-reveal=rise],[data-reveal=mist])
+      >.lyric-unit:not([data-ink-glyph]) {
+      --band:calc(43% + .14 * var(--verse-ink,0%) - 10% * var(--relief-open));
+      -webkit-text-fill-color:transparent;
+      background-color:currentColor;
+      background-image:var(--facet);
+      background-clip:text;
+      -webkit-text-stroke:.012em color-mix(in srgb,var(--edge) 65%,transparent);
+      paint-order:stroke fill;
+    }
+    &[data-relief=print] {
+      --bounce:color-mix(in srgb,var(--album-key,var(--verse-hue)) 35%,var(--verse-hue));
+      --facet:linear-gradient(var(--key-angle),var(--edge) 12%,currentColor 51%,var(--sheen) 93%);
+    }
+    &[data-relief=metal] > .lyric-unit {
+      --facet:linear-gradient(var(--key-angle),var(--edge) 14%,white calc(var(--band) - 8%),
+        color-mix(in srgb,var(--bounce) 66%,#8492a0) calc(var(--band) + 3%),currentColor 70%,var(--edge) 91%);
+    }
+    &[data-relief=glass] > .lyric-unit {
+      --facet:linear-gradient(var(--key-angle),white 14%,var(--edge) 34%,currentColor var(--band),
+        color-mix(in srgb,var(--verse-hue) 78%,#7c8aa4) calc(var(--band) + 15%),var(--sheen) 82%,white 96%);
+    }
+  }
+  html[data-theme] body[data-listen=immersive][data-view=player][data-caption-ink=auto]:not(
+    [data-caption-readability=none],.comfort-motion,.reduced-motion,.scene-observing,.narrative-active,.studio-scene-off,.listening-collage
+  ) #focusLyric.has-text:not(.is-status) #focusLyricMain[data-verse][data-relief] {
+    /* Cast only from the glyphs, leaving the area between lines transparent. */
+    --relief-shadow:drop-shadow(calc(.18em * var(--relief-side,0) - .03em * var(--relief-pan)) var(--cast) .095em #080b17a6);
+    filter:var(--relief-shadow);
+    &[data-relief=metal] {
+      filter:drop-shadow(0 .038em 0 color-mix(in srgb,var(--bounce) 45%,#151418)) var(--relief-shadow);
+    }
+    &[data-relief=glass] {
+      filter:drop-shadow(calc(.022em + .018em * var(--relief-pan)) .025em .012em
+        color-mix(in srgb,var(--bounce) 46%,transparent)) var(--relief-shadow);
+    }
+  }
+}
+
+@media (forced-colors:active) {
+  #focusLyricMain[data-reveal=words] .lyric-unit {
+    background:none;
+    -webkit-text-fill-color:CanvasText;
+  }
+}

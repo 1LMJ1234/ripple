@@ -24,7 +24,7 @@ async function run() {
   };
   const requests = [];
   let streamFault = '';
-  let pendingSearch = false;
+  let pendingSearch = false, delayPing = false;
   const fetchImpl = async (url, options) => {
     const params = url.searchParams;
     requests.push({ url, range: options.headers.Range });
@@ -36,7 +36,11 @@ async function run() {
     if (params.get('t') !== expected) return reply({ status: 'failed', error: { code: 40 } });
     const method = url.pathname.split('/').at(-1);
     switch (method) {
-      case 'ping.view': return reply();
+      case 'ping.view':
+        if (delayPing) return new Promise((_, reject) => {
+          options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+        });
+        return reply();
       case 'search3.view':
         if (pendingSearch) return await new Promise((_, reject) => {
           options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
@@ -75,6 +79,13 @@ async function run() {
     const authFailure = await provider.connect({ ...credentials, password: 'wrong' });
     assert.equal(authFailure.code, 'LOGIN_REQUIRED');
     assert.equal(authFailure.connected, true);
+    delayPing = true;
+    const replacement = provider.connect({ ...credentials, username: 'replacement' });
+    assert.equal(provider.cancelPending().username, USER);
+    assert.ok((await replacement).error);
+    assert.equal(provider.status().username, USER, 'cancel keeps the active connection');
+    assert.equal(create().status().username, USER, 'cancel keeps the saved account');
+    delayPing = false;
 
     const results = await service.search({ query: 'test 曲目', source: 'navidrome' });
     const [track] = results.navidrome;

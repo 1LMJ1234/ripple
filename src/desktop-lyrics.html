@@ -6,6 +6,8 @@
     <meta name="color-scheme" content="dark" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>Ripple 桌面歌词</title>
+    <link rel="stylesheet" href="finish-palette.css" />
+    <link rel="stylesheet" href="companion-material.css" />
     <link rel="stylesheet" href="desktop-lyrics.css" />
     <link rel="stylesheet" href="lyric-fonts.css" />
     <link rel="stylesheet" href="desktop-appearance.css" />
@@ -13,7 +15,6 @@
 </head>
   <body data-companion="desktop" data-surface="clear">
     <main id="lyricShell" class="lyric-shell locked" aria-live="polite">
-      <div class="aura" aria-hidden="true"></div>
       <div class="drag-surface">
         <div class="track-line">
           <span id="source">RIPPLE</span>
@@ -30,16 +31,22 @@
         <div class="progress"><i id="progress"></i></div>
       </div>
       <nav class="toolbar" aria-label="桌面歌词控制">
+        <div class="desktop-keys" role="group" aria-label="播放控制">
         <button data-action="previous" title="上一首">┃◀</button>
         <button data-action="play" id="desktopPlay" title="播放或暂停">▶</button>
         <button data-action="next" title="下一首">▶┃</button>
+        </div>
+        <div class="desktop-keys" role="group" aria-label="字幕与版式">
         <button data-action="fontDown" title="减小歌词">A−</button>
         <button data-action="fontUp" title="放大歌词">A+</button>
         <button data-action="resize" title="切换窗口大小">▣</button>
         <button data-action="surface" title="切换融入桌面 / 玻璃底板" aria-label="切换歌词底板">◧</button>
         <button data-action="form" title="切换歌词版式" aria-label="切换歌词版式">舞台</button>
+        </div>
+        <div class="desktop-keys" role="group" aria-label="窗口控制">
         <button data-action="lock" title="锁定并开启鼠标穿透">⌁</button>
         <button data-action="close" title="关闭桌面歌词">×</button>
+        </div>
       </nav>
       <nav id="desktopLockedControls" class="locked-controls" aria-label="穿透模式播放控制">
         <div class="locked-media" hidden>
@@ -55,6 +62,8 @@
     <script src="window-motion.js"></script>
     <script src="listening-engine.js"></script>
     <script src="lyric-presentation.js"></script>
+    <script src="companion-finish.js"></script>
+    <script src="companion-motion.js"></script>
     <script src="desktop-lyrics.js"></script>
   </body>
 </html>

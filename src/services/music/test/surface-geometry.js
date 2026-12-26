@@ -5,4 +5,9 @@ for(const width of [320,560,1024,2560])for(const height of [480,620,1440])for(co
   assert(r.left>=edge&&r.top>=edge);assert(r.left+r.width<=width-edge+.001);assert(r.top+r.maxHeight<=height-edge+.001);assert(r.maxHeight>0);
 }
 assert.equal(G.fit({right:500,top:450,bottom:480},{width:200,height:200},{width:600,height:500}).placement,'above');
+const middle=G.fit({left:500,right:540,top:266,bottom:310},{width:280,height:362},{width:832,height:498},{side:true,align:'center',ceiling:58});
+assert.equal(middle.top,107);
+const short=G.fit({left:500,right:540,top:415,bottom:459},{width:280,height:362},{width:832,height:412},{side:true,align:'center',ceiling:58});
+assert.equal(short.top,58);
+assert.equal(short.top+short.maxHeight,400);
 console.log('[PASS] Shared floating surfaces fit corners, short windows and narrow viewports without losing their anchor');

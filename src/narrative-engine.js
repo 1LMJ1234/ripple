@@ -5,7 +5,8 @@
  const defaults={weather:.65,musicLight:.65,day:'dawn',location:'city',fog:.95,headlight:.7,fogWriting:'write',fogComposition:'varied',fogFont:'finger',fogSize:100,fogSpot:4.3,fogMemory:3.4,subtitleMotion:'rise',fogGlass:'rain',platformLight:'blue',platformView:'board',platformReveal:'timed',platformFont:'shared',platformLayout:'scene',platformSize:100,autoCamera:true,sensitivity:.7,brightness:1,pace:1,translation:true,cityTilt:18,cityYaw:-102,cityPosition:"north",cityInk:"ivory",cityPalette:"umber",cityReveal:"word",cityMotion:"drift",cityCameraStyle:"flight",cityLayout:"horizontal",cityFont:"shared",citySize:100,platformFocus:.55,platformBloom:1,subtitleLayout:'auto',subtitleSize:100,subtitleBackdrop:'glass',subtitlePreview:false,subtitleSimultaneous:false,platformTranslation:'auto'};
  const musicLightScenes=['rain_platform','fogged_car','city_lights','neon_alley'];
  const nativeFonts={fogFont:['finger','serif','sans','brush','mono','runningInk','wenkai'],cityFont:['sans','serif','brush','mono'],platformFont:[]};
- let stored={};try{stored=JSON.parse(localStorage.getItem('ripple-narrative-v1')||'{}');}catch{}
+ const projection=!!window.StageView;
+ let stored={};if(!projection)try{stored=JSON.parse(localStorage.getItem('ripple-narrative-v1')||'{}');}catch{}
  const settings=Object.fromEntries(ids.map(id=>{const p={...defaults,...stored[id]};delete p.presentation;delete p.presentationSize;for(const k of ['weather','fog','headlight','sensitivity','brightness','pace'])p[k]=clamp(Number(p[k]),0,2);for(const k of ['citySize','fogSize','platformSize'])p[k]=clamp(Number(p[k])||100,60,155);p.fogSpot=clamp(Number(p.fogSpot)||4.3,2.5,8);p.fogMemory=clamp(Number(p.fogMemory),0,6);p.platformFocus=clamp(Number(p.platformFocus),0,1);p.platformBloom=clamp(Number(p.platformBloom),0,1.8);p.subtitleSize=clamp(Number(p.subtitleSize)||100,75,150);p.cityTilt=clamp(Number(p.cityTilt)||defaults.cityTilt,15,88);p.cityYaw=clamp(Number(p.cityYaw)||0,-180,180);for(const [key,allowed]of Object.entries({day:['dawn','sunset','night'],location:['city','street','coast','village','aquarium','ambient','custom'],fogWriting:['write','appear','breathe'],fogComposition:['varied','uniform','vertical','mixed'],subtitleMotion:['rise','veil','phrase','words','still'],fogGlass:['rain','dew','snow'],platformLight:['blue','late'],platformView:['board','track','arc'],platformReveal:['timed','entry'],platformLayout:['scene','center','stagger','sign'],platformTranslation:['auto','on','off'],subtitleBackdrop:['glass','clear'],cityPosition:['roam','north','center','south'],cityInk:['ivory','pearl','moon','amber'],cityPalette:['violet','teal','umber'],cityReveal:['stroke','word','line'],cityCameraStyle:['flight','orbit','manual'],cityLayout:['horizontal','vertical','stagger'],cityMotion:['drift','fade','steady']}))if(!allowed.includes(p[key]))p[key]=defaults[key];if(id==='city_lights'){if(!stored[id]?._initialized)p.day='night';
   // Adopt the requested night look once for existing night profiles.
   // Daylight, camera, brightness and all future colour choices stay local.
@@ -38,8 +39,8 @@
  }
  const poses=Object.fromEntries(ids.map(id=>[id,{yaw:settings[id].cityYaw,tilt:settings[id].cityTilt,zoom:1,x:0,y:0}]));let active='',last=null,clock=0,G=null,loading=false,generation=0,error='',host=null,controls=null,lyricControls=null,drag=null,lastManual=-1e9,strokes=[];
  const stats={frames:0,renderer:'loading',textureUpdates:0},make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
- let saveTimer=0,controlsState='',writingPreview=null;
- function persist(){localStorage.setItem('ripple-narrative-v1',JSON.stringify(settings));}
+ let saveTimer=0,controlsState='',writingPreview=null,backgroundOnly=false,lookX=0,lookY=0;
+ function persist(){if(!projection)localStorage.setItem('ripple-narrative-v1',JSON.stringify(settings));}
  function saveSceneSettings(){
   clearTimeout(saveTimer);saveTimer=0;persist();
  }
@@ -118,6 +119,28 @@
   }
   old.renderer.dispose();old.renderer.forceContextLoss();
  }
+ const stills=new Map();
+ let opening=null,moduleReady;
+ function prime(id){
+  if(!ids.includes(id)||document.hidden)return null;
+  // Resolve the existing shared Three module on intent. No extra camera,
+  // GPU context, lyric surface or private photo is created by browsing.
+  moduleReady??=import('./vendor/three.module.js').catch(()=>{moduleReady=null;});
+  if(!stills.has(id)){
+   const photo=new Image();
+   photo.decoding='async';
+   photo.onload=()=>{if(id===active&&backgroundOnly)requestVisualPreview();};
+   photo.src=window.SceneRegistry.byId.get(id).preview;
+   stills.set(id,photo);
+  }
+  return stills.get(id);
+ }
+ function poster(c,photo,w,h,alpha){
+  const z=Math.max(w/photo.naturalWidth,h/photo.naturalHeight);
+  const width=photo.naturalWidth*z,height=photo.naturalHeight*z;
+  c.save();c.globalCompositeOperation='source-over';c.globalAlpha=alpha;
+  c.drawImage(photo,(w-width)/2,(h-height)/2,width,height);c.restore();
+ }
  async function prepare(){if(G||loading||error)return;loading=true;const ticket=generation;
  // Start the pen atlas concurrently with the first Three import. A paused
  // player still needs an invalidation when either asynchronous source lands.
@@ -158,9 +181,19 @@
   const aspect=Math.round(G.camera.aspect*1000)/1000;
   const {canvas,texture}=G.lightMask;
   const c=canvas.getContext('2d',{willReadFrequently:true});
+  // Ambient windows retain building light and rhythm. The immersive
+  // caption is separate, so retire the stage projection only on entry.
+  if(s.ambient){
+    if(G.key==='ambient')return;
+    G.key='ambient';G.cityLightChanged=-Infinity;G.cityLyricText='';
+    c.fillStyle='#000';c.fillRect(0,0,canvas.width,canvas.height);
+    texture.needsUpdate=true;
+    NarrativeMetropolis.setMask(G,canvas);
+    return;
+  }
   const text=s.line?.text||s.trackTitle||'';
   const width=canvas.width,height=Math.round(width/aspect);
-  const layoutKey=JSON.stringify([s.key,aspect,text,p.cityPosition,p.cityLayout,p.cityFont,p.cityFontFamily,p.fontVersion,p.citySize,p.cityReveal,p.cityReveal==='stroke'?NarrativeHandwriting.revision():0]);
+  const layoutKey=JSON.stringify([s.key,aspect,p.inkArea.frame,text,p.cityPosition,p.cityLayout,p.cityFont,p.cityFontFamily,p.fontVersion,p.citySize,p.cityReveal,p.cityReveal==='stroke'?NarrativeHandwriting.revision():0]);
   if(G.cityLayout?.key!==layoutKey)G.cityLayout={key:layoutKey,fit:NarrativeCityDirection.layout(c,text,width,height,p)};
   const {fit}=G.cityLayout;
   const start=s.line?.t||0;
@@ -176,7 +209,8 @@
   G.cityCue=s.index;
   G.cityTrack=s.track;
   G.cityRevision=s.revision;
-  if(!continuous||s.paused)G.cityLightChanged=-Infinity;
+  // A pause holds media time. Keep the in-flight blend until the cue changes.
+  if(!continuous)G.cityLightChanged=-Infinity;
   if(G.key===key)return;
   NarrativeMetropolis.keepPreviousMask(G);
   G.key=key;
@@ -203,6 +237,11 @@
  if(G&&!G.built)build(id);
  if(!G||G.nightwalk?.preparing||G.fogPreparing||G.geographyStatus==='loading'){
   if(!G)prepare();
+  const photo=backgroundOnly&&!error&&prime(id);
+  if(photo?.naturalWidth){
+    opening={photo,start:null};poster(c,photo,w,h,1);
+    stats.renderer='poster';return;
+  }
   const grad=c.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#1c2b35');grad.addColorStop(1,'#0e1821');
   c.fillStyle=grad;c.fillRect(0,0,w,h);c.fillStyle='#b9c8cc';c.textAlign='center';c.font='14px sans-serif';
   c.fillText(error||'正在准备空间与光线…',w*.5,h*.5);stats.renderer=error?'error':'loading';return;
@@ -230,7 +269,7 @@
   if(s.reduced)mix=0;
   else if(!s.paused||!automatic)mix+=(Number(automatic)-mix)*(1-Math.exp(-dt*1.65));
   G.cityAuto=mix<.002?0:mix;
-  target=NarrativeCityDirection.tour(p,base,t,G.cityAuto,s.lift);
+  target=NarrativeCityDirection.tour(p,base,t,G.cityAuto*p.cameraGain,s.lift);
  }
  const ease=s.reduced?1:1-Math.exp(-dt*7);
  for(const k of Object.keys(target)){
@@ -245,7 +284,8 @@
  stats.pixelWidth=rw;stats.pixelHeight=rh;
  G.effectsQuality=sceneEffectsLevel();
  G.renderer.toneMappingExposure=p.exposure*(id==='city_lights'?1.40:1);
- if(id==='fogged_car'){G.fogUniforms.aspect.value=w/h;NarrativeFogGlass.update(G,p,t,s,strokes,dt,measureFogArea(w,h));}
+  p.inkArea=measureInkArea(w,h);
+  if(id==='fogged_car'){G.fogUniforms.aspect.value=w/h;NarrativeFogGlass.update(G,p,t,s,strokes,dt,p.inkArea);}
  else if(id==='city_lights'){
   NarrativeMetropolis.update(G,p,dt,s);
   NarrativeCityDirection.camera(G,pose);
@@ -257,7 +297,7 @@
   }
   lightMask(s,p);
   const age=Math.max(0,s.time-(s.line?.t||0));
-  const fading=Number.isFinite(G.cityLightChanged)&&!s.reduced&&!s.seeking&&!s.paused&&s.duration>=.10;
+  const fading=Number.isFinite(G.cityLightChanged)&&s.duration>=.10;
   const fade=fading?clamp((s.time-G.cityLightChanged)/Math.max(.025,Math.min(.36,s.duration*.42*p.pace))):1;
   G.cityMediaTime=s.time;
   G.cityLightUniforms.reveal.value=smooth(fade);
@@ -265,7 +305,7 @@
   G.lampField.lampWords.value=Number(p.cityReveal!=="line"&&!!s.line&&!s.reduced&&s.duration>=.10);
   G.lampField.lampProgress.value=clamp(age/s.duration)*238/255;G.lampField.strokeMode.value=Number(p.cityReveal==="stroke");
   G.lampField.lampDrift.value=NarrativeCityDirection.motion(p,s,fade);
-  const quiet=s.reduced||!s.line||s.duration<.4||p.cityMotion==='steady';
+  const quiet=s.reduced||s.betweenLyrics||!s.line||s.duration<.4||p.cityMotion==='steady';
   G.lampField.phrase.value.set(s.duration,s.lift,quiet?0:1,rh/800);
   if(G.cityGuides)G.cityGuides.visible=!quiet&&p.cityReveal!=='line';
  }else NarrativeNightwalk.update(G,p,t,s,dt);
@@ -310,6 +350,7 @@
    subtitles.className='narrative-subtitles';
    subtitles.setAttribute('aria-label','舞台字幕');
    document.body.append(subtitles);
+   inkObserver?.observe(subtitles);
   }
   const pacing=ListeningEngine.cuePacing(s.line,s.next);
   const motion=s.reduced||pacing.instant?'still':p.subtitleMotion;
@@ -317,11 +358,11 @@
   const key=JSON.stringify([id,layout,s.key,motion,rows.map(role=>[role,text[role]])]);
   const ink=ListeningEngine.isInk(motion)&&rows.includes('current')?ListeningEngine.reveal(s.line,s.time,s.next,motion):null;
   const delta=s.time-subtitleCue?.time;
-  const continuous=subtitleCue&&!s.paused&&!s.seeking&&!s.reduced&&s.revision===subtitleCue.revision&&s.track===subtitleCue.track&&delta>=0&&delta<.26;
+  const continuous=subtitleCue&&!s.seeking&&!s.reduced&&s.revision===subtitleCue.revision&&s.track===subtitleCue.track&&delta>=0&&delta<.26;
   if(!continuous)clearSubtitleHandoff();
   if(key!==subtitleCue?.key||subtitleCue.line!==s.line){
    clearSubtitleHandoff();
-   if(motion==='rise'&&continuous&&s.line&&s.previous&&subtitleCue.motion==='rise'&&id===subtitleCue.id&&layout===subtitleCue.layout&&s.index===subtitleCue.index+1){
+   if(motion==='rise'&&continuous&&!s.paused&&s.line&&s.previous&&subtitleCue.motion==='rise'&&id===subtitleCue.id&&layout===subtitleCue.layout&&s.index===subtitleCue.index+1){
     const start=s.line.t;
     const timing=LyricPresentation.handoffTiming(start,start+s.duration,s.previous.t);
     if(s.time-start<timing.enter){
@@ -402,20 +443,37 @@
    group.scrollIntoView({block:'nearest'});
   });
  }
- let fogArea,sidebar,transport;
- function measureFogArea(w,h){
-  const clean=document.body.classList.contains('focus-hide');
-  const lite=document.body.classList.contains('lite');
-  const key=[w,h,clean,lite,state.activeView].join('|');
-  if(fogArea?.key===key)return fogArea;
-  const windowBox=document.getElementById('visualizer').getBoundingClientRect();
-  const side=clean||lite?0:Math.max(0,sidebar.getBoundingClientRect().right-windowBox.left);
-  const actions=host.getBoundingClientRect();
-  const dock=transport.getBoundingClientRect();
-  const bottom=clean||!dock.height?h-70:dock.top-windowBox.top-64;
-  const top=clean?Math.max(68,h*.105):actions.height?actions.bottom-windowBox.top+14:Math.max(68,h*.15);
-  fogArea={key,left:clamp((side+16)/w),right:clamp(1-20/w),top:clamp(top/h,0,.53),bottom:clamp(bottom/h,.56,1),width:w,height:h};
-  return fogArea;
+ // Keep the composited canvas at viewport size. Place the writing, board and
+ // captions in the remaining room using layout boxes, not animated transforms.
+ let inkArea,inkObserver;
+ function measureInkArea(w,h){
+  if(projection)return {key:'screen',left:.05,right:.95,top:.11,bottom:.89,width:w,height:h};
+  const body=document.body,{tuneDock,tuneFloat,stageMixer,playerShell}=body.dataset;
+  const clean=body.classList.contains('focus-hide');
+  const key=[w,h,clean,tuneDock,tuneFloat,stageMixer,playerShell,body.classList.contains('duet-navigation'),state.activeView,active].join('|');
+  if(inkArea?.key===key)return inkArea;
+  const bounds=document.getElementById('stageInkBounds');
+  const stage=playerShell==='stage'&&bounds?.offsetWidth>0;
+  const toolbar=host&&!host.hidden&&!clean;
+  let left=stage?bounds.offsetLeft:16,right=stage?left+bounds.offsetWidth:w-16;
+  if(!stage){
+   const side=tuneDock||tuneFloat;
+   const panel=document.getElementById('playerTuning');
+   if(side&&panel?.offsetWidth){
+    if(side==='left')left=Math.max(left,panel.offsetLeft+panel.offsetWidth+16);
+    if(side==='right')right=Math.min(right,panel.offsetLeft-16);
+   }
+  }
+  const dock=document.querySelector('#playerView .transport');
+  let top=stage?bounds.offsetTop:clean?h*.07:72;
+  if(toolbar)top=Math.max(top,host.offsetTop+host.offsetHeight+12);
+  let bottom=stage?bounds.offsetTop+bounds.offsetHeight:clean?h*.93:h-(dock?.offsetHeight||86)-36;
+  if(subtitles&&!subtitles.hidden&&subtitles.offsetHeight)bottom=Math.min(bottom,subtitles.offsetTop-14);
+  const frame=[left,right,top,bottom].map(Math.round).join('/');
+  inkArea={key,left:clamp(left/w,0,.72),right:clamp(right/w,.28,1),
+   top:clamp(top/h,0,.53),bottom:clamp(bottom/h,.57,1),width:w,height:h};
+  inkArea.frame=frame;
+  return inkArea;
  }
  function mountControls(){
   controls=document.createElement('section');
@@ -444,10 +502,9 @@
   ];
   host.innerHTML=actions.map(([key,label,path])=>`<button type="button" data-narrative-${key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span></button>`).join('');
   document.body.append(host);
-  sidebar=document.querySelector('.sidebar');
-  transport=document.querySelector('#playerView .transport');
-  const invalidateFogArea=new ResizeObserver(()=>{fogArea=null;});
-  for(const node of [sidebar,transport,host])invalidateFogArea.observe(node);
+  inkObserver=new ResizeObserver(()=>{inkArea=null;});
+  for(const node of [host,document.getElementById('stageInkBounds'),document.getElementById('playerTuning'),
+    document.querySelector('#playerView .transport'),subtitles])if(node)inkObserver.observe(node);
   host.children[0].onclick=()=>{
    Object.assign(poses[active],{yaw:settings[active].cityYaw,tilt:settings[active].cityTilt,zoom:1,x:0,y:0});
    lastManual=performance.now();
@@ -467,21 +524,25 @@
   erase.title='只清除你在窗上写的痕迹，保留歌词';
   erase.onclick=()=>{
    strokes.length=0;
-   if(erase.matches(':focus-visible'))host.querySelector('[data-narrative-design]').focus({preventScroll:true});
+   if(erase.matches(':focus-visible'))(backgroundOnly?document.getElementById('spaceMenu'):host.querySelector('[data-narrative-design]'))?.focus({preventScroll:true});
    erase.hidden=true;requestVisualPreview();
   };
   bind();
  }
  function syncControls(force=false){
+  if(projection)return;
   if(!controls)mountControls();
   const player=state.activeView==='player',stage=document.body.dataset.singleMode==='stage';
-  const stamp=active+'|'+player+'|'+stage+'|'+(stage?state.trackSelectionGeneration:'');
+  const stamp=active+'|'+player+'|'+stage+'|'+backgroundOnly+'|'+document.body.dataset.singleMode+'|'+(stage?state.trackSelectionGeneration:'');
   if(!force&&stamp===controlsState)return;
   controlsState=stamp;
-  controls.hidden=!active;host.hidden=!active||state.activeView!=='player';
+  controls.hidden=!active;host.hidden=!active||!player||backgroundOnly&&(
+    document.body.dataset.singleMode!=='immersive'||!['fogged_car','city_lights'].includes(active));
   if(!active)return;
   host.children[0].hidden=active!=='city_lights';
-  host.children[2].hidden=!stage;
+  host.children[1].hidden=backgroundOnly;
+  host.children[2].hidden=!stage||backgroundOnly;
+  host.children[3].hidden=backgroundOnly;
   host.querySelector('[data-narrative-clear]').hidden=active!=='fogged_car'||!strokes.length;
   const p={...settings[active],...window.ListeningStudio?.sceneCaptionPrefs?.(active)},key=active+'|'+JSON.stringify(p);
   const sceneChanged=lyricControls.dataset.scene!==active;
@@ -684,7 +745,8 @@
  }
  function bind(){
   const player=document.getElementById('playerView'),glass=document.getElementById('visualizer');
-  const blocked=e=>e.target.closest('button,input,select,summary,a,.transport,.room-controls,#effectPanel,.narrative-toolbar,[contenteditable],.lyric-line,.lyrics-container');
+  const blocked=e=>backgroundOnly&&document.body.dataset.singleMode!=='immersive'||
+   e.target.closest('button,input,select,summary,a,.transport,.room-controls,#effectPanel,.narrative-toolbar,[contenteditable],.lyric-line,.lyrics-container,#focusLyric,#playerTuning,[role=dialog]');
   function record(e,end=false){
    const rect=glass.getBoundingClientRect();
    const samples=end?null:e.getCoalescedEvents?.();
@@ -696,7 +758,7 @@
    host.querySelector('[data-narrative-clear]').hidden=strokes.length===0;
   }
   player.addEventListener('pointerdown',e=>{
-   if(drag||e.isPrimary===false||!['city_lights','fogged_car'].includes(active)||e.button!==0||blocked(e)||
+   if(drag||e.isPrimary===false||!(['city_lights','fogged_car'].includes(active)||backgroundOnly&&ledScenes.includes(active))||e.button!==0||blocked(e)||
       document.querySelector('#effectPanel:not([hidden]).open')||window.getSelection()?.toString())return;
    drag={id:e.pointerId,lastX:e.clientX,lastY:e.clientY,contact:{}};
    player.setPointerCapture(e.pointerId);lastManual=performance.now();
@@ -707,7 +769,11 @@
    const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;
    drag.lastX=e.clientX;drag.lastY=e.clientY;lastManual=performance.now();
    if(active==='fogged_car')record(e);
-   else if(active==='city_lights'){
+   else if(backgroundOnly&&ledScenes.includes(active)){
+    lookX=clamp(lookX+dx/Math.max(1,innerWidth)*4,-1,1);
+    lookY=clamp(lookY+dy/Math.max(1,innerHeight)*4,-1,1);
+    requestVisualPreview();
+   }else if(active==='city_lights'){
     const v=poses[active],sensitivity=clamp(settings[active].sensitivity,.2,1.6);
     const yaw=(G?.pose.yaw??v.yaw)*Math.PI/180,scale=1.3*sensitivity*v.zoom;
     v.x=clamp(v.x-(dx*Math.cos(yaw)+dy*Math.sin(yaw))*scale,-1150,1150);
@@ -734,11 +800,17 @@
    if(!SceneTransitions.status().snapshot)SceneTransitions.prepare([c.canvas],!input.reduced&&!document.hidden);
    deactivate(id);
  }
- active=id;document.body.classList.toggle('narrative-active',state.activeView==='player');syncControls();const dt=last===null?1/60:clamp((input.now-last)/1000,0,.05);last=input.now;if(!input.reduced&&!input.paused)clock+=dt;
+ active=id;backgroundOnly=!!input.backgroundOnly;
+ document.body.classList.toggle('narrative-active',!backgroundOnly&&state.activeView==='player');
+ document.body.classList.toggle('narrative-ambient',backgroundOnly&&state.activeView==='player');
+ syncControls();const dt=last===null?1/60:clamp((input.now-last)/1000,0,.05);last=input.now;if(!input.reduced&&!input.paused)clock+=dt*(window.ListeningStudio?.tuningFor?.(id)?.motion??1);
  const p={...settings[id],...window.ListeningStudio?.sceneCaptionPrefs(id),color:input.color,spatialDepth:state.spatialDepth/100};
  p.exposure=(.24+.76*p.brightness)*(.73+.27*state.intensity/78);
- p.sceneGlow=state.glow/60;
- p.weatherDensity=effectiveVisualDensity()/100;
+ const tune=window.ListeningStudio?.renderedTuning?.(id);
+ p.sceneGlow=state.glow/60*(tune?.light??1);
+ if(tune)p.exposure*=.55+.45*tune.light;
+ p.weatherDensity=effectiveVisualDensity()/100*(tune?.particles??1);
+ p.cameraGain=tune?.camera??1;
  const fontKey=id==='fogged_car'?'fogFont':id==='city_lights'?'cityFont':'platformFont';
  const family=sceneTypeface(String(p[fontKey]||'shared'),input.lyrics.line?.text);
  if(family){
@@ -786,13 +858,30 @@
    pulse:live?input.pulse||window.ScenePulse?.value:null,
    directorSpace: !material||!light ? 0 : clamp((input.directorSpace||0)*state.musicGlow/100)};
  stats.lyricSection=section;
- renderSubtitles(id,p,lyrics);
+ if(backgroundOnly){
+   // Keep hand wipes, camera motion and the music-driven world. Stage-only
+   // strokes, board words and subtitle rows must not duplicate player lyrics.
+   if(subtitles&&!subtitles.hidden){clearSubtitleHandoff();subtitleCue=null;subtitles.hidden=true;}
+   Object.assign(lyrics,{ambient:true,key:'ambient-'+id,index:-1,line:null,previous:null,next:null,
+     trackTitle:'',trackArtist:'',betweenLyrics:false,duration:1,lookX,lookY});
+ }else renderSubtitles(id,p,lyrics);
  c.save();c.globalAlpha=1;c.globalCompositeOperation='source-over';c.filter='none';c.shadowBlur=0;
  try{draw(c,input.width,input.height,p,clock,lyrics,id,dt);}
  finally{c.restore();}
- SceneTransitions.resume(!input.reduced,frameReady(id),[c.canvas]);
+ const ready=worldReady(id);
+ if(opening&&(!backgroundOnly||input.reduced||error))opening=null;
+ if(opening&&ready){
+  opening.start??=input.now;
+  const alpha=1-smooth(clamp((input.now-opening.start)/320));
+  if(alpha>.005){
+   poster(c,opening.photo,input.width,input.height,alpha);
+   if(input.paused)requestVisualPreview();
+  }else opening=null;
+ }
+ SceneTransitions.resume(!input.reduced,ready||stats.renderer==='poster',[c.canvas]);
  stats.frames++;return true;}
- function frameReady(id){
+ function frameReady(id){return !opening&&worldReady(id);}
+ function worldReady(id){
   return active===id&&Boolean(error||stats.renderer==='three'&&(id!=='fogged_car'||G?.fogLocation));
  }
  function sceneTypeface(choice='shared',text){
@@ -810,7 +899,8 @@
    if(host)host.hidden=true;
    if(controls)controls.hidden=true;
    if(lyricControls){delete lyricControls.dataset.scene;lyricControls.hidden=true;}
-   document.body.classList.remove('narrative-active');
+   document.body.classList.remove('narrative-active','narrative-ambient');
+   backgroundOnly=false;lookX=lookY=0;drag=null;opening=null;
  }
  function depthState(){
    const lens=G?.nightwalk?.post.uniforms;
@@ -843,5 +933,5 @@
   const subtitleLayout=prefs.subtitleLayout==='auto'?'current-translation':prefs.subtitleLayout;
   renderSubtitles(id,{...prefs,subtitleLayout},{...lyrics,reduced,paused:audio.paused,seeking:audio.seeking});
  }
- window.NarrativeScenes={render,frameReady,suspend,deactivate,wallpaperCaption,supported:id=>ids.includes(id),settings,setParam,inspect:()=>({active,clock,...stats,depth:depthState(),scenicLight:lightState(),gpu:!!G,error:error||'',geography:G?.geographyStatus,citySource:G?.cityModelSource,cityLyric:G?.cityLyricText,cityGlyph:G?.cityGlyphStats,cityCamera:G?.cityCameraStats,cityLane:G?.cityLane,cityLayout:G?.cityLayout?.fit?.stagger?'stagger':G?.cityLayout?.fit?.vertical?'vertical':'horizontal',cityFont:G?.cityLayout?.fit?.font,cityAuto:G?.cityAuto,cityWords:G?.lampField?.lampWords.value,cityProgress:G?.lampField?.lampProgress.value,nightwalk:G?.nightwalk?.key,buildings:G?.buildingCount||0,lamps:G?.cityLampCount||0,handwriting:G?.handwriting,manualSamples:strokes.length,glass:G?.fogUniforms?.glass.value,wetUploads:G?.wetUploads,water:G?.waterState,fogExterior:G?.fogLocation?.split('|',1)[0],surfaces:G?.nightwalk?.surfaces,samples:G?.nightwalk?.target.samples||0,train:G?.nightwalk&&{x:G.nightwalk.train.position.x,visible:G.nightwalk.train.visible,windows:G.nightwalk.cabinWindows,beam:!!G.nightwalk.trainBeam?.visible},rain:G?.nightwalk&&{streaks:G?.nightwalk.rain.count,impacts:G.nightwalk.rain.impacts,lit:G.nightwalk.rain.lit,quality:G.nightwalk.rain.quality},boardTypography:G?.nightwalk?.boardTypography,boardHandoff:G?.nightwalk?.panel.uniforms.handoff.value,boardProgress:G?.nightwalk?.panel.uniforms.progress.value,boardFontSize:G?.nightwalk?.fit?.size,boardLight:G?.nightwalk?.panel.uniforms.inkTint.value.getHexString(),drawCalls:G?.nightwalk?.sceneDraws||G?.renderer.info.render.calls||0,triangles:G?.nightwalk?.sceneTriangles||G?.renderer.info.render.triangles||0,textures:G?.renderer.info.memory.textures||0,raf:0,view:{...poses[active]}})};
+ window.NarrativeScenes={render,prime,frameReady,suspend,deactivate,wallpaperCaption,supported:id=>ids.includes(id),settings,setParam,inspect:()=>({active,clock,lookX,lookY,...stats,depth:depthState(),scenicLight:lightState(),gpu:!!G,error:error||'',geography:G?.geographyStatus,citySource:G?.cityModelSource,cityLyric:G?.cityLyricText,cityGlyph:G?.cityGlyphStats,cityCamera:G?.cityCameraStats,cityLane:G?.cityLane,cityLayout:G?.cityLayout?.fit?.stagger?'stagger':G?.cityLayout?.fit?.vertical?'vertical':'horizontal',cityFont:G?.cityLayout?.fit?.font,cityAuto:G?.cityAuto,cityWords:G?.lampField?.lampWords.value,cityProgress:G?.lampField?.lampProgress.value,nightwalk:G?.nightwalk?.key,buildings:G?.buildingCount||0,lamps:G?.cityLampCount||0,handwriting:G?.handwriting,manualSamples:strokes.length,glass:G?.fogUniforms?.glass.value,wetUploads:G?.wetUploads,water:G?.waterState,fogExterior:G?.fogLocation?.split('|',1)[0],surfaces:G?.nightwalk?.surfaces,samples:G?.nightwalk?.target.samples||0,train:G?.nightwalk&&{x:G.nightwalk.train.position.x,visible:G.nightwalk.train.visible,windows:G.nightwalk.cabinWindows,beam:!!G.nightwalk.trainBeam?.visible},rain:G?.nightwalk&&{streaks:G?.nightwalk.rain.count,impacts:G.nightwalk.rain.impacts,lit:G.nightwalk.rain.lit,quality:G.nightwalk.rain.quality},boardTypography:G?.nightwalk?.boardTypography,boardHandoff:G?.nightwalk?.panel.uniforms.handoff.value,boardProgress:G?.nightwalk?.panel.uniforms.progress.value,boardFontSize:G?.nightwalk?.fit?.size,boardLight:G?.nightwalk?.panel.uniforms.inkTint.value.getHexString(),drawCalls:G?.nightwalk?.sceneDraws||G?.renderer.info.render.calls||0,triangles:G?.nightwalk?.sceneTriangles||G?.renderer.info.render.triangles||0,textures:G?.renderer.info.memory.textures||0,raf:0,view:{...poses[active]}})};
 })();

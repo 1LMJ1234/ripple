@@ -76,6 +76,7 @@ module.exports=async({evaluate,assert,capture,wait,report,click,key})=>{
     return saved.headphones.diffusion===88&&saved.speakers.diffusion===54;})()`),'per-device diffusion persisted');
   await click('#soundLabClose');
   const beforeQuick=await get();
+  const beforeSave=await evaluate("localStorage.getItem('ripple-sound-per-device-v1')");
   await click('#dailyRoomToggle');
   await wait(310);
   assert(await evaluate("$('#dailyRooms').matches(':popover-open')&&document.activeElement.dataset.spaceChoice==='stage'"),'quick choices open at the current setting');
@@ -85,6 +86,9 @@ module.exports=async({evaluate,assert,capture,wait,report,click,key})=>{
   await wait(470);
   const afterQuick=await get();
   assert(afterQuick.graph.room==='cinema'&&tone(afterQuick)===tone(beforeQuick),'quick switch changes the active room while preserving tone and volume');
+  assert(JSON.stringify(afterQuick.p)===JSON.stringify(beforeQuick.p)&&await evaluate(
+    "localStorage.getItem('ripple-sound-per-device-v1')")===(beforeSave),
+    'audition never overwrites the active profile or device memories');
   await capture('picker');
   report.picker=await evaluate(`(()=>{const box=$('#dailyRooms'),r=box.getBoundingClientRect(),t=$('#trackTitle').getBoundingClientRect();
     return {compact:box.dataset.compact,margin:t.top-r.bottom,inBounds:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
@@ -92,12 +96,26 @@ module.exports=async({evaluate,assert,capture,wait,report,click,key})=>{
   assert(report.picker.inBounds&&report.picker.clear&&report.picker.overflow<=1,'quick choices stay clear of the song title and window edges');
   await click('[data-space-choice=natural]');
   await click('#dailyRooms [data-restore]');
-  assert(JSON.stringify((await get()).p)===JSON.stringify(beforeQuick.p),'one restore retrieves exact on-entry settings across several choices');
+  const restored=await get();
+  assert(JSON.stringify(restored.p)===JSON.stringify(beforeQuick.p)&&restored.graph.room===beforeQuick.graph.room,
+    'one restore retrieves exact on-entry settings and active signal across several choices');
   await click('#dailyRoomToggle');
   assert(await evaluate("!$('#dailyRooms').matches(':popover-open')"),'quick room toggle dismisses the comparison');
   await click('#dailyRoomToggle');
+  await click('[data-space-choice=dry]');
+  assert(await evaluate("!SoundLab.visual().active&&!audio.paused"),'dry comparison temporarily bypasses spatial processing');
   await key('Escape','Escape',27);
   assert(await evaluate("!$('#dailyRooms').matches(':popover-open')&&document.activeElement.id==='dailyRoomToggle'"),'Escape returns focus to the quick trigger');
+  assert((await get()).graph.room===beforeQuick.graph.room&&await evaluate("localStorage.getItem('ripple-sound-per-device-v1')")===beforeSave,
+    'Escape restores the previous active graph without writing the comparison');
+  await click('#dailyRoomToggle');
+  await click('[data-space-choice=natural]');
+  await click('#dailyRooms [data-apply-room]');
+  await wait(370);
+  const applied=await get();
+  assert(applied.graph.room==='natural'&&applied.selected[0]==='natural'&&tone(applied)===tone(beforeQuick)&&await evaluate(
+    "(()=>{const p=JSON.parse(localStorage.getItem('ripple-sound-per-device-v1'));return p.speakers.diffusion===18&&p.headphones.diffusion===88})()"),
+    'explicit apply stores only this device and leaves personal tone unchanged');
   await evaluate('setPlaybackIntent(false);audio.pause()');
   const rates=[44100,48000,88200,96000,176400,192000];
   report.sweeps=await evaluate('('+measureRooms.toString()+')('+JSON.stringify(rates)+')');

@@ -8,9 +8,12 @@
 
   function start({duration=1080, density='rich', onComplete, onReveal, hold=false, waitForShell=false, style='portal'}={}){
     const layer=document.createElement('canvas');
+    layer.className='entry-portal-layer';
     layer.setAttribute('aria-hidden','true');
     Object.assign(layer.style,{position:'fixed',inset:'0',width:'100%',height:'100%',zIndex:'2147483647',pointerEvents:'none'});
     document.body.append(layer);
+    const loader=document.getElementById('startupLoader');
+    loader?.toggleAttribute('data-portal',true);
     const ctx=layer.getContext('2d');
     const w=innerWidth,h=innerHeight;
     const ratio=Math.min(1.5,devicePixelRatio,Math.sqrt(2050000/(w*h)));
@@ -18,7 +21,7 @@
     ctx.scale(ratio,ratio);
     const x=w/2,y=h*.48,base=Math.min(w,h)*.205;
     const reach=Math.hypot(w/2,h*.54)+22;
-    const colors=['250,212,147','221,163,99','255,242,216','185,211,205','152,194,211'];
+    const colors=['229,202,159','195,166,128','237,231,214','182,206,206','158,188,204'];
     const sparkColors=colors.map(color=>'rgb('+color+')');
     const halos=colors.map(color=>{
       const sprite=document.createElement('canvas');sprite.width=sprite.height=36;
@@ -45,7 +48,7 @@
     }
     function stop(){
       if(done)return;
-      done=true;stats.active=false;cancelAnimationFrame(raf);if(!hold)layer.remove();
+      done=true;stats.active=false;cancelAnimationFrame(raf);if(!hold){layer.remove();loader?.toggleAttribute('data-portal',false);}
       removeEventListener('keydown',stop,true);removeEventListener('pointerdown',stop,true);
       reduced.removeEventListener('change',onMotionChanged);
       onComplete?.();
@@ -78,19 +81,21 @@
       ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.clip();
       ctx.globalAlpha=smooth((p-.07)/.32)*(1-smooth((p-.54)/.42));
       const darkness=ctx.createRadialGradient(0,0,0,0,0,Math.max(1,radius));
-      darkness.addColorStop(0,'#161a19');darkness.addColorStop(.73,'#182526');darkness.addColorStop(1,'#3a3025');
+      darkness.addColorStop(0,'#23282c');darkness.addColorStop(.47,'#171c20');darkness.addColorStop(.97,'#202b31');darkness.addColorStop(1,'#11161c');
       ctx.fillStyle=darkness;ctx.fillRect(-radius,-radius,radius*2,radius*2);
       if(!assembly){
         const zoom=smooth((p-.12)/.5),size=base*(.30+.17*zoom);
         ctx.globalAlpha=smooth((p-.12)/.16)*(1-smooth((p-.48)/.25));
-        ctx.strokeStyle='#f9deb1';ctx.lineCap='round';ctx.lineWidth=Math.max(2,size*.062);
-        ctx.shadowBlur=14;ctx.shadowColor='#e2b46a99';
-        for(let i=-2;i<=2;i++){
-          const height=size*(.38-.117*Math.abs(i))*(.88+.12*Math.sin(19*p-i*.9));
-          ctx.beginPath();ctx.moveTo(i*size*.145,-height);ctx.lineTo(i*size*.145,height);ctx.stroke();
+        // Same three ripples as the navigation mark, engraved on the label.
+        const label=ctx.createLinearGradient(-size,-size*.6,size,size*.6);
+        label.addColorStop(0,'#b29771');label.addColorStop(.5,'#faf1d9');label.addColorStop(1,'#d0ad7a');
+        ctx.strokeStyle=label;ctx.lineWidth=Math.max(1.7,size*.042);
+        const unit=size/31;
+        for(const [dy,rx,ry] of [[4,20,9.2],[-2,14.2,7.2],[-7.6,7.2,4.7]]){
+          ctx.beginPath();ctx.ellipse(0,dy*unit,rx*unit,ry*unit,0,0,TAU);ctx.stroke();
         }
-        ctx.shadowBlur=0;ctx.lineWidth=1;ctx.globalAlpha*=.42;
-        ctx.beginPath();ctx.arc(0,0,size*.76,0,TAU);ctx.stroke();
+        ctx.lineWidth=.85;ctx.globalAlpha*=.38;
+        ctx.beginPath();ctx.arc(0,0,size*.97,0,TAU);ctx.stroke();
       }
       ctx.restore();
       ctx.save();ctx.translate(x,y);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=veil;
@@ -109,13 +114,13 @@
           for(let j=0;j<2;j++){
             const a=head+j*Math.PI;
             ctx.beginPath();ctx.arc(0,0,ring,a-.22-i*.015,a+.15);
-            ctx.globalAlpha=weave*(i%4===0?.8:.32);ctx.stroke();
+            ctx.globalAlpha=weave*(i%4===0?.58:.18);ctx.stroke();
           }
         }
         for(let i=0;i<3;i++){
           const a=spin+i*TAU/3,ring=radius*(.89+i*.062);
           const sx=Math.cos(a)*ring,sy=Math.sin(a)*ring;
-          ctx.globalAlpha=weave*.9;
+          ctx.globalAlpha=weave*.52;
           ctx.drawImage(halos[i],sx-25,sy-25,50,50);
           ctx.drawImage(halos[2],sx-39,sy-1.6,78,3.2);
         }
@@ -134,7 +139,7 @@
         if(sx < -x-30||sx>w-x+30||sy < -y-30||sy>h-y+30)continue;
         stats.drawn++;
         const glint=Math.pow(.5+.5*Math.cos(2*angle-spin*2.7),5);
-        const alpha=veil*smooth(p/.16)*(.24+.72*glint)*(.48+.52*mote.depth)*(1-.76*open);
+        const alpha=veil*smooth(p/.16)*(.17+.55*glint)*(.48+.52*mote.depth)*(1-.76*open);
         ctx.globalAlpha=alpha;
         if(mote.glint){
           const glow=3+mote.size*(1.2+glint*2.4);

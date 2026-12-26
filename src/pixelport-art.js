@@ -472,7 +472,7 @@
     // quiet sustained passages in twilight still read as a single sky.
     const x=F(w*.26),set=rise(k,.08,.59);
     c.globalAlpha=1-rise(k,.38,.57);
-    c.drawImage(cache.sun,x-52,44+R(set*54));
+    c.drawImage(cache.sun,x-52,44+R(set*54+(frame?.overhead?27*(1-set):0)));
     c.globalAlpha=.27+.06*k;
     c.drawImage(clouds[0],-R(34+24*C(t*.08)-10*k),1);
     c.globalAlpha=.82;

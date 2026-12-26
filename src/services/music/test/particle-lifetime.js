@@ -197,6 +197,10 @@ for(const [family,reaction]of [['playback','pause'],['favorite','unlike']]){
     'edge clicks still draw the closing effect around the glyph');
   advance(clock+360);assert.equal(frames.size,0);
 }
+const movingPanel={dataset:{workspaceFlight:'in'},getBoundingClientRect:()=>rect};
+assert(!particles.openSurface(movingPanel),'the travelling settings pane owns its rim');
+assert.equal(particles.inspect().filaments,0);
+assert.equal(frames.size,0);
 assert(particles.openSurface(button,{x:390,y:127}));
 assert(particles.inspect().families.menu>=65);
 assert.equal(particles.inspect().filaments,2);
@@ -204,6 +208,19 @@ assert(!particles.openSurface(button,{x:390,y:127}),'two callbacks in the same f
 advance(clock+1800);
 assert.equal(particles.inspect().motes,0);
 assert.equal(frames.size,0);
+for(const [finish,kind] of [['paper','dust'],['metal','thread'],['clear','shard']]){
+  particles.clear();
+  sandbox.document.body.dataset={finish};
+  assert(particles.openSurface(button,{x:390,y:127}));
+  const first=particles.inspect();
+  assert(first.kinds[kind]>0,finish+' has its own material response');
+  assert(particles.openSurface({getBoundingClientRect:()=>rect},{x:390,y:127}));
+  assert(particles.inspect().families.menu<=first.families.menu*1.35,'rapidly switching popovers softens the second response');
+  advance(clock+1800);
+  assert.equal(frames.size,0);
+}
+particles.clear();
+delete sandbox.document.body.dataset;
 particles.materialize([windowBounds],{count:640});
 assert(particles.interact(button,160,170,null,'selection'),'the active window effect does not consume the control budget');
 assert(particles.inspect().families.selection>0);

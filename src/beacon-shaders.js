@@ -129,6 +129,7 @@
   const backgroundFragment=`#version 300 es
     ${uniforms}
     uniform sampler2D uMirrorMap;
+    uniform float uMoonRise;
     uniform vec4 uWakes[6];  // x, y, radius, amplitude in screen heights
     uniform vec3 uStrokes[6]; // previous contact and inverse projected height
     uniform float uCrest;
@@ -152,7 +153,7 @@
       // Clear evening above the inversion layer. The moon keeps its
       // place while wind opens a gap in the clouds, revealing the sea.
       float moonX=min(.324,uLand.z-.133);
-      vec2 lunar=vec2((uv.x-moonX)*uLens.x,rise-.373);
+      vec2 lunar=vec2((uv.x-moonX)*uLens.x,rise-uMoonRise);
       float d=length(lunar);
       float glow=exp(-d*8.6);
       vec3 haze=mix(vec3(.677,.572,.569),vec3(.288,.361,.477),night);
@@ -199,7 +200,7 @@
       c+=vec3(.05,.079,.107)*aperture*exp(-sq((rise-.162)*7.26));
       // Shafts fan out from the crescent as the deck breaks. Keep the
       // moon fixed and use the same sky for the reflected headland.
-      float fallY=.373-rise;
+      float fallY=uMoonRise-rise;
       float fan=(uv.x-moonX)*uLens.x-.33*fallY+.035*uGroove.y;
       float spread=.032+.33*max(fallY,0.);
       float opening=aperture*smoothstep(.021,.184,fallY)*(1.-density*.85);

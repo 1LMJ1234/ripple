@@ -1,0 +1,76 @@
+/* Device editors, the lyric workshop and their decisions share the window finish. */
+html[data-theme] body :is(#projectionDialog,#workshopExit,#lyricEditorOverlay){
+  background:var(--finish-texture),color-mix(in srgb,var(--finish-solid) 69%,var(--finish-face));
+  color:var(--finish-ink);font:14px/1.5 var(--finish-font);
+  border:1px solid var(--finish-edge);border-radius:var(--finish-radius);
+  box-shadow:var(--finish-shadow);backdrop-filter:var(--finish-blur);
+}
+:is(#projectionDialog,#workshopExit,#lyricEditorOverlay)::backdrop{background:#080e194f;backdrop-filter:blur(6px)}
+body :is(#projectionDialog,#workshopExit,#lyricEditorOverlay) h2{
+  font:var(--finish-weight) 21px/1.42 var(--finish-title);margin:0;letter-spacing:.02em;
+}
+:is(#projectionDialog,#workshopExit,#lyricEditorOverlay,#desktopTrialControls) :is(button,select){
+  font:inherit;min-height:34px;min-width:0;padding:6px 12px;cursor:pointer;
+  background:color-mix(in srgb,var(--finish-ink) 6%,transparent);
+  border:1px solid transparent;border-radius:var(--finish-control);color:var(--finish-ink);
+}
+body :is(#projectionDialog,#workshopExit,#lyricEditorOverlay,#desktopTrialControls) :is(button,select):hover:not(:disabled){
+  background:color-mix(in srgb,var(--finish-ink) 10%,transparent)
+}
+body :is(#projectionDialog,#workshopExit,#lyricEditorOverlay) :is(#projectionStart,#draftSave,#lyricEditorSave,#lyricEditorStamp):not(:disabled){
+  background:var(--finish-ink);color:var(--finish-solid);font-weight:610;box-shadow:inset 0 1px #ffffff26,0 2px 5px #0b102417;
+}
+:is(#projectionDialog,#workshopExit,#lyricEditorOverlay,#remoteAccess,#desktopTrialControls) :is(button,input,select,textarea):focus-visible{
+  outline:2px solid var(--finish-focus);outline-offset:2px;
+}
+#desktopProof{
+  height:clamp(158px,24vh,214px);width:100%;overflow:hidden;border-radius:var(--finish-control);
+  background:radial-gradient(ellipse at 3% 100%,color-mix(in srgb,var(--finish-tint) 58%,transparent),transparent 70%),
+    linear-gradient(130deg,#364556,#1f2634 70%,#151623);box-shadow:inset 0 1px 5px #0c121e33;
+}
+#desktopProof iframe{display:block;pointer-events:none;border:0;width:100%;height:100%}
+#desktopTrialControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(134px,100%),1fr));gap:10px}
+#desktopTrialControls label{display:grid;align-content:start;gap:7px;font-size:13px;color:var(--finish-muted);min-width:0}
+#desktopTrialControls label select{min-width:0;width:100%;padding-inline:8px;font-size:14px}
+#remoteAccess{padding:0;margin:6px 0 0;border:0;display:flex;flex-wrap:wrap;gap:4px 18px}
+#remoteAccess legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--finish-muted)}
+#remoteAccess label{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:34px;font-size:14px;color:var(--finish-ink)}
+#remoteAccess label input{margin:0;width:16px;height:16px;accent-color:var(--finish-ink);cursor:pointer}
+#remoteAccessNote{line-height:1.6;color:var(--finish-muted)}
+#remoteShare:not([hidden]){display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#remoteShare #remoteUrl{min-width:0;flex:1 1 168px;overflow-wrap:anywhere;font-size:13px;color:var(--finish-muted)}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.reduced-motion) :is(#projectionDialog,#workshopExit,#lyricEditorOverlay,#desktopTrialControls) :is(button,select){
+    transition:color 140ms,background-color 140ms,box-shadow 140ms,scale 130ms var(--finish-ease);
+  }
+  body:not(.reduced-motion) :is(#projectionDialog,#workshopExit,#lyricEditorOverlay) button:active:not(:disabled){scale:.975}
+}
+
+#effectPanel .desktop-lyrics-setting #desktopProof{margin-block:14px}
+#effectPanel .desktop-lyrics-setting #desktopTrialControls{margin:0 0 10px}
+#effectPanel .desktop-lyrics-setting .desktop-lyrics-card{padding-inline:0;border:0;background:none;box-shadow:none}
+#effectPanel .desktop-lyrics-setting .desktop-lyric-options{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(174px,100%),1fr));gap:14px;
+}
+#effectPanel .desktop-lyrics-setting .desktop-lyric-options label{min-width:0}
+#effectPanel .desktop-lyrics-setting :is(#desktopTrialControls,.desktop-lyric-options) select{width:100%;max-width:100%}
+
+
+#effectPanel .remote-control-setting :is(#remoteCopy,#remoteShare)[hidden],
+#projectionDialog #projectionStop[hidden]{display:none!important}
+#effectPanel .remote-control-setting .listening-tool{gap:14px}
+#effectPanel .remote-control-setting .listening-tool-buttons{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-start;
+}
+#effectPanel .remote-control-setting .listening-tool-buttons button{flex:0 0 auto;padding:10px 21px}
+#effectPanel .remote-control-setting #remoteToggle{
+  background:var(--finish-ink);color:var(--finish-solid);border-radius:var(--finish-control)
+}
+#effectPanel .remote-control-setting #remoteAccess{margin-top:4px;padding-top:10px;border-top:1px solid var(--finish-edge)}
+#effectPanel .remote-control-setting #remoteAccess legend{font-size:14px;padding-right:12px;margin:0}
+#effectPanel .remote-control-setting #remoteAccess label{padding-right:6px}
+#effectPanel .remote-control-setting #remoteAccessNote{margin:0}
+
+
+#effectPanel .remote-control-setting #remoteAccess:disabled label{cursor:default;opacity:.65}
+#effectPanel .remote-control-setting #remoteAccess:disabled input{cursor:default}

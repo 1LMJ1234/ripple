@@ -1,0 +1,66 @@
+html[data-theme] body.stage-projection {
+  --ui-sidebar-width:0px; --ui-header-height:0px;
+  /* Keep the caption halo inside this display, including tall portrait windows. */
+  position:relative; width:100vw; height:100vh; min-width:0; min-height:0;
+  margin:0; padding:0; display:block; overflow:clip;
+  pointer-events:none; background:var(--bg-canvas,#161820); color:var(--text-primary);
+}
+html[data-theme] body.stage-projection #playerView,
+html[data-theme] body.stage-projection #playerView #performanceStage,
+html[data-theme] body.stage-projection #playerView #visualizer:not([hidden]) {
+  position:absolute!important; inset:0!important; margin:0!important; width:100%!important; height:100%!important;
+  min-width:0!important; min-height:0!important; opacity:1!important; padding:0; overflow:hidden;
+  display:block; border:0; visibility:visible; transform:none;
+}
+html[data-theme] body.stage-projection #playerView [hidden] {display:none!important}
+html[data-theme] body.stage-projection #performanceStage {background:transparent}
+html[data-theme] body.stage-projection #playerView #visualizer {z-index:0}
+html[data-theme] body.stage-projection #performanceStage .performance-poem:not([hidden]) {
+  inset:0!important; width:100%; height:100%; margin:0!important;
+}
+html[data-theme] body.stage-projection #performanceStage .folio-stage {inset:5%; width:90%; height:90%; margin:0}
+html[data-theme] body.stage-projection #performanceStage .folio-stage > header {display:none}
+html[data-theme] body.stage-projection #performanceStage .folio-stage {grid-template-rows:1fr}
+html[data-theme] body.stage-projection #performanceStage #chatStage:not([hidden]) {inset:3% 6%; width:auto; height:auto}
+html[data-theme] body.stage-projection #playerView .lyric-ambience {position:absolute;inset:0}
+.stage-projection #playerView :is(.lyric-ambience,#visualizer,#pvStageField,#spectrumMesh,#auroraStageField) {
+  filter:brightness(var(--view-light,1));
+}
+html[data-theme] body.stage-projection #playerView #auroraStageField,
+html[data-theme] body.stage-projection #playerView #spectrumMesh,
+html[data-theme] body.stage-projection #playerView #pvStageField {inset:0!important; width:100%!important; height:100%!important}
+
+body[data-surtitles] :is(#pvStageCaption,#chatStage){visibility:hidden!important}
+body.stage-projection #projectionSubtitles:not([hidden]){
+  position:absolute;z-index:101;left:var(--inset);right:var(--inset);bottom:var(--inset);
+  --subtitle-main:#f5fafc;
+  --subtitle-key:color-mix(in srgb,#8fe3d5 61%,var(--accent,#8fe3d5));
+  --subtitle-glaze:#071a29a8;
+  color:var(--subtitle-main);font:600 4vmin/1.29 var(--lyric-font-family,sans-serif);
+  text-align:center;overflow-wrap:anywhere;text-wrap:balance;letter-spacing:.015em;
+  text-shadow:0 1px 3px #031018b8,0 2px .4em #061827c9,0 0 .9em #0618276b;
+  pointer-events:none;
+}
+body.stage-projection #projectionSubtitles div+div:not(:empty){
+  color:color-mix(in srgb,var(--subtitle-key) 48%,var(--subtitle-main));
+  font:500 .64em/1.36 var(--subtitle-font-family,sans-serif);margin-top:.46em;letter-spacing:.016em;text-wrap:balance;
+}
+body.stage-projection #projectionSubtitles::before{
+  content:"";position:absolute;z-index:-1;inset:-.65em -1.25em;
+  background:radial-gradient(ellipse,var(--subtitle-glaze),transparent 74%);pointer-events:none;
+}
+body.stage-projection[data-surtitles=top] #projectionSubtitles:not([hidden]){top:var(--inset);bottom:auto}
+body.stage-projection[data-surtitles=middle] #projectionSubtitles:not([hidden]){top:50%;bottom:auto;translate:0 -50%}
+
+
+body.stage-projection #projectionSubtitles.overlap::before{
+  inset:-1.2em -12vw;background:radial-gradient(ellipse,var(--subtitle-glaze),transparent 80%);
+}
+
+
+html[data-theme=light] body.stage-projection #projectionSubtitles:not([hidden]){
+  --subtitle-main:#132533;
+  --subtitle-key:color-mix(in srgb,#126f73 64%,var(--accent,#126f73));
+  --subtitle-glaze:#f4f8fac7;
+  text-shadow:0 1px .09em #fffc,0 .03em .42em #fff9;
+}

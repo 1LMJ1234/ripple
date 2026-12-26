@@ -73,7 +73,8 @@
     dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
     window.addEventListener('keydown',e=>{if(dialog.open&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();}},true);
     dialog.addEventListener('keydown',e=>{if(e.key==='Tab')trapOverlayFocus(e,dialog);e.stopPropagation();});
-    const section=document.createElement('section');section.id='listeningGuideSetting';section.className='setting';section.dataset.panelSection='tools';section.innerHTML='<h3>使用介绍</h3><p class="setting-note">试听原声、一起搜、调整声场或预览消散。</p><button type="button" class="secondary-button" id="reopenListeningGuide">重新查看介绍</button><label class="guide-repeat"><input type="checkbox" data-guide-repeat>每次启动时显示介绍</label>';
+    const section=document.createElement('section');section.id='listeningGuideSetting';section.className='setting';section.dataset.panelSection='tools';section.dataset.psPage='help';
+    section.innerHTML='<div class="ps-action"><div class="ps-copy"><h3>播放器导览</h3><p class="setting-note">查看找歌、调整声场和切换画面的操作。</p></div><button type="button" class="secondary-button" id="reopenListeningGuide">重新查看介绍</button></div><label class="guide-repeat"><input type="checkbox" data-guide-repeat><span class="ps-label">每次启动时显示介绍</span></label>';
     section.classList.toggle('panel-section-hidden',state.panelTab!=='tools');section.querySelector('button').onclick=open;section.querySelector('input').checked=prefs.everyLaunch;section.querySelector('input').onchange=e=>updatePreference(e.target.checked);document.getElementById('effectPanel').append(section);
     window.ListeningGuide={open,close,inspect:()=>({...prefs,step,open:dialog.open})};
     UiLayout.tabChanged(state.panelTab);

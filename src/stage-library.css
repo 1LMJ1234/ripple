@@ -23,5 +23,3 @@ html[data-theme] #studioMenu .stage-library-filters button[aria-pressed="true"] 
 [data-direction-preview="folio_ensemble"] .direction-preview i { padding:2px 4px; border:1px solid var(--border-subtle); border-radius:7px; }
 [data-direction-preview="folio_clock"] .direction-preview { border-inline-start:1px solid var(--accent); border-radius:25% 8px 8px 25%; }
 [data-direction-preview="folio_paint"] .direction-preview i:nth-child(2) { rotate:-8deg; border-block:1px solid var(--accent); }
-#chatMessages { touch-action:pan-y; overscroll-behavior:contain; }
-#chatMessages:focus-visible { outline-offset:-3px; border-radius:12px; }

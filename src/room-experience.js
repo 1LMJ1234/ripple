@@ -19,8 +19,7 @@
     if(scope==='sheet'){const index=new Map(state.tracks.map((t,i)=>[t.id,i]));return sheetRows.map(t=>({track:t,index:index.get(t.id),key:(t.platform?t.platform+':':'')+t.id,remote:Boolean(t.platform)}));}
     if(scope==='library')return libraryRows().map(e=>({...e,key:e.track.id}));
     if(scope==='online')return state.onlineRows.map(t=>({track:t,key:t.platform+':'+t.id,remote:true}));
-    if(!$('#mineDetail').hidden)return state.mineDetailRows.map(t=>({track:t,key:t.platform+':'+t.id,remote:true}));
-    return Object.entries(state.mine).flatMap(([platform,info])=>info?.logged?(info.playlists||[]).map(list=>({key:platform+':'+String(info.uin||info.userId||'')+':'+list.id,track:{id:list.id,title:list.name,artist:PLATFORM_LABELS[platform]+' · '+list.count+' 首',coverUrl:list.cover},open:()=>openMinePlaylist(platform,list)})):[]);
+    return PlaylistWorkspace.galleryRows();
   }
   function layout(g){
     const width=g.host.clientWidth;
@@ -34,14 +33,14 @@
       }
       return grid.map(r=>({...r,x:Math.round(r.x/r.width)*size,y:r.block*size,width:size,height:size}));
     }
-    if(g.scope==='online'&&g.host.clientHeight&&width>32){
+    if(g.scope!=='sheet'&&g.host.clientHeight&&width>32){
       // Leave room for the title and artist above the transport, even on
       // short windows. Keep square cover geometry from the grid into play.
       const height=g.host.clientHeight,compact=height<300;
       g.host.classList.toggle('compact-sleeves',compact);
       const pad=compact?9:16,gap=compact?13:18,caption=compact?54:64;
       const space=Math.max(0,width-pad*2);
-      const maximum=Math.max(150,height-caption-pad-5);
+      const maximum=Math.max(g.scope==='online'?112:150,height-caption-pad-5);
       const minWidth=compact?158:184;
       const limit=Math.max(1,Math.floor((space+gap)/(minWidth+gap)));
       const preferred=Math.max(Math.floor(width/210),Math.ceil((space+gap)/(maximum+gap)));
@@ -113,11 +112,15 @@
       if(changed&&old&&motionAllowed()&&!g.drag){card.getAnimations().forEach(a=>a.cancel());card.animate([{transform:`translate(${old.x-r.x}px,${old.y-r.y}px) scale(${old.width/r.width},${old.height/r.height})`},{transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});}
       card.style.setProperty('--poster-lift',ListeningEngine.posterLift(r,{width,height}));
       const expanded=e.key===g.selected&&instance===g.selectedInstance;
-      const current=e.key===state.tracks[state.current]?.id;
+      const current=!e.open&&(e.remote?e.track.platform+':'+e.track.id:e.track.id)===state.tracks[state.current]?.id;
       card.classList.toggle('expanded',expanded);card.classList.toggle('current',current);
       if(card.getAttribute('aria-expanded')!==String(expanded))card.setAttribute('aria-expanded',String(expanded));
       let caption=[e.track.title,e.track.artist].filter(Boolean).join('，');
-      const image=card.querySelector('img'),key=e.track.id+':'+(e.track.coverUrl||'');if(image.dataset.cover!==key){image.dataset.cover=key;image.src=RecordArt.artwork(e.track);}
+      const image=card.querySelector('img'),cover=e.track.coverUrl||'';
+      if(image._cover!==cover||image._artId!==e.track.id||(!cover&&image._title!==e.track.title)){
+        image._cover=cover;image._artId=e.track.id;image._title=e.track.title;
+        image.src=RecordArt.artwork(e.track);
+      }
       let availability='';
       if(g.scope==='online'){
         if(expanded&&g.mode==='collage'){
@@ -142,6 +145,13 @@
       if(lyric.hidden!==(!expanded||!current))lyric.hidden=!expanded||!current;
     });for(const[key,n]of g.nodes)if(!keep.has(key)){n.getAnimations().forEach(a=>a.cancel());n.remove();g.nodes.delete(key);}
     if(g.mode==='collage')g.world.style.transform=`translate3d(${g.camera.x}px,${g.camera.y}px,0)`;else g.world.style.transform='';g.empty.hidden=g.rows.length>0;
+    if(g.scope==='mine'&&!g.rows.length){
+      const detail=g.view.dataset.playlistDetail,query=$('#playlistSearch').value.trim();
+      const coverOnly=!detail&&!query&&g.view.dataset.playlistScope==='cloud';
+      const text=detail?'这张歌单暂无可展示的曲目':query?'没有匹配的歌单':coverOnly?'登录音乐平台后，这里会显示已同步的歌单':'还没有可展示的歌单';
+      if(g.empty.firstChild.textContent!==text)g.empty.firstChild.textContent=text;
+      setCopy(g.empty.querySelector('button'),detail?'查看详情':query?'重新搜索':coverOnly?'连接账号':'新建本地歌单');
+    }
     if(g.scope==='online'&&!g.rows.length){
       const mixed=$('#onlineStatus').hasAttribute('data-mixed');
       g.empty.firstChild.textContent=mixed?($('#onlineList .mixed-empty')?.textContent||'还在搜索…'):'搜索一首歌，让封面在这里展开。';
@@ -154,10 +164,10 @@
     const rows=source(scope);
     // An arriving cover is a paint update, not a new grid. Reuse the actual
     // buttons so keyboard focus, scroll position and an expanded sleeve survive.
-    const signature=rows.map(e=>e.key+':'+e.track.title+(scope==='online'?'':':'+e.track.coverUrl)).join('|');
-    if(g.signature!==signature){
-      const extending=scope==='online'&&g.rows.length<=rows.length&&g.rows.every((e,i)=>e.key===rows[i].key);
-      g.signature=signature;g.rows=rows;
+    const extending=g.rows.length<=rows.length&&g.rows.every((e,i)=>e.key===rows[i].key);
+    const changed=!extending||rows.length!==g.rows.length;
+    g.rows=rows;
+    if(changed){
       if(!extending){
         if(scope==='online'){
           g.selected=g.selectedInstance=g.hoverKey='';clearTimeout(g.hover);
@@ -166,23 +176,60 @@
         g.nodes.forEach(n=>n.remove());g.nodes.clear();
       }
       g.rects=layout(g);g.field=ListeningEngine.spatialIndex(g.rects,320,g.mode==='collage'?0:20);
-    }else if(scope==='online')g.rows=rows;
+    }
     paint(g);
   }
-  function browse(scope,mode){const g=galleries.get(scope);if(!g)return;g.mode=['list','grid','collage'].includes(mode)?mode:'list';g.view.dataset.browse=g.mode;g.host.hidden=g.mode==='list';g.host.dataset.field=g.mode;
-    if(scope==='online'&&g.host.hidden){g.nodes.forEach(n=>n.remove());g.nodes.clear();g.signature='';}
+  function syncLibrary(){
+    const g=galleries.get('library');
+    if(!g)return;
+    const open=$('#libraryList').hidden;
+    g.host.hidden=open||g.mode==='list';
+    g.view.dataset.browse=open?'list':g.mode;
+    if(open&&!$('#librarySheet').hidden)refreshGallery('sheet');
+    if(!open)refreshGallery('library');
+  }
+  function browse(scope,mode){
+    const g=galleries.get(scope);
+    if(!g)return;
+    if(scope==='mine')PlaylistWorkspace.remember();
+    if(scope==='online')OnlineWorkspace.remember();
+    g.mode=['list','grid','collage'].includes(mode)?mode:'list';g.view.dataset.browse=g.mode;g.host.hidden=g.mode==='list';g.host.dataset.field=g.mode;
+    if(scope==='online'&&g.host.hidden){g.nodes.forEach(n=>n.remove());g.nodes.clear();}
     if(scope==='online'){
       g.host.scrollTop=0;g.camera={x:0,y:0};g.selected=g.selectedInstance=g.hoverKey='';
       clearTimeout(g.hover);g.velocity={x:0,y:0};g.panTarget=null;
     }
-    localStorage.setItem('ripple-browse-'+scope,g.mode);g.controls.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.browseChoice===g.mode)));g.rows=source(scope);g.rects=layout(g);g.field=ListeningEngine.spatialIndex(g.rects,320,g.mode==='collage'?0:20);paint(g);}
+    localStorage.setItem('ripple-browse-'+scope,g.mode);
+    for(const b of g.controls.querySelectorAll('[data-browse-choice]'))b.setAttribute('aria-pressed',String(b.dataset.browseChoice===g.mode));
+    if(g.mode==='list'){
+      if(scope==='mine')PlaylistWorkspace.resume();
+      if(scope==='online')OnlineWorkspace.resume();
+      return;
+    }
+    g.rows=source(scope);
+    g.rects=layout(g);
+    g.field=ListeningEngine.spatialIndex(g.rects,320,g.mode==='collage'?0:20);
+    if(scope==='online')OnlineWorkspace.resume();
+    paint(g);
+  }
   function installGallery(scope){
     const view=scope==='sheet'?$('#librarySheet'):$('#'+scope+'View'),controls=document.createElement('div');controls.className='browse-switch';controls.setAttribute('role','group');controls.setAttribute('aria-label','浏览布局');
     controls.innerHTML=[['list','列表'],['grid','网格'],['collage','拼贴']].map(([key,name])=>`<button type="button" data-browse-choice="${key}">${name}</button>`).join('');
-    (scope==='sheet'?view.querySelector('.playlist-detail-head'):(view.querySelector('.library-tools')||view.querySelector('.library-header')||view)).append(controls);
-    const host=document.createElement('section');host.className='browse-gallery';host.setAttribute('aria-label',scope==='mine'?'我的歌单拼贴':scope==='online'?'在线结果拼贴':'本地曲库拼贴');host.innerHTML='<div class="browse-world"></div><p class="browse-empty">'+(scope==='library'?'导入音乐，让你的封面在这里展开。':scope==='mine'?'连接账号，收藏的歌单会出现在这里。':'搜索一首歌，让封面在这里展开。')+'<button type="button">'+(scope==='library'?'导入音乐':scope==='mine'?'连接账号':'开始搜索')+'</button></p>';view.append(host);host.querySelector('.browse-empty button').onclick=()=>scope==='library'?$('#addFiles').click():scope==='mine'?openPanel('account'):$('#onlineSearch').focus();
-    const g={scope,view,controls,host,world:host.firstElementChild,empty:host.lastElementChild,mode:'list',rows:[],rects:[],nodes:new Map(),selected:'',hover:0,signature:'',drag:null,camera:{x:16,y:16},field:null,paintAt:{x:Infinity,y:Infinity},panRaf:0,velocity:{x:0,y:0},panTarget:null};galleries.set(scope,g);
-    controls.addEventListener('click',e=>{const b=e.target.closest('button');if(b)transition(()=>browse(scope,b.dataset.browseChoice));});
+    const holder=scope==='online'?$('#onlineGalleryTools'):scope==='library'?view.querySelector('.library-explorer'):scope==='sheet'?view.querySelector('.playlist-detail-head'):view.querySelector('.library-tools')||view.querySelector('.library-header');
+    holder.append(controls);
+    if(scope==='library')controls.append(holder.querySelector('.library-sort-controls'));
+    const host=document.createElement('section');host.className='browse-gallery';host.setAttribute('aria-label',scope==='mine'?'我的歌单拼贴':scope==='online'?'在线结果拼贴':'本地曲库拼贴');host.innerHTML='<div class="browse-world"></div><p class="browse-empty">'+(scope==='library'?'导入音乐，让你的封面在这里展开。':scope==='mine'?'连接账号，收藏的歌单会出现在这里。':'搜索一首歌，让封面在这里展开。')+'<button type="button">'+(scope==='library'?'导入音乐':scope==='mine'?'连接账号':'开始搜索')+'</button></p>';(scope==='online'?$('#onlineResults'):view).append(host);
+    host.querySelector('.browse-empty button').onclick=()=>{
+      if(scope==='library')return $('#addFiles').click();
+      if(scope!=='mine')return OnlineWorkspace.focusSearch();
+      if(view.dataset.playlistDetail)return browse('mine','list');
+      if($('#playlistSearch').value.trim())return PlaylistWorkspace.focusSearch();
+      if(view.dataset.playlistScope==='cloud')return openPanel('account');
+      browse('mine','list');
+      view.querySelector('.playlist-create-menu summary').click();
+    };
+    const g={scope,view,controls,host,world:host.firstElementChild,empty:host.lastElementChild,mode:'list',rows:[],rects:[],nodes:new Map(),selected:'',hover:0,drag:null,camera:{x:16,y:16},field:null,paintAt:{x:Infinity,y:Infinity},panRaf:0,velocity:{x:0,y:0},panTarget:null};galleries.set(scope,g);
+    controls.addEventListener('click',e=>{const b=e.target.closest('[data-browse-choice]');if(b)transition(()=>browse(scope,b.dataset.browseChoice));});
     host.addEventListener('scroll',()=>{if(g.mode!=='collage'&&!g.paintRaf)g.paintRaf=requestAnimationFrame(()=>{g.paintRaf=0;paint(g);});},{passive:true});
     function pan(now){g.panRaf=0;if((g.scope==='sheet'?$('#librarySheet').hidden||!$('#libraryView').classList.contains('active'):!g.view.classList.contains('active'))||document.hidden){g.velocity={x:0,y:0};g.panTarget=null;return;}const dt=Math.min(32,now-(g.panAt||now-16));g.panAt=now;
       if(g.panTarget){const a=g.drag?.moved?1:1-Math.exp(-dt/65);g.camera.x+=(g.panTarget.x-g.camera.x)*a;g.camera.y+=(g.panTarget.y-g.camera.y)*a;if(Math.hypot(g.camera.x-g.panTarget.x,g.camera.y-g.panTarget.y)<.4){g.camera={...g.panTarget};g.panTarget=null;}}
@@ -202,37 +249,35 @@
     host.addEventListener('pointerup',()=>{g.suppress=Boolean(g.drag?.moved);g.drag=null;if(g.mode==='collage'&&!g.panRaf)g.panRaf=requestAnimationFrame(pan);});host.addEventListener('pointercancel',()=>{g.suppress=true;g.drag=null;g.panTarget=null;g.velocity={x:0,y:0};});
     new ResizeObserver(()=>{g.rects=layout(g);g.field=ListeningEngine.spatialIndex(g.rects,320,g.mode==='collage'?0:20);paint(g);}).observe(host);browse(scope,localStorage.getItem('ripple-browse-'+scope)||'list');
   }
-  function sync(){if(!ready)return;const info=MusicSpace.inspect(),active=info.view==='single'&&info.mode==='stage'&&state.activeView==='player';$('#performanceStage').hidden=!active;stageFrame();for(const scope of galleries.keys())refreshGallery(scope);window.ListeningDesign?.sync();}
+  function sync(){
+    if(!ready)return;
+    const stage=$('#performanceStage'),wasOpen=!stage.hidden;
+    const active=MusicSpace.view==='single'&&MusicSpace.mode==='stage'&&state.activeView==='player';
+    if(active!==wasOpen)stage.hidden=!active;
+    window.ListeningDesign?.sync();
+    window.ListeningStudio?.sync();
+    if(wasOpen&&!active)stageFrame();
+    // The next playback frame has the final stage size and timing. Avoid
+    // building the same scene twice during one room change.
+    if(active)requestVisualPreview();
+  }
+  function refreshVisibleGallery(){
+    const view=state.activeView;
+    if(view==='library')refreshGallery($('#librarySheet').hidden?'library':'sheet');
+    else if(view==='online'||view==='mine')refreshGallery(view);
+  }
   function submenu(container,label){
     const details=document.createElement('details');details.className='room-submenu';
     const summary=document.createElement('summary');summary.textContent=label+' ▾';
     if(container.closest('#onlineView')){
-      const glyph={
-        '浏览布局':'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
-        '账号与音质':'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
-        '热门与历史':'<path d="M3 11a9 9 0 1 1 1.4 6M3 5.5V11h5M12 7v5l3 2"/>'
-      }[label];
-      if(glyph){
-        summary.title=label;summary.setAttribute('aria-label',label);
-        summary.insertAdjacentHTML('afterbegin','<svg class="online-tool-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyph+'</svg>');
-      }
+      summary.title=label;summary.setAttribute('aria-label',label);
+      summary.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>布局</span>';
     }
     const body=document.createElement('div');body.className='room-submenu-body';
     while(container.firstChild)body.append(container.firstChild);
     details.append(summary,body);container.append(details);
     if(container.classList.contains('browse-switch')){
-      // Keep event ownership and tab order, but escape the content's clip.
-      body.setAttribute('popover','manual');body.classList.add('browse-menu-popover');
-      const position=()=>{
-        if(!details.open||!body.matches(':popover-open'))return;
-        if(view?.getAttribute('aria-hidden')==='true'||!summary.getClientRects().length){details.open=false;body.hidePopover();return;}
-        SurfaceGeometry.place(body,summary.getBoundingClientRect(),{width:280});
-      };
-      details.addEventListener('toggle',()=>{if(details.open&&summary.getClientRects().length){body.showPopover();position();}else{details.open=false;body.hidePopover();}});
-      const view=container.closest('.view');if(view)new MutationObserver(position).observe(view,{attributes:true,attributeFilter:['class','hidden','aria-hidden']});
-      window.addEventListener('resize',position,{passive:true});
-      document.addEventListener('scroll',position,{passive:true,capture:true});
-      body.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();details.open=false;summary.focus();}});
+      BrowseMenu.attach(details,{choose:'[data-browse-choice]'});
     }
     return details;
   }
@@ -255,30 +300,29 @@
     if(ready)return;ready=true;
     document.addEventListener('pointerdown',e=>{
       document.querySelectorAll('.room-submenu[open]').forEach(menu=>{
-        if(menu.querySelector(':scope > .optical-menu')||menu.contains(e.target))return;
+        if(menu.contains(e.target))return;
         if(e.target.closest('#librarySortMenu')&&menu.querySelector('#librarySort'))return;
         menu.open=false;
       });
     });
     const stage=document.createElement('section');stage.id='performanceStage';stage.hidden=true;stage.setAttribute('aria-label','歌词舞台');stage.innerHTML='<div class="performance-meta"><small>LYRIC PERFORMANCE</small><h2 id="performanceTitle"></h2><p id="performanceArtist"></p></div><div class="performance-poem"><p id="performancePrevious"></p><div id="performanceLine"></div><p id="performanceTranslation"></p><button id="performanceNext" title="跳到下一句"></button></div><div class="performance-footer"><span>音乐在继续 · F 返回</span><button id="performanceRead">阅读全部歌词</button><button id="performanceExit">离开舞台</button></div>';$('#playerView').append(stage);
-    const planes=document.createElement('div');planes.className='performance-planes';planes.setAttribute('aria-hidden','true');planes.innerHTML='<span id="performanceEcho"></span><div id="performanceDots">'+Array.from({length:6},()=>'<i></i>').join('')+'</div>';stage.prepend(planes);
-    $('#lyricStage').setAttribute('aria-label','歌词阅读');$('#closeLyricStage').setAttribute('aria-label','关闭歌词阅读');$('#lyricStage .lyric-stage-hint').textContent='阅读歌词 · 点击任意句从此播放';
+    const planes=document.createElement('div');planes.className='performance-planes';planes.setAttribute('aria-hidden','true');stage.prepend(planes);
+    const section=document.createElement('small');section.id='stageSection';
+    section.innerHTML='<span id="performanceDots" aria-hidden="true">'+'<i></i>'.repeat(6)+'</span><span id="stageCount"></span>';
+    stage.append(section);
     for(const scope of ['library','online','mine','sheet'])installGallery(scope);
-    for(const g of galleries.values()){const menu=submenu(g.controls,'浏览布局');g.controls.addEventListener('click',e=>{if(e.target.closest('button'))menu.open=false;});}
-    const compactMenu=(view,label,nodes)=>{const holder=document.createElement('div');holder.className='secondary-options';for(const n of nodes.filter(Boolean))holder.append(n);view.querySelector('.library-tools').append(holder);return submenu(holder,label);};
-    const filters=compactMenu($('#libraryView'),'分类与筛选',[$('.library-explorer'),$('.library-sort-controls')]);filters.addEventListener('click',e=>{if(e.target.closest('[data-library-facet],[data-library-source]'))filters.open=false;});
-    compactMenu($('#onlineView'),'账号与音质',[$('#platformConnectGrid'),$('.online-control-bar')]);
-    const discover=compactMenu($('#onlineView'),'热门与历史',[$('#chartChips'),$('#onlineSearchMemory')]);discover.addEventListener('click',e=>{if(e.target.closest('[data-chart]'))discover.open=false;});
+    for(const g of galleries.values())submenu(g.controls,'浏览布局');
     new MutationObserver(()=>refreshGallery('mine')).observe($('#mineDetail'),{attributes:true,attributeFilter:['hidden']});
-    new MutationObserver(()=>{const g=galleries.get('library'),open=!$('#librarySheet').hidden;g.host.hidden=open||g.mode==='list';g.view.dataset.browse=open?'list':g.mode;refreshGallery(open?'sheet':'library');}).observe($('#librarySheet'),{attributes:true,attributeFilter:['hidden']});
-    for(const name of ['renderTrackList','renderOnlineResults','renderMinePlatform','renderMinePlaylistTracks','renderSheetTracks']){const original=window[name];if(typeof original==='function')window[name]=function(...args){const result=original(...args);sync();return result;};}
-    const oldView=switchView;switchView=function(...args){const result=oldView(...args);sync();return result;};
-    const ambient=document.createElement('canvas');ambient.id='roomAtmosphere';ambient.setAttribute('aria-hidden','true');document.body.append(ambient);
+    syncLibrary();
+    document.addEventListener('ripple:view-changed',()=>{
+      if(window.UiMotion?.committingSpace())return;
+      sync();refreshVisibleGallery();
+    });
+    document.addEventListener('ripple:selection-changed',refreshVisibleGallery);
     const qr=document.createElement('dialog');qr.id='qqNativeDialog';qr.setAttribute('aria-labelledby','qqNativeTitle');qr.innerHTML='<button type="button" id="qqNativeClose" aria-label="关闭 QQ 扫码">×</button><small>QQ MUSIC</small><h2 id="qqNativeTitle">连接你的音乐</h2><p>使用微信扫码，在手机确认 QQ 音乐授权。</p><img id="qqNativeImage" alt="QQ 音乐微信登录二维码" hidden><p id="qqNativeMessage" role="status"></p><div><button type="button" id="qqNativeRetry">刷新二维码</button><button type="button" id="qqNativeWeb">使用官方网页登录</button></div>';document.body.append(qr);
     $('#qqNativeClose').onclick=closeQR;qr.addEventListener('cancel',e=>{e.preventDefault();closeQR();});$('#qqNativeRetry').onclick=()=>{if(!qrBusy)void startQR();};$('#qqNativeWeb').onclick=()=>{closeQR();void ripple.authStart('qq').then(info=>{updateAccountRow('qq',info);renderAuthFlow('qq',info);});};
-    const oldConnect=connectPlatform;connectPlatform=function(platform){if(platform==='qq')return startQR();return oldConnect(platform);};
     document.addEventListener('visibilitychange',()=>{if(document.hidden){transitionTask?.skipTransition();for(const g of galleries.values()){clearTimeout(g.hover);cancelAnimationFrame(g.panRaf);cancelAnimationFrame(g.paintRaf);g.panRaf=0;g.paintRaf=0;g.velocity={x:0,y:0};g.panTarget=null;}}});
-    window.ListeningDesign?.init();sync();
+    window.ListeningDesign?.init();sync();refreshVisibleGallery();
   }
-  window.RoomExperience={init,sync,transition,stageFrame,browse,refreshGallery,startQR,closeQR,inspect:()=>({ready,transition:Boolean(transitionTask),qrPolling:Boolean(qrTimer),galleries:[...galleries.values()].map(g=>({scope:g.scope,mode:g.mode,entries:g.rows.length,nodes:g.nodes.size,camera:{...g.camera},panRaf:g.panRaf,buckets:g.field?.buckets}))})};
+  window.RoomExperience={init,sync,syncLibrary,transition,stageFrame,browse,refreshGallery,startQR,closeQR,inspect:()=>({ready,transition:Boolean(transitionTask),qrPolling:Boolean(qrTimer),galleries:[...galleries.values()].map(g=>({scope:g.scope,mode:g.mode,entries:g.rows.length,nodes:g.nodes.size,camera:{...g.camera},panRaf:g.panRaf,buckets:g.field?.buckets}))})};
 })();

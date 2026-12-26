@@ -1,0 +1,251 @@
+/* One navigation surface, plus one editor. The editor keeps ownership of
+   scrolling; the rail scrolls on its own only when a long section is open. */
+html[data-theme] body[data-settings-layout] #effectPanel.effect-panel[data-settings-layout][data-settings-category] {
+  --desk-span:min(100vw - 48px,1160px);
+  --desk-height:min(calc(100dvh - var(--ui-header-height,52px) - 32px),830px);
+  --desk-top:calc((100dvh + var(--ui-header-height,52px) - var(--desk-height)) / 2);
+  --desk-rail:68px;
+  --desk-quiet:color-mix(in srgb,var(--text-primary) 66%,transparent);
+  --desk-card:color-mix(in srgb,var(--bg-raised) 80%,transparent);
+  --desk-hover:color-mix(in srgb,var(--accent) 9%,transparent);
+  --desk-shine:linear-gradient(120deg,#fff3,transparent 42%);
+  --desk-line:color-mix(in srgb,var(--text-primary) 10%,transparent);
+  --desk-shade:0 1px 2px #2d241109,0 5px 18px #2d241106,inset 0 1px 0 #ffffff48;
+  --desk-rail-color:color-mix(in srgb,var(--settings-base) 91%,var(--accent));
+  --desk-curve:var(--rp-l,18px);
+  border:1px solid var(--desk-line);
+  scrollbar-width:thin;
+  box-shadow:0 36px 95px -23px #0a0b1042,0 5px 16px #1413160c,inset 0 1px #fff5;
+  background:var(--settings-finish),var(--desk-face);
+  &[data-settings-layout="float"]{
+    --desk-span:min(912px,100vw - 64px);
+    --desk-height:min(756px,100dvh - var(--ui-header-height,52px) - 52px);
+    --desk-top:var(--float-y,calc((100dvh + var(--ui-header-height,52px) - var(--desk-height)) / 2));
+  }
+  &[data-settings-layout="side"]{
+    --desk-span:clamp(490px,34vw,590px);
+    --desk-height:calc(100dvh - var(--ui-header-height,52px) - 24px);
+  }
+  &[data-settings-rail="top"]{--desk-rail:56px}
+}
+html[data-theme="dark"] body[data-settings-layout] #effectPanel.effect-panel[data-settings-layout][data-settings-category] {
+  --desk-card:color-mix(in srgb,var(--text-primary) 4%,transparent);
+  --desk-rail-color:color-mix(in srgb,var(--settings-base) 74%,#020508);
+  --desk-shade:0 2px 7px #00000012,inset 0 1px #ffffff09;
+  --desk-shine:linear-gradient(120deg,#ffffff08,transparent 56%);
+  box-shadow:0 38px 100px -16px #0008,0 4px 18px #0002,inset 0 1px #ffffff12;
+}
+html[data-theme] body #effectPanel[data-settings-layout] {
+  & #settingsRail {
+    padding:21px 14px;
+    background:var(--desk-shine),linear-gradient(164deg,var(--desk-rail-color),var(--settings-base) 96%);
+    border-inline-end:1px solid var(--desk-line);
+    scrollbar-width:thin;overscroll-behavior:contain;
+  }
+  & #settingsRail .desk-brand {
+    display:flex;align-items:center;gap:11px;margin:0 12px 24px;
+    color:var(--text-primary);font-size:19px;font-weight:620;letter-spacing:.08em;
+  }
+  & #settingsRail .desk-brand svg{color:var(--accent);width:30px;height:25px;stroke-width:1.45}
+  & #settingsRail #panelTabs {gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--desk-line)}
+  & #settingsRail :is(#panelTabs [data-panel-tab],#settingsHomeLink) {
+    color:var(--desk-quiet);font-size:14px;font-weight:500;min-height:42px;padding:10px 12px;
+    border-radius:var(--rp-m);background:transparent;box-shadow:none;
+  }
+  & #settingsRail :is(#panelTabs [data-panel-tab][aria-selected=true],#settingsHomeLink[aria-current]) {
+    color:var(--text-primary);font-weight:620;
+    background:var(--desk-shine),var(--desk-card);
+    box-shadow:var(--desk-shade);
+  }
+  & #settingsRail :is([data-panel-tab][aria-selected=true],#settingsHomeLink[aria-current]) svg{color:var(--accent)}
+  & #settingsRail #panelTabs [data-panel-tab]:hover, & #settingsHomeLink:hover {background-color:var(--desk-hover);color:var(--text-primary)}
+  &[data-settings-rail="top"] #settingsRail .desk-brand,
+  & #settingsSteps[hidden], & #settingsPinTask[hidden] {display:none!important}
+  &[data-settings-rail="top"] #settingsRail {padding:0;background:none;border:0}
+  &[data-settings-rail="top"] #settingsRail #panelTabs {margin:0;gap:2px;padding:3px 0 0;border:0}
+  &[data-settings-rail="top"] #settingsRail #panelTabs [data-panel-tab] {
+    justify-content:center;font-size:12px;gap:5px;padding:6px 3px;min-height:34px;
+  }
+  & > .panel-navigation {
+    border:0;
+    border-bottom:1px solid var(--desk-line);
+    background:color-mix(in srgb,var(--settings-base) 97%,transparent);
+    padding-block:16px 14px;gap:9px;margin-bottom:14px;
+  }
+  & .settings-heading {flex:1;align-items:center;flex-wrap:nowrap;gap:4px;min-width:0}
+  & #panelSectionTitle {font-size:20px;font-weight:620;letter-spacing:.015em;line-height:1.4;}
+  & .panel-title #settingsPinTask {display:grid;place-items:center;width:30px;min-width:30px;height:30px;padding:5px;min-height:30px;color:var(--text-secondary);}
+  & #settingsPinTask svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round}
+  & #settingsPinTask[aria-pressed=true] svg {fill:var(--accent);stroke:var(--accent)}
+  & #appVersionBadge {display:none}
+  & .panel-title-actions {flex:none;margin-left:auto;align-items:center}
+  & .panel-title :is(button,#settingsLayout) {font-size:13px;box-shadow:none}
+  & .panel-title #settingsLayout {background-color:var(--desk-hover);border:1px solid var(--desk-line);border-radius:10px;}
+  & .panel-title #closePanel {font-size:21px;line-height:1}
+  & .panel-title #closePanel:hover {color:#fff;background:#b94141}
+  & .panel-title :is(.settings-home,#settingsUndo):disabled {visibility:hidden}
+  & #settingsFinder .finder-hint {display:none}
+  &[data-directory] .settings-heading {flex:0 0 auto}
+  &[data-directory] .panel-title .finder-search {
+    display:flex;align-items:center;flex:0 1 210px;min-width:138px;margin-left:auto;
+    padding:0 5px;min-height:36px;height:36px;gap:3px;
+    background:color-mix(in srgb,var(--text-primary) 5%,transparent);
+    border:1px solid var(--desk-line);border-radius:11px;
+  }
+  &[data-directory] .panel-title .finder-search:focus-within {outline:1px solid var(--accent);outline-offset:0}
+  &[data-directory] .panel-title .finder-search #settingsSearch {min-width:0;font-size:13px;height:33px;flex:1}
+  &[data-directory] .panel-title-actions {margin-left:2px}
+  &[data-directory] #settingsSearchToggle {background:none;min-width:26px;width:26px;height:28px;min-height:28px;padding:3px}
+  & #settingsPlayback {background:var(--settings-base);border-color:var(--desk-line)}
+  & #settingsPlayback [data-action=play] {border-radius:50%;width:38px;height:38px;box-shadow:0 2px 5px #0001}
+  & #settingsPlayback button:not([data-action=play]) {border-radius:10px}
+  & #settingsPreview {background:var(--desk-shine),var(--desk-rail-color);border-color:var(--desk-line)}
+  & .settings-picture {border-radius:var(--rp-m);box-shadow:var(--desk-shade)}
+}
+
+/* The samples use the selected finish on the real window immediately. */
+html[data-theme] body #effectPanel[data-directory] #settingsFinder {
+  margin:auto;
+  padding-block:2px 0;
+  & .finder-results[data-page="home"] {
+    display:flex;flex-direction:column;width:100%;gap:22px;
+    padding:4px 10px 16px 5px;align-items:stretch;scrollbar-gutter:auto;
+  }
+  & .finder-results[data-page="home"] > * {flex:none;min-width:0;}
+  & .desk-shelf .finder-pin {opacity:.86}
+  & .desk-shelf .finder-go {gap:10px;color:var(--text-primary)}
+  & .desk-shelf .finder-go strong {font-size:14px;font-weight:520}
+}
+@container (max-width:690px) {
+  html[data-theme] body #effectPanel[data-directory] #settingsFinder {
+    & .desk-shelf .finder-group {grid-template-columns:repeat(2,minmax(0,1fr))}
+    & .desk-shelf .finder-go strong{font-size:13px}
+  }
+}
+@container (max-width:490px){
+  html[data-theme] body #effectPanel[data-directory] #settingsFinder {
+    & .desk-switches .finder-switch {grid-template-columns:minmax(0,1fr) 38px}
+    & .desk-switches .finder-switch i{grid-column:2}
+    & .desk-switches .finder-switch small {display:none}
+    & .desk-shelf .finder-group {grid-template-columns:1fr}
+    & .desk-shelf .finder-pin {opacity:.8}
+  }
+}
+html[data-theme] body #effectPanel[data-settings-layout][data-settings-rail=top] {
+  & #panelSectionTitle {font-size:17px}
+  & .panel-title #settingsLayout {font-size:12px;width:77px}
+}
+@media(max-height:735px){
+  html[data-theme] body #effectPanel[data-settings-layout] > .panel-navigation {padding-block:9px;gap:5px;margin-bottom:8px}
+  html[data-theme] body #effectPanel[data-settings-layout] #settingsRail .desk-brand {margin-bottom:14px}
+}
+@media(max-width:540px){
+  html[data-theme] body[data-settings-layout] #effectPanel.effect-panel[data-settings-layout][data-settings-category]{--desk-span:calc(100vw - 10px)}
+}
+
+
+html[data-theme] body #effectPanel[data-settings-layout][data-settings-rail=top]:not([data-directory]) {
+  & .panel-title {display:flex;flex-wrap:nowrap;gap:4px}
+  & .panel-title .settings-home:disabled {visibility:hidden;pointer-events:none}
+}
+html[data-theme] body #effectPanel[data-settings-layout] #settingsSearch {flex:1 1 auto;width:0}
+html[data-theme] body #effectPanel[data-settings-layout] #settingsRail {scrollbar-width:thin;scrollbar-color:transparent transparent}
+html[data-theme] body #effectPanel[data-settings-layout] #settingsRail:hover {scrollbar-color:var(--rp-edge) transparent}
+html[data-theme] body[data-finish=metal] #effectPanel[data-settings-layout][data-settings-category] {
+  --settings-finish:repeating-linear-gradient(0deg,#9999990b 0 .5px,transparent .6px 2px),linear-gradient(112deg,#796b5720,#f5f5fa18 34%,transparent 57%,#7f909b19);
+}
+html[data-theme] body #effectPanel[data-settings-rail=left] > :is(.eq-setting,.material-layout-setting,.advanced-audio-setting,.storage-layout-setting) > :is(summary,label:first-child) {
+  font-size:14px;font-weight:550;
+}
+html[data-theme] body #effectPanel[data-settings-layout] :is(.material-level-switch,.quality-switch,.appearance-switch) button {
+  border-color:transparent;box-shadow:none;min-height:36px;color:var(--desk-quiet);font-size:13px;
+}
+html[data-theme] body #effectPanel[data-settings-layout] :is(.material-level-switch,.quality-switch,.appearance-switch) button:is(.active,[aria-pressed=true]) {
+  color:var(--accent);font-weight:630;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 32%,transparent);background:var(--settings-tint);
+}
+html[data-theme] body #effectPanel[data-settings-layout] :is(.material-level-switch,.quality-switch,.appearance-switch) button:hover {
+  background:var(--desk-hover);color:var(--text-primary);
+}
+html[data-theme] body #effectPanel[data-settings-layout] > .settings-detail[open] > summary {font-weight:600}
+@media(max-height:705px) {
+  html[data-theme] body #effectPanel[data-settings-layout] #settingsRail #panelTabs #settingsSteps button{padding-block:4px;min-height:28px}
+}
+
+
+html[data-theme] body #effectPanel[data-settings-layout] {
+  & > .material-layout-setting > summary {display:none}
+  & > .material-layout-setting .setting {
+    margin:0;display:grid;grid-template-columns:minmax(98px,23%) minmax(0,1fr);
+    align-items:center;gap:10px 14px;padding:15px 0;
+  }
+  & > .material-layout-setting .setting:first-of-type {border-top:0}
+  & > .material-layout-setting .setting > label {
+    display:grid;gap:2px;margin:0;font-size:14px;font-weight:560;color:var(--text-primary);
+  }
+  & > .material-layout-setting .setting > label output {
+    width:max-content;min-width:max-content;max-width:none;
+    white-space:nowrap;justify-self:start;text-align:start;line-height:1.4;
+    font-size:12px;font-weight:440;color:var(--desk-quiet);
+  }
+  & > .material-layout-setting .setting > :is(.quality-switch,.material-level-switch,.appearance-switch,#finishSwitch,#motionStyleSwitch) {margin:0;min-width:0}
+  & > .material-layout-setting .setting .range-labels {display:none}
+  & > .material-layout-setting #finishSwitch {margin:2px 0 8px;gap:13px}
+  & > .material-layout-setting #finishSwitch .finish-study {height:clamp(54px,9vh,80px)}
+  & > .material-layout-setting #finishSwitch button {min-height:0;box-shadow:none;text-shadow:none}
+  &:not([data-directory]) #settingsRail .desk-brand {margin-bottom:13px;}
+  &:not([data-directory]) #settingsRail #panelTabs {margin-top:6px;padding-top:6px;gap:2px}
+  &:not([data-directory]) #settingsRail #panelTabs [data-panel-tab] {min-height:38px;padding-block:8px}
+  &[data-settings-rail=left]:not([data-directory]) #settingsRail {padding-block:16px 12px}
+}
+html[data-theme] body #effectPanel[data-settings-layout]:not([data-editor-width=roomy]) > .material-layout-setting .setting {
+  grid-template-columns:minmax(0,1fr);padding-block:12px;
+  & label {display:flex;align-items:center;justify-content:space-between}
+}
+html[data-theme] body #effectPanel[data-settings-layout]:not([data-editor-width=roomy]) > .material-layout-setting #finishSwitch .finish-study {height:54px}
+
+
+/* Keep the user's shelf and the four most frequent tasks above appearance. */
+html[data-theme] body #effectPanel[data-directory] #settingsFinder {
+  & .desk-direct {
+    display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:10px;
+    border-block:1px solid var(--desk-line)
+  }
+  & .desk-jump{
+    position:relative;display:grid;grid-template-columns:35px 1fr;align-items:center;
+    gap:3px 10px;padding:12px;min-width:0;text-align:left;border:0;cursor:pointer;
+    color:var(--text-primary);border-radius:12px;box-shadow:none;background:transparent
+  }
+  & .desk-jump svg{
+    grid-row:1/3;width:33px;height:33px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;
+    padding:6px;border-radius:11px;fill:none;stroke-width:1.55;color:var(--accent);
+    background:color-mix(in srgb,var(--album-key,var(--accent)) 14%,transparent)
+  }
+  & .desk-jump strong{font-weight:590;font-size:15px}
+  & .desk-jump small{color:var(--desk-quiet);font-size:12px}
+  & .desk-jump:hover{background:var(--desk-hover)}
+  & .desk-switches {border-bottom:none;padding-block:14px 0}
+  & .desk-shelf .finder-pin{opacity:.55}
+  & .desk-shelf .finder-pin[aria-pressed=true] svg{fill:currentColor;color:var(--accent)}
+  & .desk-shelf .finder-go:disabled{opacity:.58}
+  & .desk-hidden-tasks{margin-left:auto;background:transparent;border:0;padding:5px;color:var(--desk-quiet);font-size:12px;cursor:pointer}
+  & .desk-shelf .finder-go{min-height:49px}
+  & .desk-shelf .finder-row {min-height:50px}
+  & .desk-view-tabs {margin-bottom:10px}
+  & .finder-results[data-page="home"]{gap:16px}
+}
+html[data-theme] body #effectPanel[data-directory]:is([data-settings-size=small],[data-settings-size=tiny],[data-settings-rail=top]) #settingsFinder {
+  & .desk-direct{gap:2px;padding-block:8px}
+  & .desk-jump{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0;min-height:42px}
+  & .desk-jump svg{height:26px;width:26px;padding:4px;border-radius:7px}
+  & .desk-jump strong{font-size:13px}
+  & .desk-jump small{display:none}
+  & .finder-results[data-page=home]{gap:12px}
+}
+@media(max-height:730px){
+  html[data-theme] body #effectPanel[data-directory] #settingsFinder {
+    & .desk-shelf .finder-row, & .desk-shelf .finder-go {min-height:40px}
+    & .desk-shelf .finder-go{padding-block:4px}
+    & .desk-direct{padding-block:3px}
+    & .desk-switches {padding-top:7px}
+  }
+}

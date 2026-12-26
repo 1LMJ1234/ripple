@@ -1,6 +1,169 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { createAnimator, counterScaleFrames, artworkPath, pressingAt, controlFrames } = require('../../../ui-motion');
+const { createAnimator, createArrivalClock, workspaceTime, workspaceFrames, reframeGeometry, counterScaleFrames, artworkPath, pressingAt, controlFrames } = require('../../../ui-motion');
+{
+  const large = { x: 76.5, y: 191.5, width: 325.25, height: 325.25, radius: 14.5 };
+  const small = { x: 140, y: 242.75, width: 227.25, height: 227.25, radius: 10 };
+  const close = (actual, expected) => assert(Math.abs(actual - expected) < .001);
+  for (const [before, after] of [[large, small], [small, large]]) {
+    const { frames, source } = reframeGeometry(before, after, false, true);
+    close(source.width, before.width);
+    for (const [i, frame] of frames.entries()) {
+      const target = i ? after : before;
+      const w = parseFloat(frame.width) || after.width;
+      const [x, y] = frame.translate.split(' ').map(parseFloat);
+      close(w, large.width);
+      close(after.x + x + w * (1 - frame.scale) / 2, target.x);
+      close(after.y + y + w * (1 - frame.scale) / 2, target.y);
+      close(w * frame.scale, target.width);
+      if (frame.borderRadius) close(parseFloat(frame.borderRadius) * frame.scale, target.radius);
+    }
+  }
+  const calm = reframeGeometry(large, small, true, true);
+  assert(calm.frames.every(f => !f.width && f.scale === 1));
+  assert(Math.hypot(calm.source.x - small.x, calm.source.y - small.y) <= 10.001);
+  assert.equal(reframeGeometry(large, large, false, true), null);
+  const title = reframeGeometry({ ...large, height: 40 }, { ...small, height: 80 }, false, false);
+  assert(title.frames.every(f => !f.width && typeof f.scale === 'number'));
+}
+{
+  // Measured wide and stacked layouts of the same wrapped verse in a
+  // 1182 x 780 window. Inspect intermediate geometry, even on a slow GPU.
+  const {plan,position} = require('../../../playback-layout');
+  const parts = {jacket:'art',source:'source',credits:['title','artist','album'],lines:['line','next']};
+  const box = (x,y,width,height) => ({x,y,width,height});
+  const wide = {compact:false,right:1182,floor:662,boxes:new Map([
+    ['art',{...box(143,169,348,348),radius:15}],['title',box(143,533,91,28)],
+    ['artist',box(143,567,27,20)],['album',box(196,567,55,20)],
+    ['line',box(577,253,522,252)],['next',box(577,513,469,32)],['source',box(577,216,95,19)]
+  ])};
+  const overlaps = (a,b) => Math.min(a.x+a.width,b.x+b.width)>Math.max(a.x,b.x) &&
+    Math.min(a.y+a.height,b.y+b.height)>Math.max(a.y,b.y);
+  for (const left of [0,426]) {
+    const stack = {compact:true,right:left+756,floor:662,boxes:new Map([
+      ['art',{...box(left+265,134,226,226),radius:10}],['title',box(left+336,374,84,26)],
+      ['artist',box(left+325,403,26,20)],['album',box(left+378,403,54,20)],
+      ['line',box(left+45,485,666,95)],['next',box(left+222,588,313,21)]
+    ])};
+    for (const [a,b] of [[wide,stack],[stack,wide]]) {
+      const path = plan(a,b,parts,false,reframeGeometry);
+      const line = path.get('line'), target = b.boxes.get('line');
+      assert(line.frames.length > 2);
+      for (const [i,frame] of line.frames.entries()) {
+        const r = position(line.points,i/(line.frames.length-1));
+        const [x,y] = frame.translate.split(' ').map(parseFloat);
+        assert(frame.scale > 0);
+        assert(Math.abs(r.height/target.height - frame.scale)<.001);
+        assert(Math.abs(r.x - (target.x+x+(target.width-r.width)/2))<.001);
+        assert(Math.abs(r.y - (target.y+y+(target.height-r.height)/2))<.001);
+      }
+      for (let i=0;i<=120;i++) {
+        const t=i/120;
+        const at = key=>position(path.get(key).points,t);
+        const edge = (1-t)*a.right+t*b.right;
+        for (const id of parts.lines) {
+          const text=at(id);
+          for (const key of ['art',...parts.credits]) assert(!overlaps(text,at(key)),id+' / '+key+' at '+t);
+          assert(text.x+text.width<=edge && text.y+text.height<=wide.floor);
+        }
+        assert(!overlaps(at('line'),at('next')));
+        if (path.has('source') && t>path.get('source').frames[1].offset) {
+          assert(!overlaps(at('art'),at('source')));
+        }
+      }
+      const calm=plan(a,b,parts,true,reframeGeometry);
+      assert(calm.get('line').frames.every(f=>f.scale===1));
+    }
+  }
+}
+{
+  const small = { left: 21, top: 97, width: 418.5, height: 509 };
+  const large = { left: 973.25, top: 44, width: 484, height: 712.5 };
+  const opening = workspaceFrames(true, small, large);
+  const closing = workspaceFrames(false, small, large);
+  const sample = (frames, p) => {
+    const end = frames.findIndex(frame => frame.offset >= p);
+    if (!end) return frames[0].opacity;
+    const a = frames[end - 1], b = frames[end];
+    return a.opacity + (b.opacity - a.opacity) * (p - a.offset) / (b.offset - a.offset);
+  };
+  const docked = closing.sheet.at(-1);
+  const [sx, sy] = docked.scale.split(' ').map(Number);
+  const [tx, ty] = docked.translate.split(' ').map(parseFloat);
+  assert.equal(opening.sheet.at(-1).scale, '1 1');
+  assert.equal(large.left + tx, small.left);
+  assert.equal(large.top + ty, small.top);
+  assert(Math.abs(large.width * sx - small.width) < 1e-6 && Math.abs(large.height * sy - small.height) < 1e-6);
+  assert.equal(opening.quickText, null);
+  const calm = workspaceFrames(true, small, large, true);
+  assert(calm.sheet.every(({ scale, translate }) => !scale && !translate));
+  const rest = opening.sheet.find(frame => frame.scale === '1 1').offset;
+  for (let n = 0; n <= 200; ++n) {
+    const t = n / 200;
+    assert.equal(sample(opening.sheet, t), 1, 'a single optical surface stays visible');
+    assert(Math.abs(sample(calm.sheet, t) + sample(calm.tool, t) - 1) < 1e-6, 'calm surfaces crossfade');
+    const labels = sample(opening.editor, t);
+    if (labels > 0) assert(t >= rest, 'no shrinking of a visible setting');
+    for (const frames of [opening, closing, calm]) {
+      const text = sample(frames.quickText || frames.tool, t);
+      assert(Math.min(text, sample(frames.editor, t)) < 1e-6, 'never stack the two editors');
+    }
+    for (const part of ['controls', 'tool', 'sheet', 'editor']) {
+      assert(Math.abs(sample(opening[part], t) - sample(closing[part], 1 - t)) < 1e-6, part + ' reverses in place');
+    }
+  }
+}
+{
+  const sample=()=>({playState:'running',currentTime:0,
+    pause(){this.playState='paused';}, play(){this.playState='running';}});
+  let draw,timeout,limit;
+  const api={next:fn=>draw=fn,cancel:()=>{draw=null;},later:(fn,ms)=>{limit=ms;return timeout=fn;},cancelLater:()=>{timeout=null;}};
+  const clock=createArrivalClock(api),art=sample(),disc=sample(),scene=sample();
+  clock.hold(art);clock.hold(disc);
+  draw(100);draw(116);draw(562);
+  assert.equal(art.currentTime,48,'GPU initialization must not skip the whole transition');
+  assert.equal(disc.currentTime,48);
+  clock.hold(scene);
+  assert.equal(scene.currentTime,48,'delayed scene shares the artwork clock');
+  disc.playState='idle';draw(594);draw(626);
+  assert.equal(scene.currentTime,112);assert.equal(art.playState,'running');
+  assert.equal(disc.playState,'idle','rapid cancellation does not revive a prior disc');
+  assert.equal(draw,null);assert.equal(timeout,null);
+  const mixed=createArrivalClock(api),cue=sample(),sleeve=sample();
+  cue.effect={getComputedTiming:()=>({endTime:109})};
+  cue.finish=()=>{cue.playState='finished';};
+  mixed.hold(cue);mixed.hold(sleeve);
+  for(const t of [0,30,60,90,113])draw(t);
+  assert.equal(cue.playState,'finished','a short lyric layer cannot rewind beneath the next line');
+  assert.equal(sleeve.playState,'running','a longer sleeve keeps travelling');
+  const reverse=createArrivalClock(api,64,130),pane=sample();
+  reverse.hold(pane);
+  assert.equal(pane.currentTime,130);
+  draw(0);draw(32);draw(64);
+  assert.equal(pane.currentTime,194);
+  assert.equal(pane.playState,'running');
+  for(let i=0;i<=100;i++){
+    const t=i/100;
+    const progress=3*(1-t)**2*t*.12+3*(1-t)*t*t+t**3;
+    const time=3*(1-t)**2*t*.32+3*(1-t)*t*t*.26+t**3;
+    assert(Math.abs(workspaceTime(progress)-time)<.00001,'recover linear distance at a workspace reversal');
+  }
+  const hidden=createArrivalClock(api);
+  hidden.hold(art);
+  assert(limit>=112&&limit<=300,'stalled delivery cannot hold the compositor for a second');
+  timeout();hidden.release();
+  assert.equal(art.playState,'running');assert.equal(draw,null);
+  assert.equal(hidden.active,false);
+  console.log('[PASS] cold scene, sleeve and disc advance together across a missed frame and release on interruption');
+}
+{
+  const pressing={angle:0,opacity:0,scale:1};
+  const black=pressingAt(1,pressing,.25,1,61/184);
+  assert(Math.abs(black.scale-61/184)<1e-8);
+  assert.equal(pressingAt(1,pressing,.25,1,1).scale,1);
+  assert.deepEqual(pressingAt(0,black,undefined,1),black);
+  assert.equal(pressingAt(1,black,undefined,0).scale,1);
+}
 const animations = [];
 const element = { animate(frames, options) { const animation = { frames, options, canceled: false, cancel() { this.canceled = true; } }; animations.push(animation); return animation; } };
 const animator = createAnimator(() => ({ opacity: '.46', translate: '5px 0px' }));

@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),asar=require('@electron/as
 const expectedVersion=process.env.RIPPLE_QA_SOURCE_ROOT?JSON.parse(fs.readFileSync(path.join(process.env.RIPPLE_QA_SOURCE_ROOT,'package.json'),'utf8')).version:require('../package.json').version;
 exports.run=async({evaluate,click,call,capture,assert,wait,report,out,root})=>{
  await wait(1100);
- assert(await evaluate('!!window.NavUI&&document.querySelectorAll("#panelTabs [data-panel-tab]").length===5'),'Five categories mount with navigation controls');
+ assert(await evaluate('!!window.NavUI&&document.querySelectorAll("#panelTabs [data-panel-tab]").length===6'),'Six categories mount with navigation controls');
  const fixture=path.join(root,'tools/fixtures/audio/tone.wav');
  await evaluate(`(async()=>{state.tracks=await ripple.importAudioPaths(${JSON.stringify([fixture])});for(const track of state.tracks)track.userConfirmed=true;selectTrack(0,false,{deferEnrichment:true});renderTrackList();})()`);
  await evaluate('(async()=>{state.volume=0;applyMasterGain();audio.loop=true;setPlaybackIntent(true);await playAudio();})()');
@@ -18,13 +18,19 @@ exports.run=async({evaluate,click,call,capture,assert,wait,report,out,root})=>{
    await evaluate(`switchView(${JSON.stringify(view)});`);await wait(260);await click('#sidebarSettings');assert(await evaluate('document.querySelector("#effectPanel").classList.contains("open")'),'Persistent settings opens from '+view+' '+theme);await evaluate('closePanel();');assert(await evaluate('document.activeElement.id==="sidebarSettings"'),'Closing returns keyboard focus to original settings entry '+view+' '+theme);await capture(theme+'-'+view);
   }
   await evaluate('switchView("player");MusicSpace.setMode("stage");');await wait(350);await click('#sidebarSettings');assert(await evaluate('document.querySelector("#effectPanel").classList.contains("open")'),'Settings remains reachable in lyric stage '+theme);
-  for(const tab of ['audio','visual','listening','tools','account']){
+  for(const tab of ['audio','listening','visual','playback','account','tools']){
+   if(await evaluate('!document.querySelector("#panelTabs").getClientRects().length'))await click('#settingsBack');
+   assert(await evaluate('document.querySelector("#panelTabs").scrollWidth<=document.querySelector("#panelTabs").clientWidth+2'),'Six categories fit panel width '+tab+' '+theme);
    await click(`#panelTabs [data-panel-tab="${tab}"]`);await wait(250);await capture(theme+'-settings-'+tab);
    assert(await evaluate(`state.panelTab===${JSON.stringify(tab)}&&UiLayout.inspect().destinations.length>0`),'Category has destinations '+tab+' '+theme);
    const destinations=await evaluate('UiLayout.catalog().filter(d=>d.tab===state.panelTab).map(d=>d.id)');
-   for(const id of destinations){assert(await evaluate(`UiLayout.openDestination(${JSON.stringify(id)})`),'Reach settings '+id);await wait(180);assert(await evaluate(`!!document.querySelector(${JSON.stringify(id.slice(id.indexOf(':')+1))})?.getClientRects().length`),'Destination has visible content '+id);}
+   for(const id of destinations){
+    assert(await evaluate(`UiLayout.openDestination(${JSON.stringify(id)})`),'Reach settings '+id);await wait(180);
+    assert(await evaluate(`!!document.querySelector(${JSON.stringify(id.slice(id.indexOf(':')+1))})?.getClientRects().length`),'Destination has visible content '+id);
+    if(await evaluate('!!document.querySelector("#blindListening[open]")'))await evaluate('BlindListening.stop()');
+    if(await evaluate('!!document.querySelector("#soundLab[open]")')){await click('#soundLabClose');await wait(220);}
+   }
    await wait(220);
-   assert(await evaluate('document.querySelector("#panelTabs").scrollWidth<=document.querySelector("#panelTabs").clientWidth+2'),'Five categories fit panel width '+tab+' '+theme);
   }
   await evaluate('closePanel();MusicSpace.setMode("standard");switchView("library");');
  }

@@ -44,9 +44,9 @@
   const add=icon('<path d="M3 6h12M3 11h9M3 16h6m8-4v9m-4.5-4.5h9"/>');
   const next=icon('<path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/>');
   const labels={netease:'网易云',qq:'QQ 音乐',kugou:'酷狗'};
-  let host,deck,list,empty,title,more,all,note;
+  let host,deck,list,empty,title,more,all,note,detail;
   let tab='picks',stamp='',pool=[],shown=[],page=0,per=9,requested='',sequence=0,operation='',pending=false;
-  let lastState='',lastLibrary=null,privacy=false,lastDay='',timer=0;
+  let lastState='',lastLibrary=null,librarySize=0,privacy=false,lastDay='',timer=0;
   const memory=new Map();
   const active=()=>!!host?.isConnected&&state.activeView==='online'&&state.onlineSource==='mix'&&!$('#sourceHome').hidden;
   function cancel(){
@@ -67,11 +67,14 @@
       '<div class="pick-tabs" role="group" aria-label="推荐来源">'+Object.entries(tabs).map(([key,label])=>'<button type="button" data-shelf="'+key+'">'+label+'</button>').join('')+'</div>'+
       '<div class="pick-actions"><button type="button" data-turn>'+next+'换一批</button><button type="button" data-group title="先听这组歌曲，原队列保留在后面">'+play+'播放这组</button></div></header>'+
       '<div class="pick-deck"></div><div class="pick-empty" hidden></div>'+
-      '<div class="pick-note" role="status"></div></section><div class="source-showcase pick-original">'+trial+'</div>';
+      '<div class="pick-note" role="status"></div><div class="pick-detail" aria-hidden="true" hidden></div></section><div class="source-showcase pick-original">'+trial+'</div>';
     host=box.querySelector('.picks');deck=host.querySelector('.pick-deck');title=host.querySelector('h2');
     empty=host.querySelector('.pick-empty');list=host.querySelector('.pick-tabs');
-    note=host.querySelector('.pick-note');more=host.querySelector('[data-turn]');all=host.querySelector('[data-group]');
+    note=host.querySelector('.pick-note');detail=host.querySelector('.pick-detail');
+    more=host.querySelector('[data-turn]');all=host.querySelector('[data-group]');
     host.addEventListener('click',action);
+    deck.addEventListener('focusin',event=>showDetail(event.target));
+    deck.addEventListener('focusout',()=>showDetail(null));
     host.addEventListener('error',evt=>{
       const img=evt.target;
       if(img.tagName!=='IMG'||!img.dataset.fallback)return;
@@ -98,6 +101,18 @@
     host.addEventListener('pointerleave',()=>{focus=null;});
     tab='picks';stamp='';page=0;pool=[];requested='';
   }
+  function showDetail(control){
+    const button=control?.closest('article')?.querySelector('[data-listen]');
+    const text=button?.title||'';
+    detail.textContent=text;
+    detail.hidden=!text;
+    note.hidden=!!text;
+  }
+  function refreshAccess(){
+    // Metadata may arrive while the shelf is hidden behind search results.
+    lastState='';
+    sync();
+  }
   function sync(){
     if(!active())return;
     const current=state.tracks[state.current]?.id||'';
@@ -108,12 +123,26 @@
       const item=shown[i];if(!item)return;
       const selected=current===item.id,playing=selected&&state.playing;
       const row=button.closest('article');
+      if(row.classList.contains('playing')!==playing)button.querySelector('.pick-toggle').innerHTML=playing?pause:play;
       row.classList.toggle('picked',selected);
       row.classList.toggle('playing',playing);
       if(selected)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
-      button.setAttribute('aria-label',(playing?'暂停 ':'播放 ')+item.title+' · '+(item.artist||'未知歌手')+(item.catalogPreview?' · 试听':''));
-      button.querySelector('.pick-toggle').innerHTML=playing?pause:play;
+      const access=MusicSearch.trackAccess(item);
+      const clip=access?.type==='clip';
+      // The library's duration may be left over from an earlier preview.
+      const seconds=access ? access.duration || (!clip && item.catalogDuration) : item.duration;
+      const time=Number.isFinite(+seconds)&&+seconds>0?formatTime(+seconds):'';
+      const badge=button.querySelector('.pick-preview');
+      badge.dataset.range=access?.type||'';
+      badge.textContent=clip&&time?'试听 '+time:access?.label||'';
+      button.querySelector('time').textContent=clip?'':time;
+      const source=item.offlineAudio?'已下载':labels[item.source]||'本地';
+      const summary=[item.title,item.artist||'未知歌手',item.album,source,badge.textContent].filter(Boolean).join(' · ');
+      button.title=summary;
+      button.setAttribute('aria-label',(playing?'暂停 ':'播放 ')+summary);
+      row.querySelector('[data-next]').setAttribute('aria-label','下一首播放 '+summary);
     });
+    showDetail(deck.querySelector('button:focus'));
   }
   function render(){
     title.textContent=headings[tab];
@@ -136,13 +165,11 @@
       const source=t.offlineAudio?'已下载':labels[t.source]||'本地';
       const number=String(page+i+1).padStart(2,'0');
       const picture='<img draggable="false" alt="" src="'+e(src)+'" data-fallback="'+id+'">';
-      const sub=(t.catalogPreview?'<span class="pick-preview">试听</span>':'')+artist;
-      const tag='<span class="pick-title"><strong>'+name+'</strong><small>'+sub+'</small></span>';
-      const time=Number.isFinite(+t.duration)&&+t.duration>0?formatTime(+t.duration):'';
-      return '<article class="'+(i?'pick-row':'pick-hero')+'"><button type="button" data-listen="'+i+'" title="'+name+' · '+artist+' · '+e(t.album||source)+(t.catalogPreview?' · 试听':'')+'">'+
-        (i?'<span class="pick-index">'+number+'</span><span class="pick-thumb">'+picture+'<i class="pick-toggle">'+play+'</i></span>'+tag+'<time>'+time+'</time>':
-        '<span class="pick-print"><i></i>'+picture+'</span><span class="pick-origin">'+source+(time?'　'+time:'')+'</span>'+tag+'<i class="pick-toggle">'+play+'</i>')+
-        '</button><button type="button" data-next="'+i+'" title="下一首播放" aria-label="下一首播放 '+name+'">'+add+'</button></article>';
+      const tag='<span class="pick-title"><strong>'+name+'</strong><small><span class="pick-preview"></span>'+artist+'</small></span>';
+      return '<article class="'+(i?'pick-row':'pick-hero')+'"><button type="button" data-listen="'+i+'" data-track-id="'+id+'">'+
+        (i?'<span class="pick-index">'+number+'</span><span class="pick-thumb">'+picture+'<i class="pick-toggle">'+play+'</i></span>'+tag+'<time></time>':
+        '<span class="pick-print"><i></i>'+picture+'</span><span class="pick-origin">'+source+'<time></time></span>'+tag+'<i class="pick-toggle">'+play+'</i>')+
+        '</button><button type="button" data-next="'+i+'" title="下一首播放">'+add+'</button></article>';
     };
     deck.innerHTML=shown.length?card(shown[0],0)+'<div class="pick-songs">'+shown.slice(1).map((t,i)=>card(t,i+1)).join('')+'</div>':'';
     for(const picture of deck.querySelectorAll('img')){
@@ -162,7 +189,7 @@
       if(img.complete&&img.naturalWidth)apply();else img.addEventListener('load',apply,{once:true});
     }
     note.textContent=pending?'正在读取网易云歌曲…':tab==='picks'?(pool.length?(privacy?'仅使用曲库歌曲':'根据曲库、收藏与最近播放在本机挑选')+' · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length:'点歌名一起搜，或在下方试听原声'):'网易云 · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length+' · 实际可听版本以平台为准';
-    lastState='';sync();
+    refreshAccess();
     if(motionAllowed()&&shown.length){
       const rows=deck.querySelectorAll('article');
       rows.forEach((row,i)=>row.animate([{opacity:.35,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:330,delay:i*17,fill:'backwards',easing:'cubic-bezier(.18,.8,.21,1)'}));
@@ -170,7 +197,7 @@
   }
   function chooseLocal(){
     cancel();tab='picks';page=0;scheduleDay();
-    lastLibrary=state.tracks;
+    lastLibrary=state.tracks;librarySize=state.tracks.length;
     pool=order(state.tracks,{day:lastDay,liked:state.liked,recent:state.recentTracks,blocked:state.radioBlocked,
       offline:!navigator.onLine,privateMode:privacy,penalty:t=>ExperienceTools.feedbackPenalty(t),random:stableTrackNoise});
     render();
@@ -208,10 +235,15 @@
   function refresh(force=false){
     if(!active()||document.body.classList.contains('app-booting'))return;
     const day=localDay(new Date()),priv=ExperienceTools.privateMode();
-    const signature=[day,state.tracks.length,state.liked.size,state.recentTracks[0],priv,navigator.onLine].join('|');
+    const signature=[day,state.liked.size,state.radioBlocked.size,priv,navigator.onLine].join('|');
     const n=host.clientWidth<880?5:9;
     const resize=per!==n;per=n;
-    if(force||!stamp||day!==lastDay||priv!==privacy||(tab==='picks'&&(stamp!==signature||lastLibrary!==state.tracks))){
+    // Playback updates recentTracks and may append a stream. Keep the visible
+    // page until a new local import, library replacement or explicit refresh.
+    const libraryChanged=lastLibrary!==state.tracks||librarySize>state.tracks.length||
+      (librarySize<state.tracks.length&&(!pool.length||state.tracks.slice(librarySize).some(t=>!t.source||t.source==='local')));
+    librarySize=state.tracks.length;
+    if(force||!stamp||day!==lastDay||priv!==privacy||(tab==='picks'&&(stamp!==signature||libraryChanged))){
       if(priv!==privacy)memory.clear();
       privacy=priv;lastDay=day;stamp=signature;
       chooseLocal();
@@ -278,5 +310,5 @@
     }
     sync();
   }
-  root.DailyPicks={mount,refresh,sync,leave,inspect:()=>({tab,day:lastDay,count:pool.length,shown:shown.length,per,page,pending,privacy})};
+  root.DailyPicks={mount,refresh,sync,refreshAccess,leave,inspect:()=>({tab,day:lastDay,count:pool.length,shown:shown.length,per,page,pending,privacy})};
 })(typeof window==='object'?window:globalThis);

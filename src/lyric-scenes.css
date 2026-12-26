@@ -1,14 +1,17 @@
 html[data-theme] body[data-single-mode="stage"] #performanceStage:is([data-studio-style="hanabi"],[data-studio-style="pixelport"],[data-studio-style="giltwood"],[data-studio-style="chronograph"],[data-studio-style="marquee"],[data-studio-style="murmuration"]) {
-  inset:var(--ui-header-height,52px) 0 0 var(--ui-sidebar-width,0px);
+  inset:0;
   overflow:hidden;pointer-events:none;background:#0a121d;border:0;padding:0;
 }
 #performanceStage:has(>.song-picture:not([hidden])) :is(.stage-record,.performance-meta,.performance-track,#performanceDots,#stageSection,.performance-footer) {display:none!important}
-html[data-theme] body[data-single-mode="stage"]:is(.focus-hide,.scene-observing) #performanceStage:has(>.song-picture:not([hidden])) {inset:0}
 .song-picture,.song-picture canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .song-picture[hidden],.picture-caption[hidden] {display:none!important}
 .song-picture {
   overflow:hidden;contain:strict;
   --foil:#ffe4a5;--waiting:#c3b596;--glint:251 184 93;
+}
+.picture-safe {
+  position:absolute;inset:0 var(--ink-end,0px) 0 var(--ink-start,0px);
+  container:picture / inline-size;
 }
 .picture-caption {
   position:absolute;left:5.6%;width:42.5%;top:48%;translate:0 -50%;
@@ -17,6 +20,7 @@ html[data-theme] body[data-single-mode="stage"]:is(.focus-hide,.scene-observing)
   text-wrap:balance;overflow-wrap:anywhere;direction:inherit;
 }
 .picture-line {font-size:1em;position:relative;text-align:inherit;perspective:26em}
+.picture-line .picture-phrase {display:inline-block;max-width:100%;vertical-align:baseline;direction:inherit}
 .picture-line span {
   display:inline-block;max-width:100%;vertical-align:baseline;white-space:pre-wrap;
   transform-origin:50% 70%;
@@ -74,7 +78,7 @@ html[data-theme] body[data-single-mode="stage"]:is(.focus-hide,.scene-observing)
     box-sizing:border-box;padding-inline:.23em;
   }
 }
-@media(max-width:820px) {
+@container picture (max-width:820px) {
   .picture-caption {width:44%;left:4%}
   .song-picture[data-scene-art="marquee"] .picture-caption {width:70%;left:15%}
 }
@@ -141,8 +145,18 @@ html[data-theme] body[data-single-mode="stage"]:is(.focus-hide,.scene-observing)
     color:#dce8f6;letter-spacing:.065em;text-shadow:0 .07em .26em #050d24;
   }
 }
-@media(max-width:760px){
+@container picture (max-width:760px){
   .song-picture[data-scene-art="hanabi"] .picture-caption {left:6%;width:51%}
   .song-picture[data-scene-art="pixelport"] .picture-caption {left:39%;width:56%}
   .song-picture[data-scene-art="giltwood"] .picture-caption {left:37%;width:57%}
+}
+@container picture (max-width:555px) {
+  .song-picture[data-scene-art] .picture-caption {left:6%;width:88%;letter-spacing:.032em}
+  .song-picture[data-scene-art="giltwood"] {
+    --foil:#ffdb8d;--waiting:#eff8ef;
+    & .picture-caption {text-align:center;line-height:1.5;filter:drop-shadow(0 .05em .096em #041622)}
+    & .picture-extra {color:#fff2d9;letter-spacing:.032em;text-shadow:0 .08em .28em #05141b}
+  }
+  .picture-before,.picture-after {display:none}
+  .picture-extra {font-size:max(.38em,11px);letter-spacing:normal;margin-top:.38em}
 }

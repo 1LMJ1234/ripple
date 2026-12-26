@@ -1,10 +1,12 @@
 # Ripple
 
-[8.100.77 更新说明](RELEASE-8.100.77.md) · [场景与切换改动](docs/experience-8.100.77.md)
+[8.100.79 更新说明](RELEASE-8.100.79.md) · [开发接续提示词](docs/AI-HANDOFF-8.100.79.md) · [8.100.77 历史说明](RELEASE-8.100.77.md)
 
-Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.77**。
+Ripple 是 Windows 沉浸式音乐播放器。当前桌面源码版本 **8.100.79**。
 
-本机执行 `npm.cmd run build` 后，Windows x64 便携版位于 `dist/release-8.100.77/`。运行前先正常退出托盘中的 Ripple 实例。[已公开的版本](https://github.com/1LMJ1234/ripple/releases/latest) 以 GitHub 发布页为准。
+六种播放模式包含 38 个沉浸场景、59 个歌词舞台和 18 种阅读排布。用「快调」预览歌词与场景，从「声音实验室 → 声场与环绕 → 测量房间」进入外放校准。
+
+本机执行 `npm.cmd run build` 后，Windows x64 便携版位于 `dist/release-8.100.79/`。重复构建时请指定新的输出目录，以保留旧包。运行前先正常退出托盘中的 Ripple 实例。[已公开的版本](https://github.com/1LMJ1234/ripple/releases/latest) 以 GitHub 发布页为准。
 
 「在线音乐 → 一起搜」首页有每日推荐、热歌、新歌、飙升和网易云日推。点歌名播放，点歌旁的小按钮放到下一首。下方保留了随附的原声《潮光手记》。输入歌名，按回车查网易云、QQ 音乐、酷狗。点平台名筛选，点「核时长」或「核对前 3 首」检查媒体长度。登录与播放权限由平台决定。其余服务收在「更多音源」。
 

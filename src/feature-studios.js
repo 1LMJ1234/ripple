@@ -1,34 +1,51 @@
-(() => {
+/* An open tool owns the library's content slot. The list and its gallery
+   stay mounted, with their own scroll positions, until the tool closes. */
+(()=>{
   'use strict';
-  // 功能面板共用：打开时隐藏曲库主体并收起其他面板，关闭时还原。
-  function hide(studio){if(!studio.hidden){studio.hidden=true;studio.dispatchEvent(new Event('ripple:studio-hide'));}}
-  function open(studio) {
-    if (typeof saveViewScroll === 'function') saveViewScroll('library');
-    for (const id of ['aiRadioStudio', 'statsStudio', 'smartStudio', 'checkupStudio']) {
-      const el = document.getElementById(id);
-      if (el) { if(el===studio)el.hidden=false;else hide(el); }
-    }
-    const dock = document.querySelector('.personal-dock');
-    if (dock) dock.hidden = true;
-    document.getElementById('libraryList').hidden = true;
-    const explorer=document.querySelector('.library-explorer');if(explorer)explorer.hidden=true;
-    document.getElementById('librarySheet').hidden = true;
-    const notice=document.getElementById('versionNotice');if(notice)notice.hidden=true;
-    if (typeof requestAnimationFrame === 'function' && typeof restoreViewScroll === 'function') {
-      requestAnimationFrame(() => restoreViewScroll('library'));
-    }
+  const byId=id=>document.getElementById(id);
+  const pages=new Map();
+  const current=()=>document.querySelector('#libraryView > :is(.feature-studio,#librarySheet,#aiRadioStudio):not([hidden])');
+  function hide(panel){
+    if(panel.id==='aiRadioStudio')state.radioToken++;
+    if(panel.id==='librarySheet')nextSheetOperation();
+    panel.hidden=true;
+    panel.dispatchEvent(new Event('ripple:studio-hide'));
   }
-  function close(studio) {
-    if (typeof saveViewScroll === 'function') saveViewScroll('library');
-    hide(studio);
-    document.getElementById('libraryList').hidden = false;
-    const explorer=document.querySelector('.library-explorer');if(explorer)explorer.hidden=false;
-    const dock = document.querySelector('.personal-dock');
-    if (dock) dock.hidden = false;
-    const notice=document.getElementById('versionNotice');if(notice)notice.hidden=false;
-    if (typeof requestAnimationFrame === 'function' && typeof restoreViewScroll === 'function') {
-      requestAnimationFrame(() => restoreViewScroll('library'));
-    }
+  function show(panel,restoreFocus){
+    const previous=current();
+    if(previous===panel)return;
+    saveViewScroll('library');
+    if(previous)hide(previous);
+    if(panel)panel.hidden=false;
+    document.body.toggleAttribute('data-library-tool',!!panel?.classList.contains('feature-studio'));
+    for(const node of [byId('libraryList'),byId('libraryDiscovery'),byId('libraryDiscoveryToggle'),
+      document.querySelector('#libraryView > .library-explorer')])node.hidden=!!panel;
+    window.RoomExperience?.syncLibrary();
+    window.UiNavigation?.sync();
+    const target=panel?.querySelector('header button,#sheetBack')||byId('libraryDiscoveryToggle');
+    if(state.activeView==='library'&&restoreFocus)target.focus({preventScroll:true});
+    requestAnimationFrame(()=>{
+      if(state.activeView==='library'&&current()===panel)restoreViewScroll('library');
+    });
   }
-  window.FeatureStudios = { open, close };
+  function close(panel=current(),restoreFocus=true){
+    if(!panel||panel!==current())return false;
+    show(null,restoreFocus);return true;
+  }
+  function open(panel){show(panel,true);}
+  function visit(id){
+    const page=pages.get(id);
+    if(!page)return false;
+    open(page.panel);page.render();return true;
+  }
+  function register(panel,trigger,back,render){
+    pages.set(panel.id,{panel,render});
+    byId(trigger).addEventListener('click',()=>visit(panel.id));
+    byId(back).addEventListener('click',()=>close(panel));
+  }
+  function refresh(){
+    const active=current();
+    if(active)pages.get(active.id)?.render();
+  }
+  window.FeatureStudios={current,open,close,register,visit,refresh};
 })();

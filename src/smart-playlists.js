@@ -11,7 +11,9 @@
     try { return Core.normalizeRules(JSON.parse(localStorage.getItem(KEY))); } catch { return []; }
   }
   function writeRules(rules) {
-    try { localStorage.setItem(KEY, JSON.stringify(Core.normalizeRules(rules))); } catch {}
+    if(rules.length>Core.MAX_RULES){toast('最多可保存 '+Core.MAX_RULES+' 条规则');return false;}
+    try { localStorage.setItem(KEY, JSON.stringify(Core.normalizeRules(rules)));return true; }
+    catch { toast('暂时无法保存规则');return false; }
   }
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -26,10 +28,10 @@
     parts.push(`上限 ${rule.limit} 首`);
     return parts.join(' · ');
   }
-  function currentRuleFromForm() {
+  function currentRuleFromForm(id) {
     const sources = [...document.querySelectorAll('#smartSources [data-source].active')].map((b) => b.dataset.source);
     return {
-      id: `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      id: id || `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       name: document.getElementById('smartName').value,
       match: {
         text: document.getElementById('smartText').value,
@@ -41,15 +43,26 @@
       limit: Number(document.getElementById('smartLimit').value) || 100,
     };
   }
+  function pendingRule(){return Core.normalizeRules([currentRuleFromForm('preview')])[0];}
+  function updateMatches(){
+    if(document.getElementById('smartStudio').hidden)return;
+    const rows=Core.select(state.tracks,pendingRule(),state.liked);
+    const count=document.getElementById('smartMatchCount'),names=document.getElementById('smartMatchTitles');
+    count.textContent=rows.length?'匹配 '+rows.length+' 首':'未找到歌曲';
+    names.textContent=rows.length?rows.slice(0,4).map(t=>t.title).join('  /  ')+(rows.length>4?' …':''):'尝试减少条件或切换来源';
+    names.title=names.textContent;
+    for(const id of ['smartPreview','smartListen'])document.getElementById(id).disabled=!rows.length;
+    for(const btn of document.querySelectorAll('#smartSources button'))btn.setAttribute('aria-pressed',String(btn.classList.contains('active')));
+  }
   function playRule(rule, { switchToPlayer }) {
-    const rows = Core.select(state.tracks, rule);
+    const rows = Core.select(state.tracks, rule, state.liked);
     if (!rows.length) return toast('没有匹配这个条件的歌曲');
     replacePlayQueue((switchToPlayer ? rows.slice(1) : rows).map((track) => track.id));
     if (switchToPlayer) {
       switchView('player');
       selectTrack(state.tracks.indexOf(rows[0]), true);
     }
-    toast(`开始播放「${rule.name}」 · 共 ${rows.length} 首`);
+    toast(switchToPlayer?`开始播放「${rule.name}」 · 共 ${rows.length} 首`:`待播队列已替换为 ${rows.length} 首匹配歌曲`);
   }
   function render() {
     const rules = readRules();
@@ -60,7 +73,7 @@
   }
   async function exportRule(rule) {
     if (!window.ripple?.exportM3u) return;
-    const rows = Core.select(state.tracks, rule);
+    const rows = Core.select(state.tracks, rule, state.liked);
     if (!rows.length) return toast('没有匹配这个条件的歌曲');
     const result = await window.ripple.exportM3u({
       name: rule.name,
@@ -74,23 +87,29 @@
   document.addEventListener('DOMContentLoaded', () => {
     const studio = document.getElementById('smartStudio');
     if (!studio) return;
-    document.getElementById('quickSmart').addEventListener('click', () => { FeatureStudios.open(studio); render(); });
-    document.getElementById('smartBack').addEventListener('click', () => FeatureStudios.close(studio));
+    let previewFrame=0;
+    FeatureStudios.register(studio,'quickSmart','smartBack',()=>{render();updateMatches();});
+    document.getElementById('smartForm').addEventListener('input',()=>{
+      if(previewFrame)return;
+      previewFrame=requestAnimationFrame(()=>{previewFrame=0;updateMatches();});
+    });
+    document.addEventListener('ripple:view-changed',event=>{if(event.detail.view==='library')updateMatches();});
     document.getElementById('smartSources').addEventListener('click', (event) => {
       const button = event.target.closest('[data-source]');
-      if (button) button.classList.toggle('active');
+      if (button) {button.classList.toggle('active');updateMatches();}
     });
     document.getElementById('smartForm').addEventListener('submit', (event) => {
       event.preventDefault();
       const rules = [...readRules(), currentRuleFromForm()];
-      writeRules(rules);
+      if(!writeRules(rules))return;
       render();
       document.getElementById('smartForm').reset();
       document.querySelectorAll('#smartSources [data-source]').forEach((b) => b.classList.toggle('active', b.dataset.source === 'local'));
-      document.getElementById('smartLimit').value = 100;
+      document.getElementById('smartLimit').value = 100;updateMatches();
       toast('规则已保存');
     });
-    document.getElementById('smartPreview').addEventListener('click', () => playRule(Core.normalizeRules([currentRuleFromForm()])[0], { switchToPlayer: false }));
+    document.getElementById('smartPreview').addEventListener('click',()=>playRule(pendingRule(),{switchToPlayer:false}));
+    document.getElementById('smartListen').addEventListener('click',()=>playRule(pendingRule(),{switchToPlayer:true}));
     document.getElementById('smartRules').addEventListener('click', (event) => {
       const play = event.target.closest('[data-play]');
       if (play) {
@@ -100,9 +119,16 @@
       }
       const remove = event.target.closest('[data-delete]');
       if (remove) {
-        writeRules(readRules().filter((rule) => rule.id !== remove.dataset.delete));
+        const before=readRules(),index=before.findIndex(rule=>rule.id===remove.dataset.delete);
+        if(index<0||!writeRules(before.filter((_,i)=>i!==index)))return;
         render();
-        toast('规则已删除');
+        document.getElementById('smartSave').focus({preventScroll:true});
+        toast('规则已删除',{actionLabel:'撤销',action:()=>{
+          const rules=readRules(),removed=before[index];
+          if(rules.some(r=>r.id===removed.id))return;
+          rules.splice(index,0,removed);
+          if(writeRules(rules))render();
+        }});
         return;
       }
       const exportButton = event.target.closest('[data-export]');

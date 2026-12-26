@@ -1,0 +1,41 @@
+.stage-quick,.stage-comparison {display:grid; gap:12px; min-width:0; align-content:start; color:var(--text-primary); font-size:13px}
+.stage-quick {gap:8px}
+.stage-quick-heading,.stage-compare-actions,.stage-compare-choice {display:flex; align-items:center; gap:8px; min-width:0}
+.stage-quick-heading strong,.stage-compare-actions strong,.stage-scope {margin-inline-end:auto}
+.stage-quick-heading strong {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.stage-compare-actions {flex-wrap:wrap}
+.stage-compare-actions strong {font-size:14px; font-weight:650}
+.stage-compare-actions .stage-scope,.stage-quick .stage-scope {display:inline-flex; align-items:center; gap:5px; white-space:nowrap; font-size:12px}
+.stage-scope input {width:15px; height:15px; margin:0; accent-color:var(--accent)}
+.stage-quick :is(button,select),.stage-comparison :is(button,select) {min-width:0; max-width:100%; padding:7px 10px; font:inherit; border-radius:9px; color:var(--text-primary); background:color-mix(in srgb,var(--text-primary) 6%,transparent); border:1px solid var(--border-subtle); line-height:1.35; cursor:pointer}
+.stage-comparison select option,.stage-comparison select optgroup {background:var(--surface-solid,#171821); color:var(--text-primary)}
+.stage-comparison :is([aria-pressed=true],[data-stage-action^=apply]),.stage-quick [data-stage-action=apply] {color:var(--accent); border-color:color-mix(in srgb,var(--accent) 44%,transparent); background:color-mix(in srgb,var(--accent) 10%,transparent)}
+:is(.stage-quick,.stage-comparison) :is(button,select,input):focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+:is(.stage-quick,.stage-comparison) button:hover {border-color:var(--accent)}
+.stage-selectors,.stage-view-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; min-width:0}
+.stage-view-grid.stage-single {grid-template-columns:minmax(0,1fr)}
+.stage-compare-choice select {flex:1;width:0}
+.stage-comparison .stage-segments {flex:1;min-width:85px}
+.stage-view-time {font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:12px}
+.stage-render-surface {position:relative; border-radius:12px; aspect-ratio:16/9; overflow:hidden; background:#171821; isolation:isolate; pointer-events:none; min-width:0}
+.stage-render-surface.compared-active {outline:1px solid color-mix(in srgb,var(--accent) 60%,transparent)}
+.stage-render-surface iframe.stage-view-frame {position:absolute; top:0;left:0;border:0;margin:0;padding:0;transform-origin:0 0;max-width:none;max-height:none;background:transparent;pointer-events:none}
+.stage-view-note {position:absolute;inset:0;display:grid;place-items:center;color:#eee8e1;font-size:12px;background:#171821}
+.stage-view-note[hidden] {display:none}
+.stage-thumbnail {width:85px;flex-shrink:0}
+.stage-thumbnail .stage-render-surface {border-radius:7px}
+.stage-compare-tip {color:var(--text-secondary);font-size:12px;line-height:1.5}
+.stage-compare-panel {padding-block:9px; border-block:1px solid var(--border-subtle)}
+.stage-gains {display:grid;gap:4px}
+.stage-gains label {display:grid;grid-template-columns:auto minmax(50px,1fr) 4ch; gap:12px; align-items:center;min-height:28px; font-size:12px}
+.stage-gains label output {color:var(--text-secondary);font-variant-numeric:tabular-nums;text-align:end}
+.stage-gains input[type=range] {width:100%;margin:0;min-width:0;accent-color:var(--accent)}
+.stage-quick .stage-compare-actions {gap:6px;justify-content:space-between}
+.stage-quick button {padding:6px 7px;font-size:12px}
+.stage-quick .stage-scope {margin-right:auto}
+@media(max-width:680px){
+  .stage-selectors {gap:5px}
+  .stage-compare-choice {gap:4px}
+  .stage-compare-choice button,.stage-compare-choice select {font-size:12px; padding-inline:4px}
+}
+html[data-theme=light] .stage-comparison select :is(option,optgroup) {background:#faf7f0}

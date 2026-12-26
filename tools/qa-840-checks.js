@@ -48,7 +48,10 @@ exports.run=async({evaluate,click,call,capture,assert,wait,report,root})=>{
    await evaluate('window.qaClockObserver.disconnect();delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));');
    await evaluate('document.getElementById("lyricEditorSave").focus();');await key('Tab');
    assert(await evaluate('!!document.activeElement.closest("#lyricEditorOverlay")'),'Editor keeps keyboard focus inside its modal');
-   await key('Escape');assert(await evaluate('document.getElementById("lyricEditorOverlay").hidden&&!document.getElementById("lyricEditorLines").children.length&&!document.getElementById("lyricEditorText").value'),'Escape closes editor and releases text rows');
+   await key('Escape');
+   assert(await evaluate('document.getElementById("workshopExit").open'),'Leaving an edited lyric opens the draft decision');
+   await click('#draftDiscard');
+   assert(await evaluate('document.getElementById("lyricEditorOverlay").hidden&&!document.getElementById("lyricEditorLines").children.length&&!document.getElementById("lyricEditorText").value'),'Explicit discard closes editor and releases text rows');
    await evaluate('SoundLab.open();');await wait(250);await click('[data-sound-tab="personal"]');
    // Controlled enumerateDevices data exercises the real UI listener, without switching hardware output.
    await evaluate('window.qaSink=state.audioContext.sinkId;window.qaOriginalEnumerate=navigator.mediaDevices.enumerateDevices;navigator.mediaDevices.enumerateDevices=async()=>[{kind:"audiooutput",deviceId:"qa-speaker",label:"测试音箱"}];navigator.mediaDevices.dispatchEvent(new Event("devicechange"));');
@@ -61,9 +64,11 @@ exports.run=async({evaluate,click,call,capture,assert,wait,report,root})=>{
  await evaluate('const p=CreativeStudio.open();CreativeStudio.close();window.qaLazyPending=p;');await evaluate('window.qaLazyPending');
  assert(await evaluate('!document.querySelector("#creativeStudio")?.open'),'Closing during deferred load cancels opening intent');
  await click('#creativeOpen');await until('document.getElementById("creativeStudio")?.open&&!CreativeStudio.inspect().busy&&!CreativeStudio.inspect().capturing','First-use module load opens real creative editor');
- assert(await evaluate('document.querySelectorAll("#creativeOpen").length===1&&document.querySelectorAll("[data-command=creative-studio]").length===1'),'Lazy initialization preserves one sidebar and command entry');
  await capture('creative-first-use');await evaluate('CreativeStudio.close();');
  assert(await evaluate('!CreativeStudio.inspect().opened&&CreativeStudio.inspect().previewRaf===0'),'Creative editor stops preview work after closing');
+ await evaluate('openCommandCenter()');
+ assert(await evaluate('document.querySelectorAll("#creativeOpen").length===1&&document.querySelectorAll("[data-command=creative-studio]").length===1'),'On-demand command list has just one creative studio after lazy loading');
+ await evaluate('closeCommandCenter()');
  assert(await evaluate('!audio.paused&&state.volume===0&&state.tracks[state.current].title==="tone"'),'All performance and style changes preserve actual playback');
 };
 exports.restart=async({evaluate,assert})=>{

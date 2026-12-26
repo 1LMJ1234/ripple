@@ -2,12 +2,11 @@
   'use strict';
   const getStored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } };
   let ready = false, cachedSettings = getStored('ripple-playback-settings', {});
-  let matchGeneration = 0, matchingId = '', candidates = [], snapshotTimer = 0, statsGeneration = 0;
-  let previewGeneration = 0, previewOperation = '', activePreview = null;
+  let snapshotTimer = 0, statsGeneration = 0;
   let plannedNext = null;
   const current = () => state.tracks[state.current];
   function playbackSettings() {
-    return { gapless: $('#gaplessEnabled')?.checked || false, normalization: $('#normalizationEnabled')?.checked || false,
+    return { albumFlow:$('#albumFlow').checked, gapless: $('#gaplessEnabled')?.checked || false, normalization: $('#normalizationEnabled')?.checked || false,
       crossfadeSeconds: Math.max(0, Math.min(12, Number($('#crossfadeSeconds')?.value) || 0)) };
   }
   function configurePlayback() {
@@ -22,23 +21,55 @@
       const tracksById = new Map(state.tracks.map(track => [track.id, track]));
       for (const slot of state.playQueue) {
         const track = tracksById.get(queueTrackId(slot));
-        if (track) return track;
+        if (track && !track.sourceUnavailable) return track;
       }
     }
     if (state.radioActive) return localRadioRows(state.radioStyle).find(row => row.track.id !== current()?.id && !state.radioSessionPlayed.has(row.track.id))?.track || null;
     if (state.playMode === 'one') return current() || null;
     if (state.playMode === 'sequence' && state.current >= state.tracks.length - 1) return null;
     if (state.playMode === 'shuffle') {
-      if (plannedNext?.current === current()?.id && state.tracks.some(track => track.id === plannedNext.next)) return state.tracks.find(track => track.id === plannedNext.next);
-      const others = state.tracks.filter(track => track.id !== current()?.id);
-      const choice = others[Math.floor(Math.random() * others.length)]; plannedNext = { current: current()?.id, next: choice?.id };
+      const currentId = current()?.id;
+      if (plannedNext && plannedNext.current === currentId) {
+        const reserved = state.tracks.find(track => track.id === plannedNext.next);
+        if (reserved && !reserved.sourceUnavailable) return reserved;
+      }
+      const others = state.tracks.filter(track => track.id !== currentId && !track.sourceUnavailable);
+      const choice = others[Math.floor(Math.random() * others.length)];
+      plannedNext = choice ? {current: currentId, next: choice.id} : null;
       return choice || null;
     }
     return state.tracks[(state.current + 1) % Math.max(1, state.tracks.length)] || null;
   }
+  function ordered(a,b) {
+    if(!a||!b||state.radioActive||state.current<0)return false;
+    // nextTrack gives an explicit queue priority over the library and over
+    // shuffle/repeat. Albums, filters and playlists build their own queues.
+    // Use that same first playable occurrence even for repeated song IDs.
+    const slot=state.playQueue.find(item=>queueTrackId(item)===b.id);
+    if(slot)return slot.playNext!==true;
+    return state.playMode!=='shuffle'&&state.playMode!=='one'&&state.tracks[state.current+1]?.id===b.id;
+  }
+  function handoff(song) {
+    const loop=window.ListeningTools?.status()?.enabled;
+    const blocked=loop?'A/B 循环中':window.ListeningTimer?.reached()?'定时 · 本曲后停':'';
+    if(blocked)return blocked;
+    const e=state.playbackEngine;
+    if(e?.fade?.track?.id===song.id)return '交叠中 · '+e.rate()+'×';
+    if(e?.prepared?.track?.id===song.id&&e.prepared.reason)return e.prepared.reason;
+    if(e?.status.mode==='ordinary'&&e.status.message.includes('预取失败'))return e.status.message;
+    const plan=PlaybackEngine.transitionPlan(current(),song,e?.settings||cachedSettings,{rate:audio.playbackRate||1,
+      ordered:ordered(current(),song)});
+    if(plan.mode==='fade'&&e?.secondary?.readyState<2)return '交叠待预载';
+    return plan.reason;
+  }
   function commitTrack(song, transition) {
+    if(ListeningTimer.reached()){ListeningTimer.finish();return false;}
+    // The engine can reach the transition point before the draft dialog closes.
+    // A deferred switch must not consume a slot or adopt a stale audio buffer.
+    if(window.LyricWorkshop?.deferSwitch(()=>changeTrack(1,true)))return false;
     const index = state.tracks.findIndex(track => track.id === song.id);
     if (index < 0 || state.tracks[index].sourceUnavailable) return false;
+    if(ListeningTimer.completed())return false;
     const removeAt = state.playQueue.findIndex((slot) => queueTrackId(slot) === song.id);
     const queueEntryId = state.playQueue[removeAt]?.queueEntryId;
     if (removeAt >= 0) {
@@ -51,11 +82,12 @@
   }
   function attach(source) {
     state.playbackEngine = window.PlaybackEngine.attach({ audio, context: state.audioContext, source, inputNode: state.fxBusIn,
-      getTrack: current, getNextTrack: nextTrack, commitTrack,
-      canAdvance: () => !window.ListeningTools.status().enabled && state.sleep?.mode !== 'end' && state.playbackWanted,
+      getTrack: current, getNextTrack: nextTrack, commitTrack, isOrdered:ordered,
+      canAdvance: () => !window.ListeningTools.status().enabled && !ListeningTimer.reached() && state.playbackWanted && !current()?.live,
       getEqHeadroomDb: () => window.SoundLab.headroom(),
       onStatus: status => {
         if (!ready) return;
+        window.QueueDrawer?.refreshNext?.();
         $('#transitionMode').textContent = status.message || '普通播放';
         const modes = { off:'已关闭', ReplayGain:'使用 ReplayGain', measured:'使用本机测量', analyzing:'后台测量中', unavailable:'暂无测量，保持原增益' };
         $('#normalizationStatus').textContent = `${modes[status.normalization] || status.normalization}${Number.isFinite(status.gainDb) ? ` · ${status.gainDb.toFixed(1)} dB` : ''}`;
@@ -70,7 +102,7 @@
   }
   function selected(options = {}) {
     plannedNext = null;
-    if (matchingId && matchingId !== current()?.id) closeMatching();
+    window.TrackMatching?.selected();
     state.playbackEngine?.selected(current(), { transition: options.playbackTransition });
     protect(); sync();
   }
@@ -125,138 +157,10 @@
     } catch (error) { if(current()?.id===id) $('#offlineDownloadStatus').textContent = error.message; }
     finally { sync(); }
   }
-  function previewStatus(output, status, message) {
-    output.hidden = false; output.dataset.previewState = status; output.textContent = message;
-  }
-  function cancelMatchPreview(clear = false) {
-    previewGeneration++;
-    const operation = previewOperation; previewOperation = '';
-    if (operation) void window.ripple.netTaskCancel?.(operation).catch(() => {});
-    if (activePreview) {
-      activePreview.button.textContent = '预览歌词';
-      if (clear) { activePreview.output.hidden = true; activePreview.output.textContent = ''; delete activePreview.output.dataset.previewState; }
-      else if (operation) previewStatus(activePreview.output, 'canceled', '已取消此候选的歌词预览，可重新尝试');
-    }
-    if (clear) {
-      for (const output of $('#matchCandidates').querySelectorAll('.match-lyric-preview')) {
-        output.hidden = true; output.textContent = ''; delete output.dataset.previewState;
-      }
-      for (const button of $('#matchCandidates').querySelectorAll('.match-preview-button')) button.textContent = '预览歌词';
-    }
-    activePreview = null;
-  }
-  async function previewMatch(candidate, output, button) {
-    if (activePreview?.output === output && previewOperation) { cancelMatchPreview(); return; }
-    cancelMatchPreview();
-    const song = current(); if (!song || matchingId !== song.id || !output.isConnected || !$('#matchingDialog').open) return;
-    const generation = previewGeneration, searchGeneration = matchGeneration;
-    const operation = `match-preview-${Date.now()}-${generation}`;
-    previewOperation = operation; activePreview = { output, button };
-    button.textContent = '取消预览'; previewStatus(output, 'loading', '正在加载此候选的歌词…');
-    const stillCurrent = () => generation === previewGeneration && searchGeneration === matchGeneration
-      && matchingId === song.id && current()?.id === song.id && output.isConnected && $('#matchingDialog').open;
-    try {
-      const result = await window.ripple.netLyric({ platform: candidate.platform, id: candidate.id }, { operationId: operation });
-      if (!stillCurrent()) return;
-      if (result?.canceled || /^(?:ABORTED|CANCELED)$/.test(result?.code || '')) {
-        previewStatus(output, 'canceled', '已取消此候选的歌词预览，可重新尝试'); return;
-      }
-      if (result?.error) {
-        const message = String(result.error).slice(0, 240);
-        previewStatus(output, /暂无歌词|没有歌词|无歌词/.test(message) ? 'empty' : 'error',
-          /暂无歌词|没有歌词|无歌词/.test(message) ? '此候选暂无歌词' : `歌词预览失败，可重试：${message}`); return;
-      }
-      const lrc = String(result?.lrc || '').slice(0, 100000);
-      const timed = parseLrc(lrc).map(line => line.text);
-      const lines = timed.length ? timed : lrc.split(/\r?\n/).map(line => line.replace(/\[(?:\d{1,2}:\d{2}(?:[.:]\d{1,3})?|(?:ti|ar|al|by|offset|re|ve):[^\]]*)\]/gi, '').trim()).filter(Boolean);
-      if (result?.pure || (lines.length === 1 && /^纯音乐(?:[，,。\s]*请欣赏)?[。.!！\s]*$/.test(lines[0]))) {
-        previewStatus(output, 'pure', '此候选标记为纯音乐，无演唱歌词'); return;
-      }
-      if (!lines.length) { previewStatus(output, 'empty', '此候选暂无歌词'); return; }
-      previewStatus(output, 'ready', `候选歌词预览（不改变当前歌词）\n${lines.slice(0, 8).map(line => line.slice(0, 240)).join('\n')}${lines.length > 8 ? '\n…仅展示前 8 行' : ''}`);
-    } catch (error) {
-      if (stillCurrent()) previewStatus(output, 'error', `歌词预览失败，可重试：${String(error.message || '网络请求失败').slice(0, 240)}`);
-    } finally {
-      if (previewOperation === operation) { previewOperation = ''; button.textContent = '预览歌词'; }
-    }
-  }
-  async function closeMatching() {
-    cancelMatchPreview(true);
-    const id = matchingId; matchingId = ''; candidates = []; matchGeneration++;
-    if (id) void window.ripple.matchCancel?.(id).catch(() => {});
-    if ($('#matchingDialog').open) $('#matchingDialog').close();
-  }
-  async function openMatching() {
-    window.UiTransportMenus?.dismiss(false);
-    const song = current(); if (!song?.path) return toast('匹配纠错用于本地歌曲');
-    cancelMatchPreview(true); matchGeneration++;
-    matchingId = song.id; $('#matchQuery').value = `${song.title} ${song.artist || ''}`.trim();
-    $('#matchSearch').disabled = false;
-    $('#matchingTrack').textContent = `${song.title} · ${song.artist || ''}`;
-    $('#matchCandidates').replaceChildren(); $('#matchCenterStatus').textContent = '搜索官方公开候选，或保留已有结果离线使用';
-    $('#matchingDialog').showModal(); $('#matchQuery').focus();
-    const confirmed = await window.ripple.matchGet(song.id).catch(() => null);
-    if (matchingId !== song.id) return;
-    if (confirmed) $('#matchCenterStatus').textContent = confirmed.pure ? '当前人工确认：纯音乐' : `当前人工确认：${confirmed.title} · ${confirmed.artist}；离线可用`;
-  }
-  async function searchMatches() {
-    const song = current(); if (!song || matchingId !== song.id) return;
-    cancelMatchPreview(true); candidates = []; $('#matchCandidates').replaceChildren();
-    const generation = ++matchGeneration;
-    $('#matchSearch').disabled = true; $('#matchCenterStatus').textContent = '正在查询候选…';
-    try {
-      const result = await window.ripple.matchCandidates({ id:song.id, title:song.title, artist:song.artist, query:$('#matchQuery').value.trim().slice(0,160) });
-      if (generation !== matchGeneration || current()?.id !== song.id) return;
-      candidates = result.candidates || [];
-      $('#matchCandidates').replaceChildren();
-      for (const candidate of candidates) {
-        const row=document.createElement('article'); row.className='match-candidate'; row.dataset.songId=candidate.id;
-        const image=document.createElement('img'); image.alt=''; image.loading='lazy';
-        if (/^https?:\/\//.test(candidate.coverUrl || '')) image.src=candidate.coverUrl;
-        const text=document.createElement('div'), title=document.createElement('strong'), detail=document.createElement('small');
-        title.textContent=candidate.title; detail.textContent=[candidate.artist,candidate.album,formatTime(Number(candidate.duration)||0),candidate.version,PLATFORM_LABELS[candidate.platform]].filter(Boolean).join(' · ');
-        text.append(title,detail);
-        const actions=document.createElement('div'); actions.className='match-candidate-actions';
-        const preview=document.createElement('button'); preview.className='secondary-button subtle match-preview-button'; preview.type='button'; preview.textContent='预览歌词';
-        const output=document.createElement('pre'); output.className='match-lyric-preview'; output.hidden=true; output.setAttribute('aria-live','polite');
-        preview.addEventListener('click',()=>previewMatch(candidate,output,preview));
-        const choose=document.createElement('button'); choose.className='secondary-button subtle match-confirm-button'; choose.type='button'; choose.textContent='确认使用';
-        choose.addEventListener('click',()=>confirmMatch(candidate)); actions.append(preview,choose); row.append(image,text,actions,output); $('#matchCandidates').append(row);
-      }
-      $('#matchCenterStatus').textContent=candidates.length ? `找到 ${candidates.length} 个候选，确认后优先于自动匹配` : Object.values(result.errors || {}).filter(Boolean).join('；') || '暂无候选；可修改名称重试，已有确认结果仍保留';
-    } catch(error) { if(generation===matchGeneration) $('#matchCenterStatus').textContent=error.message||'查询失败，可重试'; }
-    finally { if(generation===matchGeneration) $('#matchSearch').disabled=false; }
-  }
-  async function confirmMatch(candidate, pure=false) {
-    const song=current(); if(!song || matchingId!==song.id) return;
-    cancelMatchPreview(true);
-    const generation=++matchGeneration;
-    song.matchRevision = (Number(song.matchRevision) || 0) + 1; state.lyricToken++;
-    $('#matchCenterStatus').textContent='正在保存人工确认结果…';
-    try {
-      const result=await window.ripple.matchSelect({trackId:song.id,platform:candidate?.platform,songId:candidate?.id,pure});
-      if(generation!==matchGeneration || current()?.id!==song.id) return;
-      if(!result.ok) { $('#matchCenterStatus').textContent=result.error||'确认失败，可重试'; return; }
-      applyMatch(song,result.match); state.lyricToken++; await loadTrackLyrics(song); persistLibrary();
-      $('#matchCenterStatus').textContent=result.lyricError ? `已保存封面及版本；歌词暂不可用：${result.lyricError}` : '已保存人工确认，离线可用；自动匹配不会覆盖';
-      protect(song);
-    } catch(error) { if(generation===matchGeneration) $('#matchCenterStatus').textContent=error.message; }
-  }
   function applyMatch(song, match) {
     song.userConfirmed=true; song.matchPlatform=match.platform; song.lyricSongId=match.songId;
     if(match.coverUrl) { song.coverUrl=match.coverUrl; song.coverSourceUrl=match.coverSourceUrl; song.coverCacheScope='offline'; song.coverMatchedOnline=true; }
     if(current()?.id===song.id) applyCover(song);
-  }
-  async function resetMatch() {
-    const song=current();if(!song || matchingId!==song.id) return;
-    cancelMatchPreview(true);
-    song.matchRevision = (Number(song.matchRevision) || 0) + 1; state.lyricToken++;
-    const generation = ++matchGeneration; await window.ripple.matchReset(song.id);
-    if (generation !== matchGeneration || current()?.id !== song.id) return;
-    for(const key of ['userConfirmed','lyricSongId','matchPlatform','lastLocalMatchFailure','lastLocalMatchAttemptAt']) delete song[key];
-    await window.ripple.cacheDelete?.('offline',`local-match:${song.id}`);
-    state.lyricToken++; persistLibrary(); await loadTrackLyrics(song);
-    $('#matchCenterStatus').textContent='已解除人工确认并重新匹配；原始歌曲不受影响';
   }
   function saveSnapshot() {
     clearTimeout(snapshotTimer); snapshotTimer=setTimeout(()=> {
@@ -276,21 +180,12 @@
   }
   function init() {
     if(ready)return;ready=true;
+    $('#albumFlow').checked=cachedSettings.albumFlow===true;
     $('#gaplessEnabled').checked=cachedSettings.gapless===true;$('#normalizationEnabled').checked=cachedSettings.normalization===true;
     $('#crossfadeSeconds').value=Math.max(0,Math.min(12,Number(cachedSettings.crossfadeSeconds)||0));
-    for(const id of ['gaplessEnabled','normalizationEnabled','crossfadeSeconds']) $('#'+id).addEventListener('change',configurePlayback);
+    for(const id of ['albumFlow','gaplessEnabled','normalizationEnabled','crossfadeSeconds']) $('#'+id).addEventListener('change',configurePlayback);
     $('#crossfadeSeconds').addEventListener('input',sync);
-    $('#matchCorrect').addEventListener('click',openMatching);$('#matchSearch').addEventListener('click',searchMatches);
-    $('#matchQuery').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();searchMatches();}});
-    $('#matchingClose').addEventListener('click',closeMatching);$('#matchingDialog').addEventListener('cancel',closeMatching);
-    $('#matchingDialog').addEventListener('keydown', event => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      void closeMatching();
-    });
-    $('#matchingDialog').addEventListener('close',()=>cancelMatchPreview(true));
-    window.addEventListener('beforeunload',()=>cancelMatchPreview(true));
-    $('#matchPure').addEventListener('click',()=>confirmMatch(null,true));$('#matchReset').addEventListener('click',resetMatch);
+    TrackMatching.init();
     $('#managedCacheClean').addEventListener('click',()=>cleanManaged());$('#managedCacheRefresh').addEventListener('click',cacheStats);
     $('#offlineAudioSave').addEventListener('click',saveOfflineAudio);$('#offlineAudioCancel').addEventListener('click',()=>{const id=current()?.id;if(id)window.ripple.cacheAudioCancel(id);$('#offlineDownloadStatus').textContent='已取消保存，未完成文件不会保留';});
     $('#managedCacheTools').addEventListener('toggle',()=>{if($('#managedCacheTools').open)cacheStats();});
@@ -298,6 +193,6 @@
     $('#effectPanel').addEventListener('click',saveSnapshot);
     $('#settingsRecover').addEventListener('click',recoverSnapshot);
   }
-  window.AdvancedListening={init,attach,selected,protect,nextTrack,commitTrack,settings:()=>({...cachedSettings}),sync,cacheStats,
-    openMatching,closeMatching,applyMatch,saveSnapshot,cleanManaged};
+  window.AdvancedListening={init,attach,selected,protect,nextTrack,commitTrack,handoff,settings:()=>({...cachedSettings}),sync,cacheStats,
+    openMatching:()=>TrackMatching.open(),closeMatching:()=>TrackMatching.close(),applyMatch,saveSnapshot,cleanManaged};
 })();

@@ -1,0 +1,261 @@
+/* Visual pages are catalogs, continuous instruments or paired setting rows.
+   None of these selectors change the native visibility of the page itself. */
+html[data-theme] body[data-design][data-finish][data-material] #effectPanel.effect-panel[data-settings-category=visual][data-settings-layout] {
+ & > [data-panel-section=visual]{
+  --prefs-main:var(--finish-accent);
+  padding:0 0 22px;margin:0;min-width:0;background:transparent;border:none;box-shadow:none;
+  & > label:first-child {font:var(--prefs-title);margin:0 0 9px;gap:12px;display:flex;align-items:center;justify-content:space-between}
+  & output{font:550 14px/1.5 var(--finish-font);color:var(--finish-accent);font-variant-numeric:tabular-nums}
+  & .setting-note{margin:5px 0 15px}
+  & :is(.secondary-button,.night-choice button,.entry-preview-actions button,.personal-reset):not([hidden]):not(.icon-button){
+    min-height:41px;border-radius:var(--finish-control);font-size:14px;background:var(--prefs-low);border:none;color:var(--finish-ink);
+    padding:9px 16px;box-shadow:none;white-space:normal;line-height:1.45;
+    &:hover:enabled{background:var(--prefs-hover);color:var(--finish-accent)}
+    &[aria-pressed=true]{background:var(--prefs-selected);color:var(--finish-accent);font-weight:620}
+  }
+  & :is(.setting,.personal-field,.pref-toggle,.listening-tool){background:none;box-shadow:none;border:0;border-radius:0}
+  & :is(.personal-field,.setting,.personal-group) label {font:var(--prefs-label)}
+  & :is(.quality-switch,.appearance-switch,.material-level-switch,.director-actions[role=group],#musicGlowChoices):not([hidden]){
+    display:flex;align-items:stretch;justify-content:flex-start;min-width:0;gap:3px;
+    padding:4px;border:0;border-radius:calc(var(--finish-control) + 3px);background:var(--prefs-low);
+    box-shadow:none;flex-wrap:wrap;
+    & > button:not([hidden]){
+      width:auto;flex:1 1 max-content;min-width:52px;max-width:100%;height:auto;min-height:37px;
+      padding:7px 12px;box-shadow:none;background:none;color:var(--finish-muted);border:none;
+      border-radius:var(--finish-control);line-height:1.5;font-size:14px;white-space:normal;
+      &::after{display:none}
+      &:hover{color:var(--finish-ink);background:var(--prefs-low)}
+      &:is([aria-pressed=true],.active){
+       color:var(--finish-ink);background:var(--finish-solid);
+       box-shadow:0 1px 4px #0e162017,inset 0 0 0 1px var(--prefs-rule);font-weight:620
+      }
+    }
+  }
+  & details:not([hidden]){background:none;border:0;box-shadow:none;border-top:1px solid var(--prefs-rule);border-radius:0;overflow:visible;padding:0}
+  & summary{
+    font:var(--prefs-title);padding:15px 1px;cursor:pointer;list-style:none;background:none;box-shadow:none;border:0;
+    &::-webkit-details-marker{display:none}
+    &::after{content:'';display:block;float:right;width:8px;height:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+      rotate:-45deg;position:static;opacity:.7;transform:none;translate:0 0;margin:5px 9px 0 8px}
+  }
+  & details[open] > summary::after{rotate:45deg}
+ }
+ & > :is(.visual-basics-setting,.experience-settings)[open] > summary::after{rotate:45deg}
+ & > :is(.themes,.scenes,.preset-setting,.director-setting,.tune-setting,.atmosphere-setting,.personal-atmospheres-setting) > label:first-child > span:first-child,
+ & > .themes > label:first-child, & #entryLayoutSettings > h3:first-child {display:none}
+ & > :is(.preset-setting,.themes,.atmosphere-setting,.tune-setting,.personal-atmospheres-setting,.director-setting) > label:first-child{
+    margin:0 0 7px;min-height:0;
+    & output{color:var(--finish-accent);font:var(--prefs-label)}
+ }
+ & .preset-setting>label:first-child{display:none}
+ & :is(.theme-grid,.atmosphere-switch,#ambientPresets.ambient-preset-grid) {
+   display:grid;grid-template-columns:repeat(auto-fill,minmax(min(216px,100%),1fr));gap:1px 15px;
+   background:none;border:none;padding:0;box-shadow:none;max-height:none;overflow:visible;
+   & button:is([data-theme],[data-atmosphere],[data-ambient-preset]){
+     display:grid;position:relative;min-width:0;isolation:isolate;
+     grid-template-columns:68px minmax(0,1fr) 17px;grid-template-rows:auto auto;
+     justify-items:start;align-items:center;align-content:center;text-align:start;
+     gap:1px 12px;margin:0;padding:11px 9px;min-height:78px;height:auto;width:100%;
+     border:none;box-shadow:inset 0 -1px var(--prefs-rule);background:transparent;color:var(--finish-ink);
+     border-radius:0;white-space:normal;
+     &::before,&::after{content:none}
+     & > span{grid-column:2;grid-row:1/3;text-align:left;margin:0;white-space:normal;overflow:visible;
+       color:var(--finish-ink);font:var(--prefs-label);min-width:0}
+     &:has(>small) > span{grid-row:1;align-self:end}
+     & > small{grid-column:2;grid-row:2;align-self:start;font:var(--prefs-copy);color:var(--finish-muted);
+       opacity:1;white-space:normal;text-align:left;min-width:0;text-overflow:clip;overflow:visible}
+     & > i{
+       position:relative;isolation:isolate;overflow:hidden;display:block;grid-column:1;grid-row:1/3;
+       width:100%;height:48px;inset:auto;margin:0;border-radius:9px;border:none;box-shadow:inset 0 0 0 1px #fff1;
+       color:inherit;transform:none;filter:none;pointer-events:none;opacity:1;transition:scale .22s var(--finish-ease);
+       &::before,&::after{content:none}
+     }
+     & > i[data-sample] {background:radial-gradient(110% 165% at 25% -10%,var(--field-light),#111827 102%)}
+     & > i svg{display:block;width:100%;height:100%;stroke:none;fill:none}
+     &:hover{background:var(--prefs-low);border-radius:var(--finish-control);box-shadow:none}
+     &:is(.active,[aria-pressed=true]){
+       border-radius:var(--finish-control);background:var(--prefs-selected);box-shadow:none;
+       & > span{font-weight:650;color:var(--finish-accent)}
+       &::after{content:"";position:static;display:block;grid-column:3;grid-row:1/3;
+         width:6px;height:12px;border:solid var(--finish-accent);border-width:0 2px 2px 0;rotate:45deg;
+         transform:none;translate:0 -2px;background:none;opacity:1;box-shadow:none;border-radius:0}
+     }
+   }
+ }
+ & .theme-grid button.theme[data-theme]>i {
+    width:100%;background:
+     radial-gradient(ellipse 80% 80% at 15% 85%,var(--sample-a),transparent 89%),
+     radial-gradient(ellipse 70% 90% at 85% 4%,var(--sample-b),transparent 95%),var(--sample-sky,#21242d);
+    &::after{content:"";position:absolute;inset:-56% -14% 18% -8%;display:block;rotate:-22deg;
+      border-radius:50%;border:1px solid color-mix(in srgb,var(--sample-c,#fff) 76%,transparent);
+      box-shadow:0 4px 14px var(--sample-a),0 14px 36px var(--sample-b)}
+ }
+ & #ambientPresets.ambient-preset-grid {
+   grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));
+   & button[data-ambient-preset] {grid-template-columns:clamp(78px,7.5vw,124px) minmax(0,1fr) 16px;min-height:93px}
+   & button[data-ambient-preset] > i{height:65px;background-position:50% 46%;background-size:cover}
+   & button[data-ambient-preset] > i.smart-sample::after{
+     content:"✦";position:absolute;display:grid;place-items:center;inset:0;color:#fff6d9;font-style:normal;font-size:24px;
+     text-shadow:0 1px 8px #0a193c;
+   }
+ }
+}
+
+html[data-theme] body[data-design][data-finish][data-material] #effectPanel.effect-panel[data-settings-category=visual][data-settings-layout]{
+ & :is(.current-landscape,.wallpaper-study) {
+    width:100%;height:clamp(139px,23vh,236px);border-radius:calc(var(--finish-control) + 4px);
+    display:flex;align-items:flex-end;position:relative;overflow:hidden;isolation:isolate;color:#fff;
+    background:linear-gradient(130deg,#153349,#b68563) center/cover no-repeat;
+    margin:0 0 20px;
+    & > i{position:absolute;inset:-6%;background-repeat:no-repeat;background-position:center;z-index:-1}
+    & figcaption{width:100%;min-width:0;padding:40px 24px 18px;line-height:1.55;color:white;font-size:14px;
+      background:linear-gradient(transparent,#08111bc7);text-shadow:0 1px 5px #0007}
+    & strong,& small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white}
+    & strong{font:var(--finish-weight) 23px/1.5 var(--finish-title)}
+    & small{font:var(--prefs-copy);opacity:.88}
+ }
+ & > .setting:has(.wallpaper-study) {
+   & > label{display:none}
+   & .wallpaper-row{display:flex;gap:10px;justify-content:flex-start;margin-bottom:12px}
+   & .wallpaper-options{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+   & #wallpaperFit{display:flex;max-width:380px;margin-bottom:12px}
+   & #wallpaperFit button{min-width:60px;writing-mode:horizontal-tb}
+   & .wallpaper-options label{display:grid;align-items:center;grid-template-columns:minmax(70px,.35fr) 1fr 64px;gap:16px;
+      border-top:1px solid var(--prefs-rule);padding:14px 0;font:var(--prefs-label)}
+   & output {text-align:right}
+ }
+ & :is(.director-setting,.personal-atmospheres-setting,.experience-settings) {
+   & > label:first-child{margin:0}
+   & .current-landscape+*{margin-top:0}
+   & .personal-atmosphere-save,& .listening-tool-buttons{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+   & :is(#personalAtmosphereName,#trackAtmosphereSelect){flex:1 1 210px}
+   & #trackAtmosphereSelect{color:var(--finish-ink);background-color:var(--prefs-control)}
+   & :is(#savePersonalAtmosphere,#trackAtmosphereBind):enabled{color:var(--finish-solid);background:var(--finish-accent);font-weight:600}
+   & > .listening-tool{padding:0 0 18px;margin-bottom:12px;border-bottom:1px solid var(--prefs-rule)}
+   & > .listening-tool small{font:var(--prefs-copy);margin-top:8px;display:block;color:var(--finish-muted)}
+   & > .director-actions{margin:12px 0;gap:6px;display:flex;flex-wrap:wrap}
+   & .director-advanced label{font:var(--prefs-label);display:flex;align-items:center;justify-content:space-between;padding-block:9px}
+   & :is(#directorResidence,#directorContrast){width:180px;max-width:57%}
+ }
+ & .director-setting #toggleRotate{
+   width:100%;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto;
+   align-items:center;justify-items:start;gap:3px 16px;text-align:left;padding:10px 0 13px;border:none;
+   background:none;border-radius:0;box-shadow:none;
+   & > span{font:var(--prefs-title);grid-area:1/1}
+   & > small{font:var(--prefs-copy);grid-area:2/1;color:var(--finish-muted);white-space:normal}
+   & > i{grid-column:2;grid-row:1/3;position:relative;display:block;box-sizing:border-box;
+     width:44px;height:26px;padding:3px;border:none;border-radius:18px;background:var(--prefs-off);box-shadow:none}
+   & > i::before{display:none}
+   & > i::after{content:'';display:block;position:static;width:20px;height:20px;translate:0 0;
+     background:var(--prefs-knob);border-radius:50%;box-shadow:0 1px 3px #0002;transform:none}
+   &[aria-pressed=true] > i{background:var(--prefs-on)}
+   &[aria-pressed=true] > i::after{translate:18px 0}
+ }
+ & .director-setting>label:first-child,& .personal-atmospheres-setting>label:first-child{
+   display:block;position:relative;
+   & output{z-index:2;position:absolute;right:18px;top:17px;
+     padding:5px 11px;border-radius:9px;background:#0a112e8a;color:white;font-size:13px}
+ }
+ & .personal-atmospheres-setting>label:first-child{position:relative}
+ & .personal-atmospheres-setting .setting-note{margin:14px 0;display:block}
+ & .personal-atmospheres-setting .setting-note[hidden]{display:none}
+ & #entryLayoutSettings {
+   & .entry-preview-actions{gap:10px;display:flex;flex-wrap:wrap;padding:0 0 17px}
+   & .entry-preview-actions button{flex:1 1 auto;white-space:normal}
+ }
+ & #nightVisualSettings{
+   & > label:first-child span{display:flex;align-items:center;gap:13px;font:var(--prefs-label)}
+   & .night-time{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;padding-block:10px}
+   & .night-time label{font:var(--prefs-label);gap:12px}
+   & .night-time input{font-variant-numeric:tabular-nums;flex:1}
+   & .night-choice{
+      margin-block:15px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:13px;
+      padding:18px 20px;border-radius:var(--finish-control);background:linear-gradient(112deg,#0a112eee,#18264370),
+       url("assets/scene-previews/lunar.png") center 62% / cover;color:#fff;
+      & p{margin:0;font:var(--prefs-label);color:#fff}
+      & button[data-night-toggle]{color:#20273b;background:#faf6e9;min-width:115px}
+      & :is(select,[data-night-follow]){background-color:#141e36;color:#fff}
+   }
+   & .night-levels{display:grid;align-items:center;gap:0 18px;grid-template-columns:minmax(140px,.58fr) minmax(0,1fr);
+     & > label {display:flex;min-height:59px;align-items:center;justify-content:space-between;gap:12px;font:var(--prefs-label)}
+   }
+   & .setting-help{border-top:1px solid var(--prefs-rule);padding-top:16px}
+ }
+ &[data-editor-width=tight] #nightVisualSettings :is(.night-time,.night-levels) {grid-template-columns:1fr;gap:0}
+ & .visual-basics-setting>.setting,& .tune-panel .tune-row {
+   display:grid;grid-template-columns:minmax(149px,.57fr) minmax(0,1fr);gap:1px 24px;
+   align-items:center;padding:13px 0;min-height:62px;border-top:1px solid var(--prefs-rule);
+   & label {grid-column:1;grid-row:1;display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0;font:var(--prefs-label)}
+   & input[type=range]{grid-column:2;grid-row:1;width:100%}
+   & .range-labels{grid-column:2;display:flex;justify-content:space-between;color:var(--finish-muted);font-size:12px}
+   & :is(#musicGlowChoices,#musicGlowNote){grid-column:1/-1;margin:12px 0 0}
+ }
+ & #tunePanel .eyebrow{color:var(--finish-muted);font:var(--prefs-label);padding:10px 0}
+ & .visual-basics-setting #musicGlowChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 100px;align-items:center;
+    & button[data-glow]{min-width:0;padding-inline:5px}
+    & canvas{max-width:100%}
+ }
+ &[data-editor-width=tight] {
+   & .visual-basics-setting #musicGlowChoices{grid-template-columns:repeat(4,minmax(0,1fr));& canvas{grid-column:1/-1;justify-self:center}}
+   & .visual-basics-setting>.setting,& .tune-panel .tune-row{
+     display:flex;flex-direction:column;align-items:stretch;
+   }
+ }
+ & .wallpaper-engine-setting{
+   & :is(.we-library-filter,.we-controls,.wallpaper-layer-choice){display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(209px,100%),1fr));margin:12px 0}
+   & :is(.we-controls,.wallpaper-layer-choice) button {background:var(--prefs-low);border:none;box-shadow:none;padding:13px;
+     &:is(.active,[aria-pressed=true]){color:var(--finish-accent);background:var(--prefs-selected)}
+     &:hover:enabled{background:var(--prefs-hover)}
+   }
+   & .we-library-head{margin-top:22px;gap:12px;border-top:1px solid var(--prefs-rule);padding-top:18px}
+   & .we-library{border:none;background:none;max-height:none;overflow:visible}
+ }
+ & .material-layout-setting :is(.appearance-switch,.material-level-switch){word-break:keep-all}
+ & #designSwitch button{overflow:hidden}
+ & #designSwitch button :is(strong,span){z-index:1}
+ & #designSwitch button::before{opacity:.66}
+}
+@media(prefers-reduced-motion:no-preference) {
+ html[data-theme] body[data-design]:not(.comfort-motion,.reduced-motion) #effectPanel [data-panel-section=visual] {
+  & :is(.theme-grid,.atmosphere-switch,#ambientPresets) button:is(:hover,:focus-visible)>i {scale:1.045}
+  & .atmosphere-switch button:is(:hover,:focus-visible)>i svg {animation:prefsMotes 2.2s ease-in-out infinite alternate}
+  & #toggleRotate i::after{transition:translate .22s var(--finish-ease)}
+ }
+}
+@keyframes prefsMotes {from{transform:translate(0,0) scale(1)}to{transform:translate(3%,-4%) scale(1.16)}}
+
+/* The rail opens the same night controls as the full visual editor. */
+html[data-theme] body[data-design][data-material] #nightMenu:popover-open {
+  overflow:auto;overscroll-behavior:contain;box-sizing:border-box;
+  padding:15px 18px;transform-origin:var(--popup-x) var(--popup-y);
+  & header {font:var(--prefs-title)}
+  & header button {width:36px;height:36px;border-radius:50%}
+  & .night-choice {
+    margin-top:10px;padding:16px;border-radius:var(--finish-control);
+    background:linear-gradient(110deg,#0a132ee6,#21355e6b),
+      url("assets/scene-previews/lunar.png") center 60% / cover;
+    & p {margin:0 0 16px;color:#fff;font:var(--prefs-copy)}
+    & :is(button,select){min-height:39px;font-size:14px;min-width:0;
+       border-color:#ffffff40;color:white;background-color:#131f37}
+    & [data-night-toggle]{background:#faf6e9;color:#192239}
+    & button:hover {filter:brightness(1.09)}
+  }
+  & #nightMore {font:var(--prefs-label);color:var(--finish-ink);min-height:41px}
+  & #nightMore:hover {color:var(--finish-accent)}
+}
+
+/* Scene-specific controls stay in the same reading order in both editors. */
+html[data-theme] body[data-design][data-material] #effectPanel.effect-panel[data-settings-category][data-settings-layout] :is(.narrative-settings,#sceneLyricOptions){
+  & .narrative-group{border:0;border-top:1px solid var(--prefs-rule);border-radius:0;background:none;box-shadow:none;padding:0}
+  & .narrative-group > summary{font:var(--prefs-title);padding-block:16px}
+  & .narrative-group-options{gap:14px 24px;padding-bottom:18px}
+  & .narrative-field{padding:5px 0;background:none;border:0;box-shadow:none}
+  & .narrative-field-title label{font:var(--prefs-label);color:var(--finish-ink)}
+  & .narrative-field-title output{font:var(--prefs-copy);color:var(--finish-ink)}
+  & .narrative-note{font:var(--prefs-copy);line-height:1.65}
+  & .scene-lyric-banner{
+    border-radius:var(--finish-control);overflow:hidden;
+    & :is(span,h3,.narrative-note){color:#f8fafc!important;text-shadow:0 1px 5px #0009}
+    & h3{font:600 20px/1.42 var(--finish-title)}
+  }
+}

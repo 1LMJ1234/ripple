@@ -1,0 +1,211 @@
+/* Only the window frame and its rail depend on the active route.
+   Keep the rows styled while a content page is on its way out. */
+html[data-theme] body[data-finish][data-view="browse"] {
+  /* One outer field, a quiet rail, one reading surface. */
+  & .titlebar, & .app-shell {
+    background:var(--shelf-ground);
+    border:0;box-shadow:none;
+  }
+  & .titlebar :is(.brand,.window-song,.titlebar-tools) {
+    color:var(--shelf-ink);
+    background:transparent;box-shadow:none;border-color:transparent;
+  }
+  & .titlebar .brand-mark {color:var(--shelf-gold)}
+  & .titlebar .brand {letter-spacing:.2em}
+  & .app-shell .content {
+    background:var(--shelf-fold),var(--shelf-sheet);
+    border:0;box-shadow:var(--shelf-depth);border-radius:var(--rp-xl);
+  }
+  & #mainNavigation.sidebar.glass {
+    --optical-fill:var(--shelf-finish),var(--shelf-rail);
+    --optical-shadow:none;
+    border-color:transparent; border-radius:var(--rp-l);
+    &::before, &::after {content:none}
+    & .nav-active-track {
+      background:var(--shelf-tint);border-radius:var(--rp-m);box-shadow:none;
+    }
+    & .nav-item {border-color:transparent;color:var(--shelf-muted)}
+    & .nav-item.active {
+      color:var(--shelf-gold);font-weight:650;
+      background:transparent;box-shadow:none;
+    }
+    & .nav-item:hover:not(.active) {background:var(--shelf-wash);color:var(--shelf-ink)}
+    & .nav-count {background:none;box-shadow:none;border:0;color:inherit;font-size:11px}
+    & .sidebar-actions {border-color:var(--shelf-line)}
+    & #sidebarSettings {background:transparent;border-color:transparent;box-shadow:none}
+    & #sidebarSettings:hover {background:var(--shelf-tint);color:var(--shelf-gold)}
+    & :is(.nav-item,.sidebar-actions summary,button):focus-visible {outline-offset:-2px}
+  }
+  &:not(.nav-rail) #mainNavigation.sidebar.glass {
+    & .nav-item > span:not(.nav-icon,.nav-count) {font-size:13px}
+    & #sidebarSettings {justify-content:flex-start;padding-inline:9px;gap:9px}
+  }
+
+}
+
+html[data-theme] body[data-finish][data-design] {
+  & :is(#libraryView,#onlineView,#mineView) {
+    & > .library-header {
+      padding-block:clamp(13px,2.3vh,24px) 16px;min-height:0;
+      & h2 {
+        color:var(--shelf-ink);font-family:var(--rp-roman);
+        font-size:clamp(25px,2.2vw,34px);font-weight:400;letter-spacing:.055em;
+      }
+      & .eyebrow {font-size:10px;letter-spacing:.18em;font-weight:600;color:var(--shelf-gold)}
+      & p:last-child {margin-top:5px;color:var(--shelf-muted)}
+    }
+    & :is(.library-tools,.library-header,.library-explorer,.track-row-actions,.online-row,.playlist-detail-head,.local-playlist-actions) :is(button,summary):not(.primary-button) {
+      color:var(--shelf-muted);background:transparent;border-color:transparent;
+      box-shadow:none;border-radius:var(--rp-s);font-family:inherit;
+    }
+    & :is(.library-tools,.library-header,.library-explorer,.track-row-actions,.online-row,.playlist-detail-head,.local-playlist-actions) :is(button:enabled,summary):not(.primary-button):hover {
+      color:var(--shelf-ink);background:var(--shelf-wash);
+    }
+    & :is(button,summary,[role=button]):focus-visible {
+      outline:2px solid var(--shelf-gold);outline-offset:-2px;
+    }
+    & .library-tools .library-search {
+      background:var(--shelf-wash);color:var(--shelf-ink);border:1px solid transparent;
+      border-radius:var(--rp-m);box-shadow:none;gap:9px;
+    }
+    & .library-search:focus-within {border-color:var(--shelf-gold);background:var(--shelf-sheet)}
+    & .library-search input {font:inherit;font-size:13px;color:var(--shelf-ink)}
+    & .library-search input::placeholder {color:var(--shelf-muted)}
+    & .library-search kbd {background:none;border:0;box-shadow:none}
+    & .library-search :is(#libraryLyricScope,#searchSubmit) {
+      background:var(--shelf-sheet);color:var(--shelf-gold);box-shadow:0 1px 3px var(--shelf-cast);
+      min-height:28px;border-radius:var(--rp-s);
+    }
+    & .library-search #libraryLyricScope[aria-pressed=true] {background:var(--shelf-button);color:var(--shelf-on-button)}
+    & button.primary-button, & #libraryPlayAll, & #sourceHome .picks [data-group], & #localPlaylists .playlist-create-menu > summary {
+      background:linear-gradient(125deg,#ffffff15,transparent),var(--shelf-button);
+      color:var(--shelf-on-button);border-radius:var(--rp-m);border-color:transparent;
+      font-weight:560;box-shadow:0 3px 8px var(--shelf-cast);
+    }
+    & :is(button.primary-button:enabled,#sourceHome .picks [data-group]:enabled,#localPlaylists .playlist-create-menu > summary):hover {
+      background-color:color-mix(in srgb,var(--shelf-button) 88%,var(--shelf-gold));
+    }
+    & :is(.library-header,.library-tools) details[open] > summary,
+    & :is(.library-header,.library-tools) button[aria-expanded=true],
+    & :is(.library-header,.library-tools) button[aria-pressed=true] {
+      background:var(--shelf-tint);color:var(--shelf-gold);
+    }
+    & :is(#libraryAdd,#mineRefresh) {
+      color:var(--shelf-ink);background:var(--shelf-wash);border-radius:var(--rp-m);
+    }
+  }
+  & #libraryView #libraryList {padding-inline:0}
+  & :is(#libraryList,#mineHome,#trackList,#sourceHome) {scrollbar-width:thin;scrollbar-color:var(--shelf-line) transparent}
+  & #libraryView .library-explorer {padding-block:0 4px;border-color:var(--shelf-line)}
+  & #libraryView #libraryFacet > button {
+    position:relative;min-height:38px;box-shadow:none;
+    background:transparent;color:var(--shelf-muted);border-color:transparent;border-radius:var(--rp-s);
+    &::after {
+      content:'';position:absolute;bottom:0;height:2px;width:18px;border-radius:2px;
+      left:50%;transform:translateX(-50%) scaleX(0);background:var(--shelf-gold);
+    }
+    &:is(.active,[aria-pressed=true]) {
+      background:transparent;border-color:transparent;box-shadow:none;color:var(--shelf-gold);font-weight:650;
+      &::after {transform:translateX(-50%) scaleX(1)}
+    }
+    &:hover {background:var(--shelf-wash);color:var(--shelf-ink)}
+  }
+  & #libraryView #libraryList {
+    & .list-head {text-align:start;border-color:var(--shelf-line);color:var(--shelf-muted)}
+    & .track-row {
+      background:transparent;border-color:transparent;border-radius:var(--rp-m);box-shadow:none;
+      & .mini-cover {border-radius:var(--rp-s);box-shadow:0 2px 5px var(--shelf-cast);outline:none}
+      & .track-name strong {font-size:14px;font-weight:550;color:var(--shelf-ink)}
+      & :is(.track-name small,.track-album,.track-duration) {font-size:12px;color:var(--shelf-muted)}
+      & .track-duration {font-variant-numeric:tabular-nums}
+      &:is(:hover,:focus-within) {background:var(--shelf-wash)}
+      &.active {
+        background:linear-gradient(98deg,var(--shelf-tint),var(--shelf-wash));
+        & .track-name strong {color:var(--shelf-gold)}
+      }
+    }
+  }
+  & #onlineView {
+    & #sourceHome .pick-heading h2 {font-size:clamp(20px,1.65vw,24px);letter-spacing:.04em;font-weight:560;color:var(--shelf-ink)}
+    & #sourceHome .pick-hero {border-radius:var(--rp-l)}
+    & #sourceHome .pick-row {border-radius:var(--rp-m)}
+    & #sourceHome .pick-tabs button {border-radius:var(--rp-s)}
+    & #sourceHome .pick-tabs button[aria-pressed=true] {background:var(--shelf-tint);color:var(--shelf-gold)}
+    & #sourceHome .feature-play {border-radius:var(--rp-m)}
+  }
+}
+
+html[data-theme] body[data-finish][data-view="browse"] {
+  & :is(#libraryDiscovery:popover-open,.library-sort-menu:popover-open,.browse-menu-popover:popover-open,#songActionMenu:popover-open) {
+    --optical-fill:var(--shelf-finish),var(--shelf-sheet);
+    --optical-shadow:0 16px 42px var(--shelf-cast),0 1px 6px var(--shelf-cast);
+    border-radius:var(--rp-l);border-color:var(--shelf-line);
+    & button {border-radius:var(--rp-s)}
+    & button:focus-visible {outline:2px solid var(--shelf-gold);outline-offset:-2px}
+  }
+  &[data-material=liquid] #miniPlayer.glass {
+    --optical-fill:var(--grain),var(--shelf-sheet);
+    border-color:var(--rim-b);
+  }
+  & #miniPlayer.glass {
+    --optical-fill:var(--shelf-finish),var(--shelf-sheet);
+    --optical-shadow:0 6px 16px #0b11192b,inset 0 1px var(--rim-a);
+    border:1px solid var(--shelf-line);border-radius:var(--rp-l);
+    & .mini-player-actions button:not(#miniPlay) {background:none;box-shadow:none;border-color:transparent}
+    & .mini-player-actions button:not(#miniPlay):hover {background:var(--shelf-wash)}
+    & #miniPlay {background:var(--shelf-button);color:var(--shelf-on-button);box-shadow:0 3px 8px var(--shelf-cast)}
+    & #miniPlay:hover {background:color-mix(in srgb,var(--shelf-button) 88%,var(--shelf-gold))}
+  }
+}
+html[data-theme] body[data-finish][data-design] {
+  @media(min-width:800px) {
+    & #libraryView .workspace-tools #libraryCheckup {font-size:12px;width:auto;padding-inline:10px}
+    & #libraryView .workspace-tools #libraryCheckup::after {content:none}
+  }
+  @media(max-height:720px) {
+    & :is(#libraryView,#onlineView,#mineView) > .library-header {padding-block:9px}
+    & :is(#libraryView,#onlineView,#mineView) > .library-header .eyebrow {display:none}
+    & #libraryView .workspace-tools #libraryCheckup {font-size:11px;padding-inline:4px}
+    & #libraryView #versionNotice {padding-block:6px}
+    & #libraryView .library-tools .library-search {gap:5px}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    &:not(.comfort-motion,.reduced-motion) {
+      & #libraryView #libraryFacet > button::after {transition:transform .25s var(--rp-ease)}
+      & :is(#libraryView,#onlineView,#mineView) .library-search {transition:background-color .2s,border-color .2s}
+      & :is(.library-header,.workspace-tools,.playlist-create-menu) :is(button,summary):active,
+      &[data-view=browse] :is(#mainNavigation,#miniPlayer) :is(button,summary):active {scale:.97}
+    }
+  }
+  /* One inline search per shelf. The global finder stays in the window bar. */
+  & :is(#libraryView,#mineView) :is(.library-search,#libraryDiscoveryToggle) > .ui-glyph {
+    flex:none;width:17px;height:17px;color:var(--shelf-muted);
+  }
+  & #libraryView .workspace-tools {
+    & .library-search {padding-inline:13px 6px}
+    & #libraryLyricScope {order:2;padding-inline:10px;margin-inline-start:3px}
+    & .library-search kbd {padding:0;white-space:nowrap}
+    & #libraryDiscoveryToggle {display:inline-flex;align-items:center;gap:7px}
+    & .browse-switch summary {padding-inline:9px;color:var(--shelf-muted);font-size:12px}
+  }
+  & #libraryView .library-result-toolbar {
+    justify-content:flex-start;align-items:center;gap:12px;min-height:36px;padding-block:3px;
+    & #libraryFilterSummary {flex:0 1 auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    & #libraryResetFilters {
+      flex:none;min-height:30px;padding:4px 9px;border:0;border-radius:var(--rp-s);
+      background:var(--shelf-tint);color:var(--shelf-gold);font-size:12px;font-weight:550;
+    }
+    & #libraryResetFilters:hover {background:var(--shelf-wash);color:var(--shelf-ink)}
+  }
+  & #libraryView:has(#libraryList[hidden]) > :is(.workspace-tools,.library-explorer,#versionNotice) {display:none}
+  & #libraryView #trackList .search-empty {min-height:min(100%,140px);padding-block:10px;gap:6px}
+  & #libraryView #trackList .search-empty span {font-size:22px}
+  @media(max-width:1040px) {
+    & #libraryView .workspace-tools #libraryDiscoveryToggle {gap:5px}
+  }
+  @media(max-height:720px) {
+    & #libraryView .library-result-toolbar {min-height:31px;padding-block:1px}
+    & #libraryView .workspace-tools #libraryDiscoveryToggle {padding-inline:6px}
+    & #libraryView .workspace-tools .browse-switch summary {padding-inline:6px}
+  }
+}

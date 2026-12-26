@@ -1,5 +1,5 @@
 /* Light is scenery; lyric and actions stay in the existing accessible camera world. */
-#prismStageField { position:absolute; inset:58px 0 38px; width:100%; height:calc(100% - 96px); z-index:0; pointer-events:none; mask-image:linear-gradient(transparent,#000 12%,#000 85%,transparent); contain:strict; }
+#prismStageField { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; contain:strict; }
 #prismStageField[hidden] { display:none; }
 html[data-theme] #performanceStage:is([data-studio-style="prism"],[data-studio-style="halo"],[data-studio-style="letterpress"]) .performance-poem { z-index:1; }
 #performanceStage:is([data-studio-style="prism"],[data-studio-style="halo"],[data-studio-style="letterpress"]) .performance-planes { display:none; }

@@ -19,6 +19,9 @@
     ['magnetar','极夜磁穹','天体','深空磁场光丝','磁 极夜 magnetar','ocean','ions','optical']
   ];
   const musicDetails = {
+    sleeve_exhibit:'主歌的侧光擦过封套，副歌展架滑开，再起时露出唱片切边。',
+    metal_tide:'低音推开一列鳞片，弦音翻起后层，第二次高潮从对侧传回。',
+    sand_garden:'主歌让砂粒聚成细线，副歌换一组振型，回落时砂纹慢慢沉定。',
     hanabi:'余火从字间升空，副歌的金柳垂向江岸，水面接住倒影。',
     pixelport:'橘猫随唱词开口，像素星点离开字面，副歌时月亮升起，楼灯沿街亮起。',
     giltwood:'金线沿字底铺开，碎箔翻飞，高潮时朱日升起，群鹤掠过金色江面。',
@@ -49,17 +52,22 @@
     neon_alley:'灯影沿湿漉漉的巷道延伸，店门后透出暖光。'
   };
   function build(expansion) {
-    const city = {id:'neon_alley',modeOnly:true,name:'霓虹后巷',category:'城市',description:'巷口灯牌与湿街倒影',
+    const city = {id:'neon_alley',stageVariant:true,name:'霓虹后巷',category:'城市',description:'巷口灯牌与湿街倒影',
       words:'后巷 湿街 夜景 灯牌 neon alley',theme:'platform_night',atmosphere:'none'};
     const recital=[
       ['hanabi','花火渡口','暮蓝江面与花火倒影','焰火 烟花 江水 舟 夜空 fireworks'],
       ['pixelport','像素夜航','云端的耳机与猫','猫 飞艇 复古 像素 云海 pixel'],
       ['giltwood','金箔长卷','金云间的朱日与飞鹤','山水 屏风 版画 金箔 鹤 琳派'],
-      ['murmuration','千羽星图','暮空的群鸟与鲸影','飞鸟 鲸鱼 镜台'],['chronograph','鎏金时差','金色表芯与月相','怀表 时计 机械'],['marquee','追光剧院','天鹅绒帷幕与追光','绘光 剧场 舞台']].map(([id,name,description,words])=>({id,name,description,words,category:'演出',theme:'midnight',atmosphere:'none',renderer:'recital',modeOnly:true}));
+      ['murmuration','千羽星图','暮空的群鸟与鲸影','飞鸟 鲸鱼 镜台'],['chronograph','鎏金时差','金色表芯与月相','怀表 时计 机械'],['marquee','追光剧院','天鹅绒帷幕与追光','绘光 剧场 舞台']].map(([id,name,description,words])=>({id,name,description,words,category:'演出',theme:'midnight',atmosphere:'none',renderer:'recital',stageVariant:true}));
     return [...recital,...legacy.map(([id,name,category,description,words,theme,atmosphere,renderer])=>({id,name,category,description,words,theme,atmosphere,renderer})),
-      ...[...expansion,city].map(item=>({...item,category:item.category==='城市'?'城市':item.id==='tidal'?'建筑':'自然',
-        renderer:item.modeOnly?'narrative':['alpine_frost','bamboo_dawn','dusk_beacon'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
-      .map(item=>({...item,musicDetail:musicDetails[item.id]??item.musicDetail,preview:`assets/scene-previews/${item.id}.png`,oldIds:[]}));
+      ...[...expansion,city].map(item=>item.renderer?item:({...item,category:item.category==='城市'?'城市':item.id==='tidal'?'建筑':'自然',
+        renderer:item.stageVariant?'narrative':['alpine_frost','bamboo_dawn','dusk_beacon'].includes(item.id)?'next':item.id==='reeds'?'reeds':'landscape'}))]
+      .map(item=>({...item,musicDetail:musicDetails[item.id]??item.musicDetail,preview:`assets/${item.stageVariant?'ambient-previews':'scene-previews'}/${item.id}.png`,oldIds:[]}));
+  }
+  // The same artwork can be either a full scene or a dedicated lyric stage.
+  // Navigation follows the active mode; a scene id never selects the mode.
+  function sequence(items,stage){
+    return stage?items.filter(item=>item.stageVariant):items;
   }
   function validate(items,themes,atmospheres,presets,tunes,retired) {
     const issues=[], ids=new Set();
@@ -72,236 +80,13 @@
     for(const [oldId,id] of Object.entries(retired))if(ids.has(oldId)||!ids.has(id))issues.push(`Invalid migration ${oldId}`);
     return issues;
   }
-  if(typeof module==='object'&&module.exports){module.exports={build,validate,categories};return;}
+  if(typeof module==='object'&&module.exports){module.exports={build,validate,categories,sequence};return;}
   const items=build(root.ExpansionCatalog.items), byId=new Map(items.map(item=>[item.id,item]));
   for(const [oldId,id]of Object.entries(root.ExpansionCatalog.retiredScenes))byId.get(id)?.oldIds.push(oldId);
-  let attributes, hero, art, title, kind, grid, panel, section, timer=0, candidate=null, preview=null, shown='',current='';
-  const cards=new Map();
-  let match=null,matchHint;
   function currentId(){
     const selected=root.ListeningStudio?.selectedScenicStage?.();
     const stage=byId.has(selected)?selected:root.ListeningStudio?.scenicStage();
     return state.activeView==='player'&&stage || state.scene;
   }
-  function visible(){
-    return !document.hidden&&panel?.classList.contains('open')&&hero.getClientRects().length>0;
-  }
-  function present(item,moving=false){
-    if(!item)return;
-    if(shown!==item.id){
-      shown=item.id;
-      title.textContent=item.name;
-      hero.querySelector('.scene-music-detail').textContent=item.musicDetail;
-      hero.dataset.preview=item.id;
-      art.hidden=false;
-      art.src=item.preview;
-    }
-    const audition=item.id!==currentId();
-    const caption=audition?'预览':item.modeOnly?'场景舞台':'动态背景';
-    if(kind.textContent!==caption)kind.textContent=caption;
-    hero.toggleAttribute('data-audition',moving&&motionAllowed());
-  }
-  function favoriteId(){return match?.dataset.scene||currentId();}
-  function syncFavorite(){
-    const id=favoriteId(),button=$('#sceneFavoriteToggle');
-    if(!button)return;
-    const favorite=state.sceneFavorites.has(id);
-    const subject=match&&id!==currentId()?'预览':'当前';
-    const text=(favorite?'已收藏':'收藏')+subject;
-    const name=byId.get(id)?.name||'当前场景';
-    if(button.getAttribute('aria-label')!==text+' · '+name){
-      button.setAttribute('aria-pressed',String(favorite));
-      button.innerHTML='<span aria-hidden="true">'+(favorite?'★':'☆')+'</span> '+text;
-      button.title=(favorite?'取消收藏':'收藏')+' · '+name;
-      button.setAttribute('aria-label',text+' · '+name);
-    }
-  }
-  // A single filtered card is a browsing target. The active scene, its
-  // renderer and listening preferences change only on explicit activation.
-  function searchMatch(card){
-    if(!hero)return;
-    if(match!==card){
-      match?.removeAttribute('data-search-match');
-      match=card;
-      match?.setAttribute('data-search-match','');
-      grid.scrollTop=0;
-    }
-    syncFavorite();
-    const item=byId.get(match?.dataset.scene);
-    const hint=item?item.name+(item.id===currentId()?'，当前场景':'，按回车应用场景'):'';
-    if(matchHint.textContent!==hint)matchHint.textContent=hint;
-    stopPreview();
-  }
-  function stopPreview(){
-    clearTimeout(timer);timer=0;candidate=null;preview=null;
-    if(!hero)return;
-    hero.removeAttribute('data-audition');
-    if(visible())present(byId.get(favoriteId()));
-  }
-  function showPreview(button,delay){
-    clearTimeout(timer);timer=0;
-    if(!visible()||button.hidden)return;
-    candidate=button;
-    const show=()=>{
-      timer=0;
-      if(!visible()||button.hidden||candidate!==button)return;
-      preview=button.dataset.scene;
-      present(byId.get(preview),true);
-    };
-    if(delay)timer=setTimeout(show,delay);else show();
-  }
-  function release(button){
-    if(candidate!==button)return;
-    if(button.matches(':focus-visible')||button.matches(':hover'))return;
-    stopPreview();
-  }
-  // Follow real menu intent before allocating a shader. Traversing the
-  // grid only warms the last hovered card, never all the entries at once.
-  let prepTimer=0,recitalTimer=0,entered=false;
-  function anticipate(id,delay=80,card=null){
-    clearTimeout(prepTimer);
-    if(!id||document.hidden||!byId.has(id)||!root.SceneCinema?.supported(id))return;
-    prepTimer=setTimeout(()=>{
-      if(card&&(candidate!==card||card.hidden||!visible()))return;
-      if(document.hidden||state.activeView!=='player'||!state.intensity||state.wallpaperLayerMode==='wallpaper')return;
-      if(currentId()===id||root.SceneCinema.pending(state.scene))return;
-      root.SceneCinema.prepare(id);
-    },delay);
-  }
-  function prepareRecital(){
-    if(entered||recitalTimer)return;
-    recitalTimer=setTimeout(()=>{
-      recitalTimer=0;
-      if(document.hidden||state.activeView!=='player'||document.body.dataset.singleMode!=='immersive')return;
-      entered=true;
-      root.requestIdleCallback(()=>{if(!document.hidden&&state.activeView==='player')root.LyricScenes?.prepareMenu();},{timeout:800});
-    },385);
-  }
-  function installSteps(){
-    const menu=document.getElementById('spaceMenu');
-    if(!menu||document.getElementById('sceneSteps'))return;
-    const steps=document.createElement('div');
-    steps.id='sceneSteps';steps.hidden=true;steps.setAttribute('role','group');steps.setAttribute('aria-label','切换场景');
-    for(const direction of [-1,1]){
-      const arrow=document.createElement('button');
-      arrow.type='button';arrow.dataset.step=String(direction);
-      arrow.innerHTML='<svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
-      const onIntent=()=>{
-        anticipate(arrow.dataset.destination,28);
-        if(root.LyricScenes?.has(arrow.dataset.destination))root.LyricScenes.prepareMenu();
-      };
-      arrow.addEventListener('pointerenter',onIntent);
-      arrow.addEventListener('focus',onIntent);
-      arrow.addEventListener('click',()=>{
-        const target=arrow.dataset.destination;
-        if(byId.has(target))applySceneFromBrowser(target);
-      });
-      steps.append(arrow);
-    }
-    menu.after(steps);
-  }
-  function syncSteps(){
-    const steps=document.getElementById('sceneSteps');
-    if(!steps)return;
-    const label=document.getElementById('spaceMenuLabel');
-    const stage=root.ListeningStudio?.selectedScenicStage?.();
-    const immersive=document.body.dataset.singleMode==='immersive';
-    const id=currentId();
-    const show=state.activeView==='player'&&document.body.dataset.playbackView==='single'&&(byId.has(stage)||immersive&&root.ListeningStudio?.sceneAllowed()&&state.wallpaperLayerMode!=='wallpaper')&&byId.has(id);
-    if(show&&immersive)prepareRecital();
-    if(steps.hidden!==!show)steps.hidden=!show;
-    if(!show)return;
-    const item=byId.get(id),index=items.indexOf(item);
-    if(label&&label.textContent!==item.name)label.textContent=item.name;
-    if(steps.dataset.current===id)return;
-    const previous=items.findIndex(entry=>entry.id===steps.dataset.current);
-    steps.dataset.current=id;
-    for(const button of steps.children){
-      const dir=Number(button.dataset.step);
-      const to=items[(index+dir+items.length)%items.length];
-      button.dataset.destination=to.id;
-      if(show&&previous===(index-dir+items.length)%items.length)anticipate(to.id,340);
-      button.setAttribute('aria-label',button.title=(dir<0?'上一景':'下一景')+' · '+to.name);
-    }
-  }
-  function sync(){
-    if(!hero)return false;
-    const id=currentId();
-    syncSteps();
-    const changed=id!==current;
-    if(changed){
-      const before=cards.get(current),after=cards.get(id);
-      before?.classList.remove('active');before?.setAttribute('aria-pressed','false');
-      after?.classList.add('active');after?.setAttribute('aria-pressed','true');
-      current=id;
-      $('#sceneHint').textContent=byId.has(id)?root.SceneRegistry.labels[id]:'当前场景';
-      const note=$('#musicGlowNote'),item=byId.get(id);
-      if(note&&item)note.textContent=item.name+'　'+item.musicDetail;
-    }
-    if(visible())present(byId.get(preview||favoriteId()));
-    return changed;
-  }
-  function observeBrowser(){
-    if(!visible())stopPreview();else sync();
-  }
-  function mount(themes,atmospheres,presets,tunes) {
-    const issues=validate(items,themes,atmospheres,presets,tunes,root.ExpansionCatalog.retiredScenes);
-    if(issues.length)throw Error(issues.join('; '));
-    grid=$('.scene-grid');grid.replaceChildren();
-    panel=$('#effectPanel');section=grid.closest('.scenes');
-    for(const item of items) {
-      const card=document.createElement('button');card.type='button';card.className='scene';card.dataset.scene=item.id;card.dataset.keywords=item.words;card.dataset.category=item.category;
-      card.setAttribute('aria-pressed','false');
-      if(item.modeOnly)card.setAttribute('aria-label','进入场景舞台 · '+item.name);
-      const plate=document.createElement('i');plate.className='scene-preview registry-preview';plate.setAttribute('aria-hidden','true');
-      const img=document.createElement('img');img.src=item.preview;img.alt='';img.loading='lazy';plate.append(img);
-      const name=document.createElement('span');name.textContent=item.name;const description=document.createElement('small');description.textContent=item.description;
-      const action=document.createElement('b');action.className='scene-apply';action.setAttribute('aria-hidden','true');
-      card.append(plate,name,description,action);grid.append(card);cards.set(item.id,card);
-      card.addEventListener('pointerenter',event=>{
-        if(event.pointerType==='touch')return;
-        if(root.LyricScenes?.has(card.dataset.scene))root.LyricScenes.prepareMenu();
-        anticipate(card.dataset.scene,112,card);
-        showPreview(card,350);
-      });
-      card.addEventListener('pointerleave',()=>{if(candidate===card&&!card.matches(':focus-visible'))stopPreview();});
-      card.addEventListener('focus',()=>{if(card.matches(':focus-visible')){anticipate(card.dataset.scene,80,card);showPreview(card,0);}});
-      card.addEventListener('blur',()=>release(card));
-    }
-    for(const button of $$('[data-ambient-preset]')) {
-      const preset=presets[button.dataset.ambientPreset];if(!preset)continue;
-      button.querySelector('span').textContent=preset.label;
-      button.querySelector('small').textContent=`${byId.get(preset.scene).name} × ${atmospheres[preset.atmosphere].split(' · ')[0]}`;
-    }
-    const bar=document.createElement('div');bar.id='sceneCategories';bar.className='scene-categories';bar.setAttribute('aria-label','场景分类');
-    for(const category of categories){const button=document.createElement('button');button.type='button';button.dataset.sceneCategory=category;button.textContent=category;button.setAttribute('aria-pressed',String(category==='全部'));
-      button.addEventListener('click',()=>{stopPreview();bar.dataset.category=category;for(const b of bar.children)b.setAttribute('aria-pressed',String(b===button));SceneLibrary.filterScenes();grid.scrollTop=0;});bar.append(button);}
-    const tools=document.createElement('div');tools.className='scene-browser-tools';
-    $('.scene-curation').before(tools);tools.append($('.scene-search'),$('.scene-curation'));
-    bar.dataset.category='全部';tools.after(bar);
-    hero=document.createElement('figure');hero.className='scene-exhibit';hero.setAttribute('aria-label','场景预览');
-    hero.innerHTML='<div class="scene-exhibit-image"><img alt="" decoding="async"></div><figcaption><strong></strong><span></span><small class="scene-music-detail"></small></figcaption>';
-    art=hero.querySelector('img');title=hero.querySelector('strong');kind=hero.querySelector('figcaption span');
-    art.addEventListener('error',()=>{art.hidden=true;});
-    tools.before(hero);
-    const search=$('#sceneSearch');
-    matchHint=document.createElement('span');matchHint.id='sceneMatchHint';
-    matchHint.setAttribute('role','status');search.after(matchHint);
-    search.setAttribute('aria-describedby',matchHint.id);
-    search.addEventListener('keydown',event=>{
-      if(!match||match.hidden||event.isComposing||event.keyCode===229||event.repeat||
-          event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
-          !['Enter','ArrowDown'].includes(event.key))return;
-      event.preventDefault();event.stopPropagation();
-      if(event.key==='ArrowDown')match.focus();
-      else match.click();
-    });
-    attributes=new MutationObserver(observeBrowser);
-    attributes.observe(panel,{attributes:true,attributeFilter:['class','data-settings-destination']});
-    attributes.observe(section,{attributes:true,attributeFilter:['class','hidden','open']});
-    document.addEventListener('visibilitychange',observeBrowser);window.addEventListener('beforeunload',stopPreview);
-  }
-  root.SceneRegistry={items,byId,categories,mount,validate,stopPreview,currentId,sync,searchMatch,favoriteId,syncFavorite,
-    installSteps,syncSteps,labels:Object.fromEntries(items.map(item=>[item.id,`${item.category} · ${item.name}`])),
-    inspect:()=>({count:items.length,preview,match:match?.dataset.scene||null,pending:!!timer,raf:0})};
+  root.SceneRegistry={items,byId,categories,validate,currentId,stageItems:sequence(items,true),labels:Object.fromEntries(items.map(item=>[item.id,item.category+' · '+item.name]))};
 })(typeof window==='object'?window:globalThis);

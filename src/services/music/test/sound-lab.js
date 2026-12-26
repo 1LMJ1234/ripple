@@ -40,6 +40,22 @@ for(const device of Object.keys(C.devices)){
   assert.deepEqual(boost.tone.slice(-2),[['peaking',68,5,1.22],['highshelf',10000,-5.4]]);
 }
 console.log('[PASS] Bounded early and late arrivals, stereo bypasses, independently adjustable kick and upper treble');
+// Moving a room behind the listener must leave the direct EQ intact.
+// The centre spread and the recorded L-R ambience are independent sends.
+for(const [device,limit] of Object.entries({headphones:.125,bluetooth:.125,speakers:.076,laptop:.063})){
+  const dry={enabled:true,device,bass:13,clarity:8,left:[1],right:[-2]};
+  const reference=C.plan(dry);
+  for(const room of Object.values(C.rooms)){
+    const prefs={...dry,...room.field,surround:true};
+    const wet=C.plan(prefs),direct=C.plan({...prefs,envelope:0}),mono=C.plan({...prefs,mono:true});
+    for(const key of ['tone','ears','mid','side','subDb'])assert.deepEqual(wet[key],reference[key]);
+    for(const key of ['rear','space','expand','cross'])assert.equal(wet[key],direct[key]);
+    assert(wet.early+wet.late>0&&wet.early+wet.late<limit);
+    assert.equal(direct.early+direct.late,0);
+    assert.equal(mono.early+mono.late+mono.rear+mono.space+mono.cross,0);
+  }
+}
+console.log('[PASS] Headphone and speaker room changes preserve direct voicing and isolate recorded side ambience');
 const root=path.resolve(__dirname,'../../../..');
 for(const file of ['src/main.js','src/preload.js','src/renderer.js','src/sound-lab.js'])assert(!/audioAI|audio-ai|AudioSR|Demucs|SoundLab\?\.visualPaused/.test(fs.readFileSync(path.join(root,file),'utf8')),'Removed AI capability in '+file);
 for(const file of ['audio-ai-service.js','audio-ai-worker.py','audio-ai-setup.js'])assert(!fs.existsSync(path.join(root,'src',file)));
@@ -86,3 +102,54 @@ lab.set({left:[0,1,0,0,0,0]});
 lab.set({right:[0,2,0,0,0,0]});
 lab.compare();assert.equal(prefs().left[1],1);assert.equal(prefs().right[1],0);
 console.log('[PASS] Sound comparisons isolate presets, device changes, consecutive drags, cancelled gestures and per-ear edits');
+
+// Layering is opt-in per device. Old profile data, legacy effects, zero
+// controls, mono and bypass preserve their established rendering path.
+{
+  const R=require('../../../room-correction');
+  const M=require('../../../sound-memory-core');
+  const bad=C.normalize({separation:'true',frontFocus:999,instrumentSpace:-100,bassAnchor:Infinity});
+  assert.deepEqual([bad.separation,bad.frontFocus,bad.instrumentSpace,bad.bassAnchor],
+    [false,100,0,C.separationDefaults.bassAnchor]);
+  const field={enabled:true,surround:true,...C.rooms.stage.field};
+  for(const id of Object.keys(C.presets)){
+    const recipe=C.preset(id);
+    for(const key of Object.keys(C.separationDefaults))assert.ok(!(key in recipe));
+    assert.equal(C.plan({enabled:true,...recipe}).layers,null);
+  }
+  for(const device of Object.keys(C.devices)){
+    for(const room of Object.values(C.rooms)){
+      const p={...field,...room.field,device,separation:true};
+      const a=C.plan({...p,separation:false}),b=C.plan(p);
+      for(const key of ['tone','ears','mid','side','subDb','expand','cross','rearAngle','hrtf'])
+        assert.deepEqual(b[key],a[key]);
+      assert.ok(b.layers.bass<0 && b.layers.body<0 && b.layers.duck<0 && b.layers.follow> -1);
+      assert.ok(b.early+b.late<a.early+a.late);
+      assert.ok(b.rear>a.rear && b.space<a.space && b.diffusion<a.diffusion);
+      const zero=C.plan({...p,frontFocus:0,instrumentSpace:0,bassAnchor:0});
+      assert.deepEqual(zero,a);
+      for(const off of [{mono:true},{intensity:0},{enabled:false},{surround:false}]){
+        assert.equal(C.plan({...p,...off}).layers,null);
+        assert.equal(C.route({...p,...off},'concert').prefs.separation && C.plan(C.route({...p,...off},'concert').prefs).spatial,false);
+      }
+    }
+  }
+  const measurement={correction:[-2,1,-3],trim:[-.4,0],delay:[0,.8]};
+  const preset={amount:80,width:86,depth:85,focus:53,bass:1.2};
+  const normal=R.plan(measurement,preset,field),shared=R.plan(measurement,preset,C.normalize({...field,separation:true}));
+  assert.ok(normal.width>0&&normal.reflections>0);
+  assert.equal(shared.width,0);assert.equal(shared.reflections,0);
+  for(const k of ['trim','delay','filters'])assert.deepEqual(shared[k],normal[k]);
+  const own={...field,separation:true,frontFocus:44,bassAnchor:80,instrumentSpace:69};
+  const memory=M.normalize({profiles:[{id:'desk',name:'Desk',prefs:own}],tracks:[{id:'1',effects:own}]});
+  assert.equal(memory.profiles[0].prefs.frontFocus,44);
+  for(const key of Object.keys(C.separationDefaults))assert.ok(!(key in memory.tracks[0].effects));
+  assert.equal(C.normalize(memory.profiles[0].prefs).bassAnchor,80);
+  lab.chooseDevice('headphones');lab.set(own);
+  const hp=prefs();
+  lab.chooseDevice('bluetooth');assert.equal(prefs().separation,false);
+  lab.chooseDevice('headphones');assert.deepEqual(prefs(),hp);
+  lab.applyPreset('cinema');assert.equal(prefs().separation,true);assert.equal(prefs().frontFocus,44);
+  lab.set({separation:false});assert.equal(prefs().bassAnchor,80);
+  console.log('[PASS] Opt-in spatial separation, mono and legacy bypass, room correction and per-device recall');
+}

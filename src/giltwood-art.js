@@ -421,7 +421,7 @@
     const slide=42*pass+43*low+px*65;
     c.save();c.scale(w/W,h/H);
     c.drawImage(s.sky,0,0);
-    const x=347+52*open+9*sin(t*.08)+px*12-81*clip((ratio-.87)/.36),y=471-164*open-(f.reduced ? 0 : clip(f.wake)*19)+py*12;
+    const x=347+52*open+9*sin(t*.08)+px*12-81*clip((ratio-.87)/.36),y=(f.overhead?521-49*open:471-164*open)-(f.reduced ? 0 : clip(f.wake)*19)+py*12;
     const size=(362+104*open)*fit;
     c.globalAlpha=.13+.83*pass;
     c.drawImage(s.dawn,x-620*ratio*fit,y-477,1469*ratio*fit,1035);

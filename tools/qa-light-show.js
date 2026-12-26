@@ -13,6 +13,7 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
   await wait(850);
   assert(await ev("state.tracks[state.current]?.source==='studio'&&!audio.paused&&state.musicGlow===100"),'bundled composition playing at default lighting');
   if(process.env.RIPPLE_VERSE_CAPTIONS==='1')return require('./qa-verse-captions')({ev,assert,report,capture,wait});
+  if(process.env.RIPPLE_EXHIBIT_INPUT==='1')return require('./qa-exhibit-scenes')({ev,assert,report,capture,wait});
   if(process.env.RIPPLE_VERSE_CITY==='1')return require('./qa-verse-narrative')({ev,assert,report,capture,wait});
   if(process.env.RIPPLE_FIELD_SWITCH==='1')return require('./qa-scene-switch')({ev,assert,report});
   if(!process.env.RIPPLE_QA_SCENES||process.env.RIPPLE_RECITAL==='1')await require('./qa-lyric-scenes')({evaluate:ev,wait,report,assert,capture,seek,click,out});
@@ -27,6 +28,7 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
       if(type==='shader')return SceneCinema.inspect().clocks.find(c=>c.scene===id).bands;
       if(type==='reeds'){const c=ReedMeadow.inspect();return [...c.bands,c.swell];}
       if(type==='landscape')return Object.values(NextScenes.inspect().current);
+      if(type==='exhibit')return ExhibitScenes.inspect().motion;
       if(type==='stone')return Array.from(monolithRenderer.sunPath);
       if(type==='terrain')return Array.from(cyberRenderer.bandEnvelopes);
       const n=NarrativeScenes.inspect().scenicLight;
@@ -67,6 +69,7 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
     watch(SceneCinema,'render','shader',a=>a[1]);
     watch(ReedMeadow,'render','reeds',()=>state.scene);
     watch(NextScenes,'render','landscape',a=>a[1]);
+    watch(ExhibitScenes,'render','exhibit',a=>a[1]);
     watch(NarrativeScenes,'render','narrative',a=>a[1]);
     for(const [name,type,get] of [['drawArchitectureGpu','stone',()=>monolithRenderer],['drawCyberGpu','terrain',()=>cyberRenderer]]){
       const source=window[name];
@@ -119,6 +122,7 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
         }else if(r.type==='reeds')ReedMeadow.render(buffer,frame);
         else if(r.type==='shader')cinema(buffer,r.id,frame);
         else if(r.type==='narrative')NarrativeScenes.render(buffer,r.id,frame);
+        else if(r.type==='exhibit')ExhibitScenes.render(buffer,r.id,frame);
         else NextScenes.render(buffer,r.id,frame);
         g.clearRect(0,0,198,128);
         g.drawImage(sample,0,0,198,128);
@@ -182,10 +186,10 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
     await capture(id);
   }
   await ev("__light.restore();delete window.__light;true");
-  assert(registered.length===22&&Object.keys(report.scenes).length===items.length,focus?'all selected scenes covered':'every registered scene covered');
-  assert(await ev("new Set(SceneRegistry.items.map(x=>x.musicDetail)).size===28&&SceneRegistry.items.every(x=>x.musicDetail?.length>10)"),'every scene has a description of its own motion');
+  assert(registered.length===25&&Object.keys(report.scenes).length===items.length,focus?'all selected scenes covered':'every registered scene covered');
+  assert(await ev("new Set(SceneRegistry.items.map(x=>x.musicDetail)).size===31&&SceneRegistry.items.every(x=>x.musicDetail?.length>10)"),'every scene has a description of its own motion');
   const retired=["ripple","ink_wash","basalt_ember","gallery","prism","spectrum","halo","eclipse","tunnel"];
-  assert(!registered.some(x=>retired.includes(x.id))&&['orrery','lunar','galaxy','cyber','fogged_car'].every(id=>registered.some(s=>s.id===id)),'the requested 22 scenes are accessible');
+  assert(!registered.some(x=>retired.includes(x.id))&&['orrery','lunar','galaxy','cyber','fogged_car','sleeve_exhibit','metal_tide','sand_garden'].every(id=>registered.some(s=>s.id===id)),'the requested 25 scenes are accessible');
   for(const [id,s] of Object.entries(report.scenes)){
     assert(!s.error&&s.playing&&s.frames>2&&s.active>0&&s.max>s.min,'successful native draws during live sound in '+id);
     if(id==='singularity'){
@@ -220,7 +224,7 @@ module.exports=async({evaluate:ev,wait,report,assert,capture,seek,click,out})=>{
   assert(await ev("!ScenePulse.inspect().enabled&&!audio.paused"),'comfortable motion suppresses light');
   await ev("state.comfortMotion=false;true");await wait(350);
   assert(await ev("ScenePulse.inspect().enabled"),'music resumes without reloading');
-  assert(await ev("document.querySelectorAll('.scene-grid [data-scene]').length===28&&Object.values(AMBIENT_PRESETS).every(x=>SceneRegistry.byId.has(x.scene))"),'all gallery choices and presets resolve');
+  assert(await ev("document.querySelectorAll('.scene-grid [data-scene]').length===31&&Object.values(AMBIENT_PRESETS).every(x=>SceneRegistry.byId.has(x.scene))"),'all gallery choices and presets resolve');
   assert(await ev("Object.values(ExpansionCatalog.retiredScenes).every(id=>SceneRegistry.byId.has(id))"),'every retired setting resolves directly');
   if(process.env.RIPPLE_FROST_QA==='1'){
     await ev("showSceneOnly(false);applyAmbientPreset('dusk_beacon',{announce:false,persist:false});applyMaterial('frosted');true");await wait(800);

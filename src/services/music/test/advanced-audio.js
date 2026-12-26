@@ -109,6 +109,35 @@ async function scheduling() {
     canAdvance = true; engine.tick(); await engine.prepareNext(); context.currentTime = engine.bufferState.next.at;
     engine.promoteBuffer(); assert.equal(committed, 'b'); assert.equal(engine.bufferState.track.id, 'b');
     engine.destroy(); assert.equal(engine.buffers.size, 0); assert.equal(engine.audio.listeners.get('seeking').length, 0);
+    // Only metadata is mocked. Each pair spans 153.8 MiB of stereo PCM.
+    // After the first transition, the active buffer still belongs to the
+    // playing source even when its cache entry has made way for the next.
+    const album = Array.from({length:4},(_,i)=>({id:String(i),path:i+'.wav',album:'Live',artist:'test'}));
+    const previousBridge=global.ripple;
+    let slot=0, reads=0;
+    global.ripple={localAudioRead:async()=>{reads++;return {ok:true,bytes:new Uint8Array(1)};}};
+    context.decodeAudioData=async()=>({duration:210,length:210*48000,numberOfChannels:2});
+    const chain=attach({audio:new FakeAudio(),context,source:source(),inputNode:{},
+      getTrack:()=>album[slot],getNextTrack:()=>album[slot+1],canAdvance:()=>true,
+      commitTrack:()=>{slot++;return true;}});
+    try {
+      chain.settings.albumFlow=true;
+      for(let i=0;i<3;i++){
+        await chain.prepareNext();
+        const check=chain.inspect();
+        assert.equal(check.gaplessBoundary?.differenceMs,0,'gapless at boundary '+i);
+        assert.equal(check.preparedId,String(i+1));
+        assert.ok(check.bufferBytes<=96*1024*1024);
+        assert.equal(check.residentPcmBytes,2*210*48000*8);
+        context.currentTime=chain.bufferState.next.at;
+        assert.equal(chain.promoteBuffer(),true);
+      }
+      assert.equal(reads,4,'a playing buffer is not decoded twice');
+      context.decodeAudioData=async()=>({duration:310,length:310*48000,numberOfChannels:2});
+      await assert.rejects(chain.decode({id:'too-long',path:'large.wav'}),/内存/);
+    } finally {
+      chain.destroy();global.ripple=previousBridge;
+    }
   } finally { engine.destroy(); global.Audio = savedAudio; }
 }
 

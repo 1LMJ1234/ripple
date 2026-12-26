@@ -1,7 +1,7 @@
 :is(#pvStageField,#pvStageBridge) { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
 #pvStageBridge { z-index:1; }
 :is(#pvStageField,#pvStageBridge,#pvStageCaption)[hidden] { display:none; }
-html[data-theme] body[data-single-mode="stage"][data-studio-stage="pv"] #playerView::after { display:none; }
+html[data-theme] body[data-single-mode="stage"][data-stage-shell="pv"] #playerView::after { display:none; }
 html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="pv"] {
   background:transparent; border:0; box-shadow:none; overflow:visible; isolation:auto;
 }
@@ -52,12 +52,12 @@ html[data-theme] #performanceStage[data-studio-style="pv"] #performanceExit { bo
 :is(#pvStageCaption,[data-cloned-stage="pvStageCaption"])[data-primary="assistive"] p {
   position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%);
 }
-body[data-studio-stage="pv"].focus-hide #pvStageCaption { bottom:42px; left:24px; }
+body[data-stage-shell="pv"].focus-hide #pvStageCaption { bottom:42px; left:24px; }
 #studioMenu [data-direction-preview="pv"] .direction-preview i { font:800 24px/1 'Segoe UI',sans-serif; color:var(--text-primary); }
 #studioMenu [data-direction-preview="pv"] .direction-preview i:nth-child(2) { font-size:12px; rotate:-90deg; color:var(--accent); }
 @media(max-width:900px) { #pvStageCaption { bottom:calc(var(--transport-height,150px) + 34px); } }
 
-body[data-view="player"]:is([data-studio-stage="pv"][data-single-mode="stage"],.narrative-active)
+body[data-view="player"]:not([data-settings-layout="page"]):is([data-stage-shell="pv"][data-single-mode="stage"],.narrative-active)
   #panelBackdrop.open:has(+ #effectPanel:is([data-settings-destination=".visual-basics-setting"],[data-settings-destination=".narrative-settings"],[data-settings-destination="#studioSettings"])) {
   background:rgba(10,12,11,.075);
   backdrop-filter:none;
@@ -72,12 +72,12 @@ body[data-view="player"]:is([data-studio-stage="pv"][data-single-mode="stage"],.
 .pv-tuning input[type="range"] { width:100%; min-width:0; margin:0; }
 .pv-tuning > div:focus-within output { color:var(--accent); }
 @media(min-width:800px) {
-  body[data-studio-stage="pv"][data-single-mode="stage"]:has(#effectPanel.open:is([data-settings-destination="#studioSettings"],[data-settings-destination=".visual-basics-setting"])) {
+  body.panel-open[data-stage-shell="pv"][data-single-mode="stage"]:not([data-settings-layout]) {
     --pv-adjust-width:clamp(344px,42vw,var(--ui-sheet-width,560px));
     --pv-adjust-gutter:calc(var(--pv-adjust-width) + 24px);
   }
-  html[data-theme] body[data-studio-stage="pv"][data-single-mode="stage"] #effectPanel.open:is([data-settings-destination="#studioSettings"],[data-settings-destination=".visual-basics-setting"]) {
-    width:var(--pv-adjust-width,var(--ui-sheet-width));
+  html[data-theme] body[data-stage-shell="pv"][data-single-mode="stage"] #effectPanel.open:is([data-settings-destination="#studioSettings"],[data-settings-destination=".visual-basics-setting"]) {
+    width:var(--pv-adjust-width,clamp(344px,42vw,var(--ui-sheet-width,560px)));
   }
   html[data-theme] body[data-single-mode="stage"] #performanceStage[data-studio-style="pv"] {
     right:var(--pv-adjust-gutter,clamp(20px,3.05vw,38px));
@@ -99,4 +99,23 @@ body[data-view="player"]:is([data-studio-stage="pv"][data-single-mode="stage"],.
 }
 #studioMenu [data-direction-preview="pv-stanzas"] .direction-preview i:not(:first-child) {
   font-size:13px; color:var(--text-secondary);
+}
+
+/* The main line stays on the scene. Keep the companion band compact when
+   the player is short or the settings drawer narrows its reading column. */
+#pvStageCaption[data-primary="visible"] > p {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+}
+@media (max-height:640px) {
+  #pvStageCaption { font-size:clamp(12px,2.15vh,14px); line-height:1.32; }
+  #pvStageCaption .pv-companions { min-block-size:0; line-height:1.28; }
+  #pvStageCaption .pv-companions [data-voice] { -webkit-line-clamp:1; }
+  #pvStageCaption[data-primary="visible"] > p { -webkit-line-clamp:1; }
+  body[data-stage-shell="pv"].focus-hide #pvStageCaption {bottom:clamp(8px,4vh,22px)}
+}
+@container (max-width:480px) {
+  #pvStageCaption .pv-companions { font-size:clamp(11px,3.4cqi,14px) }
 }

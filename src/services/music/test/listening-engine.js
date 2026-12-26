@@ -158,6 +158,62 @@ const shortText = {t:1,text:'风与灯'};
 assert(E.reveal(shortText,7,{t:25},'words').wordProgress.every(value=>value===1));
 console.log('[PASS] Cue handoff respects media time, reading direction, adjacent cue duration and long instrumental gaps');
 
+{
+  const text='从街角一直走到深蓝色的港湾，等晚霞把最后一班渡船送到对岸';
+  const words=Array.from(text,(text,i)=>({text,startTime:i*.2,endTime:(i+1)*.2}));
+  const {tokens,ranges}=E.sweepPlan({text,t:0,words},{t:6});
+  const before=structuredClone(ranges),widths=tokens.map(()=>1);
+  assert.deepEqual(E.lineEnds([],[],0),[]);
+  assert.deepEqual(E.lineEnds(ranges,widths,0),tokens.map((_,i)=>i+1));
+  assert.deepEqual(E.lineEnds(ranges,widths,14),[14,28]);
+  for(let width=8;width<=15;width++){
+    let start=0;
+    const lines=E.lineEnds(ranges,widths,width).map(end=>{
+      const row=tokens.slice(start,end).join('');
+      assert(end>start&&end-start<=width);
+      start=end;
+      return row;
+    });
+    assert.equal(lines.join(''),text);
+    assert(lines.every(line=>!line.startsWith('，')));
+    assert(lines.some(line=>line.includes('深蓝色')));
+    assert(lines.some(line=>line.includes('最后')));
+  }
+  const groups=E.readingGroups(tokens);
+  assert(groups.some(group=>group.join('')==='港湾，'));
+  assert.deepEqual(groups.flat(),tokens);
+  assert.deepEqual(ranges,before);
+  for(const mixed of [E.units('“微风” 🧑‍🚀  café\u0301', 'characters'),['te','st',' ',' ','آخر',' ','الضوء'],[]]){
+    const grouped=E.readingGroups(mixed);
+    assert.deepEqual(grouped.flat(),mixed);
+    assert(grouped.every(group=>group.length===1||group.every(item=>item.trim())));
+  }
+  const many=Array.from({length:3000},()=>({text:'a'}));
+  assert.equal(E.lineEnds(many,many.map(()=>1),901).at(-1),many.length);
+  const sung={t:7,text:'星 河 灯',words:[
+    {text:'星',startTime:7.4,endTime:7.9},
+    {text:'河',startTime:8.9,endTime:9.15},
+    {text:'灯',startTime:9.15,endTime:11.4}
+  ]};
+  const original=structuredClone(sung);
+  const demo=E.previewCue(sung);
+  assert.deepEqual(sung,original);
+  assert.equal(demo.t,0);
+  assert.equal(demo.text,sung.text);
+  assert.deepEqual(demo.words.map(item=>item.text),['星','河','灯']);
+  const [one,two,last]=demo.words;
+  assert.equal(one.startTime,0);
+  assert(Math.abs(two.startTime-one.endTime*3)<1e-8);
+  assert(Math.abs(last.endTime-2.8*.86)<1e-8);
+  const preview=E.sweepPlan(demo,{t:2.8});
+  const pause=(one.endTime+two.startTime)/2;
+  assert.equal(E.sweepProgress(preview.ranges[0],pause),1);
+  assert.equal(E.sweepProgress(preview.ranges.find(w=>w.text==='河'),pause),0);
+  for(const plain of [{text},{...sung,text:'别的句子'},{text:'灯',words:[{text:'灯',startTime:1,endTime:1}]}])
+    assert.deepEqual(E.previewCue(plain),{t:0,text:plain.text});
+  console.log('[PASS] Preview clocks preserve vocal pauses and never manufacture word timestamps');
+  console.log('[PASS] Canvas and quick preview keep words together without changing timing or spacing');
+}
 const singleBlockText = '夜風を聴く  Blue hour، آخر الضوء';
 const singleBlock = {t:0,text:singleBlockText,words:[{text:singleBlockText,startTime:.2,endTime:4.2}]};
 const wrappedSweep = E.sweepPlan(singleBlock,{t:5});

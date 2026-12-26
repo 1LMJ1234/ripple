@@ -1,5 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict'),C=require('../../../smart-playlist-core');
+// UI favorites are stored by id. An old imported track.liked value must not
+// override an explicit unlike. Keep the metadata fallback for standalone use.
+const catalog=[{id:'a',liked:true},{id:'b',liked:false},{id:'c'}],hearts={match:{liked:true}};
+assert.deepEqual(C.select(catalog,hearts),[catalog[0]]);
+assert.deepEqual(C.select(catalog,hearts,new Set(['b','c'])),[catalog[1],catalog[2]]);
+assert.deepEqual(C.select(catalog,hearts,new Set()),[]);
+assert.deepEqual(C.select(catalog,{...hearts,limit:1},new Set(['c']))[0],catalog[2]);
 // normalizeRules: null / non-array input
 assert.deepEqual(C.normalizeRules(null),[]);
 assert.deepEqual(C.normalizeRules('x'),[]);

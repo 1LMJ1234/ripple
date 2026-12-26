@@ -48,8 +48,8 @@ exports.run=async(api)=>{
   assert(await evaluate(`RecordPlayer3D.inspect().theme===${JSON.stringify(theme)}&&RecordPlayer3D.inspect().active&&!RecordPlayer3D.inspect().error`),'3D materials follow '+theme+' appearance');
   const rect=await evaluate(`(()=>{const canvas=document.getElementById('turntable3dCanvas'),r=canvas.getBoundingClientRect();return{width:r.width,height:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom,pixelWidth:canvas.width,pixelHeight:canvas.height,viewport:[innerWidth,innerHeight]};})()`);
   assert(rect.width>250&&rect.height>160&&rect.left>=-1&&rect.right<=rect.viewport[0]+1&&rect.bottom<=rect.viewport[1]+1&&rect.pixelWidth>0&&rect.pixelHeight>0,'3D viewport fits native window '+theme,rect);
-  const consoleFit=await evaluate('(()=>{const c=document.querySelector(".deck-console").getBoundingClientRect(),m=document.getElementById("deckModel").getBoundingClientRect();return{console:[c.x,c.y,c.right,c.bottom],model:[m.x,m.y,m.right,m.bottom],inside:c.x>=m.x-2&&c.right<=m.right+2&&c.bottom<=innerHeight};})()');
-  assert(consoleFit.inside,'Playback console stays within 3D model layout '+theme,consoleFit);
+  const consoleFit=await evaluate('(()=>{const c=document.querySelector(".transport").getBoundingClientRect(),m=document.getElementById("deckModel").getBoundingClientRect();return{console:[c.x,c.y,c.right,c.bottom],model:[m.x,m.y,m.right,m.bottom],inside:c.x>=0&&c.right<=innerWidth+1&&c.bottom<=innerHeight+1&&c.top>=m.bottom-1};})()');
+  assert(consoleFit.inside,'Shared controls stay below the 3D model '+theme,consoleFit);
   await capture('3d-'+theme+'-hero');
   for(const [view,id]of [['top','deck3dTop'],['front','deck3dFront'],['hero','deck3dHero']]){
    await click('#'+id);await wait(650);
@@ -97,18 +97,18 @@ exports.run=async(api)=>{
  const beforeClock=await evaluate('MusicSpace.clock()');await wait(300);
  assert(await evaluate(`MusicSpace.clock()>${beforeClock}&&audio===window.qa3dAudio`),'Real media clock advances under 3D platter');
  await click('#play');await until('audio.paused','Native deck play pauses actual music');
- const playPoint=await point('#deckPrimary #play'),offDeck={x:18,y:72};
+ const playPoint=await point('.transport #play'),offDeck={x:18,y:72};
  await drag(playPoint,offDeck,{release:false,steps:3});
- assert(await evaluate('document.querySelector("#deckPrimary #play").dataset.surfacePress==="outside"'),'Dragging away releases the visual pressure while the button is held');
+ assert(await evaluate('document.querySelector(".transport #play").dataset.surfacePress==="outside"'),'Dragging away releases the visual pressure while the button is held');
  await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...offDeck});
  assert(await evaluate('audio.paused&&!SurfaceSystem.inspect().pressed'),'Releasing outside never toggles playback');
- await evaluate('document.querySelector("#deckOptions > summary").focus()');
+ await evaluate('document.querySelector("#transportFx").focus()');
  await key(' ','Space',32);
- await until('document.querySelector("#deckOptionsBody").matches(":popover-open")&&audio.paused','Keyboard Space opens the deck menu without toggling playback');
- await key('ArrowDown','ArrowDown',40);
- assert(await evaluate('document.activeElement===document.querySelector("#deckOptionsBody button:not(:disabled)")'),'Keyboard navigation enters the open menu at its first item');
+ await until('document.querySelector("#quickSettings").getClientRects().length>0&&audio.paused','Keyboard Space opens EQ without toggling playback');
+ await key('Tab','Tab',9);
+ assert(await evaluate('!!document.activeElement.closest("#quickSettings")'),'Keyboard navigation stays in the quick panel');
  await key('Escape','Escape',27);
- await until('!document.querySelector("#deckOptionsBody").matches(":popover-open")&&document.activeElement.matches("#deckOptions > summary")','Escape restores focus to the deck menu button');
+ await until('!document.querySelector("#quickSettings").getClientRects().length&&document.activeElement.matches("#transportFx")','Escape restores focus to the EQ button');
  await click('#next');await until('state.current===1','Native deck next changes real track');await evaluate('audio.loop=true;handlePlaybackCommand("pause");');
  await until('RecordPlayer3D.inspect().coverSource===window.qa3dFixtureCovers[1]&&RecordPlayer3D.inspect().coverReady','Next song updates actual 3D cover');
  await click('#previous');await until('state.current===0','Native deck previous restores real track');await evaluate('audio.loop=true;handlePlaybackCommand("pause");');

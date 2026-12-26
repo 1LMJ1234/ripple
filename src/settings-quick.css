@@ -1,0 +1,46 @@
+/* The compact view hosts the same controls as full settings. See console-tools.css. */
+#quickSettings {position:fixed;inset:auto;margin:0;}
+.eq-links,#dailyRooms footer { display:flex;align-items:center;gap:6px; }
+.eq-links button,#dailyRooms footer button {
+  font-family:inherit;
+  font-size:13px;
+  color:var(--text-primary);
+  min-height:32px;
+  padding:5px 10px;
+  background:transparent;
+  border:1px solid var(--settings-line);
+  border-radius:var(--settings-inline);
+}
+.eq-links button:hover,#dailyRooms footer button:enabled:hover { background:var(--control-hover); }
+#dailyRooms [data-apply-room] {
+  margin:0 0 0 auto;
+  border-radius:var(--settings-primary);
+  background:var(--control-selected);
+  border-color:var(--control-selected-edge);
+  color:var(--accent);
+  font-weight:600;
+}
+
+#effectPanel .eq-bands label {margin:0;grid-template-columns:minmax(0,1fr)}
+.eq-links button:focus-visible {outline:2px solid var(--control-focus);outline-offset:1px}
+#effectPanel .eq-links { margin:6px 0 16px;font-size:12px;line-height:1.5;color:var(--text-secondary); }
+#effectPanel .eq-links span { flex:1;min-width:0; }
+#dailyRooms header span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+#dailyRooms footer { margin-top:9px; }
+#dailyRooms footer [data-more] { margin:0;width:auto;padding-inline:10px; }
+#dailyRooms footer [data-space-choice] { display:block;padding:5px 9px; }
+#dailyRooms footer [data-space-choice][aria-pressed=true] { color:var(--accent);background:var(--control-selected);border-color:var(--control-selected-edge); }
+#dailyRooms[data-compact=true]:popover-open { display:block; }
+#dailyRooms[data-compact=true] header { margin:0 0 5px; }
+#dailyRooms[data-compact=true] header :is(strong,span) { display:block; }
+#dailyRooms[data-compact=true] footer { margin-top:6px; }
+#dailyRooms[data-compact=true] footer button, #dailyRooms[data-compact=true] footer [data-space-choice] { padding:4px 9px;min-height:28px;font-size:12px; }
+#dailyRooms[data-compact=true] [data-restore] { padding:3px 8px; }
+#dailyRooms[data-short=true]:popover-open { display:grid;grid-template-columns:1fr auto;gap:5px; }
+#dailyRooms[data-short=true] header { order:0;grid-column:1/-1;margin:0; }
+#dailyRooms[data-short=true] footer { margin:0;gap:4px; }
+#dailyRooms[data-short=true] > div { gap:4px; }
+#dailyRooms[data-short=true] > div [data-space-choice] { padding:5px 3px; }
+#dailyRooms[data-short=true] > div [data-space-choice] b { font-size:13px; }
+#dailyRooms[data-short=true] > div [data-space-choice] .sound-room-mark { display:none; }
+#dailyRooms[data-short=true] footer button { padding-inline:7px; }

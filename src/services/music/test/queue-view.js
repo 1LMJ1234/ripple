@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { indexTracks, count, project, durationLabel, restoreRemoved, restoreHistory, normalizeSlots } = require('../../../queue-view');
+const { indexTracks, count, project, durationLabel, restoreRemoved, restoreHistory, normalizeSlots, removal, reorder } = require('../../../queue-view');
 const tracks = Array.from({ length: 501 }, (_, i) => ({ id: `q${i}`, title: `曲目 ${i}`, artist: '歌手', album: '专辑', duration: 60 }));
 tracks[450] = { ...tracks[450], title: 'Ｍｏｏｎ 450', artist: '夜航', album: '静谧' };
 const ids = tracks.map(t => t.id), before = JSON.stringify({ tracks, ids });
@@ -81,6 +81,26 @@ const fresh = normalizeSlots(['song-a', 'song-a']);
 assert.equal(fresh.length, 2);
 assert.notEqual(fresh[0].queueEntryId, fresh[1].queueEntryId);
 const slot = (queueEntryId, trackId) => ({ queueEntryId, trackId });
+{
+  const a=slot('e1','a'),b=slot('e2','a'),c=slot('e3','b'),d=slot('e4','d');
+  const source=Object.freeze([a,c,b]);
+  assert.deepEqual(reorder(source,'e2','e1'),{items:[b,a,c],to:0});
+  assert.deepEqual(reorder(source,'e1',1),{items:[c,a,b],to:1});
+  for (const [id,destination] of [['e1',-1],['e2',1],['e2','missing'],['missing','e3'],['e2','e2']]) {
+    assert.equal(reorder(source,id,destination),null);
+  }
+  assert.equal(removal(source,['missing']),null);
+  const edit=removal(source,['e1','e2']);
+  assert.deepEqual(edit.after,[c]);
+  assert.deepEqual(edit.removed,[a,b]);
+  const available=new Set(['a','b']);
+  assert.deepEqual(edit.restore([d,c],available),{items:[d,a,c,b],count:2,skipped:0});
+  assert.deepEqual(edit.restore([d,c],available,3),{items:[d,a,c],count:1,skipped:1});
+  assert.deepEqual(edit.restore([d,c],available,2),{items:[d,c],count:0,skipped:2});
+  assert.deepEqual(edit.restore([d,c],new Set(['b'])).items,[d,c]);
+  assert.deepEqual(edit.restore([d,a,c,b],available).count,0);
+  assert.deepEqual(removal(source).restore([d],available,10).items,[d,a,c,b]);
+}
 const restoredSlots = restoreRemoved(
   [slot('e1', 'a'), slot('e3', 'b'), slot('e4', 'c')],
   [slot('e1', 'a'), slot('e2', 'a'), slot('e3', 'b')],

@@ -27,6 +27,31 @@ assert.equal(many.playlists.length, 50);
 const full = Core.create([], 'x', 0, Array.from({ length: 5010 }, () => ({ id: 'repeat', title: 'x' })));
 assert.equal(Core.find(full.lists, full.playlist.id).items.length, 5001);
 
+assert.equal(Core.addItem(full.lists, full.playlist.id, { id:'another' }).reason, 'full');
+{
+const repeated = [{id:'mixed', items:['song','start','song','song','tail'].map((id,i)=>({id,title:String(i)}))}];
+assert.equal(Core.takeItem(repeated,'mixed',-1),null);
+const { lists:trimmed, removal } = Core.takeItem(repeated,'mixed',2);
+trimmed.playlists[0].items.unshift({id:'head',title:'head'});
+const restored = Core.restoreItem(trimmed,removal);
+assert.equal(restored.position,3);
+assert.deepEqual(restored.lists.playlists[0].items.map(x=>x.title),['head','0','1','2','3','4']);
+assert.equal(Core.restoreItem(restored.lists, removal).reason,'restored');
+assert.equal(Core.restoreItem([], removal).reason,'missing');
+assert.equal(repeated[0].items.length,5);
+}
+
+{
+  const updates = Core.addItems(normalized, 'a', [{id:'t1'}, {id:'z'}, {id:'y'}, {id:'z'}], 409);
+  assert.equal(updates.count, 2);
+  assert.deepEqual(updates.playlist.items.map(t=>t.id), ['t1','t1','z','y']);
+  assert.equal(updates.playlist.items.at(-1).addedAt, 409);
+  const almost = Core.removeItem(full.lists, full.playlist.id, 0);
+  const tooMany = Core.addItems(almost, full.playlist.id, [{id:'t3'}, {id:'t4'}]);
+  assert.equal(tooMany.reason, 'full');
+  assert.equal(tooMany.lists.playlists[0].items.length, 5000);
+}
+
 // create：命名兜底、满 50 拒绝
 const created = Core.create(normalized, '  深夜安静听  ');
 assert.ok(created.playlist.id.startsWith('lp-'));

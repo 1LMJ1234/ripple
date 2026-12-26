@@ -498,6 +498,7 @@ function createMusicService(ctx) {
     findStreamAlternates,
     stream,
     lyric,
+    peekLyric: key => lyricCache.get(key, { touch: false }),
     detail,
     cover,
     myPlaylists,

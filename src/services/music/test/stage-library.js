@@ -2,6 +2,27 @@
 const assert=require('node:assert/strict'),C=require('../../../stage-catalog'),D=require('../../../stage-direction');
 const Folio=require('../../../lyric-layout-stage'),Typography=require('../../../lyric-presentation');
 const Engine=require('../../../listening-engine');
+const tuning=require('../../../stage-tuning'),view=require('../../../stage-view-model');
+const oldIds=`hanabi pixelport giltwood murmuration chronograph marquee lyric_book lyric_paper bound_book city_lights fogged_car rain_platform neon_alley
+  folio_contact folio_arcade folio_cut folio_still folio_glow folio_steps folio_press folio_rail folio_voice folio_scatter folio_ensemble folio_loop folio_clock folio_paint folio_frames
+  prism halo letterpress pv aurora spotlight duet wave scatter stairs dial kinetic orbit ribbon horizon dusk poem cinema panorama constellation chat`.split(/\s+/);
+const newIds=['longtake','arena_live','glass_type','movable_type','darkroom','facade','piano_action','tide_reef','signal_valley','silk_veil'];
+assert.equal(oldIds.length,49);
+assert.deepEqual(C.stages.map(s=>s.id).sort(),[...oldIds,...newIds].sort());
+const saved={stageTuning:{pv:{light:0,particles:1.4,camera:1.1}}};
+assert.deepEqual(tuning.settings('pv',saved,{style:'pv',tuning:{camera:0}}),{light:0,particles:1.4,camera:0,motion:1});
+assert.equal(tuning.settings('pv',saved,{style:'halo',tuning:{camera:0}}).camera,1.1);
+assert.equal(tuning.normalize({light:Infinity,camera:5}).camera,1.5);
+assert.deepEqual(tuning.fields('folio_still'),['motion']);
+const packet=view.capture({generation:3,revision:7,style:'pv',track:{id:'secret',path:'secret',url:'secret',title:'曲名'},
+  prefs:{songStages:{secret:1}},narrative:{fogPath:'secret'},visual:{device:'secret'},typography:{weight:600},
+  lines:view.copy([{text:'唱词',t:4,origin:'secret',words:[{text:'唱词',startTime:4,endTime:4.5,path:'secret'}]}])});
+assert.equal(JSON.stringify(packet).includes('secret'),false);
+assert.equal(view.accepts(packet,{generation:3,revision:7,time:4}),true);
+assert.equal(view.accepts(packet,{generation:2,revision:7,time:4}),false);
+assert.equal(view.accepts(packet,{generation:3,revision:6,time:4}),false);
+assert.deepEqual(view.segments([{t:0,text:'起'},{t:9,text:'落'}],()=> 'interlude').map(x=>x.label),['起','间奏','落']);
+console.log('[PASS] 55 retained and 4 added stages, isolated tuning, private projection fields and stale clocks');
 const ids=C.stages.map(s=>s.id);assert.equal(new Set(ids).size,ids.length);
 const grouped=C.groups.filter(g=>g.id!=='all').flatMap(g=>C.list(g.id).map(s=>s.id));
 assert.deepEqual([...grouped].sort(),[...ids].sort(),'Category filters preserve every existing stage exactly once');

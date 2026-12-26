@@ -634,6 +634,63 @@
     for(let j=1;j<points.length;j++)ctx.lineTo(points[j][0],points[j][1]);
     ctx.closePath();ctx.fill();
   }
+  // Give the software view the same morning light as the mesh. Project
+  // paths and shadows through the existing camera so picking stays aligned.
+  function gardenLight(ctx,w,h,p){
+    if(!p.beam&&!p.depth)return;
+    ctx.save();
+    ctx.scale(w,h);
+    const mist=ctx.createRadialGradient(.44,.44,.01,.45,.38,.56);
+    mist.addColorStop(0,'rgba(231,224,170,'+(.26*p.beam+.16*p.depth)+')');
+    mist.addColorStop(.52,'rgba(159,182,159,'+.13*p.depth+')');
+    mist.addColorStop(1,'rgba(116,153,152,0)');
+    ctx.fillStyle=mist;ctx.fillRect(0,0,1,1);
+    ctx.globalCompositeOperation='screen';
+    for(let i=0;i<10;i++){
+      const x=.13+.3*core.hash(i+188),span=.016+.084*core.hash(20*i+8);
+      ctx.save();
+      ctx.transform(1,0,.18+x*.37,1,x,0);
+      const beam=ctx.createLinearGradient(0,0,span,0);
+      beam.addColorStop(0,'rgba(255,238,198,0)');
+      beam.addColorStop(.28,'rgba(255,239,185,'+(.033+.036*p.warmth)*p.beam+')');
+      beam.addColorStop(.69,'rgba(245,233,183,'+.04*p.beam+')');
+      beam.addColorStop(1,'rgba(219,231,178,0)');
+      ctx.fillStyle=beam;
+      ctx.fillRect(0,0,span,1);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function gardenFloor(ctx,point,p,h){
+    // Low radial shadows stay attached to the trunks and project away
+    // from the opening in the canopy.
+    for(const cane of core.forest){
+      if(cane.d>15)continue;
+      const x=cane.x,d=cane.d;
+      const end=x+2.1,far=d-1.72;
+      const shadow=ctx.createLinearGradient(...point(x,d),...point(end,far));
+      shadow.addColorStop(0,'rgba(3,19,15,.53)');
+      shadow.addColorStop(1,'rgba(5,23,16,0)');
+      fillPolygon(ctx,[point(x-cane.r,d),point(x+cane.r,d),point(end+.34,far),point(end-.34,far)],shadow);
+    }
+    // Small leaf clusters are stable across pauses and resolution changes.
+    ctx.lineCap='round';
+    for(let i=0;i<860;i++){
+      const seed=i*47,d=core.hash(seed)**1.46*17-3.65;
+      const side=i%2?1:-1,x=core.path(d)+side*(core.pathWidth(d)*.89+core.hash(seed+3)*8.31);
+      const a=point(x,d),size=h*(.016+core.hash(seed+1)*.085)/(d+5.6);
+      if(a[0]<0||a[0]>ctx.canvas.width||a[1]>h+size)continue;
+      const glint=p.beam*Math.max(0,Math.sin(x*2.42+d*.98)+.1)*core.hash(seed+2);
+      ctx.strokeStyle=glint>.43?'rgba(192,178,92,.48)':i%3?'rgba(109,131,61,.46)':'rgba(13,32,15,.66)';
+      ctx.lineWidth=Math.max(.45,size*.13);
+      ctx.beginPath();
+      for(let j=-1;j<=1;j++){
+        ctx.moveTo(...a);ctx.lineTo(a[0]+size*(j*.69+.1),a[1]-size*(.5+core.hash(seed+4+j)));
+      }
+      ctx.stroke();
+    }
+    ctx.lineCap='butt';
+  }
   function paintFallback(ctx,p) {
     const w=p.width,h=p.height,aspect=w/h,light=clamp(.72+p.intensity*.28),project=point=>{
       const v=core.project(point,aspect);
@@ -648,33 +705,55 @@
         'rgb('+Math.round((35+shadow*16+path*28+mist*45+gap*p.warmth)*light)+','
         +Math.round((50+shadow*15+path*9+mist*52+gap*.69)*light)+','+Math.round((38+path*7+mist*59+gap*.28)*light)+')');
     }
-    const items=[...core.forest.slice(0,44),...core.stones].sort((a,b)=>b.d-a.d);
+    const point=(x,d)=>project([x,core.ground(x,d),-d]);
+    gardenFloor(ctx,point,p,h);
+    const tier=Math.round(clamp(p.quality,0,2));
+    const items=[...core.forest.slice(0,[44,86,128][tier]),...core.stones].sort((a,b)=>b.d-a.d);
+    let haze=false;
     for (const item of items) {
       const d=item.d, mist=clamp((d-3)/37)*p.depth;
+      if(!haze&&d<6.65){gardenLight(ctx,w,h,p);haze=true;}
       if(item.rx){
         const top=core.ground(item.x,d)+item.top*.66;
         const shape=Array.from({length:7},(_,i)=>{
           const a=i/7*2*Math.PI,q=.80+core.hash(item.seed+i)*.28;
           return project([item.x+Math.cos(a)*item.rx*q,top,-d+Math.sin(a)*item.rz*q]);
         });
-        fillPolygon(ctx,shape,'rgb('+Math.round(78-mist*9)+','+Math.round(83+mist*21)+','+Math.round(72+mist*25)+')');
+        const cy=point(item.x,d)[1],lip=Math.max(.6,h*item.top*.55/(d+5.6));
+        fillPolygon(ctx,shape.map(([x,y])=>[x+lip*.42,y+lip]),'rgba(12,24,18,.72)');
+        const face=ctx.createLinearGradient(0,cy-lip*2.2,0,cy+.02*h);
+        const sheen=clamp(.35+Math.sin(item.x*2+d*.78)*.33+core.hash(item.seed)*.36)*p.beam;
+        face.addColorStop(0,'rgb('+(88+sheen*81)+','+(94+sheen*74)+','+(80+sheen*51)+')');
+        face.addColorStop(1,'rgb('+(41+mist*20)+','+(50+mist*29)+','+(47+mist*24)+')');
+        fillPolygon(ctx,shape,face);
         continue;
       }
       const y=item.y, base=project([item.x,y,-d]), tip=project(core.culm(item,item.h));
       const width=clamp(item.r*1.61*h/(d+5.6),1,34);
-      const fade=(1-mist)*.9;
-      const trunk=ctx.createLinearGradient(base[0]-width*.5,0,base[0]+width*.5,0);
-      trunk.addColorStop(0,'rgba(109,127,65,'+fade+')');
-      trunk.addColorStop(.30,'rgba(79,109,64,'+fade+')');
-      trunk.addColorStop(.86,'rgba(37,60,43,'+fade+')');
-      trunk.addColorStop(1,'rgba(29,50,38,'+fade+')');
-      fillPolygon(ctx,[[base[0]-width*.5,base[1]],[tip[0]-width*.15,tip[1]],[tip[0]+width*.18,tip[1]],[base[0]+width*.5,base[1]]],trunk);
-      for(let j=1;j<13;j++){
-        const at=j/13, point=project(core.culm(item,item.h*at)), r=width*(.51-.34*at);
-        ctx.strokeStyle='rgba(140,148,80,'+fade*.62+')';ctx.lineWidth=Math.max(.45,width*.051);
-        ctx.beginPath();ctx.moveTo(point[0]-r,point[1]);ctx.lineTo(point[0]+r,point[1]+.35);ctx.stroke();
+      const fade=clamp(1-mist*.91)*.96;
+      const tilt=(tip[0]-base[0])/Math.max(1,base[1]-tip[1]);
+      const trunk=ctx.createLinearGradient(base[0]-width*.5,base[1]-tilt*width*.5,
+        base[0]+width*.5,base[1]+tilt*width*.5);
+      trunk.addColorStop(0,'rgba(139,144,83,'+fade+')');
+      trunk.addColorStop(.12,'rgba(98,121,64,'+fade+')');
+      trunk.addColorStop(.43,'rgba(52,80,53,'+fade+')');
+      trunk.addColorStop(.86,'rgba(18,39,32,'+fade+')');
+      trunk.addColorStop(1,'rgba(44,67,47,'+fade+')');
+      const left=[],right=[];
+      for(let j=0;j<=13;j++){
+        const at=j/13, pos=project(core.culm(item,item.h*at)), r=width*(.51-.34*at);
+        left.push([pos[0]-r,pos[1]]);right.push([pos[0]+r,pos[1]+.35]);
       }
-      for(const sprig of core.sprouts(item,4)){
+      fillPolygon(ctx,left.concat(right.slice().reverse()),trunk);
+      for(let j=1;j<13;j++){
+        ctx.lineWidth=Math.max(.48,width*.07);
+        ctx.strokeStyle='rgba(7,26,16,'+fade*.65+')';
+        ctx.beginPath();ctx.moveTo(...left[j]);ctx.lineTo(...right[j]);ctx.stroke();
+        ctx.lineWidth=Math.max(.48,width*.041);
+        ctx.strokeStyle='rgba(185,180,99,'+fade*.61+')';
+        ctx.beginPath();ctx.moveTo(left[j][0],left[j][1]-1.1);ctx.lineTo(right[j][0],right[j][1]-1.1);ctx.stroke();
+      }
+      for(const sprig of core.sprouts(item,d>18?3:4+tier)){
         const a=project(sprig.from),b=project(sprig.to),strength=clamp((p.foliage-.45)/1.32);
         ctx.strokeStyle='rgba(80,110,72,'+fade+')';ctx.lineWidth=Math.max(.45,width*.12);
         ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
@@ -682,8 +761,11 @@
           if(core.hash(sprig.seed+i)>strength)continue;
           const t=.28+i*.085,u=a[0]+(b[0]-a[0])*t,v=a[1]+(b[1]-a[1])*t;
           const direction=i%2?-1:1, len=width*(.75+core.hash(sprig.seed+i+4)*2.83);
-          fillPolygon(ctx,[[u,v],[u+len*.41*direction,v-len*.14],[u+len*direction,v+len*.31],
-            [u+len*.48*direction,v+len*.24]],'rgba(80,107,62,'+fade+')');
+          const rise=.13+.72*core.hash(sprig.seed+24+i);
+          ctx.fillStyle=i%3?'rgba(46,77,43,'+fade+')':'rgba(114,138,73,'+fade+')';
+          ctx.beginPath();ctx.moveTo(u,v);
+          ctx.quadraticCurveTo(u+direction*len*.65,v-len*.31,u+direction*len,v+len*rise);
+          ctx.quadraticCurveTo(u+direction*len*.65,v+len*.15,u,v);ctx.fill();
         }
       }
     }
@@ -765,7 +847,7 @@
       }catch(error){failure=String(error.message||error);}
     }
     cancelJob();
-    const key=[p.width,p.height,p.depth,p.foliage,p.beam,p.warmth,p.intensity].join(':');
+    const key=[p.width,p.height,level,p.depth,p.foliage,p.beam,p.warmth,p.intensity].join(':');
     if (!fallback||key!==fallbackKey) {
       fallback??=document.createElement('canvas');
       fallback.width=Math.max(2,Math.min(1000,p.width));

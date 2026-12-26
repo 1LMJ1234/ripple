@@ -56,7 +56,7 @@
     }
     float pressure(float speed){
       float result=0.;
-      for(int i=0;i<4;i++){
+      for(int i=0;i<uWaveCount;i++){
         if(uWaves[i].w<=0.)continue;
         float age=uWaves[i].z,r=length(touchDelta(i));
         result+=fall((r-age*speed)/(.014+age*.029))*uWaves[i].w*(1.-exp(-age*19.))*exp(-age*1.48);

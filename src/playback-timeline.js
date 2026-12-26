@@ -13,22 +13,23 @@
   const menu = () => $('#playbackTimelineMenu');
   const track = () => state.tracks[state.current];
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
-  const hasDuration = () => !!track() && !track().live && audio.readyState >= 1
-    && audio.hasAttribute('src') && Number.isFinite(audio.duration) && audio.duration > 0;
-  const current = () => state.playbackEngine?.clock() ?? audio.currentTime;
+  const seekDuration = () => track() && !track().live && audio.readyState >= 1 && audio.hasAttribute('src')
+    ? MusicSpace.duration() : 0;
+  const hasDuration = () => seekDuration() > 0;
+  const current=()=>MusicSpace.clock();
   const ownsSource = session => session.generation === state.trackSelectionGeneration && session.source === audio.currentSrc;
   const textStageVisible = () => state.activeView === 'player' && MusicSpace.view === 'single' && MusicSpace.mode === 'stage'
     && !state.lyricStage && !$('#performanceStage').hidden && !ListeningStudio.scenicStage();
 
   function lyricPreview(offset = ListeningTools.offset()) {
     if (!gesture || !ownsSource(gesture) || !hasDuration() || document.hidden || !textStageVisible()) return null;
-    const time = gesture.fraction * audio.duration - offset / 1000;
+    const time = gesture.fraction * MusicSpace.duration() - offset / 1000;
     return { time, offset, index: lyricIndexAt(time), preview: true };
   }
 
   function jump(time, remember = true) {
     if (!hasDuration() || !Number.isFinite(time)) return false;
-    const target = Math.max(0, Math.min(audio.duration, time));
+    const target = Math.max(0, Math.min(MusicSpace.duration(), time));
     if (audio.readyState < 1 || !ListeningTools.canSeek(target)) {
       toast('音源尚不能跳转到此处');
       return false;
@@ -42,8 +43,23 @@
     return true;
   }
 
+  // The elapsed label changes shape after 59:59. Reserve for the longest
+  // timestamp of the selection before the first seek, using the UI font.
+  let reservedDigits = 0;
+  function reserveClock(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const digits = hours > 0 && Number.isFinite(hours) ? String(hours).length + 6 : 0;
+    if (digits === reservedDigits) return;
+    reservedDigits = digits;
+    for (const id of ['#currentTime', '#miniCurrentTime']) {
+      const style = $(id).parentElement.style;
+      if (digits) style.setProperty('--clock-span', digits + 'ch');
+      else style.removeProperty('--clock-span');
+    }
+  }
   function syncAvailability() {
-    const available = hasDuration();
+    const duration = seekDuration(), available = duration > 0;
+    reserveClock(available ? duration : track()?.live ? 0 : track()?.duration);
     for (const id of ['#currentTime', '#miniCue', '#seek', '#miniSeek']) {
       const control = $(id);
       if (control.disabled === available) control.disabled = !available;
@@ -58,7 +74,7 @@
     if (!menu() || menu().hidden) return;
     const index = lineAt(time);
     const line = state.lyrics[index];
-    const range = line && SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), audio.duration);
+    const range = line && SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), MusicSpace.duration());
     const stamp = formatTime(time);
     const position = $('#playbackTimelineTime');
     if (position.textContent !== stamp) position.textContent = stamp;
@@ -92,7 +108,7 @@
     cueRows.clear();
     currentRow = null;
     for (const item of items.sort((a, b) => a.time - b.time)) {
-      if (item.time > audio.duration) continue;
+      if (item.time > MusicSpace.duration()) continue;
       if (terms.length && !LibrarySearch.matches(LibrarySearch.text([item.label, item.translation, item.reading]), terms)) continue;
       const button = document.createElement('button');
       button.type = 'button';
@@ -192,7 +208,7 @@
     const rect = sliderGeometry(input);
     if (rect.width <= 0) return;
     const fraction = request.fraction ?? Math.max(0, Math.min(1, (pointerX - rect.left) / rect.width));
-    const time = audio.duration * fraction;
+    const time = MusicSpace.duration() * fraction;
     const card = $('#seekPreview');
     const caption = card.lastElementChild;
     const held = gesture?.input === input;
@@ -217,7 +233,7 @@
   }
 
   function markLivePosition(time = current()) {
-    const mark = Math.max(0, Math.min(100, time / audio.duration * 100)).toFixed(2) + '%';
+    const mark = Math.max(0, Math.min(100, time / MusicSpace.duration() * 100)).toFixed(2) + '%';
     if (gesture.input.style.getPropertyValue('--seek-live') !== mark) gesture.input.style.setProperty('--seek-live', mark);
   }
 
@@ -252,7 +268,7 @@
       state.draggingSeek = true;
       input.setAttribute('data-seek-hold', '');
       markLivePosition();
-      label.textContent = formatTime(fraction() * audio.duration);
+      label.textContent = formatTime(fraction() * MusicSpace.duration());
       requestPreview(input, fraction());
       repaintStage();
     });
@@ -264,11 +280,11 @@
     input.addEventListener('input', () => {
       if (!hasDuration()) return;
       if (cancelled.has(input)) {
-        input.value = Math.round(current() / audio.duration * Number(input.max));
+        input.value = Math.round(current() / MusicSpace.duration() * Number(input.max));
         syncRange(input);
         return;
       }
-      const progress = fraction(), time = audio.duration * progress;
+      const progress = fraction(), time = MusicSpace.duration() * progress;
       const stamp = formatTime(time);
       label.textContent = stamp;
       input.setAttribute('aria-valuetext', stamp);
@@ -285,7 +301,7 @@
         else updateProgress();
         return;
       }
-      jump(audio.duration * fraction());
+      jump(MusicSpace.duration() * fraction());
       finish();
       hidePreview();
       updateProgress();
@@ -294,7 +310,7 @@
       if (event.key !== 'Escape' && !gesture) cancelled.delete(input);
     });
     input.addEventListener('blur', () => { if (gesture?.input === input) finish(true); else hidePreview(); });
-    const time = formatTime(audio.currentTime);
+    const time = formatTime(current());
     input.setAttribute('aria-valuetext', time);
   }
 
@@ -346,7 +362,7 @@
       if (returnPoint !== null && jump(returnPoint, false)) {
         returnPoint = null;
         $('#playbackTimelineLocate').focus({ preventScroll: true });
-        positionChanged(audio.currentTime);
+        positionChanged(current());
       }
     });
     $('#playbackTimelineLoop').addEventListener('click', () => {
@@ -355,10 +371,10 @@
         return;
       }
       const time = current(), index = lineAt(time);
-      const range = SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), audio.duration);
+      const range = SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), MusicSpace.duration());
       if (index < 0 || !range) return;
       if (ListeningTools.setSegment(range.startSeconds, range.endSeconds, track().id)) {
-        if (Math.abs(time - audio.currentTime) > .035) returnPoint = time;
+        if (Math.abs(time - current()) > .035) returnPoint = time;
         setPlaybackIntent(true);
         void playAudio();
       }
@@ -395,7 +411,8 @@
   window.PlaybackTimeline = {
     init, syncAvailability, positionChanged, contentChanged, lyricPreview, jump,
     isPreviewing: input => gesture?.input === input,
-    selectionChanged() {
+    selectionChanged(next) {
+      reserveClock(next?.live ? 0 : next?.duration);
       returnPoint = null;
       finish(true);
       menu().hidden = true;

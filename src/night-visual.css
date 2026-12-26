@@ -1,0 +1,98 @@
+/* A single layer above the scene canvases also covers transition snapshots.
+   Lyrics, transport and application surfaces are composited above it. */
+#nightShade {
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:#000;
+  opacity:var(--night-shade,0);
+}
+/* A narrative board can carry text in the pixels of the scene itself. */
+body.narrative-active #nightShade { opacity:min(.40,var(--night-shade,0)); }
+#playerView[data-night-light] :is(#dailyLight,.lyric-ambience,#auroraStageField,#spectrumMesh,#pvStageField) {
+  filter: brightness(var(--night-light));
+}
+#nightQuick { width:36px; justify-content:center; padding:0; }
+#nightQuick.active {
+  color:var(--accent);
+  background:var(--control-selected);
+  border-color:var(--control-selected-edge);
+}
+#nightMenu {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  width:min(344px,calc(100vw - 20px));
+  max-height:calc(100vh - 72px);
+  padding:16px;
+  border:1px solid var(--border-subtle);
+  border-radius:18px;
+  color:var(--text-primary);
+  background:radial-gradient(ellipse at 80% 0,rgba(var(--accent-rgb),.10),transparent 68%),var(--bg-raised);
+  box-shadow:0 18px 46px #0507163d;
+  -webkit-app-region:no-drag;
+}
+#nightMenu header,#nightMore,#nightVisualSettings :is(label,label>span),.night-choice > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+#nightMenu header { font-size:15px; }
+#nightMenu header button {
+  height:30px;width:30px;border:0;background:none;color:var(--text-secondary);
+  font-size:20px; line-height:1; border-radius:10px;
+}
+#nightMenu header button:hover { background:var(--control-hover); }
+#nightMore {
+  margin:14px 0 0;
+  padding:13px 2px 0;
+  border:0;
+  border-top:1px solid var(--border-subtle);
+  width:100%;
+  color:var(--text-secondary);
+  background:none;
+  font-size:13px;
+}
+#nightMore:hover { color:var(--accent); }
+#nightVisualSettings label { margin:0; }
+#nightVisualSettings .setting-help { margin:10px 0 0; font-size:12px; line-height:1.65; color:var(--text-secondary); }
+#nightVisualSettings label>span { color:var(--text-secondary);font-size:12px; }
+#nightAutomatic { accent-color:var(--accent);width:17px;height:17px; }
+.night-time,.night-levels { margin-top:14px; }
+.night-time { display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px; }
+#nightVisualSettings .night-time label { font-size:12px;color:var(--text-secondary); }
+#nightVisualSettings input[type="time"],.night-choice :is(button,select) {
+  height:36px;
+  width:auto;
+  min-width:0;
+  padding:0 9px;
+  background:var(--control-fill);
+  color:var(--text-primary);
+  border:1px solid var(--border-subtle);
+  border-radius:10px;
+  font:inherit;
+  font-size:12px;
+}
+.night-time input { flex:1; }
+.night-choice > div { gap:6px; flex-wrap:wrap; justify-content:flex-start; }
+.night-choice p,#nightWarning { margin:10px 0; line-height:1.6; font-size:12px; color:var(--text-secondary); }
+#nightWarning { color:var(--accent); }
+.night-choice button { flex:1;white-space:nowrap; }
+.night-choice button:hover { background:var(--control-hover); }
+.night-choice [data-night-toggle] {
+  color:var(--accent);
+  border-color:var(--control-selected-edge);
+  background:var(--control-selected);
+  font-weight:600;
+}
+.night-levels {
+  border-top:1px solid var(--border-subtle);
+  padding-top:14px;
+  display:grid;
+  gap:8px;
+}
+.night-levels output {color:var(--accent);font-variant-numeric:tabular-nums;}
+.night-levels input[type=range] {width:100%;margin:0 0 2px;}
+.night-choice :is(button,select)[hidden] { display:none!important; }

@@ -159,7 +159,61 @@
       cues = [];
     }
 
-    function invalidateGeometry() { geometryDirty = true; }
+    let fitDirty=true;
+    function invalidateGeometry() { geometryDirty=fitDirty=true; }
+
+    // Keep the current sentence and its translation together. Adjacent cues
+    // remain scrollable. Measure actual typeset rows only on a layout change.
+    function fitCue(body,lyric){
+      if(!body.clientHeight)return;
+      fitDirty=false;
+      delete body.dataset.geometry;
+      delete lyric.dataset.geometry;
+      const rows=[...body.querySelectorAll('.folio-row:is([data-role=current],[data-role=co-current])')];
+      const main=lyric.parentElement;
+      const scope=main.closest('.folio-duet,.folio-rail-current,.folio-frame-feature')||main;
+      const nodes=rows.flatMap(row=>[row,...row.querySelectorAll('.folio-line,.folio-translation')]);
+      for(const node of nodes)node.style.fontSize='';
+      const view=getComputedStyle(body);
+      const rails=scope.classList.contains('folio-rail-current');
+      const gutters=rails?2*(parseFloat(view.rowGap)||0):0;
+      const height=Math.max(36,body.clientHeight-parseFloat(view.paddingTop)-parseFloat(view.paddingBottom)-gutters-6);
+      const fits=()=>scope.offsetHeight<=height+1&&rows.every(row=>row.scrollWidth<=row.clientWidth+2);
+      if(!fits()){
+        const sizes=nodes.map(node=>[node,parseFloat(getComputedStyle(node).fontSize)]);
+        const resize=amount=>{
+          for(const [node,base] of sizes){
+            const min=node.matches('.folio-line')?14:11;
+            node.style.fontSize=Math.max(Math.min(base,min),base*amount)+'px';
+          }
+        };
+        let low=0,high=1;
+        for(let i=0;i<7;i++){
+          const mid=(low+high)/2;
+          resize(mid);
+          if(fits())low=mid;
+          else high=mid;
+        }
+        resize(low);
+      }
+      const row=main.getBoundingClientRect(),viewport=body.getBoundingClientRect();
+      const start=viewport.top+Math.min(7,parseFloat(view.paddingTop));
+      const bottom=viewport.bottom-Math.min(7,parseFloat(view.paddingBottom));
+      if(row.top<start)body.scrollTop+=row.top-start;
+      else if(row.bottom>bottom)body.scrollTop+=Math.min(row.top-start,row.bottom-bottom);
+      // Feather only the scrollable context. A clipped fragment of a coming
+      // line should never appear through the translation of the current one.
+      const updateEdges=()=>{
+        const spare=Math.max(0,body.scrollHeight-body.clientHeight);
+        body.toggleAttribute('data-fade-edge',spare>2);
+        const area=main.getBoundingClientRect(),screen=body.getBoundingClientRect();
+        const fade=(space,scroll)=>scroll<2?0:Math.max(0,Math.min(space-4,42));
+        body.style.setProperty('--edge-start',fade(area.top-screen.top,body.scrollTop)+'px');
+        body.style.setProperty('--edge-end',fade(screen.bottom-area.bottom,spare-body.scrollTop)+'px');
+      };
+      updateEdges();
+      body.onscroll=updateEdges;
+    }
     function destroy() {
       hide();
       resizeObserver?.disconnect();
@@ -297,6 +351,16 @@
       }
       host.hidden = false;
       const mode = modes[id];
+      const move=quiet?0:config.tuning?.motion??1;
+      const lift=move&&config.score&&config.section==='singing'?Math.min(1,(config.score.crest||0)*move):0;
+      const reprise=lift*(config.score?.story?.encore||0);
+      // Quantised paper and leading changes avoid reflow for small transients.
+      const pressure=Math.round(lift*16),turn=Math.round(reprise*16);
+      if(host.dataset.pressure!==pressure+'-'+turn){
+        host.dataset.pressure=pressure+'-'+turn;
+        host.style.setProperty('--folio-pressure',pressure/16);
+        host.style.setProperty('--folio-return',turn/16);
+      }
       const engine = root.ListeningEngine;
       const framed = id === 'folio_frames';
       const edition=id==='folio_arcade'||id==='folio_contact'||id==='folio_cut';
@@ -307,7 +371,7 @@
       const rest = framed||edition ? restLabels[config.section] || '' : '';
       const stamp = [id, index, singers.join(','), revision, track?.id, translation, companions, size, emptyText, artwork, family, weight, rest].join('|');
       const delta = time - previousFrame?.time;
-      const canTransition = !rest && !quiet && !seeking && previousLines === lines && previousFrame?.id === id
+      const canTransition = !rest && !!move && !seeking && previousLines === lines && previousFrame?.id === id
         && previousFrame.track === track?.id && previousFrame.seek === seek && previousFrame.revision === revision
         && previousFrame.index >= 0 && previousFrame.index < index && lines[previousFrame.index+1]?.t === lines[index]?.t
         && delta >= 0 && delta < .22;
@@ -348,6 +412,7 @@
         heading.append(label, title);
         const body = document.createElement('div');
         activeBody = body;
+        invalidateGeometry();
         body.className = 'folio-lines';
         body.dir = 'auto';
         const feature = framed && document.createElement('div');
@@ -450,9 +515,6 @@
         }
         host.replaceChildren(heading, body);
         if (active) {
-          const row = active.parentElement.getBoundingClientRect();
-          const viewport = body.getBoundingClientRect();
-          if (row.bottom > viewport.bottom) body.scrollTop += Math.min(row.top - viewport.top, row.bottom - viewport.bottom);
           if (canTransition) {
             const line=lines[index], next=lines[index+1];
             const pacing=engine.cuePacing(line,next);
@@ -489,16 +551,17 @@
           : chapter?.opening ? Math.sin(Math.PI*clamp((time-lines[index].t)/.85,0,1)) : 0;
         activeBody.style.setProperty('--folio-shot-light',strength.toFixed(3));
       }
-      if(edition&&active&&!rest)tracePhrase(activeBody,id,lines[index],lines[index+1],time,quiet);
+      if(edition&&active&&!rest)tracePhrase(activeBody,id,lines[index],lines[index+1],time,!move);
       if (active && !rest && id !== 'folio_still') {
         const line = lines[index];
         const composed = id === 'folio_loop' || id === 'folio_scatter';
         const kind = entrance || mode.motion;
-        const safeKind = composed && active.dir === 'rtl' && kind !== 'words' && !engine.isInk(kind) ? 'phrase' : kind;
+        const safeKind = composed && active.dir === 'rtl' && !root.StageEntrance?.match(kind,id) && kind !== 'words' && !engine.isInk(kind) ? 'phrase' : kind;
         for (const cue of cues) {
           const nextIndex=ensemble?engine.indexAt(lines,cue.line.t)+1:index+1;
           decorate(cue.node,cue.line,time,lines[nextIndex],safeKind,id);
         }
+        if(fitDirty)fitCue(activeBody,active);
         composeGeometry(id, activeBody, active);
         if (id === 'folio_loop' && upcoming) {
           const lead = Math.min(.42, (lines[index + 1].t - lines[index].t) * .42);
@@ -508,16 +571,17 @@
         }
         if (id === 'folio_paint') {
           const duration = lines[index + 1] ? lines[index + 1].t - line.t : 6;
-          const frame = paintFrame(index, time - line.t, duration, quiet, paint);
+          const frame = paintFrame(index, time - line.t, duration, !move, paint);
           active.style.transform = `translate(${frame.x.toFixed(3)}em, ${frame.y.toFixed(3)}em) rotate(${frame.angle.toFixed(2)}deg) scale(${frame.scale.toFixed(3)})`;
           active.parentElement.style.opacity = frame.alpha.toFixed(3);
         }
       }
+      if(fitDirty&&active&&!rest)fitCue(activeBody,active);
       if (transition && active) {
         const age=time-lines[index].t;
-        const frame=quiet||seeking||delta<0||delta>=.22?null:LyricPresentation.handoffFrame(transition.timing,age,transition.direction);
+        const frame=!move||seeking||delta<0||delta>=.22?null:LyricPresentation.handoffFrame(transition.timing,age,transition.direction);
         const progress=frame?clamp(age/transition.timing.enter,0,1):1;
-        const remaining=1-progress*progress*(3-2*progress);
+        const remaining=move*(1-progress*progress*(3-2*progress));
         if(transition.outgoing){
           if(frame?.outOpacity>0){
             transition.outgoing.style.opacity=String(frame.outOpacity);

@@ -3,6 +3,16 @@
   'use strict';
   const groups=Object.freeze([{id:'all',label:'全部'},{id:'folio',label:'歌词排演'},{id:'light',label:'光影演出'},{id:'type',label:'文字空间'},{id:'intimate',label:'安静与对话'},{id:'scenic',label:'场景舞台'}].map(Object.freeze));
   const stages=Object.freeze([
+    ['darkroom','暗房显影','light','光的底片 · 原曲封面在相纸里慢慢显影'],
+    ['facade','建筑投影','light','合页立面 · 投影穿过立柱和折墙'],
+    ['glass_type','玻璃浮雕','type','棱面 · 声音从双层磨砂玻璃里浮起'],
+    ['movable_type','活字铸造','type','字模工坊 · 铅字随乐句落进纸面'],
+    ['longtake','电影长镜头','light','穿廊 · 从近景门框推向远墙，听见侧廊回声'],
+    ['arena_live','现场演唱会','light','灯海 · 从观众席看向主屏与两翼灯架'],
+    ['piano_action','琴槌之间','light','划过琴槌，看琥珀色的弦随歌声震动'],
+    ['tide_reef','潮汐暗礁','light','点触海面，扰动月光与歌词的倒影'],
+    ['signal_valley','山谷电波','light','沿山谷拖动，接力点亮远处的信号塔'],
+    ['silk_veil','风动纱幕','light','向两边拨动纱幕，让追光掠过唱词'],
     ['hanabi','花火渡口','scenic','烟火沿着字尾升空，流光落在江面'],
     ['pixelport','像素夜航','scenic','云海之上，戴耳机的猫跟着旋律点头'],
     ['giltwood','金箔长卷','scenic','唱词拂开金线，白鹤越过黛青远山'],

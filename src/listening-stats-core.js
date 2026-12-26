@@ -72,7 +72,7 @@
       span: { from, to }
     };
   }
-  const api = { normalize, append, aggregate };
+  const api = { normalize, append, aggregate, dayKey };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ListeningStatsCore = api;
 })(typeof window === 'object' ? window : globalThis);

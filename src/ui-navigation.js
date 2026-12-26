@@ -2,30 +2,51 @@
   'use strict';
   const pages = ['player', 'library', 'online', 'mine'];
   function createHistory(initial = 'player', limit = 24) {
-    const entries = [pages.includes(initial) ? initial : 'player']; let cursor = 0;
+    // The optional return action belongs to one departure. It is consumed
+    // on Back, never serialized or carried into a new history branch.
+    const entries = [{page:pages.includes(initial) ? initial : 'player'}]; let cursor = 0;
     const cap = Math.max(2, Math.min(64, Number(limit) || 24));
-    const snapshot = () => ({ entries: entries.slice(), cursor, current: entries[cursor], canBack: cursor > 0, canForward: cursor < entries.length - 1 });
-    function visit(page) {
-      if (!pages.includes(page) || entries[cursor] === page) return snapshot();
-      entries.splice(cursor + 1); entries.push(page);
+    const snapshot = () => ({ entries: entries.map(item=>item.page), cursor, current: entries[cursor].page, canBack: cursor > 0, canForward: cursor < entries.length - 1 });
+    function visit(page, onBack) {
+      const action=typeof onBack==='function'?onBack:null;
+      if (!pages.includes(page) || (entries[cursor].page===page&&!action)) return snapshot();
+      entries[cursor].onBack=action;
+      entries.splice(cursor + 1); entries.push({page,fromOverlay:!!action});
       if (entries.length > cap) entries.splice(0, entries.length - cap);
       cursor = entries.length - 1; return snapshot();
     }
     function move(direction) { cursor = Math.max(0, Math.min(entries.length - 1, cursor + (direction < 0 ? -1 : 1))); return snapshot(); }
-    return { visit, move, snapshot };
+    function takeReturn(){
+      const action=entries[cursor].onBack;
+      entries[cursor].onBack=null;
+      return action;
+    }
+    function forgetReturns(){for(const entry of entries)entry.onBack=null;}
+    return { visit, move, snapshot, takeReturn, forgetReturns, fromOverlay:()=>!!entries[cursor].fromOverlay };
   }
   if (typeof module === 'object' && module.exports) { module.exports = { createHistory }; return; }
-  let history, back, forward, ready = false;
+  let history, back, forward, ready = false, revision = 0;
   function sync() {
     if (!ready) return;
-    const value = history.snapshot(); back.disabled = !value.canBack; forward.disabled = !value.canForward;
+    const value = history.snapshot();
+    back.disabled = !value.canBack&&!root.LibraryNavigation?.canBack()&&!root.PlaylistWorkspace?.canBack();
+    forward.disabled = !value.canForward;
   }
-  function visit(page) { if (ready) { history.visit(page); sync(); } }
+  function visit(page,onBack) { if (ready) { revision++; history.visit(page,onBack); sync(); } }
   function move(direction) {
     if (!ready) return false;
+    // Privacy can invalidate an overlay's content. Its parent page is still
+    // the destination of Back and must not turn into an unrelated subpage.
+    const fromOverlay=direction<0&&history.fromOverlay();
+    if(direction<0&&!fromOverlay&&(root.LibraryNavigation?.back()||root.PlaylistWorkspace?.back()))return true;
     const previous = history.snapshot(), next = history.move(direction);
     if (previous.cursor === next.cursor) return false;
-    switchView(next.current, { history: false }); sync(); return true;
+    const ticket=++revision, resume=direction<0?history.takeReturn():null;
+    switchView(next.current, { history: false, localOnly:fromOverlay||history.fromOverlay() }); sync();
+    if(resume)requestAnimationFrame(()=>{
+      if(ticket===revision&&history.snapshot().cursor===next.cursor&&state.activeView===next.current)resume();
+    });
+    return true;
   }
   function installRail(row) {
     const aside=document.querySelector('aside.sidebar');
@@ -72,6 +93,7 @@
   }
   function install() {
     if (ready) return; ready = true; history = createHistory(state.activeView);
+    document.addEventListener('ripple:privacy-changed',()=>{revision++;history.forgetReturns();});
     const row = document.createElement('div'); row.className = 'navigation-history'; row.setAttribute('aria-label', '页面历史导航');
     for (const [id, label, symbol, direction] of [['pageBack', '返回上一页 (Alt+←)', '←', -1], ['pageForward', '前进一页 (Alt+→)', '→', 1]]) {
       const button = document.createElement('button'); button.type = 'button'; button.id = id; button.textContent = symbol; button.title = label; button.setAttribute('aria-label', label);
@@ -80,12 +102,15 @@
     }
     document.querySelector('.sidebar nav').before(row); installRail(row); sync();
     window.addEventListener('keydown', event => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      if (event.defaultPrevented||event.isComposing||document.querySelector('dialog:modal')||!event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      // A second Back during a return belongs to the restored editor, even
+      // when the playback page has its own history behind the editor.
+      if(event.key==='ArrowLeft'&&document.querySelector('#playerTuning:not([hidden],[data-fold])'))return;
       if (event.target.closest('input,textarea,select,[contenteditable=true]')
         || document.querySelector('#effectPanel.open,#queueDrawer.open,#trackDetailOverlay.show,#shortcutOverlay.show,#commandCenter.show,#matchingDialog[open],#streamLoading.show,#creativeStudio[open],#creativeDesk:not([hidden])')
         || window.ListeningStudio?.inspect().menuOpen || UiWorkflow.menuOpen() || UiTransportMenus.menuOpen() || LibraryOrder.menuOpen()) return;
       event.preventDefault(); event.stopImmediatePropagation(); move(event.key === 'ArrowLeft' ? -1 : 1);
     }, true);
   }
-  root.UiNavigation = { install, visit, move, inspect: () => history?.snapshot() };
+  root.UiNavigation = { install, visit, move, sync, inspect: () => history?.snapshot() };
 })(typeof window !== 'undefined' ? window : globalThis);

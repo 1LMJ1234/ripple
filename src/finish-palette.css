@@ -1,0 +1,160 @@
+/* The same optical stack is shared by the player, the library and detached windows. */
+body,html[data-theme] body[data-finish][data-design] {
+  --finish-sans:"HarmonyOS Sans SC","Segoe UI Variable Text","Microsoft YaHei UI",sans-serif;
+  --finish-serif:"Ripple Paper Serif","Source Han Serif SC","Noto Serif CJK SC",SimSun,serif;
+  --finish-font:var(--finish-sans);--finish-title:var(--finish-sans);--finish-weight:610;
+  --finish-solid:#f4f6fa;--finish-ink:#192432;--finish-muted:#546172;
+  --finish-focus:#28577b;--finish-pigment:var(--fixed-ink,var(--finish-focus));
+  --finish-accent:var(--finish-pigment);
+  --finish-tint:var(--album-key,#9cb3c0);
+  --finish-edge:color-mix(in srgb,var(--finish-ink) 10%,transparent);
+  --finish-lip:rgba(255,255,255,.70);
+  --finish-shadow:0 18px 55px -22px #18324542,0 2px 7px #28303a0b,inset 0 1px var(--finish-lip),inset 0 -1px #222a390b;
+  --finish-radius:21px;--finish-haze:.72;
+  --finish-face:color-mix(in srgb,var(--finish-solid) calc((var(--finish-haze) + var(--mat-alpha,.07)) * 100%),transparent);
+  --finish-texture:radial-gradient(110% 154% at 5% -12%,color-mix(in srgb,var(--finish-tint) 13%,transparent),transparent 74%),linear-gradient(127deg,#fff2,transparent 48%,#fff1);
+  --finish-blur:blur(var(--mat-blur,24px)) saturate(138%);
+  --finish-ease:cubic-bezier(.2,.8,.24,1);--finish-control:11px;
+  --rp-s:9px;--rp-m:var(--finish-control);--rp-l:var(--finish-radius);--rp-xl:calc(var(--finish-radius) + 4px);
+  --rp-glow:var(--finish-texture);--rp-raise:var(--finish-shadow);--rp-edge:var(--finish-edge);--rp-paper:var(--finish-face);
+  &[data-design=album]{--finish-radius:15px;--finish-control:8px;--finish-solid:#f9f5eb;--finish-ink:#28241f;--finish-muted:#62584e;--finish-focus:#89502d;--finish-weight:570;--finish-title:var(--finish-serif);--finish-haze:.804}
+  /* Texture never changes the dimensions, contrast palette or light scattering. */
+  --grain:radial-gradient(120% 145% at 0 0,color-mix(in srgb,var(--finish-tint) 8%,transparent),transparent 70%);
+  &[data-finish=clear]{--grain:linear-gradient(122deg,#ffffff0a,transparent 39%,#ffffff08)}
+  &[data-finish=paper]{--grain:url("assets/pulp.png"),linear-gradient(125deg,#b97b3810,transparent 58%,#a9652508)}
+  &[data-finish=metal]{--grain:url("assets/alloy.png"),linear-gradient(114deg,#717a840c 5%,#f8fcff21 21%,transparent 48%,#27344709 68%,#fff1 93%)}
+  &[data-accent=art] {--finish-pigment:color-mix(in srgb,var(--finish-tint) 39%,var(--finish-ink))}
+  &[data-accent=fixed] {--finish-tint:var(--fixed-ink,#a0a9ae)}
+  &[data-title-mode=plain],&[data-title-mode=song]{--finish-title:var(--finish-font)}
+  &[data-title-mode=song] :is(#trackTitle,#nowTitle,#songTitle,.track-name,.daily-title,.mini-title) {font-family:var(--finish-serif)!important}
+  &[data-title-mode=book]{--finish-title:var(--finish-serif)}
+  font-family:var(--finish-font);
+}
+html[data-theme=dark] body[data-finish][data-design] {
+  --finish-solid:#191f28;--finish-ink:#f1f4f9;--finish-muted:#b0bdcc;--finish-focus:#aecce4;
+  --finish-lip:#ffffff30;--finish-edge:#ffffff21;
+  --finish-shadow:0 20px 48px -13px #03081280,0 3px 7px #0002,inset 0 1px var(--finish-lip),inset 0 -1px #0003;
+  &[data-design=album]{--finish-solid:#201e1c;--finish-ink:#f5eee1;--finish-muted:#c1b5a5;--finish-focus:#e9bf92}
+}
+/* One light model. Colour and density are resolved once per palette;
+   sections inside a sheet inherit ink, never stack backdrop filters. */
+html[data-theme] body[data-design][data-finish][data-material] {
+  --power:clamp(.3,var(--surface-strength,1),1.5);
+  --shade:color-mix(in srgb,#172739 16%,transparent);
+  --clear-rim:var(--rim-a);--light-floor:var(--rim-b);
+  --finish-lip:var(--rim-a);--finish-matte:var(--rp-fill);--glass-wash:8%;
+  --finish-reading:color-mix(in srgb,var(--finish-face) 43%,var(--finish-solid));
+  --finish-radius:21px;--finish-control:11px;
+  &[data-design=album]{--finish-radius:16px;--finish-control:8px}
+  --finish-ease:cubic-bezier(.18,.78,.21,1);
+  --sheet-neutral:#eef4f5;--sheet-depth:#0b2333;
+  --sheet-vis:37%;--rim-a:#ffffffb8;--rim-b:#f4ffff39;
+  --sheet-gleam:rgba(255,255,255,.39);
+  --rp-line:color-mix(in srgb,var(--finish-ink) 12%,transparent);
+  --rp-fill:color-mix(in srgb,var(--finish-ink) 5.8%,transparent);
+  --rp-tint:color-mix(in srgb,var(--finish-accent) 12%,transparent);
+  --rp-highlight:var(--rim-a);
+  --finish-selection:color-mix(in srgb,var(--finish-solid) 70%,var(--rp-tint));
+  --finish-lift:0 2px 6px #06152216,inset 0 .8px var(--rim-a);
+  --finish-spark:linear-gradient(transparent,transparent);
+  --rp-surface:var(--finish-face);--rp-shadow:var(--finish-shadow);--rp-filter:var(--finish-blur);
+  --rp-panel:var(--finish-texture),var(--rp-surface);
+  --prefs-selected:var(--rp-tint);--prefs-low:var(--rp-fill);--prefs-rule:var(--rp-line);
+  --prefs-on:var(--finish-accent);--prefs-off:color-mix(in srgb,var(--finish-muted) 45%,transparent);
+  --prefs-hover:color-mix(in srgb,var(--finish-accent) 8%,transparent);
+  --prefs-control:color-mix(in srgb,var(--finish-solid) 58%,transparent);
+  --rp-pop:cubic-bezier(.18,.86,.24,1);--rp-release:cubic-bezier(.16,.82,.25,1.1);
+  &[data-design=glass]{
+    --finish-ink:#12282e;--finish-solid:#f4f9fa;--finish-muted:#485e64;--finish-focus:#096764;
+    --finish-weight:570;
+    &[data-accent=art]{--finish-pigment:color-mix(in srgb,var(--finish-tint) 17%,var(--finish-focus))}
+  }
+  /* A tint can come from a nearly white cover. Keep its hue in the
+     labels and clamp only the lightness of the foreground. */
+  --tone-limit:.445;
+  --finish-accent:oklch(from var(--finish-pigment) min(l,var(--tone-limit)) c h);
+  &[data-material=frosted]{
+    --tone-limit:.39;
+    --finish-muted:color-mix(in srgb,var(--finish-ink) 81%,var(--finish-solid));
+  }
+  &[data-material=liquid]{
+    --tone-limit:.315;
+    --finish-muted:color-mix(in srgb,var(--finish-ink) 94%,var(--finish-solid));
+  }
+  &[data-material=default]{
+    --finish-lip:transparent;--finish-edge:var(--rp-line);
+    --finish-face:var(--finish-solid);
+    --finish-shadow:0 12px 44px -18px #06182f34;
+    --finish-selection:var(--rp-tint);--finish-lift:none;
+    --finish-blur:none;--finish-texture:var(--grain);
+  }
+}
+html[data-theme=dark] body[data-design][data-finish][data-material]{
+  --finish-accent:oklch(from var(--finish-pigment) max(l,.839) c h);
+  &[data-design=glass]{--finish-ink:#f2fafb;--finish-solid:#101e27;--finish-muted:#acc2ca;--finish-focus:#83e4d2}
+  &[data-material=frosted]{--finish-muted:color-mix(in srgb,var(--finish-ink) 82%,var(--finish-solid))}
+  &[data-material=liquid]{
+    --finish-muted:color-mix(in srgb,var(--finish-ink) 90%,var(--finish-solid));
+    --finish-accent:oklch(from var(--finish-pigment) max(l,.91) c h);
+  }
+  --sheet-neutral:#12232d;--sheet-vis:35%;--rim-a:#eeffff68;--rim-b:#c2e5f02a;--sheet-gleam:#efffff1a;
+  --prefs-control:color-mix(in srgb,var(--finish-ink) 7%,transparent);
+  --sheet-exposure:.74;
+}
+@media (prefers-reduced-transparency:no-preference) and (forced-colors:none){
+  @supports(backdrop-filter:blur(3px)){
+    html[data-theme] body[data-design][data-finish][data-material=frosted] {
+      --finish-face:color-mix(in srgb,var(--finish-solid) calc(70% + 8% * var(--power)),transparent);
+      --finish-blur:blur(calc(20px + 14px * var(--power))) saturate(116%);
+      --finish-texture:linear-gradient(137deg,var(--sheet-gleam),transparent 58%),var(--grain);
+      --finish-edge:var(--rim-b);
+      --finish-shadow:0 19px 54px -21px #07192558,inset 0 1px var(--rim-a);
+    }
+    html[data-theme] body[data-design][data-finish][data-material=liquid]{
+      --finish-face:color-mix(in srgb,var(--finish-solid) calc(var(--sheet-vis) + 6% * var(--power)),transparent);
+      --prefs-control:color-mix(in srgb,var(--finish-solid) 32%,transparent);
+      /* On slower compositors, favour a stable contrast floor over distortion. */
+      &:is([data-glass-budget=tint],.window-resizing){
+        --sheet-vis:56%;
+        --rp-filter:blur(3px) saturate(118%);
+      }
+      --finish-reading:color-mix(in srgb,var(--finish-solid) 26%,var(--finish-face));
+      --finish-blur:blur(calc(3px + 2.5px * var(--power))) saturate(139%) brightness(var(--sheet-exposure,1.13));
+      &[data-player-shell=stage] #effectPanel {
+        --rp-filter:blur(calc(6px + 3px * var(--power))) saturate(131%) brightness(var(--sheet-exposure,1.11));
+      }
+      --finish-edge:var(--rim-b);
+      --finish-selection:color-mix(in srgb,var(--finish-reading) 92%,var(--finish-tint));
+      --finish-spark:linear-gradient(136deg,var(--sheet-gleam),transparent 47%,var(--rim-b) 140%);
+      --finish-lift:inset 0 1px var(--rim-a),inset 0 -1px var(--rim-b),0 2px 9px -3px #09233438;
+      --finish-texture:linear-gradient(118deg,var(--sheet-gleam) -22%,transparent 26%),
+        radial-gradient(62% 122% at 119% 89%,color-mix(in srgb,var(--finish-tint) 19%,transparent),transparent 76%),var(--grain);
+      --finish-shadow:inset 0 1px var(--rim-a),inset 1px 0 var(--rim-b),inset 0 -1px #d1eeff42,
+        inset 0 -4px 7px #0838490f,inset 0 3px 7px var(--sheet-gleam),0 27px 62px -25px #061b2d73,0 4px 9px -4px #071c263b;
+    }
+  }
+}
+@supports not (backdrop-filter:blur(1px)){
+  html[data-theme] body[data-design][data-finish][data-material]{--finish-face:var(--finish-solid);--finish-reading:var(--finish-solid)}
+}
+html[data-theme] body[data-design][data-finish] :is(.titlebar,.sidebar,.transport,.queue-drawer,.settings-heading,.panel-navigation,#effectPanel,#musicFinder,.mini-player,.library-header,.popup-menu,.overlay,.browse-player,.sound-lab) :is(button,input,select,summary,textarea) {
+ font-family:var(--finish-font);
+}
+html[data-theme] body[data-design][data-finish] :is(button,summary,select,input):focus-visible{outline:2px solid var(--finish-accent);outline-offset:2px}
+html[data-theme] body[data-design][data-finish] :is(#musicFinder,.popup-menu.glass,.track-detail.glass,#projectionDialog,#studioMenu[data-kind="spaces"],#settingsFinder:popover-open,.sound-lab.glass) {
+ background:var(--finish-texture),var(--finish-face)!important;
+ color:var(--finish-ink);backdrop-filter:var(--finish-blur);border:1px solid var(--finish-edge);
+ box-shadow:var(--finish-shadow);border-radius:var(--finish-radius);
+}
+html[data-theme] body[data-design][data-finish] :is(#effectPanel,#musicFinder,.popup-menu,#mainNavigation,.library-header,.titlebar) {
+ --text-primary:var(--finish-ink);--text-secondary:var(--finish-muted);--accent:var(--finish-accent);
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+ html[data-theme] body[data-design][data-finish]{--finish-face:var(--finish-solid)!important;--finish-reading:var(--finish-solid)!important;--finish-blur:none!important;--finish-shadow:none!important;--finish-texture:linear-gradient(transparent,transparent)!important}
+}
+@media (prefers-reduced-motion:no-preference) {
+ body[data-design]:not(.comfort-motion,.reduced-motion,.window-resizing) :is(#effectPanel,.popup-menu,#mainNavigation) :is(button,summary):not(:disabled) {
+   transition:background-color .18s var(--finish-ease),color .16s ease,scale .24s cubic-bezier(.2,.96,.31,1.18);
+   &:active {scale:.967;transition-duration:65ms}
+ }
+}

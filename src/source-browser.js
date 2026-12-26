@@ -30,10 +30,10 @@ window.SourceBrowser=(()=>{
     ['private','私人曲库','连接家庭服务器或网盘','webdav'],
     ['music','其他音乐','独立音乐和公开录音','archive']
   ];
-  let ready=false,showResults=false,profile={connected:{},saved:[]},activeFeed='',panel='',revision=0,busy=false,submitting=false;
+  let ready=false,profile={connected:{},saved:[]},activeFeed='',panel='',revision=0,busy=false,submitting=false;
   const escapes=s=>escapeHtml(String(s||''));
   const saved=id=>profile.saved.filter(e=>e.platform===id);
-  const connected=id=>id==='navidrome'?navidromeConnection.connected:C.get(id)?.saved?saved(id).length>0:!!profile.connected[id];
+  const connected=id=>id==='navidrome'?NavidromeAccount.connected:C.get(id)?.saved?saved(id).length>0:!!profile.connected[id];
   const browsable=id=>id==='studio'||(['feeds','direct','jellyfin','webdav'].includes(id)&&connected(id));
   const folder=id=>id==='feeds'?activeFeed:'';
   function icon(id,index=0){
@@ -66,8 +66,11 @@ window.SourceBrowser=(()=>{
     SourceLight.reset();
     const notes=intro[id]||[labels[id],C.get(id)?.info||''];
     const cfg=C.get(id);
+    // The short recommendation strip gets its light and ripples directly
+    // from SourceLight. Keep the swept beam for the full panorama.
+    const lantern=id==='mix'?'':'<span class="feature-glow"></span><span class="feature-beam"></span><span class="feature-glints"></span>';
     const trial='<button type="button" class="source-feature" data-original aria-label="播放 Ripple 原创试听曲 潮光手记">'+
-      '<span class="feature-scene" aria-hidden="true"><span class="feature-glow"></span><span class="feature-beam"></span><span class="feature-glints"></span></span>'+
+      '<span class="feature-scene" aria-hidden="true">'+lantern+'</span>'+
       '<canvas class="feature-water" aria-hidden="true"></canvas>'+
       '<span class="feature-copy"><small>RIPPLE ORIGINAL</small><strong>潮光手记</strong><span>声场试听　·　00:54　·　FLAC</span></span>'+
       '<span class="feature-play"><svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8Q4 1 5.7 2L14 7q1.7 1 0 2l-8.3 5Q4 15 4 13Z"/></svg> 播放原声</span></button>';
@@ -95,23 +98,31 @@ window.SourceBrowser=(()=>{
     scopes();
     MusicSearch.syncScopes();
     $('#sourceSummary').textContent=id==='mix'?'同时搜索三个平台':labels[id]+(cfg.private?' · 私人曲库':cfg.local?' · 离线可听':'');
-    $('#searchSubmit').hidden=!MusicSearch.explicit(id);
+    OnlineWorkspace.field();
     const manager=$('#sourceManage');
     manager.hidden=!(cfg?.setup||id==='navidrome');
     manager.textContent=id==='feeds'?'切换订阅':connected(id)?'管理':'添加';
-    const discover=$('#chartChips').closest('details');
-    if(discover){discover.hidden=$('#chartChips').hidden&&$('#onlineSearchMemory').hidden;if(discover.hidden)discover.open=false;}
     $('#onlineView').dataset.source=id;
+    sectionChanged(OnlineWorkspace.section());
+  }
+  let layoutFrame=0;
+  function sectionChanged(next){
+    if(!ready)return;
+    cancelAnimationFrame(layoutFrame);layoutFrame=0;
+    $('#sourceHomeButton').hidden=next!=='discover'||state.onlineSource==='mix';
+    if(next!=='discover'||state.activeView!=='online'){DailyPicks.leave();return;}
     drawHome();
-    results(showResults);
+    // The destination is still being mounted. Read the actual shelf width
+    // once all navigation writes have settled, before restoring its scroll.
+    layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;resize()});
   }
   function scopes(session=null,source=''){
     const choice=$('#sourceChoices');
     if(!choice)return;
     choice.setAttribute('aria-label',session?'按平台筛选本次结果':'常用音源');
-    for(const button of choice.children){
+    for(const button of choice.querySelectorAll(':scope > button[data-pick]')){
       const id=button.dataset.pick,active=id===(source||state.onlineSource);
-      const counter=button.lastElementChild,show=!!session&&id!=='mix';
+      const counter=button.querySelector('small'),show=!!session&&id!=='mix';
       const problem=show&&session.errors[id],busy=show&&session.pending.has(id);
       const count=show?session.groups[id]?.length||0:0;
       const title=id==='mix'?(session?'显示全部平台':'同时搜索 '+C.mixed.map(k=>labels[k]).join('、')):
@@ -125,17 +136,6 @@ window.SourceBrowser=(()=>{
       button.setAttribute('aria-label',show?title:labels[id]);
     }
   }
-  function results(hasRows){
-    showResults=hasRows;
-    if(!ready)return;
-    const view=$('#onlineView');
-    view.dataset.discovery=String(!hasRows);
-    $('#sourceHome').hidden=hasRows;
-    $('#sourceHomeButton').hidden=!hasRows && state.onlineSource==='mix';
-    if(!hasRows){drawHome();if(state.onlineSource==='mix')DailyPicks.refresh();}
-    else DailyPicks.leave();
-    if(!hasRows)requestAnimationFrame(resize);
-  }
   function pick(id,query,feed){
     if(id==='all')id='mix';
     if(id==='navidrome'&&!connected(id))return openNavidromeDialog();
@@ -145,7 +145,12 @@ window.SourceBrowser=(()=>{
     input.value='';
     if(id==='mix'&&query===undefined)state.onlineChart='';
     const promise=selectOnlineSource(id,{query:query||''});
-    if(!query&&!browsable(id))input.focus({preventScroll:true});
+    if(!query&&!browsable(id)){
+      // Picking a category opens its introduction. A source switch beside
+      // the search box stays in the composer, including an empty query.
+      if(query===undefined)OnlineWorkspace.select('discover');
+      else OnlineWorkspace.select('search',{focus:true});
+    }
     return promise;
   }
   async function refresh(){
@@ -157,11 +162,6 @@ window.SourceBrowser=(()=>{
       sync();
     }
     return profile;
-  }
-  function visit(){
-    if(!ready)return;
-    sync();
-    if(!showResults&&browsable(state.onlineSource)&&!$('#onlineSearch').value&&!state.onlineLoading)void pick(state.onlineSource);
   }
   async function original({stay=false}={}){
     if(!profile.original)await refresh();
@@ -359,11 +359,17 @@ window.SourceBrowser=(()=>{
     form.inert=busy;
     $('#sourceBack').disabled=$('#sourceClose').disabled=busy;
   }
-  function show(id=''){
+  let originTile='',originScroll=0;
+  function show(id='',family=''){
     if(busy)return;
     const dialog=$('#sourceDialog');
-    if(id==='navidrome'){dialog.close();openNavidromeDialog();return;}
+    if(id==='navidrome'){openNavidromeDialog();return;}
     deviceRequest++;
+    const changing=dialog.open,back=changing&&!id&&panel;
+    if(!changing){originTile='';originScroll=0;}
+    else if(!panel&&id){
+      originTile=id;originScroll=$('#sourcePanel').scrollTop;
+    }
     panel=C.get(id)?.setup||id==='system'?id:'';
     const body=$('#sourcePanel');
     $('#sourceBack').hidden=!panel;
@@ -374,10 +380,22 @@ window.SourceBrowser=(()=>{
     dialog.dataset.page=panel?'setup':'browse';
     body.scrollTop=0;
     message('');
-    if(!dialog.open)dialog.showModal();
-    const focus=panel?body.querySelector('input,[data-devices]'):body.querySelector('[aria-pressed=true]')||$('#sourceClose');
-    focus?.focus({preventScroll:true});
-    if(!panel&&focus?.matches('[data-tile]'))focus.scrollIntoView({block:'nearest'});
+    if(!changing)dialog.showModal();
+    else UiMotion.content(body,back?-1:1);
+    let focus;
+    if(panel)focus=body.querySelector('input,[data-devices]');
+    else if(back){
+      focus=body.querySelector('[data-tile="'+CSS.escape(originTile)+'"]')||$('#sourceSystem');
+      const group=focus?.closest('details');
+      if(group)group.open=true;
+      body.scrollTop=originScroll;
+    }else if(family){
+      const group=body.querySelector('[data-family="'+CSS.escape(family)+'"]');
+      if(group){group.open=true;focus=group.querySelector('summary');}
+    }
+    if(!focus)focus=body.querySelector('details[open] [aria-pressed=true]')||body.querySelector('summary')||$('#sourceClose');
+    focus.focus({preventScroll:true});
+    if(body.contains(focus))focus.scrollIntoView({block:'nearest',behavior:'instant'});
   }
   async function update(input,remove=false){
     if(busy)return;
@@ -411,7 +429,7 @@ window.SourceBrowser=(()=>{
     if(d.control)return void devices(d.control,d.systemKey);
     if(d.tile){
       const id=d.tile;
-      if(C.get(id).setup)return show(id);
+      if(C.get(id).setup||id==='navidrome'&&!connected(id))return show(id);
       dialog.close();
       if(id==='studio')void original();else void pick(id);
     }else if(d.browseSaved!==undefined){
@@ -430,22 +448,22 @@ window.SourceBrowser=(()=>{
       // Home, subscriptions, radio and private library searches stay separate.
       const carry=(d.pick==='mix'||C.mixed.includes(d.pick))&&target.closest('#sourceChoices')&&
         (state.onlineSource==='mix'||C.mixed.includes(state.onlineSource));
-      void pick(d.pick,carry?$('#onlineSearch').value.trim():d.query);
+      void pick(d.pick,carry?$('#onlineSearch').value.trim():target.closest('#sourceChoices')?'':d.query);
     }else if(d.manage!==undefined){
       show(d.manage);
     }else if(target.hasAttribute('data-original')){
       if(dialog.open)dialog.close();
       void original();
     }else if(d.official)void connectPlatform(d.official);
-    else if(target.hasAttribute('data-focus-search'))$('#onlineSearch').focus();
+    else if(target.hasAttribute('data-focus-search'))OnlineWorkspace.focusSearch();
   }
   function resize(){
-    const view=$('#onlineView'),hero=$('#sourceHome .feature-scene');
-    if(!view.getClientRects().length)return;
+    if(state.activeView!=='online'||$('#sourceHome').hidden)return;
+    if(state.onlineSource==='mix')DailyPicks.refresh();
+    const hero=$('#sourceHome .feature-scene');
     if(!hero||!hero.offsetHeight)return;
     const h=hero.offsetHeight,w=hero.offsetWidth,scaled=Math.max(h,w*900/1440);
     const panorama=!!hero.closest('.panorama,.pick-original');
-    if(state.onlineSource==='mix')DailyPicks.refresh();
     const crop=panorama?Math.min(.39,(246/900*scaled-h*.16)/Math.max(1,scaled-h)):.51;
     hero.style.setProperty('--crop',crop*100+'%');
     hero.style.setProperty('--lamp-y',(h*crop+scaled*(246/900-crop)).toFixed(2)+'px');
@@ -457,6 +475,7 @@ window.SourceBrowser=(()=>{
     const changes=new ResizeObserver(resize);
     changes.observe($('#sourceHome'));
     const dialog=$('#sourceDialog');
+    OnlineWorkspace.init();
     $('#sourceLibrary').addEventListener('click',()=>show());
     $('#sourceManage').addEventListener('click',()=>show(state.onlineSource));
     $('#sourceBack').addEventListener('click',()=>show());
@@ -466,7 +485,10 @@ window.SourceBrowser=(()=>{
     SourceLight.init($('#sourceHome'));
     $('#sourceChoices').addEventListener('click',choose);
     dialog.addEventListener('click',choose);
-    dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+    dialog.addEventListener('cancel',e=>{
+      if(busy||panel&&originTile)e.preventDefault();
+      if(!busy&&panel&&originTile)show();
+    });
     dialog.addEventListener('close',()=>{if(!dialog.open)$('#sourcePanel').replaceChildren();});
     dialog.addEventListener('submit',e=>{
       e.preventDefault();
@@ -483,7 +505,7 @@ window.SourceBrowser=(()=>{
       void update({...fields,live:fields.live==='on'});
     });
     sync();
-    void refresh().then(()=>{if(state.activeView==='online')visit();});
+    void refresh();
   }
   function terminology(track) {
     if(track.live)return {title:'电台',artist:'地区与语言',titleAction:'搜索电台',artistAction:'搜索同类电台',eyebrow:'ON AIR'};
@@ -495,14 +517,14 @@ window.SourceBrowser=(()=>{
     const name=live?'电台':spoken?'节目':'歌曲';
     $('#trackDetailOverlay .track-detail-header span').textContent=name+'详情';
     $('#trackDetailClose').setAttribute('aria-label','关闭'+name+'介绍');
-    $('#trackDetailSource').textContent=source.toUpperCase()+' · '+names.eyebrow;
+    $('#trackDetailSource').textContent=source;
     $('#trackDetailSearchTitle').textContent=names.titleAction;
     $('#trackDetailSearchArtist').textContent=names.artistAction;
     $('#trackDetailSearchArtist').hidden=live;
     $('#trackDetailOfficial').textContent='打开官方'+name+'页';
-    $('#bookmarkListSection').hidden=live;
     $('#bookmarkEmpty').textContent=spoken?'在想重听的地方添加书签。':'保存前奏、副歌或演奏片段，无歌词也可使用。';
     const summary=$('#trackDetailSummary');
+    summary.hidden=!live&&!spoken&&track.source!=='studio';
     if(live){
       summary.textContent='直播跟随电台的播出时间。暂停会断开连接，再次播放时回到当前直播。';
       return [['内容',track.album||'直播'],['地区与语言',track.artist||'电台未提供']];
@@ -513,11 +535,9 @@ window.SourceBrowser=(()=>{
       if(/^\d{4}-\d\d-\d\d$/.test(track.album))result.push(['发布日期',track.album]);
       return result;
     }
-    const artist=track.artist||'未知歌手',album=track.album||'未知专辑';
-    const year=track.year?track.year+' 年':'发行年份未知';
-    summary.textContent=track.source==='studio'?'Ripple 原创器乐小品。在调音页可随时切换耳机和音箱设置，用同一段音乐比较空间感。'
-      :artist+' · 《'+album+'》。'+year+'，'+genres.join(' / ')+'。';
+    const album=track.album||'未知专辑';
+    summary.textContent=track.source==='studio'?'Ripple 原创器乐小品。可在声音设置中用同一段音乐对比耳机和音箱。':'';
     return [['专辑',album],['歌曲类型',genres.join(' / ')],['发行年份',track.year||'未知']];
   }
-  return {terminology,detail,init,sync,scopes,results,visit,folder,show,original,extra,hint,recover,rowAction,browsable,pick,hydrate,thumbnail,coverReady};
+  return {terminology,detail,init,sync,scopes,sectionChanged,folder,show,original,extra,hint,recover,rowAction,browsable,pick,hydrate,thumbnail,coverReady};
 })();

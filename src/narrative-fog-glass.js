@@ -919,6 +919,10 @@
     return {joined:shaped,font,size,slot,rows:shaped.length,strokes:[],glyphs:[],fontFamily:family,
       bounds:{left:(W-width)*.5,top:shaped[0]?.y-size||0,right:(W+width)*.5,bottom:(shaped.at(-1)?.y||0)+size*.4}};
   }
+  // The outgoing trace uses the same breath interval as its live stroke.
+  function penTimeAt(time,duration,mode){
+    return mode==='breathe'?time-Math.min(.38,duration*.22):time;
+  }
   function penFrame(layout,line,time,duration,pace,mode){
     if(!layout.joined)return NarrativePen.reveal(layout,line,time,duration,pace,mode);
     const sweep=ListeningEngine.sweepPlan(line,{t:line.t+duration});
@@ -1063,13 +1067,15 @@
       requestIdleCallback(()=>{if(!G.disposed&&G.fogPreload===preload)plan(s.next,s.track,s.index+1,p);},{timeout:1200});
     }
     const mode=p.fogWriting||'write';
-    const penTime=instant?(s.line?.t||0)+s.duration:s.time-(mode==='breathe'?Math.min(.38,s.duration*.22):0);
+    const penTime=instant?(s.line?.t||0)+s.duration:penTimeAt(s.time,s.duration,mode);
     const frame=currentPose?penFrame(current,s.line,penTime,s.duration,p.pace,instant?'appear':mode):null;
     const tip=frame?.tip;
     if(tip){
       const x=(tip[0]*currentPose.sx+currentPose.tx)/W,y=(tip[1]*currentPose.sy+currentPose.ty)/H;
-      const settle=s.reduced||s.paused||jumped?1:1-Math.exp(-dt/.043);
+      // Start at the new line's first contact, even after a silent lead-in.
+      const settle=s.reduced||s.paused||!G.fogPlacement.hasTip?1:1-Math.exp(-dt/.043);
       u.tip.value.lerp(G.fogTip.set(x,1-y),settle);
+      G.fogPlacement.hasTip=true;
     }
     const penLift=frame?.rows?frame.rows.every(row=>row.progress>=1):frame?.segments.every(segment=>segment.progress>=1);
     const tail=penLift?1-NarrativeCore.smooth(frame.age/.85):1;
@@ -1136,15 +1142,16 @@
     G.fogStamp=stamp;G.lastWipe=wipes.at(-1);
     const ctx=G.fogMask.getContext('2d');ctx.clearRect(0,0,W,H);
     if(oldOpacity){
-      const style=[mode,p.pace,s.line.t,s.reduced,areaKey,oldPose.tx,oldPose.ty].join('|');
+      const style=[mode,p.pace,s.revision,s.previous.t,s.line.t,areaKey,oldPose.tx,oldPose.ty].join('|');
       if(G.previousTracePlan!==old||G.previousTraceStyle!==style){
         G.previousTrace??=canvas(W,H);
         const previous=G.previousTrace.getContext('2d');
         previous.clearRect(0,0,W,H);
         G.previousTracePlan=old;
         G.previousTraceStyle=style;
-        const end=s.line.t;
-        const oldFrame=penFrame(old,s.previous,end-(mode==='breathe'&&!s.reduced?.38:0),Math.max(.2,end-s.previous.t),p.pace,s.reduced?'appear':mode);
+        const duration=Math.max(.001,s.line.t-s.previous.t);
+        const oldMode=duration<.10?'appear':mode;
+        const oldFrame=penFrame(old,s.previous,penTimeAt(s.line.t,duration,oldMode),duration,p.pace,oldMode);
         paintTrace(previous,oldFrame,oldPose,old);
       }
       ctx.globalAlpha=oldOpacity/255;

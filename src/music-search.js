@@ -10,7 +10,6 @@ function createMusicSearch(ripple){
     pending:'暂未确认。点击只读取时长，不打断播放',uncertain:'音频时长与曲目标注不符',unlisted:'没有曲库标注的时长可供比较',
     clip:'来源提供试听或当前音频明显短于曲目标注',login:'需连接自己的账号，权限由平台决定',
     restricted:'平台未开放当前内容，可选择其他版本',failed:'上次未能播放，点击歌曲可重试',spoken:'发音、朗读或访谈类录音，不计入整曲'};
-  const explicit=id=>['mix','openverse','commons'].includes(id);
   let view=null,probe=null,batch=null,playing=null,serial=0,flushTimer=0,expiryTimer=0;
   const key=item=>M.identity(item)+'|'+state.audioQuality;
   function observation(item){
@@ -69,6 +68,7 @@ function createMusicSearch(ripple){
     return false;
   }
   function updateBadges(){
+    window.DailyPicks?.refreshAccess?.();
     for(const node of document.querySelectorAll('#onlineList [data-access]')){
       const row=node.closest('[data-online]');
       const item=state.onlineRows[Number(row?.dataset.online)];
@@ -111,14 +111,23 @@ function createMusicSearch(ripple){
     scheduleExpiry();updateBadges();
   }
   const itemFor=track=>({platform:track.source,id:track.onlineId||String(track.id).slice(track.source.length+1),
-    title:track.title,duration:track.catalogDuration,live:track.live});
+    title:track.title,duration:track.catalogDuration,preview:track.catalogPreview,live:track.live});
+  function trackAccess(track){
+    if(!C.mixed.includes(track.source)||track.live)return null;
+    const item=itemFor(track);
+    // A saved download and a current streaming entitlement can differ.
+    if(track.offlineAudio)return item.preview?{type:'clip',label:labels.clip}:null;
+    const value=observation(item);
+    const type=M.access(item,state.authFlow.statuses[item.platform],value);
+    return {type,label:type==='pending'?'待核':labels[type],duration:value?.duration};
+  }
   function failed(item,error,quality=item?.streamPreference){
-    if(!item||error?.canceled||error?.offline||quality&&quality!==state.audioQuality)return;
+    if(!item||item.offlineAudio||error?.canceled||error?.offline||quality&&quality!==state.audioQuality)return;
     record(item.platform?item:itemFor(item),{failed:true,code:error?.code});
   }
   function decoded(track,duration){
     const item=itemFor(track),value={duration,preview:track.preview===true||track.catalogPreview===true};
-    if(Number.isFinite(duration)&&duration>0&&(!track.streamPreference||track.streamPreference===state.audioQuality)){
+    if(!track.offlineAudio&&Number.isFinite(duration)&&duration>0&&(!track.streamPreference||track.streamPreference===state.audioQuality)){
       if(track===state.tracks[state.current]&&audio.currentSrc&&C.trackCatalogs.includes(item.platform)){
         playing={...value,key:key(item),selection:state.trackSelectionGeneration,src:audio.currentSrc};
       }
@@ -322,6 +331,8 @@ function createMusicSearch(ripple){
     const text=note?.text||fallback;
     if(v.note.textContent!==text)v.note.textContent=text;
     v.note.dataset.kind=note?.type||'hint';
+    v.note.toggleAttribute('data-default-hint',!note&&v.filter==='any'&&fallback===hint);
+    if(!pending&&!failed.length)v.message.title=hint;
     v.note.title=[note?.title||text,...Object.entries(s.notes).map(([k,n])=>C.get(k).label+' · '+n)].join('\n');
     const gallery=$('#onlineView .browse-gallery:not([hidden])');
     const protect=!reset&&(keepOrder||(gallery?
@@ -387,7 +398,7 @@ function createMusicSearch(ripple){
     controls();
     return fetchResults(v,query);
   }
-  return {search,stop,explicit,badge,poster,action,check,cancelCheck,resetChecks,decoded,failed,releasePlayback,syncScopes,filterSource,
+  return {search,stop,badge,poster,action,check,cancelCheck,resetChecks,decoded,failed,releasePlayback,syncScopes,filterSource,trackAccess,
     description:item=>labels[kind(item)]||''};
 }
 window.MusicSearch=createMusicSearch(window.ripple);

@@ -12,7 +12,9 @@
   let atmosphereSnapshot=null,atmosphereAnimation=null,atmosphereDeadline=0;
   let stageCopy=null,stageAnimations=[],stagePending=null,stageDeadline=0,lastStageCue='';
   const stageRenderers=new Map();
-  const stageSurface=':is(.folio-stage,.bound-book,#chatStage,#pvStageCaption,.performance-poem):not([hidden])';
+  // The old canvas remains live inside the departure sheet. Do not
+  // select it again as the entering renderer on a rapid second switch.
+  const stageSurface=':is(.feature-stage,.folio-stage,.bound-book,#chatStage,#pvStageCaption,.performance-poem):not([hidden],.stage-layout-copy *)';
   function clearStage(keep){
     window.clearTimeout?.(stageDeadline);
     stageDeadline=0;
@@ -29,6 +31,83 @@
     stageCopy=null;
   }
   function cancelStage(){clearStage();}
+  // A page spread and a picture caption are real layout. Keep those and the
+  // pixels underneath together when leaving the stage, or changing its set.
+  function captureSet(stage){
+    const source=stage.querySelector(':scope > .book-view,:scope > .song-picture:not([hidden],[aria-hidden=true])');
+    if(!source)return;
+    const sheet=document.createElement('div'),copy=source.cloneNode(true);
+    sheet.className='studio-outgoing-set';sheet.inert=true;
+    sheet.setAttribute('aria-hidden','true');
+    for(const el of copy.querySelectorAll('[id]'))el.removeAttribute('id');
+    const css=getComputedStyle(stage);
+    const canvas=source.querySelector('canvas');
+    if(canvas){
+      const still=copy.querySelector('canvas');
+      still.width=Math.min(canvas.width,stage.clientWidth);
+      still.height=Math.min(canvas.height,stage.clientHeight);
+      still.getContext('2d')?.drawImage(canvas,0,0,still.width,still.height);
+    }else{
+      sheet.style.background=css.background;
+      // The host normally enforces a width derived from the playback tools.
+      // Outside the stage its sheets would expand to the entire player.
+      const pages=source.querySelectorAll('.bound-book');
+      copy.querySelectorAll('.bound-book').forEach((page,index)=>{
+        const box=getComputedStyle(pages[index]);
+        for(const key of ['top','bottom','left','right','width','height','maxWidth'])
+          page.style[key]=box[key];
+      });
+    }
+    const properties=canvas?['--ink-start','--ink-end']:[
+      '--book-top','--book-bottom','--book-margin','--book-sheet-margin',
+      '--paper-scene-background','--reading-light-hot','--reading-light-spill',
+      '--reading-spot-edge','--reading-spot-shadow','--finished-ink','--book-scale','--spatial-depth'
+    ];
+    for(const prop of properties)sheet.style.setProperty(prop,css.getPropertyValue(prop));
+    sheet.append(copy);
+    return sheet;
+  }
+  function copyLayer(node,opacity,bounds,live){
+    const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
+    if(rect.width<1||rect.height<1||style.visibility==='hidden')return null;
+    const {display,font,color,maskImage,padding,textAlign}=style;
+    const folio=node.matches('.folio-stage,.folio-layout-layer');
+    const copy=live?node:node.cloneNode(true);
+    copy.querySelector('.folio-cue-outgoing')?.remove();
+    const identity=copy.id;
+    if(identity)copy.dataset.clonedStage=identity;
+    for(const child of copy.querySelectorAll('[id],[data-cloned-stage]')){
+      if(child.id)child.dataset.clonedStage=child.id;
+      child.removeAttribute('id');
+    }
+    copy.removeAttribute('id');
+    copy.classList.remove('folio-stage');
+    copy.classList.add('stage-layout-layer');
+    if(folio)copy.classList.add('folio-layout-layer');
+    const scroll=node.querySelector('.folio-lines,#chatMessages,[data-cloned-stage="chatMessages"]')?.scrollTop||0;
+    Object.assign(copy.style,{position:'absolute',inset:'auto',left:`${rect.left-bounds.left}px`,top:`${rect.top-bounds.top}px`,
+      width:`${rect.width}px`,height:`${rect.height}px`,margin:'0',translate:'none',transform:'none',zIndex:'auto',
+      display,opacity:String(opacity),font,color,maskImage,padding,textAlign});
+    return {copy,scroll,live};
+  }
+  function restoreScroll({copy,scroll}){
+    const viewport=copy.querySelector('.folio-lines,[data-cloned-stage="chatMessages"]');
+    if(viewport)viewport.scrollTop=scroll;
+  }
+  function captureDeparture(stage){
+    const sheet=captureSet(stage);
+    if(sheet)return {sheet,opaque:true};
+    const node=stage.querySelector(':is(.folio-stage,#chatStage,#pvStageCaption,.performance-poem):not([hidden])');
+    if(!node)return;
+    const layer=copyLayer(node,Number(getComputedStyle(node).opacity),stage.getBoundingClientRect());
+    if(!layer)return;
+    const frame=document.createElement('div');
+    frame.className='stage-layout-copy';
+    frame.inert=true;
+    frame.setAttribute('aria-hidden','true');
+    frame.append(layer.copy);
+    return {sheet:frame,restore:()=>restoreScroll(layer)};
+  }
   function prepareStage(stage,enabled,source){
     if(!enabled){cancelStage();return;}
     const active=stage.querySelector(stageSurface);
@@ -42,29 +121,9 @@
     // Keep paint order when retaining the two strongest contributors.
     const strongest=new Set(candidates.filter(({opacity})=>opacity>.035).sort((a,b)=>b.opacity-a.opacity).slice(0,2));
     const copies=candidates.filter(item=>strongest.has(item)).map(({node,opacity})=>{
-        const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
-        if(rect.width<1||rect.height<1||style.visibility==='hidden')return null;
-        const {display,font,color,maskImage,padding,textAlign}=style;
-        const folio=node.matches('.folio-stage,.folio-layout-layer');
-        const live=node===source?.node?source:stageRenderers.get(node);
-        const copy=live?node:node.cloneNode(true);
-        copy.querySelector('.folio-cue-outgoing')?.remove();
-        const identity=copy.id;
-        if(identity)copy.dataset.clonedStage=identity;
-        for(const child of copy.querySelectorAll('[id],[data-cloned-stage]')){
-          if(child.id)child.dataset.clonedStage=child.id;
-          child.removeAttribute('id');
-        }
-        copy.removeAttribute('id');
-        copy.classList.remove('folio-stage');
-        copy.classList.add('stage-layout-layer');
-        if(folio)copy.classList.add('folio-layout-layer');
-        const scroll=node.querySelector('.folio-lines,#chatMessages,[data-cloned-stage="chatMessages"]')?.scrollTop||0;
-        Object.assign(copy.style,{position:'absolute',inset:'auto',left:`${rect.left-bounds.left}px`,top:`${rect.top-bounds.top}px`,
-          width:`${rect.width}px`,height:`${rect.height}px`,margin:'0',translate:'none',transform:'none',zIndex:'auto',
-          display,opacity:String(opacity),font,color,maskImage,padding,textAlign});
-        return {copy,scroll,live};
-      }).filter(Boolean);
+      const live=node===source?.node?source:stageRenderers.get(node);
+      return copyLayer(node,opacity,bounds,live);
+    }).filter(Boolean);
     clearStage(new Set(copies.filter(item=>item.live).map(item=>item.copy)));
     if(!copies.length)return;
     stageCopy=document.createElement('div');
@@ -77,10 +136,7 @@
       stageCopy.append(copy);
     }
     stage.append(stageCopy);
-    for(const {copy,scroll} of copies){
-      const viewport=copy.querySelector('.folio-lines,[data-cloned-stage="chatMessages"]');
-      if(viewport)viewport.scrollTop=scroll;
-    }
+    for(const layer of copies)restoreScroll(layer);
     return copies.some(item=>item.live===source && Boolean(source));
   }
   function updateStageCue(key,line,sample){
@@ -99,14 +155,18 @@
       if(companions)companions.hidden=true;
     }
   }
-  function startStage(stage,enabled,ready=()=>true){
+  function startStage(stage,enabled,ready=()=>true,maximumWait=750){
     if(!enabled){cancelStage();return;}
     if(!stageCopy){animateStage(stage);return;}
     const incoming=stage.querySelector(stageSurface);
-    const hold=incoming?.animate?.([{opacity:0},{opacity:0}],{duration:1,fill:'both'});
+    // A retained live canvas must be above the fresh opaque frame,
+    // regardless of the order in which the new renderer attached its root.
+    if(stageCopy.parentNode===stage&&stage.lastElementChild!==stageCopy)stage.append(stageCopy);
+    const covered=incoming?.classList.contains('feature-stage')&&stageCopy.querySelector('.feature-stage');
+    const hold=covered?null:incoming?.animate?.([{opacity:0},{opacity:0}],{duration:1,fill:'both'});
     hold?.pause();
     const pending=stagePending={hold,cancelFrame:null};
-    const deadline=performance.now()+750;
+    const deadline=performance.now()+maximumWait;
     function present(now){
       if(stagePending!==pending)return;
       if(stage.hidden||document.hidden){cancelStage();return;}
@@ -123,25 +183,33 @@
   function animateStage(stage){
     const incoming=stage.querySelector(stageSurface);
     const duration=window.UiMotion?.timing('mode')||280;
-    const easing='cubic-bezier(.28,.28,.22,1)';
+    const easing='cubic-bezier(.24,.52,.22,1)';
     const travel=window.UiMotion?.motionProfile?.(typeof state==='undefined'?undefined:state.motionStyle).travel??8;
-    if(incoming){
+    const previousFull=stageCopy?.querySelector('.feature-stage');
+    if(incoming&&!(previousFull&&incoming.classList.contains('feature-stage'))){
       const opacity=Number(getComputedStyle(incoming).opacity);
-      const frames=stageCopy?[
+      // A full-frame set must not move away from the viewport edge,
+      // even for the first frame of a transition. Composite the old set
+      // over the new one, keeping the sum of their weights constant.
+      const full=incoming.classList.contains('feature-stage');
+      const frames=full?[{opacity:stageCopy?opacity:opacity*.83},{opacity}]:stageCopy?[
         {opacity:0,translate:`0 ${travel}px`},
         {opacity:.81*opacity,translate:`0 ${travel*.25}px`,offset:.34},
         {opacity,translate:'0 0'}
       ]:[{opacity:opacity*.76,translate:`0 ${travel*.7}px`},{opacity,translate:'0 0'}];
       stageAnimations.push(incoming.animate(frames,{duration,easing,fill:'backwards'}));
     }
-    if(stageCopy)stageAnimations.push(stageCopy.animate([
+    if(stageCopy)stageAnimations.push(stageCopy.animate(previousFull?[
+      {opacity:1},{opacity:.55,offset:.44},{opacity:0}
+    ]:[
       {opacity:1,translate:'0 0'},
       {opacity:.43,translate:`0 ${-travel*.3}px`,offset:.34},
       {opacity:0,translate:`0 ${-travel*.8}px`}
     ],{duration,easing,fill:'backwards'}));
     const batch=stageAnimations;
     const finish=()=>{if(batch===stageAnimations)cancelStage();};
-    stageDeadline=window.setTimeout?.(finish,duration+100);
+    const aligned=batch.length&&window.UiMotion?.alignScene?.(...batch);
+    stageDeadline=window.setTimeout?.(finish,duration+(aligned?1000:100));
     Promise.allSettled(batch.map(animation=>animation.finished)).then(finish);
   }
   function clearAtmosphere(){
@@ -191,7 +259,7 @@
     stopIncomingScene();
     if(snapshot){drift?.cancel();drift=null;snapshot.remove();snapshot.width=1;snapshot.height=1;snapshot=null;}
   }
-  function prepare(elements,enabled=true,direction=1){
+  function prepare(elements,enabled=true,direction=1,room=null,background=null,layerAlpha=1){
     if(!enabled||typeof document==='undefined'){clearSnapshot();return;}
     const sources=[...new Set(elements)].filter(element=>element?.tagName==='CANVAS'&&element.width>1&&element.height>1).map(element=>({element,style:getComputedStyle(element)})).filter(({style})=>style.display!=='none'&&style.visibility==='visible'&&Number(style.opacity)>0);
     if(!sources.length&&!snapshot)return;
@@ -200,6 +268,7 @@
       const position=a.element.compareDocumentPosition?.(b.element);
       return position&2?1:position&4?-1:0;
     });
+    const redirected=Boolean(snapshot);
     const first=sources[0]?.element||snapshot;
     const rect=first.offsetWidth>0?{x:first.offsetLeft,y:first.offsetTop,width:first.offsetWidth,height:first.offsetHeight}:first.getBoundingClientRect?.();
     if(!rect||rect.width<1||rect.height<1)return;
@@ -211,9 +280,12 @@
     const composite=(element,style)=>{
       const bounds=element.getBoundingClientRect?.()||rect;
       if(bounds.width<1||bounds.height<1)return;
-      context.globalAlpha=Number(style.opacity);
+      context.globalAlpha=Number(style.opacity)*(element===snapshot?1:layerAlpha);
       context.filter=style.filter||'none';
-      context.drawImage(element,(bounds.x-rect.x)*sx,(bounds.y-rect.y)*sy,bounds.width*sx,bounds.height*sy);
+      // A travelling sleeve is already represented by the overlay. Capture
+      // only the room behind it, keeping the real canvas' transform and tint.
+      const source=background&&element.id==='visualizer'?background:element;
+      context.drawImage(source,(bounds.x-rect.x)*sx,(bounds.y-rect.y)*sy,bounds.width*sx,bounds.height*sy);
     };
     for(const {element,style} of sources)composite(element,style);
     // If the user changes scenes mid-fade, flatten the outgoing layer at its
@@ -221,9 +293,22 @@
     if(snapshot)composite(snapshot,getComputedStyle(snapshot));
     clearSnapshot();snapshot=next;snapshotAt=performance.now();snapshotDirection=Math.sign(direction)||1;
     waitingForCanvas=!!document.body?.classList?.contains('narrative-active');
-    next.className='scene-transition-snapshot';next.setAttribute('aria-hidden','true');
+    const includesCue=first.id==='pvStageField'||first.closest?.('.feature-stage');
+    next.className=includesCue?'scene-transition-snapshot stage-frame':'scene-transition-snapshot';
+    if(redirected)next.classList?.add('scene-redirected');
+    next.setAttribute('aria-hidden','true');
     Object.assign(next.style,{position:'fixed',left:rect.x+'px',top:rect.y+'px',width:rect.width+'px',height:rect.height+'px',zIndex:'0',pointerEvents:'none'});
-    (document.getElementById('visualizer')||document.getElementById('rainVisualizer')||first).after(next);
+    // Standard mode paints an opaque gradient inside the player. A snapshot
+    // behind that element would disappear as soon as the view changes.
+    if(room){
+      if(first.id==='dailyLight'){
+        const paint=getComputedStyle(room);
+        next.style.backgroundImage=paint.backgroundImage;
+        next.style.backgroundColor=paint.backgroundColor;
+      }
+      Object.assign(next.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'1'});
+      room.append(next);
+    }else (document.getElementById('visualizer')||document.getElementById('rainVisualizer')||first).after(next);
     // A short compositor-only dolly bridges shader preparation. Scale is
     // independent of the transform used by the handoff, so the fade can
     // start at any point without resetting the camera.
@@ -266,8 +351,12 @@
     if (!enabled) { clearSnapshot();return; }
     if(kind==='scene'&&snapshot){
       mode=kind;const current=snapshot;
-      const duration=window.UiMotion?.timing('scene')||380;
-      const easing='cubic-bezier(.36,0,.24,1)';
+      // A rendered line is part of the outgoing pixels. Let it recede
+      // before the destination's live lyrics take over the same space.
+      const hasCue=current.classList?.contains('stage-frame');
+      const speed=current.classList?.contains('scene-redirected')?'page':'scene';
+      const duration=hasCue?(window.UiMotion?.cueRelease?.()??140):(window.UiMotion?.timing(speed)||380);
+      const easing=hasCue?'cubic-bezier(.36,.08,.73,.84)':'cubic-bezier(.36,0,.24,1)';
       const travel=(window.UiMotion?.motionProfile?.(typeof state==='undefined'?undefined:state.motionStyle).travel??8)*snapshotDirection;
       snapshotAnimation=current.animate([
         {opacity:1,transform:'translate3d(0,0,0) scale(1)'},
@@ -275,7 +364,7 @@
         {opacity:0,transform:`translate3d(${-travel*1.5}px,-4px,0) scale(1.045)`}
       ],{duration,easing,fill:'both'});
       for(const node of new Set(elements)){
-        if(!node?.animate)continue;
+        if(!node?.animate||document.body?.dataset?.playerShell==='stage'&&node.id==='visualizer')continue;
         incomingScene.push(node.animate([
           {translate:`${travel*.52}px 2px`,scale:'1.027'},
           {translate:'0px 0px',scale:'1'}
@@ -283,7 +372,8 @@
       }
       const finish=()=>{if(snapshot===current){clearSnapshot();if(!running.size)mode='';}};
       snapshotAnimation.onfinish=finish;
-      snapshotDeadline=window.setTimeout?.(finish,duration+150);
+      const aligned=window.UiMotion?.alignScene?.(snapshotAnimation,...incomingScene);
+      snapshotDeadline=window.setTimeout?.(finish,duration+(aligned?1000:150));
       return;
     }
     mode = kind;
@@ -305,5 +395,5 @@
   }
   window.addEventListener?.('resize',cancel);
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{if(document.hidden)cancel();});
-  window.SceneTransitions = { prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,updateStageCue,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageWaiting:!!stagePending,stageCopy:!!stageCopy,stageLiveLayers:stageRenderers.size,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
+  window.SceneTransitions = { captureSet,captureDeparture,prepare,start,resume,prepareAtmosphere,startAtmosphere,prepareStage,updateStageCue,startStage,cancelStage,cancel,status:()=>({mode,active:running.size+Number(!!snapshotAnimation)+Number(!!atmosphereAnimation),snapshot:!!snapshot,stageAnimations:stageAnimations.length,stageWaiting:!!stagePending,stageCopy:!!stageCopy,stageLiveLayers:stageRenderers.size,atmosphereSnapshot:!!atmosphereSnapshot,bytes:(snapshot?snapshot.width*snapshot.height*4:0)+(atmosphereSnapshot?atmosphereSnapshot.width*atmosphereSnapshot.height*4:0)}) };
 })();

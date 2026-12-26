@@ -33,9 +33,9 @@
     void main(){
       float seed=fract(position.x*57.7+position.y*17.4);
       float age=(lampProgress-position.z)*phrase.x*(255./238.);
-      float arrival=.16+.14*seed;
-      float span=arrival+.23+.33*phrase.y;
-      float q=clamp((arrival-age)/span,0.,1.);
+      // Vary the takeoff, then settle on the glyph at its actual onset.
+      float span=.39+.14*seed+.33*phrase.y;
+      float q=clamp(-age/span,0.,1.);
       vec2 pt=position.xy;
       pt.y-=lampDrift+q*q*(.055+.083*seed+.13*phrase.y);
       pt.x+=q*(seed-.5)*(.011+.015*phrase.y)+.008*q*waterWind.y;
@@ -270,7 +270,9 @@
     float lastLight=mix(1.-shore,shore,home);
     float catchlight=smoothstep(.17,.93,.5+.5*slant)*(.34+.66*block);
     float taper=max(0.,rise-(.40-.26*lastLight));
-    float shaftLight=smoothstep(.6,.94,nycHash(vec2(cell.x*.08,floor(nycIndex))));
+    // At a distance a pixel spans several offices. Blend toward the
+    // average of the random light, not the last room under the sample.
+    float shaftLight=mix(.23,smoothstep(.6,.94,nycHash(vec2(cell.x*.08,floor(nycIndex)))),resolved);
     vec3 skytone=mix(vec3(.084,.114,.177),cityHorizon*.93,lastLight);
     float glassLayerLight=(.06+.53*pane)*(.44+.56*curtainWall)*taper*catchlight;
     house+=skytone*glassLayerLight*(.18+shaftLight*.59+openFloor*.34);
@@ -329,11 +331,12 @@
     totalEmissiveRadiance+=house*nycNight*quiet*(1.-.18*cityCrest);
     totalEmissiveRadiance+=vec3(.92,.83,.64)*buildingLight*.005;
     float roofLamps=fixture(nycWorld.xz/5.15,.30);
-    float wallLamps=fixture(grid,.31)*(.67+.33*office);
+    float wallLamps=fixture(grid,.31)*(.67+.33*mix(.5,office,resolved));
     vec2 roofCenter=(floor(nycWorld.xz/5.15)+.5)*5.15;
     vec2 shift=(floor(grid)+.5-grid)*bay;
     vec3 wallCenter=nycWorld+tangent*shift.x+vec3(0.,shift.y,0.);
-    float letters=mix(powered(wallCenter)*wallLamps,powered(vec3(roofCenter.x,nycWorld.y,roofCenter.y))*roofLamps,roof);
+    float wallInk=mix(script.x,powered(wallCenter),resolved);
+    float letters=mix(wallInk*wallLamps,powered(vec3(roofCenter.x,nycWorld.y,roofCenter.y))*roofLamps,roof);
     totalEmissiveRadiance+=scriptTint(script,nycLyricTint)*(letters*.09+script.x*mix(.78,1.12,daylight));
     `);
   };

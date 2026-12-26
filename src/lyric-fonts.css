@@ -74,12 +74,54 @@
   font-display:swap;
 }
 
+@font-face {
+  font-family:"Ripple Book Song";
+  src:url("assets/lyric-fonts/NotoSerifSC-Variable.ttf") format("truetype");
+  font-weight:200 900;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Round";
+  src:url("assets/lyric-fonts/Huninn-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Marker";
+  src:url("assets/lyric-fonts/LXGWMarkerGothic-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Condensed";
+  src:url("assets/lyric-fonts/IBMPlexSansCondensed-SemiBold.ttf") format("truetype");
+  font-weight:600;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple World";
+  src:url("assets/lyric-fonts/NotoSerif-Variable.ttf") format("truetype");
+  font-weight:100 900;
+  font-display:swap;
+}
+
+@font-face {
+  font-family:"Ripple Free Script";
+  src:url("assets/lyric-fonts/ZhiMangXing-Regular.ttf") format("truetype");
+  font-weight:400;
+  font-display:swap;
+}
+
 html[data-theme] body[data-lyric-font] #lyricStage .lyric-line,
-html[data-theme] body[data-lyric-font] #performanceStage :is(#performanceLine,.camera-text,#chatMessages .chat-message p,[data-cloned-stage="chatMessages"] .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption),
-body[data-lyric-font] :is(#miniLyric,#focusLyricMain,#focusLyricNext,#deckLyric,.poster-lyric,.browse-lyric,.narrative-subtitles) {
+html[data-theme] body[data-lyric-font] #performanceStage :is(#performanceLine,.camera-text,.chat-stream .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption),
+body[data-lyric-font] :is(#miniLyric,#miniLyricNext,#focusLyricMain,#focusLyricNext,#deckLyric,.poster-lyric,.browse-lyric,.narrative-subtitles) {
   font-family:var(--lyric-font-family);
 }
-body[data-lyric-font] :is(#focusLyricTrans,#performanceTranslation,#pvStageCaption small,.camera-translation,.lyric-trans,.ml-trans,.chat-message > div > span) {
+body[data-lyric-font] :is(#focusLyricTrans,#performanceTranslation,#pvStageCaption small,.camera-translation,.lyric-trans,.ml-trans,.chat-message .chat-subtitle) {
   font-family:var(--subtitle-font-family,var(--lyric-font-family));
 }
 
@@ -89,12 +131,12 @@ html[data-theme] body[data-mode-lyric-font][data-lyric-font] :is(#miniLyric .stu
 html[data-theme] body[data-lyric-font] #lyricStage[data-mode-lyric-font] :is(.lyric-line,.lyric-line .studio-line) {
   font-family:var(--mode-lyric-family);
 }
-html[data-theme] body[data-lyric-font][data-mode-lyric-font] #performanceStage :is(.folio-line,#performanceLine,.camera-text,#chatMessages .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption p,.book-verse) {
+html[data-theme] body[data-lyric-font][data-mode-lyric-font] #performanceStage :is(.folio-line,#performanceLine,.camera-text,.chat-stream .chat-message p,#performancePrevious,#performanceNext,#pvStageCaption p,.book-verse) {
   font-family:var(--mode-lyric-family);
 }
 html[data-theme] body[data-mode-lyric-weight] :is(#miniLyric .studio-line,#focusLyricMain,#deckLyric,.poster-lyric),
 html[data-theme] body #lyricStage[data-mode-lyric-weight] .lyric-line .studio-line,
-html[data-theme] body[data-mode-lyric-weight] #performanceStage :is(.folio-line,#performanceLine,.camera-text,#chatMessages .chat-message p,#pvStageCaption p,.book-verse) {
+html[data-theme] body[data-mode-lyric-weight] #performanceStage :is(.folio-line,#performanceLine,.camera-text,.chat-stream .chat-message p,#pvStageCaption p,.book-verse) {
   font-weight:var(--mode-lyric-weight);
 }
 
@@ -123,17 +165,31 @@ html[data-theme] body[data-lyric-font] #lyricStage:not([data-mode-lyric-font]) .
   overflow-wrap:anywhere;
 }
 
+/* Both preview sizes wrap a word as a whole while its timed spans keep
+   their own highlight, direction and translation. */
+.lyric-proof .lyric-phrase {
+  display:inline-block;
+  max-inline-size:100%;
+  vertical-align:baseline;
+}
+.lyric-proof .lyric-unit {
+  display:inline-block;
+  max-inline-size:100%;
+  white-space:pre-wrap;
+  font-family:inherit;
+}
+
 /* Span direction is local so mixed RTL and Latin words sweep the right way. */
-:is([data-reveal="words"] > .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word) {
+:is([data-reveal="words"] .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word) {
   --sweep-direction:90deg;
   background:linear-gradient(var(--sweep-direction),var(--sweep-light,var(--accent)) var(--sung,0%),var(--sweep-ink,currentColor) var(--sung,0%));
   background-clip:text;
   -webkit-text-fill-color:transparent;
 }
-:is([data-reveal="words"] > .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word)[data-sweep-dir="rtl"] {
+:is([data-reveal="words"] .lyric-unit, #mainLine[data-entrance="words"] > span, .book-word)[data-sweep-dir="rtl"] {
   --sweep-direction:270deg;
 }
-[data-reveal="words"] > .lyric-unit { --sweep-ink:var(--lyric-foreground,var(--text-primary)); }
+[data-reveal="words"] .lyric-unit { --sweep-ink:var(--lyric-foreground,var(--text-primary)); }
 #mainLine[data-entrance="words"] > span {
   --sweep-ink:var(--desktop-word-ink,#f4f6fb);
   --sweep-light:color-mix(in srgb,var(--accent) 75%,var(--sweep-ink));
@@ -165,7 +221,12 @@ html[data-theme] body[data-lyric-font] #lyricStage:not([data-mode-lyric-font]) .
   mask-image:linear-gradient(102deg, #000 14%, #000d 38%, #0007 70%, #0009 100%);
 }
 
-.lyric-ambience[data-mode="immersive"] {opacity:.38}
+.lyric-ambience[data-mode="immersive"] {
+  /* Keep the user's choice of cover tint or theme light at the edges.
+     The artwork, physical highlights and blacks at the centre stay intact. */
+  opacity:.26;
+  mask-image:radial-gradient(ellipse 61% 62% at 50% 42%,transparent 15%,#0004 49%,#000b 89%);
+}
 .lyric-ambience[data-mode="vinyl"] {opacity:.27}
 .lyric-ambience[data-mode="collage"] {opacity:.42}
 .lyric-ambience:is([data-mode="stage"],[data-mode="ink"]) {opacity:.46}
@@ -193,3 +254,14 @@ html[data-theme] body[data-lyric-font] #lyricStage:not([data-mode-lyric-font]) .
     radial-gradient(ellipse 60% 40% at 75% 64%, rgba(var(--accent-rgb),.23), transparent 87%);
   transform:translate3d(calc(var(--wash-x,0) * -.6),calc(var(--wash-y,0) * -.6),0);
 }
+
+/* The emitting syllable owns its canvas, including wrapped and transformed
+   lines. Its intrinsic dimensions never participate in line measurement. */
+html [data-lyric-sparks] {position:relative}
+html body [data-lyric-sparks] > canvas.lyric-sparks {
+  position:absolute; inset:auto; left:50%; top:50%; width:4em; height:4em;
+  font-size:inherit; translate:-50% -50%; pointer-events:none; z-index:1;
+  margin:0; padding:0; max-width:none; max-height:none; display:block;
+}
+html body :is(#focusLyricMain,#miniLyric,#lyricStage,#performanceStage) [data-stage-entrance] .lyric-unit,
+html body #focusLyricMain[data-stage-entrance] .lyric-unit {display:inline-block}

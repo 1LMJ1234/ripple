@@ -1,0 +1,59 @@
+/* Share the sound lab's surface, range tracks and type scale. */
+html[data-theme] body[data-design][data-material] #soundLab #soundLayers {
+  container-type:inline-size;
+  color:var(--finish-ink);margin:4px 0 8px;padding:8px 0 12px;
+  border-bottom:1px solid var(--ps-rule);
+  & [hidden] {display:none!important}
+  & :is(.layers-line,.layers-actions,.layers-options) {display:flex;align-items:center;gap:8px}
+  & .layers-line {min-height:46px;flex-wrap:wrap}
+  & .layers-line svg {flex:none;width:34px;height:32px;margin-inline:6px;color:var(--finish-accent)}
+  & .layers-copy {display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;flex:1 1 170px}
+  & strong {font:600 15px/1.5 var(--finish-font)}
+  & :is(#layersHint,#layersSummary) {font:400 13px/1.55 var(--finish-font);color:var(--finish-muted)}
+  &[data-enabled] #layersSummary {color:var(--finish-accent)}
+  & #layersHint {margin-right:auto}
+  & button {
+    font:520 14px/1.4 var(--finish-font);letter-spacing:0;cursor:pointer;min-height:38px;
+    padding:7px 16px;border:0;box-shadow:none;border-radius:var(--finish-control);
+    color:var(--finish-ink);background:var(--ps-quiet)
+  }
+  & :is(#layersOff,#layersRestore) {background:none;color:var(--finish-muted)}
+  & .layers-options {gap:2px;padding:3px;border-radius:var(--finish-control);background:var(--ps-quiet)}
+  & .layers-options > button {background:none;min-height:34px;min-width:68px}
+  & button:hover:enabled {background:var(--ps-select);color:var(--finish-accent)}
+  & :is(#layersOpen,.layers-options [aria-pressed=true]) {background:var(--ps-select);color:var(--finish-accent);font-weight:625}
+  & #layersApply {min-width:76px;color:var(--finish-solid);background:var(--finish-accent);font-weight:600}
+  & #layersApply:hover:enabled {filter:brightness(1.12)}
+  & button:disabled {opacity:.52;cursor:default}
+  & .layers-sliders {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 32px;margin:14px 4px 17px}
+  & label.sound-slider {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;
+    min-width:0;margin:0;padding:0;font:560 15px/1.45 var(--finish-font);
+    & input {grid-area:2/1/3/-1;width:100%;height:29px;max-width:none;margin:0}
+    & output {grid-area:1/2;color:var(--finish-accent);font-size:14px;font-variant-numeric:tabular-nums}
+    & small {grid-area:3/1/4/-1;font:400 13px/1.5 var(--finish-font);color:var(--finish-muted)}
+  }
+  @container (max-width:535px) {
+    & .layers-line {gap:5px}
+    & .layers-line svg {margin-left:0;width:26px}
+    & .layers-options {margin-left:auto}
+    & .layers-sliders {gap:5px;grid-template-columns:minmax(0,1fr)}
+    & label.sound-slider {
+      grid-template-columns:auto minmax(65px,1fr) 43px;gap:4px 16px;
+      & input {grid-area:1/2}
+      & output {grid-area:1/3;text-align:right}
+      & small {display:none}
+    }
+    & .layers-actions {flex-wrap:wrap;justify-content:flex-end}
+    & #layersHint {flex-basis:100%}
+  }
+}
+
+/* Protect labels where a dark jacket shows through a light glass sheet. */
+html[data-theme=light] body[data-design][data-material=liquid] #soundLab.ps-lab .sound-lab-body > main:has(#soundFieldPage:not([hidden])) {
+  background:linear-gradient(to right,color-mix(in srgb,var(--finish-solid) 39%,transparent),transparent 68%);
+}
+
+html[data-theme] body[data-design][data-material] #soundLab.ps-lab:has(#soundLayers[data-editing]) #soundLabToggle:disabled {
+  opacity:1;cursor:default;background:transparent;color:var(--finish-accent);
+}

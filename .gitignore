@@ -11,3 +11,6 @@ mobile/app/build/
 
 # Local design references
 /docs/folia-reference/
+
+# Isolated Electron profiles, screenshots and renderer traces
+/work/

@@ -29,7 +29,7 @@
   }
   return out;
  }
- function matches(track,rule){
+ function matches(track,rule,liked){
   if(!track||typeof track!=='object'||Array.isArray(track))return false;
   const m=rule&&typeof rule==='object'&&rule.match&&typeof rule.match==='object'?rule.match:{};
   const text=cleanText(m.text),artist=cleanText(m.artist),genre=cleanText(m.genre);
@@ -40,21 +40,21 @@
    const genres=Array.isArray(track.genre)?track.genre:[track.genre];
    if(!genres.some(g=>contains(g,genre)))return false;
   }
-  if(m.liked===true&&track.liked!==true)return false;
+  if(m.liked===true&&!(liked?liked.has(track.id):track.liked===true))return false;
   if(sources.length&&!sources.includes(sourceOf(track)))return false;
   return true;
  }
- function select(tracks,rule){
+ function select(tracks,rule,liked){
   if(!Array.isArray(tracks))return [];
   const limit=rule&&typeof rule==='object'&&Number.isInteger(rule.limit)&&rule.limit>=MIN_LIMIT&&rule.limit<=MAX_LIMIT?rule.limit:DEFAULT_LIMIT;
   const out=[];
   for(const track of tracks){
    if(out.length>=limit)break;
-   if(matches(track,rule))out.push(track);
+   if(matches(track,rule,liked))out.push(track);
   }
   return out;
  }
- const api={normalizeRules,matches,select};
+ const api={normalizeRules,matches,select,MAX_RULES};
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.SmartPlaylistCore=api;
 })(typeof window==='object'?window:globalThis);

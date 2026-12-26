@@ -136,7 +136,7 @@ pass('equal-level changes within a register move its contours without lifting ot
 const vm=require('node:vm'),fs=require('node:fs');
 const loadBrowser=name=>{const scope={window:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../../../'+name),'utf8'),scope);return scope.window;};
 const reg=require('../../../scene-registry').build(loadBrowser('scene-catalog').ExpansionCatalog.items);
-assert.equal(reg.length,28);
+assert.equal(reg.length,38);
 assert.equal(new Set(reg.map(x=>x.musicDetail)).size,reg.length);
 assert(reg.every(x=>x.musicDetail?.length>12));
 pass('each immersive scene explains a different musical movement');
@@ -356,6 +356,64 @@ pass('six media-driven lyric poses respect word gaps, seeks, mixed scripts and r
   pass('phrase lift anticipates the refrain, rolls out smoothly and never retimes the lyric');
 }
 
+// Drive the real six-stage handoff. Isolate the departing particles by
+// leaving the next line empty, then compare their drawing commands.
+{
+  const choreography=require('../../../lyric-choreography');
+  const script=new vm.Script(fs.readFileSync(require.resolve('../../../lyric-scenes'),'utf8'));
+  const lines=[{t:0,text:'灯',words:[{text:'灯',startTime:1.44,endTime:1.99}]},{t:2,text:''}];
+  function stage(id){
+    const calls=[];
+    const ctx=new Proxy({createRadialGradient:()=>({addColorStop(){}})},{
+      get:(target,name)=>target[name]||((...args)=>calls.push([name,...args]))
+    });
+    const node=()=>({style:{setProperty(){}},dataset:{},setAttribute(){},removeAttribute(){},
+      toggleAttribute(){},replaceChildren(){},append(){},clientWidth:800,clientHeight:500,offsetHeight:40,
+      scrollWidth:80,getBoundingClientRect:()=>({left:0,top:0,width:800,height:500})});
+    const canvas={getContext:()=>ctx};
+    const caption={...node(),children:[node(),node(),node(),node()]};
+    const safe={...node(),firstChild:caption};
+    const group={...node(),firstChild:canvas,lastChild:safe};
+    const document={body:{classList:{contains:()=>true}},createElement:tag=>tag==='div'?group:tag==='canvas'?canvas:node()};
+    const window={LyricChoreography:choreography,addEventListener(){}};
+    window[id[0].toUpperCase()+id.slice(1)+'Art']={draw(){},framing:(w,h,lift)=>({x:w/2,y:h/2,scale:1+lift})};
+    script.runInNewContext({window,document,clearTimeout,performance,devicePixelRatio:1,
+      getComputedStyle:()=>({}),matchMedia:()=>({matches:true}),StageCatalog:{find:()=>({label:id})}});
+    return (time,crest,overrides={})=>{
+      calls.length=0;
+      const cue={lines,track:{id:'fixture'},index:time<2?0:1,section:'singing',time,revision:1,seek:0,...overrides};
+      window.LyricScenes.frame({prepend(){}},id,cue,{scale:1,score:{crest,groove:{low:0,mid:0,high:0}}});
+      return {seeds:window.LyricScenes.inspect().frame.seeds||0,calls:calls.slice()};
+    };
+  }
+  for(const id of Object.keys(choreography.names)){
+    const draw=stage(id);
+    assert(draw(1.94,.4).seeds>0,id+' active syllable');
+    const tail=draw(2.01,0);
+    assert(tail.seeds>0,id+' carries the last syllable');
+    const swell=stage(id);
+    swell(1.94,.4);
+    assert.deepEqual(swell(2.01,1),tail,id+' outgoing path ignores the new chorus');
+    assert.equal(draw(2.01,0,{seeking:true}).seeds,0,id+' seek at the same time');
+    assert.equal(swell(2.02,1,{seek:1}).seeds,0,id+' seek between two renders');
+    const early=stage(id);
+    early(1.71,.4);
+    assert.equal(early(2.01,1).seeds,0,id+' no late release from a missed syllable');
+    const rest=stage(id);
+    rest(1.94,.4);
+    assert(rest(1.99,.4,{section:'interlude'}).seeds>0,id+' a rest can start on the same line');
+    const split=[{t:0,text:'حبيبي',words:[
+      {text:'حبي',startTime:0,endTime:.15},{text:'بي',startTime:1.2,endTime:1.5}
+    ]},{t:2,text:''}];
+    assert.equal(stage(id)(.85,.8,{lines:split}).seeds,0,id+' no particle launch in a joined word’s silent interval');
+  }
+  const rapid=[{t:0,text:'一二三四五六七八'},{t:1.2,text:''}];
+  const sparks=stage('hanabi');
+  assert.equal(sparks(1.05,.8,{lines:rapid}).seeds,3);
+  assert.equal(sparks(1.16,.8,{lines:rapid}).seeds,4,'the short phrase keeps its last firework');
+  pass('six lyric stages preserve emitted paths across a new chorus and discard them on either kind of seek');
+}
+
 {
   const signal=new Float32Array(1024),pcm=new Float32Array(2048).fill(.08);
   const detector=create();
@@ -404,6 +462,7 @@ pass('six media-driven lyric poses respect word gaps, seeks, mixed scripts and r
     assert.deepEqual(run(4.38,song),a,id+' replay');
     assert.equal(verse.score(id,line,5.28,song).voice,0,id+' silent gap');
   }
-  assert.equal(poses.size,18);assert.equal(particles.size,18);
-  pass('eighteen field scores have distinct poses and particles, deterministic seeks, held gaps and motion reduction');
+  assert.deepEqual(reg.map(i=>i.id).sort(),Object.keys(verse.profiles).sort());
+  assert.equal(poses.size,38);assert.equal(particles.size,38);
+  pass('thirty-eight field scores have distinct poses and particles, deterministic seeks, held gaps and motion reduction');
 }

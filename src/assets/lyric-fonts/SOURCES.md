@@ -11,5 +11,11 @@
 - [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed), stored as BarlowCondensed-Regular.ttf. SHA-256 `583cec5da3b84bc4dc7c9c72e2a565c94d34e431518b19d7e250b7830ad5f996`.
 - [ZCOOL QingKe HuangYou](https://github.com/google/fonts/tree/main/ofl/zcoolqingkehuangyou), stored as ZCOOLQingKeHuangYou-Regular.ttf. SHA-256 `54f0c0df4308cd74cd0f2fd3494ae054dbc4a1fd6fa7d71f4807eb4cdd8b4136`.
 - [Cormorant Garamond](https://github.com/google/fonts/tree/main/ofl/cormorantgaramond), stored as CormorantGaramond-Variable.ttf. SHA-256 `b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0`.
+- [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc), stored as NotoSerifSC-Variable.ttf. SHA-256 `050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9`.
+- [Huninn](https://github.com/google/fonts/tree/main/ofl/huninn), stored as Huninn-Regular.ttf. SHA-256 `1bd770a5ffc0c06723b567686f8b5db5abf9ab54227f3bbc4e6fd648f4698805`.
+- [LXGW Marker Gothic](https://github.com/google/fonts/tree/main/ofl/lxgwmarkergothic), stored as LXGWMarkerGothic-Regular.ttf. SHA-256 `e6a55cfd5f18dc393f92670a164397a69242cb4eabe1d3feb5dc22fc4947a8ba`.
+- [IBM Plex Sans Condensed](https://github.com/google/fonts/tree/main/ofl/ibmplexsanscondensed), stored as IBMPlexSansCondensed-SemiBold.ttf. SHA-256 `a081ca60548aea14100757a2d6fe71ca60fd90ebce779c9a8ae5a0c8fb4526d4`.
+- [Noto Serif](https://github.com/google/fonts/tree/main/ofl/notoserif), stored as NotoSerif-Variable.ttf. SHA-256 `4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713`.
+- [Zhi Mang Xing](https://github.com/google/fonts/tree/main/ofl/zhimangxing), stored as ZhiMangXing-Regular.ttf. SHA-256 `644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969`.
 
 The original TrueType files and the WOFF2 conversions are distributed with their respective SIL Open Font License texts. WOFF2 conversions retain the original glyphs, axes, and font metadata.

@@ -71,7 +71,7 @@
       for(const key of ['uLens','uLand','uAir','uSea','uGrain',...extra])program[key]=gl.getUniformLocation(p,key);
     }
     try{
-      const world=link(backgroundVertex,backgroundFragment,['uMirrorMap','uWakes[0]','uStrokes[0]','uSurf','uArc','uWind','uCrest','uGroove']);
+      const world=link(backgroundVertex,backgroundFragment,['uMirrorMap','uMoonRise','uWakes[0]','uStrokes[0]','uSurf','uArc','uWind','uCrest','uGroove']);
       const station=link(landVertex,landFragment,['uMirror','uWash']);
       // Both links must be in flight before querying either. Until both
       // complete the player's normal draw loop keeps the poster interactive.
@@ -159,6 +159,7 @@
           gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mirror);
           use(world);
           gl.uniform1i(world.uMirrorMap,1);gl.uniform4fv(world['uWakes[0]'],waves);
+          gl.uniform1f(world.uMoonRise,p.moonRise);
           gl.uniform2f(world.uWind,wind,bank);
           gl.uniform1f(world.uCrest,p.crest||0);
           gl.uniform3f(world.uGroove,p.groove?.low||0,p.groove?.mid||0,p.groove?.high||0);
@@ -346,7 +347,7 @@
     const channel=clamp(side>0?v.lampX:1-v.lampX,.62,.83);
     const u=1.11-(1.11-channel+.067)*a-.42*b-.017*lead;
     const y=(v.horizon+.222-.035*a-.123*b)*h;
-    const scale=Math.min(h/720,w/1090)*(.902-.137*a-.318*b);
+    const scale=Math.min(h/720,w/1090)*(.902-.137*a-.262*b);
     const lit=clamp(1.15-Math.abs(u-channel)*5)*p.beam;
     const shine=clamp(.53*lit+.72*b);
     const t=clock;
@@ -363,14 +364,26 @@
     // Kelvin wake. Separate the two branches and scatter the foam
     // along them. No time-dependent emission or animation on the beat.
     const tail=(.32+.68*a)*(.74+.26*wake);
+    // The stern has already left the lamp by the second pass. Light only
+    // the section of the trailing wake actually crossing its reflection.
+    const trailScale=scale*(1-.25*b)/w;
+    const reach=.035+.041*wake;
+    const afterglow=clamp(.65*wake+.35*b)*clamp(p.beam);
     for(let j=0;j<152;j++){
       const z=(j+.5)/152,edge=j%2?1:-1,breakup=Math.sin(j*23.85+t*.64);
       const x=-68-z*(370+240*b),dy=z*(edge*(35+13*heave)+19+60*b+31*cross*Math.sin(4*z-.49*t));
+      const underLamp=clamp(1-Math.abs(u-x*trailScale-channel)/reach);
+      const glint=underLamp*underLamp*afterglow;
       ctx.fillStyle=edge>0?'#e9d4b5':'#95c5c8';
       ctx.globalAlpha=(1-z)*(.53+.19*breakup)*tail;
       ctx.fillRect(x,dy+breakup*(1+z*7),16+breakup*11,1+z*2);
       ctx.globalAlpha*=.42;
       ctx.fillRect(x+breakup*19,dy+breakup*(13+z*9),12+breakup*7,1.4+z*3);
+      if(glint>0){
+        ctx.fillStyle='#ffdc98';
+        ctx.globalAlpha=(1-z*z)*glint*(.46+.17*breakup);
+        ctx.fillRect(x,dy+breakup*(1+z*7),24+breakup*13,1+z*2);
+      }
     }
     // Narrow, broken reflection beneath the lit cabin stays attached to it.
     for(let i=0;i<49;i++){
@@ -455,13 +468,15 @@
     let ok=false;
     if(prepare(gl)){
       try{
-        ok=(key&&frameKey===key&&mode==='webgl')||gpu.draw({...p,reduced},v,tier,clock);
+        if(mode==='canvas'&&poster.naturalWidth>0)fadeStart=p.now;
+        if(reduced||p.captureStill)fadeStart=null;
+        const entrance=fadeStart===null?null:core.entry(v,p.now-fadeStart);
+        if(entrance?.view===v)fadeStart=null;
+        if(entrance)v=entrance.view;
+        ok=(key&&frameKey===key&&mode==='webgl')||gpu.draw({...p,reduced,moonRise:entrance?.moonRise??.373},v,tier,clock);
         if(ok){
-          if(mode==='canvas'&&poster.naturalWidth>0)fadeStart=p.now;
-          if(fadeStart!==null&&(reduced||p.now-fadeStart>=350))fadeStart=null;
-          if(fadeStart!==null){
-            const k=clamp((p.now-fadeStart)/350);
-            simplified(ctx,p);ctx.globalAlpha=k*k*(3-2*k);
+          if(entrance&&entrance.mix<1){
+            simplified(ctx,p);ctx.globalAlpha=entrance.mix;
           }
           ctx.drawImage(gl.canvas,0,0,p.width,p.height);
           ctx.globalAlpha=1;
@@ -514,6 +529,6 @@
     suspend();litPoints=[];foam=amber=poster=null;clock=foamTime=angle=0;
   }
   root.BeaconScene={prepare,render,renderParticles,interact,release,suspend,destroy,
-    inspect:()=>({active,mode,clock,error,reduced,tier,wakes:wakes.length,links:wakes.filter(w=>w.linked).length,accepted,sparks,
+    inspect:()=>({active,mode,clock,error,reduced,tier,entering:fadeStart!==null,wakes:wakes.length,links:wakes.filter(w=>w.linked).length,accepted,sparks,
       pool:gleams.length,view:latest?.v,surf:[...surf],arc:[...arc],coverTint:!!latest?.swatch?.cover,programs:0,...gpu?.stats()})};
 })(window);

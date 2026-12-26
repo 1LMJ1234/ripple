@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const {createAnimator,createFrameBatch,createMarkerMotion,motionProfile}=require('../../../ui-motion');
+const {createAnimator,createFrameBatch,createMarkerMotion,motionProfile,fitArtworkShadow}=require('../../../ui-motion');
 
 const callbacks=new Map(),deadlines=new Map(),delivered=[],errors=[];
 let ticket=0,clock=0;
@@ -69,6 +69,19 @@ const before={...marker.style};move(marker,{x:NaN,y:0,width:30,height:36});asser
 assert(animations.every(item=>item.cancelled));
 assert.equal(motionProfile('fluid'),motionProfile('fluid'),'Timing profiles are reused in hot animation paths');
 assert(Object.isFrozen(motionProfile('fluid')));
+
+// A library thumbnail can grow by nearly ten times on a large screen.
+const thumbnail={width:48,height:48},jacket={width:468,height:468};
+const ink='color(srgb 0.1 0.5 0.7 / 0.3) 3px 30px 50px -12px, rgba(8, 9, 10, 0.15) 0px 6px 0px 0px inset';
+const local=fitArtworkShadow(ink,thumbnail,jacket);
+const distances=s=>[...s.matchAll(/(-?[.\d]+)px/g)].map(m=>Number(m[1]));
+assert(local.startsWith('color(srgb 0.1 0.5 0.7 / 0.3) '));
+assert(local.endsWith(' inset'));
+assert(Math.abs(distances(local)[2]*468/48-50)<.01);
+const reversed=distances(fitArtworkShadow(local,jacket,thumbnail));
+assert(distances(ink).every((n,i)=>Math.abs(n-reversed[i])<.01));
+assert.equal(fitArtworkShadow('none',thumbnail,jacket),'none');
+assert.equal(fitArtworkShadow(ink,thumbnail,{width:0,height:0}),ink);
 
 // Execute the browser integration with controlled animation callbacks. The
 // source and destination must be restored even if the browser cancels a cover.

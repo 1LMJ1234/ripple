@@ -1,0 +1,95 @@
+/* Keep the score live while editing. Only soften the additional lettering
+   directly beneath a full-size sheet; keep the side panel and projection live. */
+html[data-theme] body[data-player-shell=stage].panel-open:not([data-settings-layout=side]) #playerView {
+  & :is(.performance-poem,.folio-stage,#chatStage,.picture-caption,#pvStageCaption,.narrative-subtitles) {
+    opacity:.1;
+  }
+}
+html[data-theme] body[data-player-shell=stage].panel-open:not([data-settings-layout=side]) > .narrative-subtitles {opacity:.1}
+
+/* The canvas stays anchored to the viewport during controls, resize and
+   navigation. Only the text and interaction layer reserve working space. */
+html[data-theme] body[data-player-shell=stage][data-view=player] #playerView #performanceStage {
+  position:fixed; inset:0!important; border:0; border-radius:0!important;
+  padding:0;margin:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  box-sizing:border-box;
+  & :is(.feature-stage,.song-picture,.performance-planes,#pvStageField,#pvStageBridge,.feature-stage canvas) {
+    inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;
+  }
+  & .performance-footer {
+    padding:4px;gap:3px;max-width:calc(100% - var(--controls-start) - var(--controls-end));
+    border-radius:24px;
+    & button {border-radius:19px;min-height:38px;letter-spacing:.025em;padding-inline:12px}
+    & button:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--rp-tint);color:var(--finish-accent)}
+  }
+  & .camera-line .camera-text {text-wrap:balance;overflow-wrap:anywhere}
+  & .performance-footer #stageQuickOpen{background:var(--rp-tint);color:var(--finish-accent)}
+  & .stage-record{background:none;border:none;box-shadow:none}
+  & .stage-record::after{display:none}
+  /* The masthead is part of the printed page. It must clear both the
+     floating controls and the camera's tilt, even on a short display. */
+  &:is([data-studio-style=lyric_paper],[data-studio-style=lyric_book],[data-studio-style=bound_book]){
+    --book-top:calc(var(--ink-top) + clamp(69px,9vh,109px));
+    --book-bottom:calc(var(--ink-foot) + clamp(16px,3.8vh,54px));
+    & .bound-book {
+      left:calc(var(--ink-start) + var(--book-sheet-margin,18px));
+      right:calc(var(--ink-end) + var(--book-sheet-margin,18px));
+      max-width:calc((100dvh - var(--book-top) - var(--book-bottom)) * 1.56);
+    }
+  }
+  --ink-start:var(--room-left,0px);
+  --ink-end:max(var(--room-right,0px),var(--stage-side,0px));
+  --ink-top:var(--rp-cap);--ink-foot:var(--rp-foot);
+  --edge:clamp(16px,3.3vw,54px);
+  --controls-start:calc(var(--ink-start) + var(--edge));
+  --controls-end:calc(var(--ink-end) + var(--edge));
+  transition:none;
+  & #stageInkBounds {
+    position:absolute;inset:var(--ink-top) var(--ink-end) var(--ink-foot) var(--ink-start);
+    visibility:hidden;pointer-events:none;contain:strict;
+  }
+  & .performance-footer {top:var(--ink-top);right:var(--controls-end)}
+  & .stage-record {top:var(--ink-top);left:var(--controls-start)}
+  & #stageSection {inset:auto var(--controls-end) var(--ink-foot) auto;width:max-content;height:auto;pointer-events:none}
+  & :is(.performance-poem,.folio-stage,#chatStage) {
+    inset:calc(var(--ink-top) + 58px) var(--controls-end) var(--ink-foot) var(--controls-start);
+    width:auto;height:auto;
+  }
+  & :is(.feature-stage,.song-picture) {overflow:hidden}
+}
+html[data-theme] body[data-player-shell=stage][data-view=player][data-stage-mixer=bottom] #playerView #performanceStage {
+  --ink-foot:max(var(--rp-foot),var(--mixer-gap));
+}
+html[data-theme] body[data-player-shell=stage][data-view=player][data-stage-mixer=right] #playerView #performanceStage {
+  --ink-end:max(var(--room-right),var(--mixer-gap));
+}
+html[data-theme] body[data-player-shell=stage][data-view=player][data-player-tight] #playerView #performanceStage {
+  --edge:12px;
+  & .performance-footer {gap:1px}
+  & .performance-footer button{padding-inline:7px;letter-spacing:normal}
+}
+html[data-theme] body[data-player-shell=stage][data-view=player]:not(.focus-hide) #playerView #performanceStage:has(>.feature-stage:not([hidden]),>.song-picture:not([hidden]))::after {
+  content:""; position:absolute; inset:0; pointer-events:none;z-index:1;
+  background:linear-gradient(to bottom,#07132585,transparent 16%,transparent 78%,#06102155);
+}
+body[data-player-shell=stage][data-view=player][data-stage-picture] {
+  & :is(.titlebar,.room-toolbar) {--text-primary:#f7fbff;--text-secondary:#e4eef6;--rp-ink:#f7fbff;--rp-quiet:#e3edf5;--rp-gold:#c2f7ef}
+}
+
+html[data-theme] body[data-player-shell=stage][data-view=player]:not(.focus-hide) #playerView #performanceStage #stageInkBounds {
+  --safe-edge:clamp(9px,1.6vw,36px);
+  left:calc(var(--ink-start) + var(--safe-edge));
+  right:calc(var(--ink-end) + var(--safe-edge));
+}
+html[data-theme] body[data-player-shell=stage][data-view=player].focus-hide #playerView #performanceStage{
+  --ink-top:5vh;--ink-foot:5vh;
+  &:is([data-studio-style=lyric_paper],[data-studio-style=lyric_book],[data-studio-style=bound_book]){
+    --book-top:7vh;--book-bottom:8vh;
+  }
+  & :is(.performance-poem,.folio-stage,#chatStage){top:var(--ink-top)}
+}
+/* Keep atmosphere visible behind the controls on all four edges. */
+html[data-theme] body[data-player-shell=stage][data-view=player] :is(#auroraStageField,#spectrumMesh) {
+  inset:0; width:100vw; height:100dvh; mask-image:none;
+}
+

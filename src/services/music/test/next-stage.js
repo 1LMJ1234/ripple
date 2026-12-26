@@ -1,7 +1,9 @@
 'use strict';
+require('./immersive-physics.js');
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const marks=require('../../../segment-bookmarks'),features=require('../../../audio-visual-features'),scenes=require('../../../next-scenes'),registry=require('../../../scene-registry');
-const basalt=require('../../../basalt-core');
+// Offline reference geometry for two retired profiles is excluded from the app.
+const basalt=require('./fixtures/retired-scenes/basalt-core');
 const entry={id:'b1',trackId:'t1',contentFingerprint:'a'.repeat(64),label:'副歌',startSeconds:1,endSeconds:2,createdAt:1};
 assert.deepEqual(marks.read({schemaVersion:1,entries:[entry,entry,{...entry,id:'bad',endSeconds:1.1},{...entry,id:'nan',startSeconds:NaN},null]}),[entry]);
 assert.deepEqual(marks.read({schemaVersion:2,entries:[entry]}),[]);
@@ -38,11 +40,127 @@ for(const [width,rows] of [[104,85],[170,139],[246,196]]){
   assert.deepEqual(trim.shadow.slice(0,near*2),m.shadow.slice(0,near*2));
   assert.deepEqual(trim.vertices.slice(-(width+1)*6),m.vertices.slice(-(width+1)*6));
 }
-const ink=scenes.inkField(48,32);ink.inject(.2,.5,.09,.8);const first=ink.wet().slice();
+{
+  const settings={width:167,height:99,quality:0,ridge:1,cloud:.8,sun:.35};
+  const {pixels,light}=scenes.alpinePlate(settings);
+  assert.deepEqual(scenes.alpinePlate(settings).pixels,pixels,'no random flicker on a stationary ridge');
+  let lit=0;
+  const colors=new Set();
+  for(let i=0;i<settings.width*Math.ceil(settings.height*.7);i++){
+    assert.equal(pixels[i*4+3],255,'solid sky and mountains extend to the water');
+    colors.add(pixels[i*4]);
+    if(light[i*4+3])lit++;
+  }
+  assert(colors.size>110&&lit>300,'snow and illuminated faces retain gradients');
+  const dusk=scenes.alpinePlate({...settings,sun:.85});
+  assert.notDeepEqual(dusk.light,light,'moving the sun changes ridge lighting');
+  assert.notDeepEqual(scenes.alpinePlate({...settings,cloud:0}).pixels,pixels,'cloud height changes mist');
+  assert.notDeepEqual(scenes.alpinePlate({...settings,ridge:.78}).pixels,pixels,'height changes projection');
+}
+const ink=require('./fixtures/retired-scenes/ink-field')(48,32);ink.inject(.2,.5,.09,.8);const first=ink.wet().slice();
 for(let i=0;i<400;i++)ink.step({diffusion:100,speed:100,dryRate:.02});assert(ink.wet().every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert(ink.dry.some(v=>v>0));assert(!ink.wet().every((v,i)=>v===first[i]));
 const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../scene-catalog.js'),'utf8'),sandbox);
-const items=registry.build(sandbox.window.ExpansionCatalog.items);assert.equal(items.length,28);assert.equal(new Set(items.map(x=>x.id)).size,28);
-assert.deepEqual(items.filter(x=>x.modeOnly).map(x=>x.id).sort(),['chronograph','city_lights','fogged_car','giltwood','hanabi','marquee','murmuration','neon_alley','pixelport','rain_platform']);
+const catalog=sandbox.window.ExpansionCatalog,items=registry.build(catalog.items);
+const mainDocument=fs.readFileSync(path.join(__dirname,'../../../index.html'),'utf8');
+assert.doesNotMatch(mainDocument, /(?:basalt-(?:core|shaders|scene)|ink-landscape)\.js/);
+for(const [oldId,scene,theme,atmosphere] of [['ink_wash','bamboo_dawn','ink_paper','ink_granules'],['basalt_ember','alpine_frost','basalt_night','cooling_scales']]){
+  const migrated=catalog.migrate({scene:oldId,theme,atmosphere});
+  assert.equal(migrated.scene,scene);
+  assert(items.some(s=>s.id===scene)&&!items.some(s=>s.id===oldId));
+  assert.equal(migrated.theme,catalog.items.find(s=>s.id===scene).theme);
+  assert.equal(migrated.atmosphere,catalog.items.find(s=>s.id===scene).atmosphere);
+}
+// The scene stays edge to edge while left/right controls reserve only the
+// subject's working area. Outside the text column, the scene receives taps.
+{
+  const {region,captionBounds}=require('../../../scene-viewport');
+  const stage=region(1480,0,0);
+  assert.deepEqual(stage,{left:0,right:1480,span:1480,lamp:null});
+  for(const width of [820,1180,1480,2560]){
+    const rail=Math.min(465,width*.52);
+    const left=region(width,rail,0),right=region(width,0,rail);
+    assert.equal(left.span,right.span);
+    assert.equal(left.left+left.span/2+right.span/2,width);
+    assert.ok(right.lamp*width>0&&right.lamp*width<right.right-36);
+  }
+  const holder={hasAttribute:()=>false,children:[
+    {offsetLeft:480,offsetWidth:438,offsetHeight:58},
+    {offsetLeft:0,offsetWidth:0,offsetHeight:0},
+    {offsetLeft:600,offsetWidth:170,offsetHeight:26}
+  ]};
+  const box={x:30,right:1450,y:530,bottom:710};
+  assert.deepEqual(captionBounds(holder,box),{x:510,right:968,y:530,bottom:710});
+  holder.hasAttribute=()=>true;
+  assert.equal(captionBounds(holder,box),box);
+}
+const legacyIds='hanabi pixelport giltwood murmuration chronograph marquee cyber nebula galaxy shockwave aurora silk lightsea lunar sanctum orrery singularity argent magnetar dusk_beacon fogged_car city_lights rain_platform alpine_frost bamboo_dawn tidal reeds neon_alley'.split(' ');
+const exhibits=require('../../../exhibit-scenes');
+const immersive=require('../../../immersive-scenes');
+assert.deepEqual(immersive.ids,["sun_gate","ferro_tide","rain_court","glass_chimes","paper_hill","night_radio","forest_glow"]);
+assert.equal(items.length,38);
+assert.equal(new Set(items.map(i=>i.id)).size,38);
+assert.equal(items.some(i=>i.modeOnly),false,'No background may send the user into another mode');
+assert.deepEqual(registry.sequence(items,false),items);
+assert.deepEqual(items.filter(i=>i.renderer==='immersive').map(i=>i.id),immersive.ids);
+for(const id of immersive.ids){
+  const desc=items.find(i=>i.id===id);
+  assert(immersive.supported(id)&&desc.gesture&&desc.musicDetail&&desc.params?.length>=2);
+  assert(catalog.presets[id]&&catalog.tunes[id]&&catalog.themes[desc.theme]);
+}
+const scenic=registry.sequence(items,true);
+assert.equal(scenic.length,10);
+assert(scenic.every(i=>i.stageVariant));
+assert.deepEqual(items.map(x=>x.id).sort(),[...legacyIds,...exhibits.ids,...immersive.ids].sort());
+assert.deepEqual(items.filter(i=>i.renderer==='exhibit'&&!i.modeOnly).map(i=>i.id),exhibits.ids);
+{
+  // The floor remains pickable after both camera axes move.
+  const project=exhibits.camera(310,174,63,-.31,.71);
+  const face=[project(-1,0,-1),project(1,0,-1),project(1,0,1),project(-1,0,1)];
+  const [u,v]=exhibits.uv(face,...project(.5,0,-.5));
+  assert(Math.abs(u-.75)<1e-6&&Math.abs(v-.25)<1e-6);
+  assert.equal(exhibits.uv(face,...project(1.2,0,0)),null);
+  assert.equal(exhibits.uv(Array(4).fill([0,0]),1,1),null);
+  const bed=exhibits.bed(640);
+  const quiet={rise:0,lead:0,travel:0,encore:0,wake:0,low:0,mid:0,high:0,instant:null,step:1/60,t:0};
+  bed.points[0]=1;bed.points[1]=1;
+  for(let i=0;i<36;i++)exhibits.simulate(bed,quiet,1);
+  const prior=bed.points.slice(),rest=bed.shift;
+  assert.equal(exhibits.simulate(bed,{...quiet,step:0},1),false);
+  assert.deepEqual(bed.points,prior);
+  exhibits.simulate(bed,{...quiet,rise:1,encore:.6},1);
+  assert(bed.shift>rest*1.5,'change of mode displaces settled sand');
+  for(let i=0;i<80;i++)exhibits.simulate(bed,{...quiet,step:.05,instant:{u:.55,v:.32,age:i*.05}},1.4);
+  assert(bed.points.every((q,i)=>Number.isFinite(q)&&(i%4<2?q>=0&&q<=1:Math.abs(q)<=.0121)));
+  console.log('[PASS] projected plate picking, paused and re-excited vibration modes, finite grain positions and velocities');
+}
+{
+  const {daylight,impactEnvelope,shell,sandHeight,sandDepth}=exhibits;
+  const swatch=daylight([220,48,18,255, 6,75,240,255, 255,255,255,0, 238,241,253,255],2);
+  assert(swatch.x>.65&&swatch.y>.65,'light follows the brightest visible swatch');
+  assert.notEqual(swatch.left,swatch.right,'opposite walls keep their source colours');
+  const kick={gravity:[0,.9,.10,.85]};
+  assert(impactEnvelope(kick,false)>.65,'a new onset does not erase the previous lift');
+  assert.equal(impactEnvelope(kick,true),0);
+  assert.equal(impactEnvelope({gravity:[2,1,3,.7]},false),0);
+  for(const [m,n] of [[30,12],[40,16],[48,16]]){
+    const {points}=shell(m,n);
+    assert(points.length>=350&&points.length<=800);
+    points.forEach((q,i)=>{
+      assert.equal(points[q.before].after,i);
+      assert.equal(points[q.near].far,i);
+      assert.equal(points[q.near].ix,points[q.far].ix);
+    });
+  }
+  const film={W:5,ridges:Float32Array.from({length:6*9},(_,i)=>.14+.017*Math.floor(i/9)+.011*(i%9)**2)};
+  for(const u of [0,.21,.5,.98,1])for(const z of [.001,.41,.75,.999]){
+    const v=sandHeight(film,u,z);
+    assert(Math.abs(sandDepth(film,u,v)-z)<1e-5);
+    assert.equal(sandDepth(film,u,.04),null,'touch in the sky cannot move the bed');
+  }
+  assert.equal(exhibits.coverFace(),null);
+  console.log('[PASS] sleeve light selection, damped impact inputs, torus seams and macro sand picking');
+}
+assert.deepEqual(scenic.map(x=>x.id).sort(),['chronograph','city_lights','fogged_car','giltwood','hanabi','marquee','murmuration','neon_alley','pixelport','rain_platform']);
 const previewHashes=new Set();
 for(const item of items){
  const plate=fs.readFileSync(path.join(__dirname,'../../..',item.preview));
@@ -52,9 +170,23 @@ for(const item of items){
 }
 assert.equal(previewHashes.size,items.length,'Each scene must have its own preview');
 assert(!items.some(x=>Object.hasOwn(sandbox.window.ExpansionCatalog.retiredScenes,x.id)));
-console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 28-scene registry');
+console.log('[PASS] bookmark validation, calibration, identity, bounded markers/storage; spectral transients/envelopes; mesh normals; stable wet/dry simulation; 28 original scenes, 3 exhibits, 7 new scenes and 10 stage variants');
 
 const beacon=require('../../../beacon-core');
+for(const aspect of [1.18,1.6,1.87,2.3]){
+  const view=beacon.view(aspect,1.18,.3,.61);
+  for(const age of [0,70,150,190]){
+    const camera=beacon.entry(view,age);
+    assert.equal(camera.moonRise,.307);
+    assert.equal(camera.view.lampX,.775);
+    assert.equal(camera.view.lampY,beacon.view(1.6).lampY);
+  }
+  const midway=beacon.entry(view,440);
+  assert.equal(midway.mix,1);
+  assert(midway.moonRise>.307&&midway.moonRise<.373);
+  assert(Math.abs(beacon.project(midway.view,0,beacon.lampY,0).x-midway.view.lampX)<1e-8);
+  assert.equal(beacon.entry(view,970).view,view);
+}
 const lens=require('../../../glass-lens');
 const coastLevels=[];
 for(let tier=0;tier<=2;tier++){
@@ -89,6 +221,12 @@ for(const [w,h] of [[760,104],[557,144],[1900,350]]){
   assert.equal(at(.5,.5,0),128);assert.equal(at(.5,.5,1),128);
   assert(at(4/w,.5,0)>151&&at(1-4/w,.5,0)<105);
   assert(at(.5,4/h,1)>151&&at(.5,1-4/h,1)<105);
+}
+{
+  const panel=lens.displacement(980,1190,24,true);
+  assert(panel.width<=768&&panel.height===448);
+  assert.equal(panel.rgba.length,panel.width*panel.height*4);
+  assert.equal(panel.rgba[4*Math.floor((panel.height/2)*panel.width+panel.width/2)],128);
 }
 console.log('[PASS] Coastal mesh levels, lamp projection, water picking and bounded glass displacement');
 {
@@ -195,7 +333,7 @@ assert.equal(basalt.riverHit(point[0],point[1],aspect,blocker),null,'near rocks 
   const env={window:{BasaltCore:basalt},devicePixelRatio:1,Image:class{naturalWidth=360;},
     requestIdleCallback:fn=>jobs.push(fn),cancelIdleCallback(){}};
   for(const file of ['basalt-shaders','basalt-scene'])
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../'+file+'.js'),'utf8'),env);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'fixtures/retired-scenes',file+'.js'),'utf8'),env);
   const scene=env.window.BasaltScene;
   let write,test,func,clear,now=0;
   const record=()=>draws.push([test,func,write]);

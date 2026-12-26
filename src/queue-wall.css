@@ -1,0 +1,195 @@
+/* A clear focal aperture, with progressively stronger blur toward the outside. */
+#collageCenterBlur {
+  position:absolute; left:0; top:0; z-index:4; pointer-events:none; user-select:none;
+  will-change:transform;
+  animation:collage-blur-enter 120ms ease-out both;
+}
+#collageCenterBlur[data-fallback] {
+  backdrop-filter:blur(var(--collage-effective-blur,var(--collage-blur-strength,16px)));
+  mask-image:radial-gradient(
+    circle var(--collage-focus-radius,240px) at var(--collage-focus-x,50%) var(--collage-focus-y,50%),
+    transparent 30%,rgba(0,0,0,.12) 55%,rgba(0,0,0,.5) 100%,#000 180%
+  );
+}
+#collageCenterBlur[hidden] { display:none; }
+#collageViewport[data-reflow] #collageCenterBlur {visibility:hidden}
+@keyframes collage-blur-enter { from { opacity:0; } to { opacity:1; } }
+body:is(.comfort-motion,.reduced-motion) #collageCenterBlur { animation:none; }
+@media(prefers-reduced-motion:reduce) { #collageCenterBlur { animation:none; } }
+
+/* The filter and canvas share their actual usable width with the transport. */
+/* Retain the wall's layout only while the first stage frames are composited.
+   These two outgoing surfaces are noninteractive and stay out of the tab order. */
+html[data-theme] :is(body[data-player-shell=collage] #playerView,#playerView.wall-leaving) {
+  & :is(#collageTools,#collageViewport) {
+    position:fixed;
+    inset-inline:calc(var(--room-left) + var(--rp-pad)) calc(var(--room-right) + var(--rp-pad));
+    color:var(--finish-ink);
+    font-family:var(--finish-font);
+    &[hidden],& [hidden]{display:none!important}
+  }
+  &.wall-leaving {
+    & #collageViewport[hidden] {display:block!important;pointer-events:none!important}
+    & #collageTools[hidden] {display:flex!important;pointer-events:none!important}
+    & #collageEmpty .gallery-invite {animation:none!important}
+  }
+  & #collageTools {
+    top:calc(var(--rp-cap) - 5px);height:46px;z-index:8;display:flex;align-items:center;gap:5px;
+    container:wallbar / inline-size;
+    & button {border:0;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+      font:500 14px/1.4 var(--finish-font);min-width:40px;height:40px;padding:0 13px;
+      background:transparent;border-radius:12px;white-space:nowrap;cursor:pointer;
+      &:disabled{opacity:.48;cursor:default}
+      &:enabled:is(:hover,[aria-pressed=true],[aria-expanded=true]){color:var(--finish-accent);background:var(--rp-tint)}
+      &:focus-visible{outline:2px solid var(--finish-accent);outline-offset:1px}
+      &:enabled:active{background:var(--rp-fill)}
+    }
+    & svg{width:18px;height:18px;flex-shrink:0}
+    & #collageArrange {color:var(--finish-accent);font-weight:620}
+    & #collageFocus[data-follow-paused] {color:var(--finish-accent)}
+    & #collageFollowState:empty {display:none}
+    & #collageCount,& #collageSearchStatus,& #collageFollowState{font-size:13px;color:var(--finish-muted);font-variant-numeric:tabular-nums}
+    & #collageSearchBar {
+      display:flex;align-items:center;gap:9px;width:min(26cqi,400px);min-width:0;flex:1 1 auto;
+      max-width:396px;margin-right:auto;height:42px;padding:0 5px 0 14px;
+      border-radius:13px;background:var(--rp-fill);color:var(--finish-muted);
+      &:focus-within {box-shadow:inset 0 0 0 1.5px var(--finish-accent);background:var(--rp-tint)}
+      & input {width:100%;min-width:0;height:100%;flex:1;padding:0;border:0;border-radius:0;
+        color:var(--finish-ink);background:none;outline:0;box-shadow:none;font:400 14px/1.4 var(--finish-font)}
+      & input::-webkit-search-cancel-button {display:none}
+      & input::placeholder {color:var(--finish-muted)}
+      & label{display:flex;align-items:center;cursor:text}
+      & #collageClearSearch {width:32px;height:32px;min-width:32px;padding:0}
+      & #collageSearchStatus{white-space:nowrap}
+    }
+    @container wallbar (width < 1030px) {
+      & button{padding-inline:9px}
+      & #collageFollowState {display:none}
+    }
+    @container wallbar (width < 897px) {
+      & #collageFocusToggle span, & #collageOptions span, & #collageSearchStatus {display:none}
+      & #collageSearchBar{max-width:290px}
+    }
+    @container wallbar (width < 688px) {
+      & :is(#collageFocus,#collageManage) span, & #collageCount{display:none}
+    }
+    @container wallbar (width < 518px) {
+      & #collageArrange span{display:none}
+      & #collageSearchBar{padding-left:7px;gap:5px}
+      & #collageSearchBar label{display:none}
+    }
+  }
+  & #collageViewport {
+    top:calc(var(--rp-cap) + 55px);bottom:var(--rp-foot);z-index:2;isolation:isolate;overflow:clip;
+    contain:layout paint;overscroll-behavior:contain;touch-action:none;user-select:none;cursor:grab;
+    border-radius:13px;
+    &:active{cursor:grabbing}
+    & #collageWorld{position:absolute;left:0;top:0;width:1px;height:1px;transition:none;will-change:transform}
+    & #wallScroll{position:absolute;inset:0 0 0 auto;width:4px;z-index:9;pointer-events:none;
+      & i{display:block;background:color-mix(in srgb,var(--finish-ink) 33%, transparent);border-radius:5px}}
+    & .queue-poster {
+      position:absolute;transform-origin:0 0;cursor:pointer;outline:none;
+      & .poster-art {position:absolute;inset:var(--inset) var(--inset) auto;
+        height:auto;aspect-ratio:1;overflow:hidden;border-radius:10px;background:var(--rp-fill);
+        box-shadow:0 3px 8px #0b0e1511,0 1px 2px #0409140a;pointer-events:none}
+      & img {display:block;width:100%;height:100%;object-fit:cover}
+      & .poster-art::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #181e260c}
+      &.current .poster-art{box-shadow:0 0 0 2px var(--finish-solid),0 0 0 4px var(--finish-accent)}
+      &:is(.expanded,:focus-visible,:focus-within){z-index:7}
+      &:focus-visible .poster-art{outline:3px solid var(--finish-accent);outline-offset:3px}
+      & .poster-copy {position:absolute;inset:auto var(--inset) var(--inset);padding:34px 12px 13px;
+        color:white;display:grid;gap:2px 7px;grid-template-columns:auto minmax(0,1fr);
+        box-sizing:border-box;align-items:center;opacity:0;border-radius:0 0 10px 10px;
+        background:linear-gradient(transparent,#0c1318c4 48%,#080d12db);pointer-events:none}
+      &.expanded .poster-copy,&.current .poster-copy,&:focus-visible .poster-copy {opacity:1}
+      & :is(small,h3,p){margin:0;font-family:var(--finish-font);line-height:1.4;color:inherit;text-align:start;
+        overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      & small{font-size:12px;font-weight:540;font-variant-numeric:tabular-nums}
+      & h3{font-size:15px;font-weight:600}
+      & p{font-size:13px;grid-column:2;opacity:.82}
+      & .poster-details{position:absolute;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;
+        left:var(--inset);top:var(--inset);width:calc(100% - 2 * var(--inset));padding:0 8px 44px;
+        aspect-ratio:1;box-sizing:border-box;background:linear-gradient(#060b1530,#060a1238 70%,transparent);border-radius:10px;
+        align-content:center;color:white}
+      & .poster-lyric {width:100%;text-align:center;white-space:nowrap;padding:2px 5px;font-size:13px;
+        opacity:1;color:#fff;text-shadow:0 1px 5px #050911,0 0 10px #0009}
+      & .poster-lyric:empty{display:none}
+      & button {background:#161d25dc;color:white;border:1px solid #ffffff3d;border-radius:24px;cursor:pointer;
+        height:36px;min-width:49px;padding:0 9px;font:530 14px/1.3 var(--finish-font);white-space:nowrap;
+        &:enabled:hover{background:#fff;color:#132021}
+        &:disabled{opacity:.72;cursor:default}
+        &:focus-visible{outline:2px solid white;outline-offset:2px}
+      }
+    }
+    &[data-captioned] {
+      & .queue-poster {
+        & .poster-art{border-radius:9px;box-shadow:0 6px 16px #0e18151a,0 1px 2px #10132117}
+        &.current .poster-art{box-shadow:0 0 0 2px var(--finish-solid),0 0 0 4px var(--finish-accent)}
+        & .poster-copy {top:calc(100% - 68px - var(--inset) + 11px);bottom:auto;
+          padding:0;background:none;opacity:1;color:var(--finish-ink);gap:3px 8px}
+        & small{color:var(--finish-muted)}
+        &.current small{color:var(--finish-accent);font-weight:650}
+        & p{color:var(--finish-muted);opacity:1}
+        & .poster-details {padding-bottom:0;background:linear-gradient(165deg,#10152121,#070e1a80)}
+      }
+      &[data-organized] .queue-poster .poster-copy {top:calc(100% - 47px - var(--inset) + 9px)}
+    }
+  }
+}
+
+html[data-theme] body[data-design][data-finish] {
+  & #collageJourney {
+    inset:auto;position:fixed;margin:0;padding:12px 19px;max-width:calc(100vw - 24px);border:1px solid var(--finish-edge);
+    background:var(--rp-panel);backdrop-filter:var(--rp-filter);box-shadow:var(--rp-shadow);
+    border-radius:18px;color:var(--finish-ink);font:400 15px/1.4 var(--finish-font);
+    & :is(header,label,div,#collageDestination){display:flex;align-items:center;justify-content:space-between;gap:10px}
+    & header {font-size:17px;margin-bottom:7px}
+    & label{min-height:52px;border-bottom:1px solid var(--rp-line)}
+    & button,& select {border:0;border-radius:11px;height:39px;padding-inline:12px;background:var(--rp-fill);
+      font:510 14px/1.4 var(--finish-font);color:var(--finish-ink);cursor:pointer}
+    & header button {padding:0;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:none}
+    & div {margin-block:14px 8px}
+    & div button{flex:1}
+    & #collageDestination{background:none;width:100%;padding-inline:8px;color:var(--finish-accent)}
+    & button:hover,& #collageDestination:hover{background:var(--rp-tint)}
+    & svg {width:17px;height:17px}
+    & input{margin:0}
+    & select{width:146px}
+    & option{color:var(--finish-ink);background:var(--finish-solid)}
+  }
+  & #collageEmpty{
+    position:absolute;inset:0;display:flex;justify-content:center;gap:clamp(24px,6vw,105px);align-items:center;
+    font-family:var(--finish-font);color:var(--finish-ink);overflow:auto;cursor:default;
+    & .gallery-sleeve {width:clamp(115px,min(20vw,28vh),234px);aspect-ratio:1;position:relative;
+      background:linear-gradient(135deg,var(--finish-accent),var(--finish-solid));border-radius:7px;
+      box-shadow:0 18px 26px #090a121c;transform:rotate(-5deg)}
+    & .gallery-sleeve img{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;object-fit:cover}
+    & .gallery-sleeve::before{content:"";position:absolute;top:4%;left:35%;width:92%;height:92%;
+      background:radial-gradient(circle,transparent 0 2%,var(--finish-accent) 2.8% 20%,transparent 20.5%),
+        repeating-radial-gradient(#1c22250c,#ffffff12 .8%,#22252a11 1.4%),conic-gradient(from 15deg,#181c20,#40433d,#080d11,#454642,#181c20);
+      border-radius:50%;box-shadow:0 11px 15px #0d17151a}
+    & strong {font-size:clamp(21px,2.3vw,33px);font-weight:580}
+    & p{margin:11px 0;color:var(--finish-muted);font-size:15px;line-height:1.65;max-width:22em;text-wrap:balance}
+    & .gallery-actions{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+    & button {background:var(--rp-fill);color:var(--finish-ink);cursor:pointer;height:42px;
+      font:520 15px/1.4 var(--finish-font);padding:0 20px;border:0;border-radius:24px;
+      &:hover{box-shadow:inset 0 0 0 2px var(--finish-accent)}}
+    & #collageEmptyAction,& #collageEmptyClear{background:var(--finish-ink);color:var(--finish-solid)}
+    &[data-empty=search] {text-align:center;
+      & .gallery-actions{justify-content:center}}
+  }
+  & #collageViewport {container:wall / inline-size}
+  @container wall (width < 606px) {
+    & #collageEmpty .gallery-sleeve {display:none}
+  }
+}
+@media (prefers-reduced-motion:no-preference){
+  body:not(.reduced-motion,.comfort-motion) {
+    & #collageViewport .poster-copy{transition:opacity .16s}
+    & #collageViewport .queue-poster.expanded .poster-details{animation:wall-appear .17s ease-out}
+    & #collageEmpty:not([hidden]) .gallery-invite{animation:wall-appear .24s ease-out}
+    & :is(#collageTools,#collageJourney) button{transition:background-color .14s,color .14s,scale .18s ease-out}
+    & :is(#collageTools,#collageJourney) button:enabled:active{scale:.96}
+  }
+}
+@keyframes wall-appear {from {opacity:0;transform:translateY(5px)} to {opacity:1;transform:none}}

@@ -263,7 +263,6 @@
     const window=emission('#e9a672',.28);
     const mint=emission('#79c6c5',.87);
     const pink=emission('#ec8880',.93);
-    const paint=standard('#8b7e60');
     const wood=standard('#654c3a',.66);
     const plaster=standard('#af967b',.91);
     const glazing=new T.MeshStandardMaterial({color:'#8bafb7',roughness:.24,metalness:.12,
@@ -1497,13 +1496,15 @@
     const slide=p.autoCamera&&!s.reduced?Math.sin(stationTime*.12):0;
     const space=!scene.street&&p.autoCamera&&!s.reduced?s.directorSpace||0:0;
     scene.directorSpace=space;
-    const track=p.platformView==='track',distance=Math.max(0,1.16-camera.aspect)*11;
+    const {left=0,right=1}=p.inkArea||{};
+    const inkAspect=camera.aspect*Math.min(1,(right-left)/.9);
+    const track=p.platformView==='track',distance=Math.max(0,1.16-inkAspect)*11;
     const first=!scene.cameraTarget;
     const target=scene.cameraTarget??=new G.T.Vector3();
     const sight=scene.sight??=new G.T.Vector3(),aim=scene.aim??=new G.T.Vector3();
     const arc=p.platformView==='arc';
     let fov;
-    if(arc)fov=followArc(scene,target,aim,stationTime,camera.aspect,p,s,dt);
+    if(arc)fov=followArc(scene,target,aim,stationTime,inkAspect,p,s,dt);
     else {
       if(scene.street)target.set((track?2.65:-2.09)+slide*.51,track?1.55:2.36,20.28+distance-slide*.41);
       else target.set((track?20.5:19.6)+slide*.71+space*.42,(track?2.41:3.94)+slide*.07+space*.18,
@@ -1511,10 +1512,22 @@
       aim.set(scene.street?.52:-1.7,scene.street?3.73:2.67,scene.street?-2.53:2.45);
       fov=(scene.street?40:42)+space*2.5;
     }
+    if(s.ambient){
+      // A wider lens leaves room below the lit sign for immersive lyrics.
+      // Drag changes only this view, preserving the user's stage camera.
+      fov+=4.5;
+      const dx=s.lookX*(scene.street?2.5:1.85);
+      target.x+=scene.street?dx:-s.lookY*1.2;
+      target.z+=scene.street?-s.lookY*.96:dx;
+      target.y+=s.lookY*.65;
+      aim.y-=.35+s.lookY*.32;
+    }
     // Preserve the instant of a pause. A user changing framing while
     // paused can still move to the newly requested viewpoint.
-    const control=scene.view!==p.platformView||scene.auto!==p.autoCamera||scene.aspect!==camera.aspect||scene.reduced!==s.reduced;
-    scene.view=p.platformView;scene.auto=p.autoCamera;scene.aspect=camera.aspect;scene.reduced=s.reduced;
+    const reframe=scene.ambient!==s.ambient||scene.lookX!==s.lookX||scene.lookY!==s.lookY;
+    scene.ambient=s.ambient;scene.lookX=s.lookX;scene.lookY=s.lookY;
+    const control=reframe||scene.view!==p.platformView||scene.auto!==p.autoCamera||scene.aspect!==camera.aspect||scene.inkAspect!==inkAspect||scene.reduced!==s.reduced;
+    scene.view=p.platformView;scene.auto=p.autoCamera;scene.aspect=camera.aspect;scene.inkAspect=inkAspect;scene.reduced=s.reduced;
     const hold=arc&&s.paused&&!s.seeking&&!control;
     const settle=first||s.reduced||s.seeking||s.paused&&control?1:hold?0:1-Math.exp(-dt*8);
     if(!hold&&camera.position.distanceToSquared(target)<.000001)camera.position.copy(target);
@@ -1524,6 +1537,16 @@
     if(!hold&&camera.fov!==fov){
       camera.fov=Math.abs(camera.fov-fov)<.02?fov:G.T.MathUtils.lerp(camera.fov,fov,settle);
       camera.updateProjectionMatrix();
+    }
+    // Move the optical centre when tools dock. Keep the lightbox attached to
+    // its real surface and the reflected view in sync with the same lens.
+    const goal=(1-left-right)*.5;
+    const shift=first||s.reduced?goal:G.T.MathUtils.damp(scene.shift??0,goal,16,dt);
+    const offset=Math.abs(shift-goal)<.0005?goal:shift;
+    if(offset!==scene.shift||control){
+      if(Math.abs(offset)>.0001)camera.setViewOffset(camera.aspect,1,camera.aspect*offset,0,camera.aspect,1);
+      else if(camera.view?.enabled)camera.clearViewOffset();
+      scene.shift=offset;
     }
     camera.lookAt(sight);
     camera.updateMatrixWorld();
@@ -1605,7 +1628,7 @@
     const stageTitle=scene.street?'霓虹后巷':'末班雨站';
     const sectionLabel=s.betweenLyrics?(s.section==='outro'?'尾奏':'间奏'):'';
     const vocal=sectionLabel?null:s.line;
-    const text=sectionLabel||vocal?.text||s.trackTitle||stageTitle;
+    const text=s.ambient?(scene.street?'深夜食堂':'末班车 · 23:58'):sectionLabel||vocal?.text||s.trackTitle||stageTitle;
     const family=p.platformFontFamily||'"Segoe UI","Microsoft YaHei",sans-serif';
     const style=p.platformLayout==='scene'?(scene.street?'stagger':'center'):p.platformLayout;
     const layoutKey=JSON.stringify([text,p.platformSize,family,p.fontVersion]);
@@ -1630,7 +1653,7 @@
     const adjacent=scene.cueIndex===s.index-1;
     scene.cueIndex=s.index;
     scene.track=s.track;scene.revision=s.revision;scene.mediaTime=s.time;
-    if(!continuous||s.reduced||s.paused)scene.handoffAt=undefined;
+    if(!continuous||s.reduced)scene.handoffAt=undefined;
     if(key!==scene.key){
       scene.boardRevision++;
       scene.handoffAt=undefined;
@@ -1705,7 +1728,7 @@
         time:t,
         quality:state.qualityLevel,
         // Reproject immediately on a new camera, lyric, light or target size.
-        sceneKey:[camera.aspect,camera.fov,mirrorSize,p.platformView,p.autoCamera,p.platformLight,
+        sceneKey:[camera.aspect,camera.fov,scene.shift,mirrorSize,p.platformView,p.autoCamera,p.platformLight,
           p.exposure,p.color,wetAir,p.weatherDensity,s.reduced,scene.boardRevision,scene.surfaces.loaded].join('|'),
         // Treat the sub-visible tail of the audio envelope as settled.
         motionKey:[low.toFixed(3),mid.toFixed(3),high.toFixed(3),crest.toFixed(3),r.travel.toFixed(3),r.encore.toFixed(3),r.lead.toFixed(3),r.wake.toFixed(3),x.toFixed(3),y.toFixed(3),z.toFixed(3),mix.toFixed(4),

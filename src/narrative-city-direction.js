@@ -135,7 +135,11 @@
     const [family,weight]=p.cityFontFamily?[p.cityFontFamily,500]:fonts[p.cityFont]||fonts.sans;
     // Keep the upper sky between the moon and the tower clear of large type.
     const size=Math.min(vertical?65:61,h*(vertical?.083:.061))*p.citySize/100;
-    const fit=(stagger?NarrativeLEDLayout.boardLayout:NarrativeLEDLayout.layout)(ctx,text,vertical?h*.64:w*(stagger?.58:.72),vertical?h*.48:h*.43,{
+    const {left=0,right=1,top=0,bottom=1}=p.inkArea||{};
+    const roomW=(right-left)*w,roomH=(bottom-top)*h;
+    const line=vertical?Math.min(h*.64,roomH*.91):Math.min(w*(stagger?.58:.72),roomW*(stagger?.76:.92));
+    const block=vertical?Math.min(h*.48,roomW*.76):Math.min(h*.43,roomH*.86);
+    const fit=(stagger?NarrativeLEDLayout.boardLayout:NarrativeLEDLayout.layout)(ctx,text,line,block,{
       size,min:Math.min(size,vertical?28:34),maxLines:vertical?3:2,weight,family
     });
     return {...fit,vertical,stagger,font:weight+' '+fit.size+'px '+family,secondaryFont:weight+' '+fit.size*.82+'px '+family};
@@ -198,12 +202,17 @@
       const found=text.indexOf(prior,offset);
       if(found>=0)offset=found+prior.length;
     }
-    const centerX=fit.vertical?w*(.54+place*.15):w*.5,centerY=fit.vertical?h*.5:h*(place===0?.538:place<0?.207:rows.length>1?.839:.879);
+    const {left=0,right=1,top=0,bottom=1}=p.inkArea||{};
+    const roomW=(right-left)*w,roomH=(bottom-top)*h;
+    const half=fit.lineHeight*rows.length/2;
+    const centerX=fit.vertical?clamp(left*w+roomW*(.54+place*.15),left*w+half,right*w-half):w*(left+right)/2;
+    const laneY=h*(place===0?.538:place<0?.207:rows.length>1?.839:.879);
+    const centerY=fit.vertical?h*(top+bottom)/2:clamp(laneY,top*h+half,bottom*h-half);
     rows.forEach((row,ri)=>{
       const rowStart=text.indexOf(row,offset);
       offset=Math.max(offset,rowStart+row.length);
       const cross=(ri-(rows.length-1)/2)*fit.lineHeight;
-      const xCenter=centerX+(fit.stagger?(ri%2===0?-1:1)*w*.086:0);
+      const xCenter=centerX+(fit.stagger?(ri%2===0?-1:1)*roomW*.086:0);
       const font=fit.stagger&&ri>0?fit.secondaryFont:fit.font;
       ctx.font=font;
       // Measure the sweep with the same spacing as the painted glyphs.
@@ -223,7 +232,7 @@
         const upright=fit.vertical&&/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment);
         return {segment,index,upright,advance:upright?fit.size*1.08:ctx.measureText(segment).width};
       });
-      const available=fit.vertical?h*.76:w*.76;
+      const available=fit.vertical?Math.min(h*.76,roomH*.94):Math.min(w*.76,roomW*(fit.stagger?.79:.94));
       const extent=units.reduce((sum,g)=>sum+g.advance,0);
       const scale=Math.min(1,available/Math.max(1,extent));
       let at=-extent/2;

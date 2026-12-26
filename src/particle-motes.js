@@ -1,11 +1,18 @@
 /* 操作与窗口共用的粒子画布。精灵预渲染，轨迹按实际时间推进，画完即停。 */
 (function(root){
   'use strict';
-  const MAX_MOTES = 1920, WINDOW_MOTES = 2800, CONTROL_MOTES = 240;
+  const MAX_MOTES = 1920, WINDOW_MOTES = 2800, CONTROL_MOTES = 240, BUTTON_MOTES = 48;
   const QUALITY_PIXELS = [650000, 1250000, 2000000];
   let qualityLevel = 2;
   let lastContact = new WeakMap(),lastReveal = new WeakMap();
   const CONTROL_EFFECTS=new Set(['playback','skip','favorite','selection']);
+  // A control may be only 26 px wide. Scale the texture of its response,
+  // not its reach, so it never appears to activate an adjacent control.
+  const CONTROL_MATERIALS={
+    default:{density:.46,light:.64,arc:.85,curl:.32,speed:.78},
+    frosted:{density:.62,light:.71,arc:1,curl:.44,speed:.96},
+    liquid:{density:.77,light:.81,arc:1.12,curl:.68,speed:1.04}
+  };
   const DETAIL_SCALE={light:2.2,rich:3.65,full:4.8};
   const WINDOW_DETAIL={light:.68,rich:1,full:1.15};
   const CHAMPAGNE='255,222,159', ICE='116,211,252', VIOLET='202,154,254', CORAL='246,124,164';
@@ -32,7 +39,10 @@
   const opticalInk=color=>'rgb('+opticalColor(color)+')';
   const now = () => performance.now();
   function enabled(){
-    if (document.hidden) return false;
+    if (document.hidden || root.matchMedia?.('(forced-colors: active)').matches) return false;
+    if (document.body?.matches?.('.comfort-motion,.reduced-motion,[data-motion-style=calm]')) return false;
+    // Companion windows receive the motion preference through their own DOM.
+    if (document.body?.matches?.('[data-companion]:is(.reduced-motion,[data-quiet])')) return false;
     if (root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
     if (typeof state !== 'undefined' && (state.comfortMotion === true||state.intensity===0)) return false;
     return true;
@@ -105,6 +115,7 @@
     data.facet=Math.floor(Math.random()*3);
     data.focus=.24+Math.random()*.37;
     data.diameter=data.size*data.depth*(kind==='dust'?.68:kind==='glint'?.91:1.17);
+    if(CONTROL_EFFECTS.has(family))data.diameter=Math.min(data.diameter,kind==='glint'?2.2:2.9);
     motes.push(data);
   }
   function layerFor(element){
@@ -267,7 +278,7 @@
       const image=mote.kind==='shard'?atlas.shards[mote.tint][mote.facet]:mote.kind==='dust'?atlas.core:mote.kind==='pearl'?atlas.pearl:atlas[mote.tint];
       ctx.drawImage(image,mote.x-size,mote.y-size,size*2,size*2);
       if(highlight>.06&&qualityLevel>0&&(mote.kind==='glint'||(mote.kind==='shard'&&CONTROL_EFFECTS.has(mote.family)))){
-        const flare=highlight*highlight*size;
+        const flare=highlight*highlight*size*(CONTROL_EFFECTS.has(mote.family)?.54:1);
         ctx.globalAlpha=mote.alpha*.76;
         ctx.drawImage(atlas[mote.tint],mote.x-flare*3,mote.y-1.3,flare*6,2.6);
         ctx.globalAlpha=mote.alpha*.54;
@@ -603,7 +614,7 @@
     return true;
   }
   function lyricHandoff(element, direction = 1, accent = 0) {
-    if (!enabled() || qualityLevel === 0 || detail === 'light' || !element?.textContent
+    if (root.LyricParticles?.custom?.() || !enabled() || qualityLevel === 0 || detail === 'light' || !element?.textContent
       || motes.length >= CONTROL_MOTES || motes.some(mote => mote.family === 'lyric-handoff')) return false;
     const rect = element.getBoundingClientRect();
     const range = document.createRange();
@@ -948,10 +959,11 @@
     }
   }
   function followArtwork(path,progress){
+    // Reuse the palette captured on theme changes during artwork flight.
     if(!enabled())return;
     const a=path.point(0),b=path.point(1);
     if(Math.hypot(a.x-b.x,a.y-b.y)<12)return;
-    layerFor();readPalette();
+    layerFor();
     const trail={path,progress,last:a,heading:Math.atan2(b.y-a.y,b.x-a.x)};
     artworkTrail=trail;schedule();
     return ()=>{if(artworkTrail===trail)artworkTrail=null;};
@@ -969,8 +981,13 @@
       start:options.start||0,spin:options.spin??1.5,sweep:options.sweep||Math.PI*1.16,
       life:options.life||480,age:-(options.delay||0),width:options.width||1.35,opacity:options.opacity||.77,color:opticalInk(color)});
   }
+  // Material changes affect the shape and path of the response, not merely its tint.
+  // A short sequence of menu changes shares one optical budget.
+  let previousMenu=-Infinity;
   function openSurface(element,origin){
-    if(!enabled()||!element?.getBoundingClientRect)return false;
+    // A travelling pane paints its own rim. Viewport motes would keep
+    // tracing the old corner after the new surface has passed it.
+    if(!enabled()||!element?.getBoundingClientRect||element.dataset?.workspaceFlight)return false;
     const r=element.getBoundingClientRect();
     const left=Math.max(0,r.left),right=Math.min(width||root.innerWidth,r.right);
     const top=Math.max(0,r.top),bottom=Math.min(height||root.innerHeight,r.bottom);
@@ -978,27 +995,35 @@
     const stamp=now();
     if(stamp-(lastReveal.get(element)??-Infinity)<112)return false;
     lastReveal.set(element,stamp);
+    const dt=stamp-previousMenu;previousMenu=stamp;
+    const finish=document.body?.dataset?.finish||'silk';
+    const sheet=finish==='paper',crystal=finish==='clear',brushed=finish==='metal';
+    const budget=dt<195?.26:dt<360?.58:1;
     const x=Number.isFinite(origin?.x)?origin.x:right,y=Number.isFinite(origin?.y)?origin.y:top;
     const facingRight=x<(left+right)*.5,facingDown=y<(top+bottom)*.5;
     const inset=7,anchor={x:facingRight?left+inset:right-inset,y:facingDown?top+inset:bottom-inset};
     const dx=Math.min(214,right-left-inset*2)*(facingRight?1:-1);
     const dy=Math.min(154,bottom-top-inset*2)*(facingDown?1:-1);
     layerFor(element);readPalette();
-    filament(anchor,{x:anchor.x+dx,y:anchor.y},opticalInk(ICE),460,facingDown?-4:4,.29,true);
-    filament(anchor,{x:anchor.x,y:anchor.y+dy},opticalInk(VIOLET),490,0,.25,true,19);
+    const hue=sheet?CHAMPAGNE:crystal||brushed?ICE:VIOLET;
+    filament(anchor,{x:anchor.x+dx,y:anchor.y},opticalInk(hue),crystal?420:360,brushed?0:facingDown?-4:4,(sheet?.14:.30)*budget,true);
+    if(!brushed)filament(anchor,{x:anchor.x,y:anchor.y+dy},opticalInk(sheet?CHAMPAGNE:VIOLET),470,0,(sheet?.1:.23)*budget,true,19);
     const rim=Math.min(37,Math.abs(dx)*.46);
-    accentArc(anchor,rim,CHAMPAGNE,{aspect:.48,start:-1.7,spin:.85,life:350,delay:18});
-    accentArc(anchor,rim*.72,ICE,{aspect:.68,start:-.55,spin:-.9,life:295,delay:48,opacity:.42});
-    const count=Math.min(MAX_MOTES-motes.length,Math.round(14*density()));
+    if(!sheet&&!brushed&&budget>.4)accentArc(anchor,rim,hue,{aspect:.48,start:-1.7,spin:.85,life:350,delay:18,opacity:.43});
+    if(crystal&&budget>.5)accentArc(anchor,rim*.72,ICE,{aspect:.68,start:-.55,spin:-.9,life:295,delay:48,opacity:.37});
+    const count=Math.min(MAX_MOTES-motes.length,Math.round((sheet?7:brushed?9:crystal?15:14)*density()*budget*(.64+qualityLevel*.18)));
     for(let i=0;i<count;i++){
       const along=(i+.5)/count,a=along*Math.PI*2;
-      const to=i%2?{x:anchor.x+dx*along,y:anchor.y+Math.sin(a)*9}
+      const to=brushed?{x:anchor.x+dx*along,y:anchor.y+(i%4)*1.45}:i%2?{x:anchor.x+dx*along,y:anchor.y+Math.sin(a)*9}
         :{x:anchor.x+Math.sin(a)*9,y:anchor.y+dy*along};
       const from={x:anchor.x+(to.x-anchor.x)*.24,y:anchor.y+(to.y-anchor.y)*.24};
       const control={x:(from.x+to.x)/2+Math.cos(a)*5,y:(from.y+to.y)/2+Math.sin(a)*6};
-      addMote({family:'menu',kind:i%9===0?'shard':undefined,streak:15,x:from.x,y:from.y,travel:{from,to,control,flow:2.8,fast:true},
-        vx:0,vy:0,drift:0,age:-along*104,life:345+Math.random()*195,size:1.55+Math.random()**2*3.1,
-        opacity:.56+Math.random()*.39,alpha:0,tint:i%5===0?'pearl':i%3===0?'opal':'warm'});
+      if(sheet)control.y-=9+along*8;
+      if(brushed)control.y=anchor.y;
+      addMote({family:'menu',kind:sheet?'dust':brushed?'thread':i%(crystal?7:13)===0?'shard':undefined,streak:sheet?0:brushed?21:12,
+        x:from.x,y:from.y,travel:{from,to,control,flow:brushed?.15:sheet?1.2:2.8,fast:true},
+        vx:0,vy:0,drift:0,age:-along*94,life:(sheet?390:315)+Math.random()*160,size:1.3+Math.random()**2*(sheet?1.8:2.6),
+        opacity:(sheet?.42:.52)+Math.random()*.25,alpha:0,tint:sheet?'warm':brushed?'pearl':i%5===0?'pearl':crystal||i%3===0?'opal':'warm'});
     }
     schedule();return true;
   }
@@ -1006,7 +1031,7 @@
   function clear(){
     if(frame){cancelAnimationFrame(frame);frame=0;}
     motes=[];rings=[];filaments=[];windowLight=null;artworkTrail=null;paintedMotes=culledMotes=0;
-    lastContact=new WeakMap();lastReveal=new WeakMap();trailAt=new WeakMap();rangeLight=null;
+    lastContact=new WeakMap();lastReveal=new WeakMap();previousMenu=-Infinity;trailAt=new WeakMap();rangeLight=null;
     if(ctx)ctx.clearRect(0,0,width,height);
     lowerLayer();
   }
@@ -1061,9 +1086,10 @@
     if(!enabled())return false;
     const r=element.getBoundingClientRect();
     if(!r.width||!r.height||!Number.isFinite(x)||!Number.isFinite(y))return false;
+    const desktopAction=document.body?.dataset?.companion==='desktop'?element.dataset?.action:null;
     if(!kind){
-      if(element.matches?.('#play,#miniPlay,#toggle'))kind='playback';
-      else if(element.matches?.('#previous,#prev,#miniPrevious,#next,#miniNext'))kind='skip';
+      if(desktopAction==='play'||element.matches?.('#play,#miniPlay,#toggle'))kind='playback';
+      else if(desktopAction==='previous'||desktopAction==='next'||element.matches?.('#previous,#prev,#miniPrevious,#next,#miniNext'))kind='skip';
       else if(element.matches?.('#likeButton,#sceneFavoriteToggle,[data-action="like"]'))kind='favorite';
       else if(element.matches?.('.studio-option[aria-pressed],.scene,.scene-card,.theme,[role="tab"],[aria-pressed],[role="switch"],select'))kind='selection';
       else kind='contact';
@@ -1077,46 +1103,50 @@
     const left=r.left??r.x??0,top=r.top??r.y??0,right=left+r.width,bottom=top+r.height;
     x=Math.max(left,Math.min(right,x));y=Math.max(top,Math.min(bottom,y));
     const controls=motes.reduce((n,m)=>n+Number(CONTROL_EFFECTS.has(m.family)),0);
-    const remaining=Math.max(0,Math.min(CONTROL_MOTES-controls,MAX_MOTES-motes.length));
+    const finish=CONTROL_MATERIALS[document.body?.dataset?.material]||CONTROL_MATERIALS.default;
+    const gain=finish.light*Math.max(.38,1-controls/54);
+    const remaining=Math.max(0,Math.min(BUTTON_MOTES-controls,MAX_MOTES-motes.length));
     if(kind==='selection'){
       const inset=Math.min(4,r.height*.12,r.width*.12);
-      const edgeY=y<top+r.height/2?top+inset:bottom-inset;
+      const tab=element.matches?.('#settingsSteps button,.qt-tabs button,.desk-view');
+      const edgeY=!tab&&y<top+r.height/2?top+inset:bottom-inset;
       const reach=Math.min(42,r.width*.38);
       const centerX=Math.max(left+inset,Math.min(right-inset,x));
-      const count=Math.min(remaining,Math.ceil(density()*(1+qualityLevel*.3)));
+      const count=Math.min(remaining,Math.max(2,Math.ceil(density()*finish.density*(1+qualityLevel*.18))));
       for(let i=0;i<count;i++){
         const side=i%2===0?1:-1;
         const from={x:Math.max(left+inset,Math.min(right-inset,centerX+side*reach*(.55+.45*Math.random()))),y:edgeY};
         const to={x:centerX,y:edgeY};
-        const control={x:(from.x+to.x)/2,y:edgeY+(edgeY<top+r.height/2?inset:-inset)};
+        const control={x:(from.x+to.x)/2,y:edgeY+(tab?-inset*2:edgeY<top+r.height/2?inset:-inset)};
         addMote({family:kind,kind:i<2?'glint':'dust',x:from.x,y:from.y,
           travel:{from,to,control,fast:true},vx:0,vy:0,drift:0,age:-i*9,
-          life:235+i*8,size:2.2+Math.random(),opacity:.88,alpha:0,tint:'warm'});
+          life:208*finish.speed+i*8,size:1.8+Math.random()*.52,opacity:.79*gain,alpha:0,tint:i%2?'opal':'warm'});
       }
       const sign=direction?.x<0?-1:1;
       const bounded=offset=>Math.max(left+inset,Math.min(right-inset,centerX+offset));
       filament({x:bounded(-sign*reach),y:edgeY},{x:bounded(sign*reach),y:edgeY},
-        'rgb('+palette.accent+')',235,0,.26,true);
+        'rgb('+palette.accent+')',214*finish.speed,0,.31*gain,true);
       schedule();
       return true;
     }
-    const size=Math.max(10,Math.min(34,Math.min(r.width,r.height)*.51));
-    const sign=kind==='skip'&&element.matches?.('#previous,#prev,#miniPrevious')?-1:1;
+    const size=Math.max(1,Math.min(31,Math.min(r.width,r.height)*.415));
+    const sign=kind==='skip'&&(desktopAction==='previous'||element.matches?.('#previous,#prev,#miniPrevious'))?-1:1;
     // Click capture sees the old state. The contact highlight follows the
     // pointer, but the response belongs to the icon even on an edge click.
     const favorite=kind==='favorite',skip=kind==='skip';
-    const contract=!skip&&element.getAttribute?.('aria-pressed')==='true';
+    const contract=!skip&&(desktopAction==='play'?element.hasAttribute('data-playing'):element.getAttribute?.('aria-pressed')==='true');
     const pause=contract&&!favorite;
     x=left+r.width*.5;y=top+r.height*.5;
-    const color=contract?MOTION_COLORS.pearl:favorite?CORAL:skip?ICE:CHAMPAGNE;
+    const color=contract?MOTION_COLORS.pearl:favorite?CORAL:skip?ICE:palette.accent;
     const reaction=skip?'skip':favorite?(contract?'unlike':'like'):(pause?'pause':'play');
     accentArc({x,y},size,color,{shape:favorite?'heart':pause?'pause':undefined,contract,reaction,
-      start:-2.65,spin:sign*1.4,opacity:contract?.46:.52,life:contract?255:320});
-    const count=Math.min(remaining,Math.ceil(density()*(1.5+qualityLevel*.7)*(contract?.68:1)));
+      start:-2.65,spin:sign*finish.arc,sweep:Math.PI*finish.arc,width:finish.arc,
+      opacity:gain*(contract?.54:.66),life:finish.speed*(contract?245:292)});
+    const count=Math.min(remaining,Math.max(2,Math.ceil(density()*finish.density*(1.5+qualityLevel*.7)*(contract?.68:1))));
     for(let i=0;i<count;i++){
       const a=(i+.45)/count*Math.PI*2;
-      const s=size*(1.02+Math.random()*.38);
-      const dx=favorite?Math.sin(a)**3*s:skip?sign*(s*.42+Math.random()*s*1.42):Math.cos(a)*s;
+      const s=size*(.84+Math.random()*.16);
+      const dx=favorite?Math.sin(a)**3*s:skip?sign*s*(.46+.5*((i+.5)/count)):Math.cos(a)*s;
       const dy=favorite?-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*s/16:Math.sin(a)*s*(skip?.46:.73);
       if(contract){
         const side=i%2===0?1:-1,offset=((i+.5)/count-.5)*size*1.45;
@@ -1125,21 +1155,22 @@
         const control={x:(from.x+to.x)*.5,y:to.y+(pause?offset*.35:-size*.15)};
         addMote({family:kind,kind:i<2?'glint':'thread',streak:9,x:from.x,y:from.y,
           travel:{from,to,control,fast:true},vx:0,vy:0,drift:0,age:4-i*4,
-          life:240+i*5,size:2.5,opacity:.73,alpha:0,tint:i%3?'pearl':pause?'opal':'rose'});
+          life:236*finish.speed+i*5,size:2.15,opacity:.75*gain,alpha:0,tint:i%3?'pearl':pause?'opal':'rose'});
         continue;
       }
       const inward=kind==='playback';
       const from={x:x+dx*(inward?1:.13),y:y+dy*(inward?1:.13)},to={x:x+dx*(inward?.23:1),y:y+dy*(inward?.23:1)};
-      const control=inward?{x:x+dx*.72-dy*.84,y:y+dy*.72+dx*.84}
+      const control=inward?{x:x+dx*.64-dy*finish.curl,y:y+dy*.64+dx*finish.curl}
         :favorite?{x:x+dx*.77+size*(direction?.x||0)*.18,y:y+dy*.55-size*.31}
         :{x:x+dx*.44-dy*.29,y:y+dy*.55+dx*.17};
-      addMote({family:kind,kind:i%8===0?'shard':i%5===1?'glint':i%3===2?'thread':'pearl',streak:16,x:from.x,y:from.y,
-        travel:{from,to,control,flow:favorite?1:4,fast:!favorite},vx:0,vy:0,drift:0,
-        age:i<2?4:-i*5,life:(skip?265:345)+Math.random()*90,size:2.3+Math.random()**1.7*2.7,opacity:.74+Math.random()*.24,
-        alpha:0,tint:favorite?(i%5===0?'pearl':'rose'):i%3===0?'opal':i%13===0?'pearl':'warm'});
+      addMote({family:kind,kind:i===0?'shard':i===1?'glint':i%2===0?'thread':'pearl',streak:8,x:from.x,y:from.y,
+        travel:{from,to,control,flow:favorite?.44:finish.curl,fast:!favorite},vx:0,vy:0,drift:0,
+        age:i<2?4:-i*5,life:finish.speed*(skip?245:295)+i*4,size:1.85+Math.random()*.75,opacity:.74*gain,
+        alpha:0,tint:favorite?(i%5===0?'pearl':'rose'):i%3===0?'opal':i%3===1?'pearl':'warm'});
     }
     if(kind==='skip')for(let i=-1;i<=1;i++){
-      filament({x:x-sign*size*.27,y:y+i*8}, {x:x+sign*size*(1.2-Math.abs(i)*.21),y:y+i*16},opticalInk(color),360,-8+i*5,.33,true,Math.abs(i)*35);
+      filament({x:x-sign*size*.22,y:y+i*size*.24},{x:x+sign*size*(.98-Math.abs(i)*.22),y:y+i*size*.38},
+        opticalInk(color),286*finish.speed,-size*.16+i*size*.08,.31*gain,true,Math.abs(i)*24);
     }
     schedule();
     return true;

@@ -4,13 +4,16 @@
 function sample(id) {
   const target=document.createElement('canvas'),ctx=target.getContext('2d');
   target.width=1100;target.height=730;
-  const lines=[{t:0,text:'听见雨声'},{t:3,text:'路灯照见星河'},{t:7,text:'晨光'}];
+  const lines=[
+    {t:0,text:'听见雨声',trans:'Raindrops'},{t:3,text:'路灯照见星河',trans:'Starlight'},
+    {t:7,text:'光'},{t:7.32,text:'晨光'}
+  ];
   let now=performance.now();
-  function tick(time,reduced=false) {
+  function tick(time,reduced=false,paused=false) {
     const lyrics=NarrativeCore.snapshot(lines,time,'narrative-probe',1);
     NarrativeScenes.render(ctx,id,{
       now:now+=20,width:target.width,height:target.height,lyrics,reduced,
-      paused:false,analysed:true,crest:.84,story:{travel:.6,encore:0,lead:1,wake:.4},
+      paused,analysed:true,crest:.84,story:{travel:.6,encore:0,lead:1,wake:.4},
       groove:{low:.1,mid:.2,high:.08}
     });
     const q=NarrativeScenes.inspect(),pen=q.handwriting;
@@ -18,13 +21,35 @@ function sample(id) {
     return {
       count:q.scenicLight?.signs??q.scenicLight?.guides??q.water?.pools,
       blend:q.boardHandoff??q.scenicLight?.cueBlend,
+      subtitle:document.querySelector('.narrative-cue-outgoing')?.style.opacity,
       pen:pen&&{progress:pen.progress,segments:pen.segments,ordered:pen.ordered,authored:pen.authored}
     };
   }
   const fog=id==='fogged_car';
   const mid=fog?tick(.93):null;
-  const first=tick(2.91),next=tick(3.02),active=tick(4.54),still=tick(4.54,true);
-  return {first,next,active,still,mid,replay:fog?tick(.93):null};
+  const first=tick(2.91),next=tick(3.02),paused=tick(3.02,false,true),resumed=tick(3.02);
+  const later=tick(3.12),active=tick(4.54),still=tick(4.54,true);
+  const result={first,next,paused,resumed,later,active,still,mid};
+  if(fog){
+    result.replay=tick(.93);
+    const prefs=NarrativeScenes.settings[id],writing=prefs.fogWriting;
+    const paint=NarrativeHandwriting.paint;
+    try{
+      prefs.fogWriting='breathe';
+      result.short=tick(7.318);
+      // Inspect the actual outgoing stroke passed to the painter, before
+      // opacity falloff. A fixed 380 ms delay would erase the entire line.
+      NarrativeHandwriting.paint=(context,frame,...args)=>{
+        if(!result.outgoing)result.outgoing={complete:frame.complete,total:frame.segments.length};
+        paint(context,frame,...args);
+      };
+      tick(7.33);
+    }finally{
+      prefs.fogWriting=writing;
+      NarrativeHandwriting.paint=paint;
+    }
+  }
+  return result;
 }
 
 module.exports=async({ev,assert,report,wait})=>{
@@ -53,11 +78,17 @@ module.exports=async({ev,assert,report,wait})=>{
         'handwritten or ordered glyph paths advance with the cue');
       assert(r.next.count>=r.first.count,'wet beads survive into the next line');
       assert(Math.abs(pen.progress-r.replay.pen.progress)<.001,'seeking rebuilds the same partial stroke');
+      assert(+r.next.subtitle>0&&r.paused.subtitle===r.next.subtitle&&r.resumed.subtitle===r.next.subtitle,
+        'translation keeps its exact handoff on pause and resume');
+      assert(r.short.pen.progress===1&&r.outgoing?.total===r.short.pen.segments&&r.outgoing.complete===r.outgoing.total,
+        'a short breathed line keeps all finished strokes on the glass');
     }else{
       const city=id==='city_lights';
       assert(city?r.first.count!==r.next.count&&r.next.count<=288:r.first.count===16&&r.next.count===24,
         id+' recomputes bounded anchors from the next glyphs');
       assert(r.next.blend>=0&&r.next.blend<.15&&r.active.blend>.99,id+' blends old and new masks at the cue boundary');
+      assert(r.paused.blend===r.next.blend&&r.resumed.blend===r.next.blend&&r.later.blend>r.resumed.blend,
+        id+' keeps the cue blend at paused media time and advances on resume');
     }
   }
 };

@@ -243,27 +243,6 @@
     refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; syncNow(); });
   }
 
-  function filterScenes() {
-    if (!ready) return;
-    const query = $('#sceneSearch').value.normalize('NFKC').trim().toLocaleLowerCase();
-    const terms=query.split(/\s+/u).filter(Boolean);
-    const category = $('#sceneCategories')?.dataset.category || '全部';
-    let visible = 0, last = null;
-    $$('.scene-grid .scene').forEach(button => {
-      const item = window.SceneRegistry?.byId.get(button.dataset.scene);
-      const searchable=[item?.name,item?.description,item?.words,item?.category,item?.modeOnly?'场景舞台 歌词':'动态背景',button.dataset.scene].join(' ').normalize('NFKC').toLocaleLowerCase();
-      const matches=(category==='全部'||item?.category===category)&&terms.every(term=>searchable.includes(term));
-      button.hidden = !matches;
-      if (matches && (!state.sceneFavoritesOnly || state.sceneFavorites.has(button.dataset.scene))) {
-        visible++;last=button;
-      }
-    });
-    window.SceneRegistry?.searchMatch(query&&visible===1?last:null);
-    $('#sceneSearchEmpty').hidden = visible > 0 || (state.sceneFavoritesOnly && !state.sceneFavorites.size && !query);
-    $('#sceneSearchClear').hidden = !query;
-    $('.scene-grid').classList.toggle('searching', !!query);
-  }
-
   function init() {
     const saved = readJson(STORAGE_KEY, []);
     const ids = new Set();
@@ -292,16 +271,11 @@
       window.ExperienceTools.automatic(() => restore(target));
       toast('已回到切换前的氛围；再次点击可对比两套效果');
     });
-    $('#sceneSearch').addEventListener('input', filterScenes);
-    $('#sceneSearchClear').addEventListener('click', () => {
-      $('#sceneSearch').value = ''; filterScenes(); $('#sceneSearch').focus();
-    });
     $('#effectPanel').addEventListener('input', sync);
     $('#effectPanel').addEventListener('click', sync);
     render();
-    filterScenes();
   }
-  window.SceneLibrary = { init, sync, filterScenes, capture, normalize, restoreBoundLook, adoptBoundLook,
+  window.SceneLibrary = { init, sync, capture, normalize, restoreBoundLook, adoptBoundLook,
     list: () => entries.map(entry => ({ id: entry.id, name: entry.name })),
     get: id => entries.find(entry => entry.id === id),
     apply: (id, options) => { const entry = entries.find(item => item.id === id); if (entry) applyEntry(entry, options); return Boolean(entry); }

@@ -66,7 +66,7 @@ module.exports=async({evaluate:ev,assert,report,wait,capture,alpineOnly=false})=
     assert(data.alpine_frost&&report.alpine.active==='alpine_frost'&&report.alpine.webgl,'sampled the active WebGL valley');
     assert(await ev("NextScenes.surface().getContext('webgl2').getError()===0"),'valley completed without GL errors');
     await capture('valley');
-  }else assert(items.length===28&&items.filter(x=>x.stage).length===10&&Object.keys(data).length===28,'sampled all 28 renderers while playing');
+  }else assert(items.length===31&&items.filter(x=>x.stage).length===10&&Object.keys(data).length===31,'sampled all 31 renderers while playing');
   const levels=await ev(`['html','body','.cover-aura','#lyricStageBg'].map(sel=>$(sel).style.getPropertyValue('--beat'))`);
   assert(!levels[0]&&!levels[1]&&levels[2]!==''&&levels[2]===levels[3],'pulse values are scoped to the two surfaces that read them');
   report.boundaries.push('Short real-time draw samples under '+(adaptive?'adaptive':'forced ultra')+' quality with local WAV looping. JS submission time excludes GPU completion. Refresh and machine load affect cadence.');

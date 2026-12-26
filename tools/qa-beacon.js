@@ -36,11 +36,11 @@ module.exports=async({evaluate:ev,call,assert,capture,wait,report,click,key,fall
     const captions=buttons.map(el=>({name:el.dataset.scene,overflow:el.scrollWidth-el.clientWidth,
       title:parseFloat(getComputedStyle(el.querySelector('span')).fontSize),
       text:parseFloat(getComputedStyle(el.querySelector('small')).fontSize),
-      shown:el.getBoundingClientRect().bottom<=Math.min(innerHeight,b.bottom)+1}));
+      shown:el.getBoundingClientRect().bottom<=Math.min(innerHeight,b.bottom,document.querySelector('#effectPanel[data-rail-player]')?innerHeight:$('#settingsPlayback').getBoundingClientRect().top)+1}));
     return {total:buttons.length,visible:captions.filter(c=>c.shown).length,
       bad:captions.filter(c=>c.overflow>1||c.title<13||c.text<11.9)};
   })()`);
-  assert(audit.choices.total===25&&audit.choices.visible>=4&&!audit.choices.bad.length,'scene cards have readable captions and two complete rows');
+  assert(audit.choices.total===31&&audit.choices.visible>=4&&!audit.choices.bad.length,'scene cards have readable captions and two complete rows');
   await capture('00-choices');await click('#sceneSearch');
   const original=await ev('SceneRegistry.currentId()');
   const timbre=()=>ev('JSON.stringify([state.eqGains,state.audioFx,state.volume,SoundLab.inspect().prefs])');
@@ -48,17 +48,18 @@ module.exports=async({evaluate:ev,call,assert,capture,wait,report,click,key,fall
   await call('Input.insertText',{text:'暮屿'});
   const scene='.scene[data-scene=dusk_beacon]';
   assert(await until(`!$('${scene}').hidden&&$('${scene} img').naturalWidth>0`),'the lighthouse is searchable and has an offline preview');
-  assert(await until(`SceneRegistry.inspect().match==='dusk_beacon'&&$('.scene-exhibit').dataset.preview==='dusk_beacon'&&
+  assert(await until(`SceneBrowser.inspect().match==='dusk_beacon'&&$('.scene-exhibit').dataset.preview==='dusk_beacon'&&
     $('.scene-exhibit img').naturalWidth>0&&$('.scene-exhibit figcaption span').textContent==='预览'`),'a unique result previews the searched scene without changing playback');
   audit.catalog=await ev(`(()=>{
     const card=$('${scene}'),hint=$('#sceneMatchHint'),r=card.getBoundingClientRect(),bar=$('#sceneSearch'),
       title=$('.scene-exhibit figcaption strong').getBoundingClientRect(),policy=$('#scenePolicySelect').getBoundingClientRect();
     bar.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));
-    return {ime:SceneRegistry.currentId(),title:title.right,policy:policy.left,
+    return {ime:SceneRegistry.currentId(),dialogOpen:!!document.querySelector('.landscape-detail[open]'),
+      distinct:title.right<=policy.left||policy.right<=title.left||title.bottom<=policy.top||policy.bottom<=title.top,
       hint:hint.textContent,width:r.width,spill:card.scrollWidth-card.clientWidth,bottom:r.bottom,height:innerHeight};
   })()`);
   const cat=audit.catalog;
-  assert(cat.ime===original&&cat.hint.includes('回车')&&cat.title<cat.policy&&cat.spill<=1&&cat.bottom<cat.height,
+  assert(cat.ime===original&&!cat.dialogOpen&&cat.hint.includes('回车')&&cat.distinct&&cat.spill<=1&&cat.bottom<cat.height,
     'composition Enter cannot apply a scene and the preview stays clear of the policy control');
   assert(await identity()===before&&await timbre()===unchanged,'search preview keeps track, queue, time and tone');
   await capture('01-catalog');
@@ -69,18 +70,25 @@ module.exports=async({evaluate:ev,call,assert,capture,wait,report,click,key,fall
     assert(await ev(`state.sceneFavorites.has('dusk_beacon')&&!state.sceneFavorites.has(SceneRegistry.currentId())`),'the favorite button operates on the labeled preview');
     await click('#sceneFavoritesFilter');
     await click('#sceneFavoriteToggle');
-    assert(await ev(`!state.sceneFavorites.size&&!SceneRegistry.inspect().match&&$('.scene-exhibit').dataset.preview===SceneRegistry.currentId()`),
+    assert(await ev(`!state.sceneFavorites.size&&!SceneBrowser.inspect().match&&$('.scene-exhibit').dataset.preview===SceneRegistry.currentId()`),
       'removing the last matching favorite restores the actual scene preview');
     await click('#sceneFavoritesFilter');
     await click('#sceneSearchClear');
-    assert(await ev(`!SceneRegistry.inspect().match&&$('.scene-exhibit').dataset.preview===SceneRegistry.currentId()`),'clearing a search restores the current scene');
+    assert(await ev(`!SceneBrowser.inspect().match&&$('.scene-exhibit').dataset.preview===SceneRegistry.currentId()`),'clearing a search restores the current scene');
     await call('Input.insertText',{text:'暮屿'});
     await key('Enter','Enter',13);
   }else await click(scene);
-  assert(await until(`SceneRegistry.currentId()==='dusk_beacon'&&$('.scene-exhibit figcaption span').textContent==='动态背景'&&
-    $('#sceneFavoriteToggle').textContent.includes('当前')`),'applying the exact result changes the preview back to current');
+  assert(await until(`$('.landscape-detail')?.open&&$('.landscape-detail h3').textContent==='暮屿灯塔'&&
+    $('.landscape-detail img').naturalWidth>0&&$('.landscape-detail .choose-scene').textContent==='进入沉浸'`),
+    'the matched scene opens its full artwork and interaction notes');
+  assert(await ev('SceneRegistry.currentId()')===original&&await identity()===before&&await timbre()===unchanged,
+    'opening details keeps the scene, track, position and device processing intact');
+  await capture('01-detail');await click('.landscape-detail .choose-scene');
+  assert(await until(`SceneRegistry.currentId()==='dusk_beacon'&&!$('.landscape-detail').open&&
+    !$('#effectPanel').classList.contains('open')&&document.body.dataset.playerShell==='immersive'`),
+    'entering immersion applies the selected scene after confirmation');
   assert(await timbre()===unchanged,'manual scene selection keeps the chosen tone');
-  await ev(`closePanel();setAtmosphere('tide_glints',false);`);
+  await ev(`setAtmosphere('tide_glints',false);`);
   const ready=await until(`${b}.mode==='${fallback?'canvas':'webgl'}'&&!SceneTransitions.status().snapshot`);
   audit.model=await ev(b);
   assert(ready,'the lighthouse appears on the requested rendering path');
@@ -94,8 +102,15 @@ module.exports=async({evaluate:ev,call,assert,capture,wait,report,click,key,fall
   await ev(`setLyrics([{t:0,text:'暮色落在海上',trans:'Evening settles over the sea.'},{t:4,text:'你看得见那盏灯吗'}],'');`);
   await wait(530);await capture('02-lyrics');
   await ev("UiLayout.openDestination('visual:.tune-setting')");
-  const anchor=`(()=>{const s=${b},x=s.view.lampX*innerWidth;return x<$('#effectPanel').getBoundingClientRect().left-32&&x>$('.sidebar').getBoundingClientRect().right+18})()`;
-  if(!fallback)assert(await until(anchor),'the tuning panel leaves an unobstructed view of the lantern');
+  if(!await ev("$('#settingsPreview').getClientRects().length"))await click('#settingsPreviewToggle');
+  assert(await until(`$('#settingsPreview canvas').getClientRects().length>0&&${b}.view.lampX>.769`),
+    'the full sheet preserves the original composition in its live preview');
+  if(await ev('innerWidth>=950')){
+    await ev(`$('#settingsLayout').value='side';$('#settingsLayout').dispatchEvent(new Event('change',{bubbles:true}));`);
+    if(!fallback)assert(await until(`(()=>{const x=${b}.view.lampX*innerWidth;
+      return x<$('#effectPanel').getBoundingClientRect().left-32&&x>42;})()`),
+      'a docked editor keeps the lantern in the exposed player');
+  }
   await wait(480);
   assert(await ev(`document.querySelectorAll('[data-tune-scope="dusk_beacon"]').length===6&&document.querySelectorAll('[data-tune-scope="atm:tide_glints"]').length===3`),
     'all six scene controls and three particle controls use the regular tuning panel');
@@ -200,7 +215,7 @@ module.exports=async({evaluate:ev,call,assert,capture,wait,report,click,key,fall
       const at=(u,v)=>{
         const x=innerWidth*u,y=innerHeight*v;
         return {u,v,water:BeaconCore.waterAt(view,u,v),
-          protected:nextSafeRects.some(s=>x>=s.x&&x<=s.right&&y>=s.y&&y<=s.bottom)};
+          protected:SceneViewport.read(state).safeRects.some(s=>x>=s.x&&x<=s.right&&y>=s.y&&y<=s.bottom)};
       };
       const original=at(.33,.83);
       const location=[original,at(.35,.715),at(.29,.75),at(.51,.69),at(.21,.85),at(.09,.79)].find(p=>p.water&&!p.protected);

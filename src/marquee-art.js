@@ -326,8 +326,9 @@
     const finger=f.interaction,drag=finger?.strength||0;
     const target=drag*((finger?.x||0)*W-W*.5);
     c.save();c.scale(w/W,h/H);
-    const alpha=c.globalAlpha;
-    c.drawImage(plates.back,0,0);
+    const opacity=c.globalAlpha;
+    const alpha=opacity*Math.min(1,.22+.78*(f.tuning?.light??1));
+    c.drawImage(plates.back,0,0);c.globalAlpha=alpha;
     c.globalCompositeOperation='lighter';
     // The first chorus crosses the outside beams. The return opens a fan
     // towards the boxes while the inner pair keeps tracking the singer.
@@ -375,7 +376,10 @@
     }
     const wind=sin(t*.54)*22,cross=cos(t*.54)*22;
     c.fillStyle='#ffeac0';
+    const density=f.tuning?.particles??1;
+    let ordinal=0;
     for(const dust of plates.dust){
+      if(density<1&&((ordinal++*.618)%1)>=density)continue;
       const age=(dust.v+t*dust.pace)%1;
       const y=141+age*543+high*dust.rise;
       const x=dust.x+wind*dust.cos+cross*dust.sin+high*dust.drift+target*.091*age;
@@ -395,7 +399,7 @@
       if(r<.9)c.fillRect(x-r*.8,y-r*.8,1.6*r,1.6*r);
       else {c.beginPath();c.arc(x,y,r,0,PI*2);c.fill();}
     }
-    c.globalAlpha=alpha;c.globalCompositeOperation='source-over';
+    c.globalAlpha=opacity;c.globalCompositeOperation='source-over';
     for(let j=0;j<2;j++){
       c.save();
       c.translate(j?W:0,0);

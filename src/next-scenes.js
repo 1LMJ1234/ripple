@@ -83,43 +83,122 @@
     }
     return{vertices,indices,shadow,cols,rows:gridRows};
   }
-  // Fixed-resolution wet density ping-pong + a separate dry deposit field.
-  // Explicit diffusion <= .12 (four-neighbour stability bound .25). Advection
-  // is bounded semi-Lagrangian backtracing, not a full fluid simulation.
-  function inkField(w=256,h=144){
-    let front=new Float32Array(w*h),back=new Float32Array(w*h);const dry=new Float32Array(w*h),vx=new Float32Array(w*h),vy=new Float32Array(w*h);
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;vx[i]=Math.sin(y*.038+x*.017)*.32;vy[i]=Math.cos(x*.041-y*.028)*.24;}
-    function inject(nx,ny,r,amount){const px=nx*w,py=ny*h,rx=r*w,ry=r*h;
-      for(let y=Math.max(1,Math.floor(py-ry*2));y<Math.min(h-1,py+ry*2);y++)for(let x=Math.max(1,Math.floor(px-rx*2));x<Math.min(w-1,px+rx*2);x++){
-        const d=((x-px)/rx)**2+((y-py)/ry)**2;if(d<4)front[y*w+x]=clamp(front[y*w+x]+amount*Math.exp(-d*1.6));
+  // Software projection of the same height field. Each camera ray runs
+  // near to far. Only a ridge above the previous silhouette can cover sky.
+  // Store the lit faces separately so moving cloud shadows need no new mesh.
+  function alpinePlate({width:w,height:h,sun=.35,ridge=1,cloud=.8,quality=1}) {
+    const pixels=new Uint8ClampedArray(w*h*4);
+    const light=new Uint8ClampedArray(w*h*4);
+    const sunX=.084+.824*sun, sunY=.29+.084*Math.abs(sun-.5);
+    const side=(sun*2-1)*2.4;
+    const invLight=1/Math.hypot(side,.29,.47);
+    const horizon=Math.ceil(h*.70);
+    const cols=Math.min(246,Math.ceil(w/4)+6);
+    const rows=[55,79,104][quality];
+    // A small periodic noise table is independent of viewport and device DPR.
+    const field=Float32Array.from({length:4096},(_,i)=>hash(i+741));
+    const sample=(x,y)=>{
+      const a=Math.floor(x),b=Math.floor(y),t=x-a,v=y-b;
+      const left=a&63,right=(a+1)&63,top=(b&63)<<6,base=((b+1)&63)<<6;
+      return mix(mix(field[top+left],field[top+right],t),mix(field[base+left],field[base+right],t),v);
+    };
+    const dists=new Float32Array(rows+1);
+    const ground=new Float32Array((cols+1)*(rows+1));
+    const exposure=new Float32Array(ground.length);
+    const slope=new Float32Array(ground.length);
+    const stride=cols+1;
+    for(let row=0;row<=rows;row++){
+      const d=dists[row]=6+99*Math.pow(row/rows,1.39);
+      for(let x=0;x<=cols;x++){
+        const screen=(x/cols-.5)*w/h;
+        ground[row*stride+x]=height(d*(screen/.86-.094),18-d)*ridge;
       }
     }
-    function step(p){
-      const diffusion=clamp(p.diffusion??.08,0,.12),dryRate=clamp(p.dryRate??.01,0,.08),speed=clamp(p.speed??1,0,2);
-      back.fill(0);
-      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
-        const i=y*w+x,sx=clamp(x-vx[i]*speed,1,w-2),sy=clamp(y-vy[i]*speed,1,h-2),ix=Math.floor(sx),iy=Math.floor(sy),fx=sx-ix,fy=sy-iy,k=iy*w+ix;
-        const adv=mix(mix(front[k],front[k+1],fx),mix(front[k+w],front[k+w+1],fx),fy);
-        const lap=(front[i-1]+front[i+1]+front[i-w]+front[i+w]-4*front[i]);
-        const density=clamp(adv+lap*diffusion),deposit=density*dryRate;back[i]=density-deposit;dry[i]=clamp(dry[i]+deposit*.6);
+    for(let row=0;row<=rows;row++){
+      const d=dists[row],front=Math.max(0,row-1),back=Math.min(rows,row+1);
+      for(let x=0;x<=cols;x++){
+        const i=row*stride+x,k=(x/cols-.5)*w/h/.86-.094;
+        const dx=(ground[i+(x<cols?1:0)]-ground[i-(x>0?1:0)])*.86*h*cols/(d*w*(x&&x<cols?2:1));
+        const dz=(ground[front*stride+x]-ground[back*stride+x])/(dists[back]-dists[front])+dx*k;
+        const ny=slope[i]=1/Math.hypot(dx,1,dz);
+        exposure[i]=clamp((.29-dx*side+dz*.47)*ny*invLight);
       }
-      const swap=front;front=back;back=swap;
     }
-    return{w,h,step,inject,sample:(x,y)=>front[Math.floor(clamp(y)* (h-1))*w+Math.floor(clamp(x)*(w-1))],
-      wet:()=>front,dry,bytes:(front.byteLength+back.byteLength+dry.byteLength+vx.byteLength+vy.byteLength)};
+    for(let x=0;x<w;x++){
+      const u=(x+.5)/w,sx=u*cols,ix=Math.floor(sx),f=sx-ix;
+      const offset=(u-sunX)*w/h;
+      let top=horizon,prevY=h,prevLit=0,prevSlope=0,prevZ=0;
+      for(let row=0;row<=rows&&top>0;row++){
+        const i=row*stride+ix,a=mix(ground[i],ground[i+1],f);
+        const lit=mix(exposure[i],exposure[i+1],f),n=mix(slope[i],slope[i+1],f);
+        const sy=h*(.527+.86*(8.3-a)/dists[row]);
+        const edge=Math.max(0,Math.round(sy));
+        if(edge<top){
+          const depth=clamp((dists[row]-28)/81);
+          for(let y=edge;y<top;y++){
+            const q=clamp((y+.5-sy)/Math.max(.01,prevY-sy));
+            const alt=mix(a,prevZ,q),v=(y+.5)/h,world=u*w/h;
+            const r=sample(world*26+v*11,v*23);
+            const strata=sample(world*41+r*.7,v*12+r*.8);
+            const joint=sample(world*134+strata*1.4-v*32+(r-.5)*5.2,v*39+r*2.2);
+            const grain=sample(world*327+v*57+strata*3,v*116+joint*.9);
+            const relief=(r-.5)*.18+(strata-.5)*.34+(joint-.5)*.34+(grain-.5)*.27;
+            const steep=clamp(mix(n,prevSlope,q)+relief);
+            const ice=clamp((alt-6.7+relief*4)/4.8)*clamp((steep-.34)*2.35+clamp((alt-13)*.1)*.49);
+            const ray=clamp(mix(lit,prevLit,q)+relief*.51);
+            const glaze=clamp((alt-8)*.14)*ray;
+            const rock=28+18*steep+16*relief+11*ray;
+            const value=rock+ice*(51+58*steep+23*ray);
+            const vapor=sample(world*8+89,v*39+r+grain*.3);
+            const mist=clamp((v-.38-cloud*.095-(vapor-.5)*.125-(r-.5)*.07)*11);
+            const bank=clamp(1-Math.abs(v-.56+.085*(cloud-.8)+(vapor-.5)*.11+(r-.5)*.08)*11);
+            const fog=clamp((depth*.48+.105+mist*.11+bank*.71*clamp(cloud*1.45))*
+              (.58+.42*clamp((dists[row]-19)/22)),0,.92);
+            const warm=bell(offset*3.8)*clamp(1.32-v);
+            const at=(y*w+x)*4;
+            pixels[at]=mix(value*.89+glaze*92,value*.1+145+49*warm+15*vapor,fog);
+            pixels[at+1]=mix(value*1.02+6+glaze*38,157+29*warm+17*vapor,fog);
+            pixels[at+2]=mix(value+30+glaze*4,181+16*vapor,fog);
+            pixels[at+3]=255;
+            light[at]=255;light[at+1]=216;light[at+2]=164;
+            light[at+3]=Math.round(glaze*(1-fog)*(100+ice*55));
+          }
+          top=edge;
+        }
+        prevY=sy;prevLit=lit;prevSlope=n;prevZ=a;
+      }
+      for(let y=0;y<top;y++){
+        const v=y/h,at=(y*w+x)*4,dist=offset*offset+(v-sunY)*(v-sunY);
+        const haze=clamp(v*2.55);
+        const t=sample(u*4.8,7+v*19+u*1.1);
+        const streak=sample(u*13+1.9,19+v*72+u*4.1+t*1.8)*.74+sample(u*76+v*8,v*143+u*7.4)*.26;
+        const dusk=clamp((.6*t+.4*streak-.37)*2.36)*cloud;
+        const halo=Math.exp(-dist*10)*.69+Math.exp(-dist*233)*.67+clamp((.00049-dist)*9800)*1.4;
+        pixels[at]=18+153*haze+136*halo-56*dusk+6*streak;
+        pixels[at+1]=47+105*haze+123*halo-48*dusk;
+        pixels[at+2]=74+76*haze+86*halo-35*dusk;
+        pixels[at+3]=255;
+      }
+    }
+    return {width:w,height:h,pixels,light};
   }
-  const core={height,mesh,inkField,hash};
+  const core={height,mesh,hash,alpinePlate};
   if(typeof module==='object'&&module.exports){module.exports=core;return;}
   if(typeof document==='undefined'){
     root.onmessage=event=>{
+      if(event.data.type==='plate'){
+        const data=alpinePlate(event.data.params);
+        root.postMessage(data,[data.pixels.buffer,data.light.buffer]);
+        return;
+      }
       const data=mesh(...event.data);
       root.postMessage(data,[data.vertices.buffer,data.indices.buffer,data.shadow.buffer]);
     };
     return;
   }
-  const supportedScenes=['alpine_frost','ink_wash','basalt_ember','bamboo_dawn','dusk_beacon'];
+  const supportedScenes=['alpine_frost','bamboo_dawn','dusk_beacon'];
   let gl=null,gpuCanvas=null,program=null,vertexBuffer=null,indexBuffer=null,horizonBuffer=null,indexCount=0,level=-1,failed='',lost=false;
-  let active=null,last=null,time=0,ink=null,inkCanvas=null,inkImage=null,accumulator=0,inkSteps=0,generation=null,interactionBorn=-1;
+  let active=null,last=null,time=0;
   const sceneClocks=new Map();
   // Accumulate displacement once per world (never per pass or particle).
   // A band controls velocity, so removing it cannot snap the surface back.
@@ -154,8 +233,7 @@
   }
   let fallbackPlate=null,snowPlate=null,fallbackKey='',alpineMirror=null,mirrorWidth=0,mirrorHeight=0;
   const uniforms={},crystals=Array.from({length:64},(_,i)=>({x:hash(i+20),y:hash(i+160),z:hash(i+260),phase:hash(i+400)*6.283,alpha:0,age:hash(i+780)*8}));
-  const grains=Array.from({length:128},(_,i)=>({x:0,y:0,age:10,life:1.5+hash(i+90)*2,size:.4+hash(i+22)*1.5,alpha:0,seed:i}));
-  let crystalLast=null,crystalTime=0,grainCursor=0,poolTrack='';
+  let crystalLast=null,crystalTime=0;
   const vertex=`#version 300 es
     precision highp float;
     in vec3 aPosition,aNormal;
@@ -484,15 +562,14 @@
       c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),.0,1.);
       outColor=vec4(pow(c,vec3(.4545)),1.);
     }`;
-  function contextLost(event){event.preventDefault();lost=true;alpineMirror=null;mirrorWidth=mirrorHeight=0;program=null;vertexBuffer=indexBuffer=horizonBuffer=null;last=null;level=-1;root.BasaltScene.release();root.BambooScene.release();root.BeaconScene.release();}
-  function contextRestored(){lost=false;failed='';program=null;level=-1;last=null;}
+  function contextLost(event){event.preventDefault();lost=true;alpineMirror=null;mirrorWidth=mirrorHeight=0;program=null;vertexBuffer=indexBuffer=horizonBuffer=null;last=null;level=-1;root.BambooScene.release();root.BeaconScene.release();}
+  function contextRestored(){pausePlate();lost=false;failed='';program=null;level=-1;last=null;}
   function ensureSurface(){
     if(!gpuCanvas){gpuCanvas=document.createElement('canvas');gl=gpuCanvas.getContext('webgl2',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:true});
       if(!gl){failed='WebGL2 不可用，使用简化地形绘制';return null;}gpuCanvas.addEventListener('webglcontextlost',contextLost);gpuCanvas.addEventListener('webglcontextrestored',contextRestored);}
     return lost?null:gl;
   }
   function prepare(scene='alpine_frost'){
-    if(scene==='basalt_ember')return root.BasaltScene.prepare(ensureSurface());
     if(scene==='bamboo_dawn')return root.BambooScene.prepare(ensureSurface());
     if(scene==='dusk_beacon')return root.BeaconScene.prepare(ensureSurface());
     if(failed||!ensureSurface())return false;
@@ -553,23 +630,106 @@
     indexCount=data.indices.length;level=loaded?q:-2;farTrimmed=trimFar;
   }
   function sky(ctx,w,h){const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#111c32');g.addColorStop(.46,'#657b98');g.addColorStop(.6,'#ae998a');g.addColorStop(1,'#142337');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);}
-  function mountainFallback(ctx,p){
-    const key=[p.width,p.height,p.quality,p.ridge,p.sun].join(':');
-    if(key!==fallbackKey){
-      fallbackPlate??=document.createElement('canvas');
-      snowPlate??=document.createElement('canvas');
-      fallbackPlate.width=snowPlate.width=p.width;
-      fallbackPlate.height=snowPlate.height=p.height;
-      drawMountainFallback(fallbackPlate.getContext('2d'),p,snowPlate.getContext('2d'));fallbackKey=key;
+  let plateJob=null, plateUnavailable=false;
+  function stopPlate() {
+    if(plateJob)plateJob.worker.terminate();
+    plateJob=null;
+  }
+  function acceptPlate(data) {
+    const {width,height,pixels,light}=data;
+    if(!fallbackPlate){
+      fallbackPlate=document.createElement('canvas');
+      snowPlate=document.createElement('canvas');
     }
+    for(const [canvas,layer] of [[fallbackPlate,pixels],[snowPlate,light]]){
+      canvas.width=width;
+      canvas.height=height;
+      canvas.getContext('2d').putImageData(new ImageData(layer,width,height),0,0);
+    }
+  }
+  function reducedPlate(params,maxWidth,maxHeight){
+    const scale=Math.min(1,maxWidth/params.width,maxHeight/params.height);
+    return alpinePlate({...params,quality:0,width:Math.max(2,Math.round(params.width*scale)),
+      height:Math.max(2,Math.round(params.height*scale))});
+  }
+  function updatePlate(p){
+    const quality=Math.round(clamp(p.quality,0,2));
+    const scale=Math.min(1,[776,1100,1480][quality]/p.width,[520,720,872][quality]/p.height);
+    const width=Math.max(2,Math.round(p.width*scale)),height=Math.max(2,Math.round(p.height*scale));
+    const key=[width,height,quality,p.ridge,p.sun,p.cloud].join(':');
+    if(key===fallbackKey)return;
+    fallbackKey=key;
+    const params={width,height,quality,sun:p.sun,ridge:p.ridge,cloud:p.cloud};
+    if(plateUnavailable||typeof Worker!=='function'){
+      acceptPlate(reducedPlate(params,524,340));
+      return;
+    }
+    // The first low-resolution view costs one small plate. Camera edits
+    // retain the previous frame and coalesce to one pending worker message.
+    if(!fallbackPlate)acceptPlate(reducedPlate(params,246,150));
+    if(plateJob){
+      plateJob.next={params,key};
+      return;
+    }
+    try{
+      const worker=new Worker('next-scenes.js');
+      const job=plateJob={worker,key,next:null};
+      worker.onmessage=event=>{
+        if(plateJob!==job)return;
+        if(job.key===fallbackKey)acceptPlate(event.data);
+        if(job.next&&job.key!==fallbackKey){
+          job.key=job.next.key;
+          worker.postMessage({type:'plate',params:job.next.params});
+          job.next=null;
+        }else stopPlate();
+      };
+      worker.onerror=event=>{
+        if(plateJob!==job)return;
+        event.preventDefault();
+        stopPlate();
+        plateUnavailable=true;
+        fallbackKey='';
+      };
+      worker.postMessage({type:'plate',params});
+    }catch{
+      stopPlate();
+      plateUnavailable=true;
+      fallbackKey='';
+    }
+  }
+  function pausePlate(){
+    if(plateJob)fallbackKey='';
+    stopPlate();
+  }
+  function cloudOpening(p){
+    const burst=p.bursts?.filter(e=>e.scene==='alpine_frost').at(-1);
+    if(!burst||p.reduced)return null;
+    const age=clamp((p.now-burst.born)/1000,0,5);
+    if(age>=5)return null;
+    return {x:burst.x/p.width,y:burst.y/p.height,gain:(1-Math.exp(-age*6))*Math.exp(-age*.9)};
+  }
+  function mountainFallback(ctx,p){
+    updatePlate(p);
+    const sx=fallbackPlate.width/p.width;
+    const sy=fallbackPlate.height/p.height;
     ctx.drawImage(fallbackPlate,0,0,p.width,p.height);
+    const gap=cloudOpening(p);
+    if(gap){
+      const x=gap.x*p.width,y=gap.y*p.height;
+      const shaft=ctx.createRadialGradient(x,y,0,x,y,p.height*(.19+.16*gap.gain));
+      shaft.addColorStop(0,'rgba(255,238,192,.41)');
+      shaft.addColorStop(.54,'rgba(255,227,184,.16)');
+      shaft.addColorStop(1,'rgba(255,215,157,0)');
+      ctx.save();ctx.globalAlpha=gap.gain;ctx.fillStyle=shaft;
+      ctx.fillRect(0,0,p.width,p.height*.698);ctx.restore();
+    }
     // Moving gaps cross the cached, occlusion-tested sunlit faces only.
     const step=Math.ceil(p.width/48),sweep=time*.038+p.current.wind*.27+p.current.bank*.52+.33*(p.groove?.mid||0);
     for(let x=0;x<p.width;x+=step){
       const width=Math.min(p.width-x,step);
       ctx.globalAlpha=clamp(.18+.59*noise(5*x/p.width+sweep,2.1)+.52*p.crest*bell((x/p.width-.51)*2.72));
       ctx.globalAlpha=clamp(ctx.globalAlpha+.21*(p.story?.travel||0)*bell((x/p.width-.66)*6));
-      ctx.drawImage(snowPlate,x,0,width,p.height,x,0,width,p.height);
+      ctx.drawImage(snowPlate,x*sx,0,width*sx,snowPlate.height,x,0,width,p.height);
     }
     if(p.story?.encore){
       ctx.save();ctx.globalAlpha=.76*p.story.encore;ctx.lineCap='round';
@@ -589,30 +749,15 @@
     ctx.fillStyle='#083444';ctx.fillRect(0,-h*.302,w,h*.302);
     for(let below=0;below<h-horizon;below+=rows){
       const phase=time*.74+below*.29+(p.groove?.high||0),drift=(Math.sin(phase)+1.62*(p.groove?.low||0))*Math.min(6,below*.03);
-      const sy=Math.max(0,horizon-(below+rows)*1.82-driff);
+      const top=Math.max(0,horizon-(below+rows)*1.82-drift);
       ctx.globalAlpha=.57-.84*below/h;
-      ctx.drawImage(fallbackPlate,0,sy,w,rows*1.82,-6+drift,-below-rows,w+12,rows);
+      ctx.drawImage(fallbackPlate,0,top*sy,fallbackPlate.width,rows*1.82*sy,-6+drift,-below-rows,w+12,rows);
       ctx.globalAlpha=.13+.18*(p.story?.encore||0)+.33*p.crest;
       ctx.fillStyle=below>h*.14?'#63ceeb':'#ffd694';
-      ctx.fillRect(w*(p.sun??.35)+drift*8,-below-rows,w*(.023+.064*hash(below)),.83);
+      const rippleWidth=w*(.016+.067*hash(below));
+      ctx.fillRect(w*(.084+.824*(p.sun??.35))+drift*8-rippleWidth/2,-below-rows,rippleWidth,.83);
     }
     ctx.restore();
-  }
-  function drawMountainFallback(ctx,p,sun){
-    // The same sampled height field, projected in depth order. Coarser material
-    // and clouds than the depth-tested WebGL path; fallback is exposed in inspect.
-    const w=p.width,h=p.height;sky(ctx,w,h);const step=[1.8,1.3,1][Math.round(clamp(p.quality,0,2))];
-    for(let z=-84;z<10;z+=step*1.8)for(let x=-42;x<42;x+=step){
-      const points=[[x,z],[x+step,z],[x+step,z+step*1.8],[x,z+step*1.8]].map(([a,b])=>{
-        const yy=height(a,b)*(p.ridge||1),d=18-b;return[w*.5+(a-1.5)/d*h*.86,h*.5-(yy-8.3)/d*h*.86];});
-      const y=height(x,z),slope=(height(x+.2,z)-height(x-.2,z))/.4,snow=y>9&&Math.abs(slope)<1.8,lit=clamp(.44-slope*.18,.12,.85),fog=clamp((-z-20)/130);
-      ctx.fillStyle=snow?`rgb(${120+lit*100-fog*25},${140+lit*95-fog*25},${163+lit*80-fog*15})`:`rgb(${24+lit*66+fog*36},${35+lit*63+fog*36},${56+lit*63+fog*36})`;
-      const face=new Path2D();
-      points.forEach(([a,b],i)=>i?face.lineTo(a,b):face.moveTo(a,b));face.closePath();ctx.fill(face);
-      // Retain only the sun-facing polygons visible after occlusion.
-      sun.globalCompositeOperation='destination-out';sun.fillStyle='#000';sun.fill(face);
-      if(snow&&lit>.38){sun.globalCompositeOperation='source-over';sun.fillStyle='rgba(255,217,168,'+lit+')';sun.fill(face);}
-    }
   }
   function alpine(ctx,p){
     sky(ctx,p.width,p.height);if(!prepare()){mountainFallback(ctx,p);return;}
@@ -629,8 +774,8 @@
       gl.uniform4f(uniforms.uPath,p.story?.lead||0,p.story?.travel||0,p.story?.encore||0,p.story?.wake||0);
       gl.uniform3f(uniforms.uGroove,p.groove?.low||0,p.groove?.mid||0,p.groove?.high||0);
       gl.uniform1f(uniforms.uCrest,p.crest);gl.uniform1f(uniforms.uSun,p.sun??.35);gl.uniform1f(uniforms.uCloud,p.cloud??.8);
-      const burst=p.bursts?.filter(e=>e.scene==='alpine_frost').at(-1),age=burst?clamp((p.now-burst.born)/1000,0,5):5;
-      gl.uniform1f(uniforms.uGap,burst&&!p.reduced?(1-Math.exp(-age*6))*Math.exp(-age*.9):0);gl.uniform2f(uniforms.uClick,burst?burst.x/p.width:.5,burst?burst.y/p.height:.7);
+      const gap=cloudOpening(p);
+      gl.uniform1f(uniforms.uGap,gap?.gain||0);gl.uniform2f(uniforms.uClick,gap?.x??.5,gap?.y??.7);
       const timer=window.SceneGpuTiming,query=timer?.begin(gl,'霜脊山体网格');
       try{
         gl.activeTexture(gl.TEXTURE3);gl.uniform1i(uniforms.uAlpine,3);
@@ -654,63 +799,31 @@
       ctx.drawImage(gpuCanvas,0,0,p.width,p.height);
     }catch(error){failed=String(error.message);mountainFallback(ctx,p);}
   }
-  function prepareInk(){
-    if(ink)return;ink=inkField();inkCanvas=document.createElement('canvas');inkCanvas.width=ink.w;inkCanvas.height=ink.h;inkImage=inkCanvas.getContext('2d').createImageData(ink.w,ink.h);
-    // Wet reservoirs on the crags feed the existing paper simulation.
-    for(let i=0;i<76;i++){
-      const x=hash(i+38),y=hash(i+91);
-      ink.inject(.032+x*.109,.27+y*.39+x*.18,.013+.024*x,.017+y*.024);
-      ink.inject(.927+x*.062,.35+y*.394-x*.087,.012+.029*y,.016+x*.019);
-    }
-    root.InkLandscape.prepare();
-  }
-  function inkRender(ctx,p,dt){
-    prepareInk();const f=p.features||{},night=(p.paper??0)>.5,w=p.width,h=p.height;
-    if(generation!==f.generation){generation=f.generation;interactionBorn=-1;}
-    if(p.pace>0){accumulator+=dt*p.pace*(p.reduced?.2:1);let steps=0;
-      while(accumulator>=1/30&&steps<2){accumulator-=1/30;steps++;inkSteps++;
-        const m=p.material;
-        if(f.playing&&m.energy>.002){
-          // Seep along the painted crags at a fixed rate. A sustained
-          // phrase feeds the wash without stamping a dot at each attack.
-          const drift=Math.sin(time*.18+p.current.wind*.73),feed=.0025*(p.ink??1)*m.energy;
-          ink.inject(.118+drift*.039,.549+Math.sin(time*.1+p.current.deep*.41)*.107,.025,feed*(.45+m.bass));
-          ink.inject(.91-.053*drift,.466+.112*Math.cos(time*.14+p.current.bank*.45),.029,feed*(.26+m.voice));
-        }
-        ink.step({diffusion:.075*(p.diffusion??.8),dryRate:(f.playing?.004:.02)/(1+(p.wet??1)),speed:f.playing?.24+m.voice*.4:.035});
-      }accumulator=Math.min(accumulator,1/30);
-    }
-    const burst=p.bursts?.filter(b=>b.scene==='ink_wash').at(-1);
-    if(burst&&burst.born!==interactionBorn&&p.pace>0&&!p.reduced){interactionBorn=burst.born;ink.inject(burst.x/w,burst.y/h,.018,.55);}
-    root.InkLandscape.paper(ctx,w,h,night);
-    const wet=ink.wet(),dry=ink.dry,pixels=inkImage.data;
-    for(let i=0;i<wet.length;i++){const density=clamp((wet[i]*.69+dry[i])*(p.ink??1));pixels[i*4]=night?170:28;pixels[i*4+1]=night?177:30;pixels[i*4+2]=night?174:29;pixels[i*4+3]=Math.min(225,density*255);}
-    inkCanvas.getContext('2d').putImageData(inkImage,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(inkCanvas,0,0,w,h);
-    root.InkLandscape.paint(ctx,p,time);
-  }
   function render(ctx,scene,p){
     if(!supportedScenes.includes(scene)||!(p.width>0&&p.height>0))return false;
-    if(active!==scene){active=scene;last=null;time=sceneClocks.get(scene)||0;}
+    if(active!==scene){pausePlate();active=scene;last=null;time=sceneClocks.get(scene)||0;}
     const dt=last===null?0:clamp((p.now-last)/1000,0,.05);last=p.now;time+=dt*clamp(p.pace??.6,0,2)*(p.reduced?.2:1);
     sceneClocks.set(scene,time);
     p=materialFrame(p);
     p.current=advanceCurrent(scene,dt,p);
-    ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
-    if(scene==='alpine_frost')alpine(ctx,p);
-    else if(scene==='basalt_ember')root.BasaltScene.render(ctx,p,ensureSurface());
-    else if(scene==='bamboo_dawn')root.BambooScene.render(ctx,p,ensureSurface());
-    else if(scene==='dusk_beacon')root.BeaconScene.render(ctx,p,ensureSurface());
-    else inkRender(ctx,p,dt);
-    ctx.restore();return true;
+    ctx.save();
+    try {
+      ctx.globalCompositeOperation='source-over';
+      ctx.globalAlpha=1;
+      if(scene==='alpine_frost')alpine(ctx,p);
+      else if(scene==='bamboo_dawn')root.BambooScene.render(ctx,p,ensureSurface());
+      else if(scene==='dusk_beacon')root.BeaconScene.render(ctx,p,ensureSurface());
+    } finally {
+      ctx.restore();
+    }
+    return true;
   }
   function particles(ctx,type,p){
     p=materialFrame(p);
-    if(type==='cooling_scales'){root.BasaltScene.renderParticles(ctx,p);return;}
     if(type==='bamboo_leaves'){root.BambooScene.renderParticles(ctx,p);return;}
     if(type==='tide_glints'){root.BeaconScene.renderParticles(ctx,p);return;}
     const dt=crystalLast===null?0:clamp((p.now-crystalLast)/1000,0,.05);crystalLast=p.now;
     const speed=clamp(p.speed??1,0,2)*(p.reduced?.2:1)*(p.pace===0?0:1);crystalTime+=dt*speed;
-    if(poolTrack!==p.features?.trackId){poolTrack=p.features?.trackId;for(const g of grains){g.age=g.life;g.alpha=0;}}
     if(type==='frost_needles'){
       const count=[12,32,64][Math.round(clamp(p.quality,0,2))]*clamp(p.density,0,1)*(p.reduced?.55:1);
       ctx.save();ctx.globalCompositeOperation='source-over';
@@ -723,62 +836,40 @@
         ctx.fillStyle='#a9becd';ctx.beginPath();ctx.moveTo(-len,0);ctx.lineTo(-len*.3,-len*.23);ctx.lineTo(len*.8,-len*.14);ctx.lineTo(len,0);ctx.lineTo(len*.3,len*.2);ctx.closePath();ctx.fill();
         ctx.strokeStyle='#edf6ff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(-len*.8,0);ctx.lineTo(len*.7,0);ctx.stroke();ctx.restore();
       }ctx.restore();
-    }else if(type==='ink_granules'){
-      // Material effect has no floating fallback on unrelated scenes.
-      if(active!=='ink_wash'||!ink)return;
-      const budget=[24,64,128][Math.round(clamp(p.quality,0,2))]*clamp(p.density,0,1)*(p.reduced?.6:1);
-      if(speed>0&&dt>0&&p.features?.playing){for(let k=0;k<3;k++){
-        const i=(grainCursor++)%grains.length,g=grains[i];if(i>=budget||g.age<g.life)continue;
-        const x=hash(grainCursor+50),y=hash(grainCursor+83),d=ink.sample(x,y),grad=Math.abs(ink.sample(x+.012,y)-ink.sample(x-.012,y))+Math.abs(ink.sample(x,y+.012)-ink.sample(x,y-.012));
-        if(d>.025&&grad>.035){g.x=x;g.y=y;g.age=0;g.alpha=.12+.21*clamp(grad*4);}
-      }}
-      ctx.save();ctx.globalCompositeOperation='source-over';ctx.fillStyle=p.paper>.5?'#929990':'#252c2c';
-      for(let i=0;i<grains.length;i++){const g=grains[i];if(g.age>=g.life)continue;if(speed>0)g.age+=dt*speed;const x=g.x*p.width,y=g.y*p.height;
-        if(p.safeRects?.some(r=>x>r.x&&x<r.right&&y>r.y&&y<r.bottom))continue;
-        ctx.globalAlpha=g.alpha*(1-g.age/g.life)*p.intensity*(i<budget?1:Math.exp(-g.age*3));ctx.fillRect(x,y,g.size*(p.size??1),g.size*.7*(p.size??1));
-        if(g.age>=g.life&&speed>0)ink.dry[Math.floor(g.y*(ink.h-1))*ink.w+Math.floor(g.x*(ink.w-1))]=clamp(ink.dry[Math.floor(g.y*(ink.h-1))*ink.w+Math.floor(g.x*(ink.w-1))]+.016);
-      }ctx.restore();
     }
   }
-  function suspend(){last=null;crystalLast=null;accumulator=0;active=null;root.BasaltScene.suspend();root.BambooScene.suspend();root.BeaconScene.suspend();}
+  function suspend(){pausePlate();last=null;crystalLast=null;active=null;root.BambooScene.suspend();root.BeaconScene.suspend();}
   function leaveBeacon(){
     if(active!=='dusk_beacon')return;
     active=null;last=null;root.BeaconScene.suspend();
-  }
-  function leaveBasalt(){
-    if(active!=='basalt_ember')return;
-    active=null;last=null;root.BasaltScene.suspend();
   }
   function leaveBamboo(){
     if(active!=='bamboo_dawn')return;
     active=null;last=null;root.BambooScene.suspend();
   }
-  function destroy(){stopMesh();terrainCache.clear();root.BasaltScene.destroy();root.BambooScene.destroy();root.BeaconScene.destroy();if(gl){if(program)gl.deleteProgram(program);if(vertexBuffer)gl.deleteBuffer(vertexBuffer);if(indexBuffer)gl.deleteBuffer(indexBuffer);if(horizonBuffer)gl.deleteBuffer(horizonBuffer);}
+  function destroy(){stopMesh();terrainCache.clear();root.BambooScene.destroy();root.BeaconScene.destroy();if(gl){if(program)gl.deleteProgram(program);if(vertexBuffer)gl.deleteBuffer(vertexBuffer);if(indexBuffer)gl.deleteBuffer(indexBuffer);if(horizonBuffer)gl.deleteBuffer(horizonBuffer);}
     if(gpuCanvas){gpuCanvas.removeEventListener('webglcontextlost',contextLost);gpuCanvas.removeEventListener('webglcontextrestored',contextRestored);gpuCanvas.width=gpuCanvas.height=1;}
     if(alpineMirror&&gl&&!gl.isContextLost())gl.deleteTexture(alpineMirror);
     alpineMirror=null;mirrorWidth=mirrorHeight=0;
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();gl=gpuCanvas=program=vertexBuffer=indexBuffer=horizonBuffer=null;ink=inkCanvas=inkImage=null;if(fallbackPlate)fallbackPlate.width=fallbackPlate.height=1;if(snowPlate)snowPlate.width=snowPlate.height=1;fallbackPlate=snowPlate=null;fallbackKey='';root.InkLandscape.release();sceneClocks.clear();currents.clear();failed='';lost=false;level=-1;suspend();}
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();gl=gpuCanvas=program=vertexBuffer=indexBuffer=horizonBuffer=null;if(fallbackPlate)fallbackPlate.width=fallbackPlate.height=1;if(snowPlate)snowPlate.width=snowPlate.height=1;fallbackPlate=snowPlate=null;fallbackKey='';sceneClocks.clear();currents.clear();failed='';lost=false;level=-1;suspend();}
   function inspect(){
-    const basalt=root.BasaltScene.inspect(),bamboo=root.BambooScene.inspect(),beacon=root.BeaconScene.inspect();
-    const coast=active==='dusk_beacon',valley=active==='basalt_ember',forest=active==='bamboo_dawn';
-    const webgl=coast?beacon.mode==='webgl':valley?basalt.mode==='webgl':forest?bamboo.mode==='webgl':!!program;
-    const renderMode=coast?(webgl?'WebGL 灯塔、礁岩与镜像反射':'Canvas 2D 暮屿灯塔与光纹'):active==='ink_wash'?'Canvas 2D 湿墨密度与沉积近似':valley
-      ?(webgl?'WebGL 玄武岩与熔岩河床':'Canvas 2D 投影地形')
+    const bamboo=root.BambooScene.inspect(),beacon=root.BeaconScene.inspect();
+    const coast=active==='dusk_beacon',forest=active==='bamboo_dawn';
+    const webgl=coast?beacon.mode==='webgl':forest?bamboo.mode==='webgl':!!program;
+    const renderMode=coast?(webgl?'WebGL 灯塔、礁岩与镜像反射':'Canvas 2D 暮屿灯塔与光纹')
       :forest?(webgl?'WebGL 竹林与石径网格':'Canvas 2D 竹林投影'):(webgl?'WebGL 高度场网格':'Canvas 2D 简化高度场');
-    return {active,time,current:currents.has(active)?{...currents.get(active)}:null,webgl,lost,renderMode,error:(coast&&beacon.error)||(valley&&(basalt.error||basalt.fallbackReason))||(forest&&bamboo.failure)||failed||null,
-      contexts:gl?1:0,programs:Number(Boolean(program))+(basalt.programs||0)+(bamboo.programs||0)+beacon.programs,
-      triangles:coast?beacon.triangles||0:valley?basalt.triangles||0:forest?bamboo.triangles||0:indexCount/3,
-      quality:coast?beacon.tier:valley?basalt.quality:forest?bamboo.tier:level,beacon,
-      inkLandscape:root.InkLandscape.inspect(),terrainWorker:!!terrainJob,terrainCache:terrainCache.size,
-      inkResolution:ink?[ink.w,ink.h]:null,inkBytes:ink?.bytes||0,inkSteps,
-      pools:{crystals:crystals.length,grains:grains.length,scales:basalt.pool,bambooLeaves:bamboo.pool},basalt,bamboo,raf:0};
+    return {active,time,current:currents.has(active)?{...currents.get(active)}:null,webgl,lost,renderMode,error:(coast&&beacon.error)||(forest&&bamboo.failure)||failed||null,
+      contexts:gl?1:0,programs:Number(Boolean(program))+(bamboo.programs||0)+beacon.programs,
+      triangles:coast?beacon.triangles||0:forest?bamboo.triangles||0:indexCount/3,
+      quality:coast?beacon.tier:forest?bamboo.tier:level,beacon,
+      terrainWorker:!!terrainJob,terrainCache:terrainCache.size,softwareWorker:!!plateJob,
+      softwareSize:fallbackPlate?[fallbackPlate.width,fallbackPlate.height]:null,
+      pools:{crystals:crystals.length,bambooLeaves:bamboo.pool},bamboo,raf:0};
   }
-  root.NextScenes={prepare,render,renderParticles:particles,suspend,destroy,leaveBasalt,leaveBamboo,leaveBeacon,surface:()=>gpuCanvas,
-    alpineReady:()=>failed||lost||(!terrainJob&&level>=0),
-    basaltReady:()=>root.BasaltScene.frameReady(),
+  root.NextScenes={prepare,render,renderParticles:particles,suspend,destroy,leaveBamboo,leaveBeacon,surface:()=>gpuCanvas,
+    alpineReady:()=> (failed || lost) ? !plateJob : (!terrainJob && level >= 0),
     bambooReady:()=>root.BambooScene.frameReady(),
-    interact:(x,y,now,direction)=>active==='basalt_ember'?root.BasaltScene.interact(x,y,now):
-      active==='dusk_beacon'?root.BeaconScene.interact(x,y,now,direction):
+    interact:(x,y,now,direction)=>active==='dusk_beacon'?root.BeaconScene.interact(x,y,now,direction):
       active==='bamboo_dawn'&&root.BambooScene.interact(x,y,now,direction),
     supported:s=>supportedScenes.includes(s),inspect,...core};
 })(typeof window==='object'?window:globalThis);

@@ -1,0 +1,28 @@
+/* One additional live lens, shared across transient sheets. */
+@media (prefers-reduced-transparency:no-preference) and (forced-colors:none){
+  @supports(backdrop-filter:blur(3px)){
+    html[data-theme] body[data-design][data-finish][data-material=liquid][data-glass-budget=local]:not(.window-resizing)
+      :is(#playerView #playerTuning,#playerTuning,#quickSettings,#musicFinder,#nightMenu,#abMenu,#noiseMenu,#sleepMenu,#speedChoices,#playbackTimelineMenu,#queueDrawer,#effectPanel.effect-panel[data-settings-layout][data-settings-category][data-settings-rail])[data-optic]:not([data-workspace-flight],[data-tune-resize]) {
+      backdrop-filter:var(--rp-filter) url("#rippleSheet")!important;
+    }
+  }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+  html[data-theme] body[data-design][data-finish][data-material]{
+    --finish-face:var(--finish-solid);--finish-blur:none;--finish-reading:var(--finish-solid);
+    --finish-texture:linear-gradient(transparent,transparent);
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-theme] body[data-design]:not(.comfort-motion,.reduced-motion)
+    :is(#mainNavigation,#playerTuning,#quickSettings,#effectPanel,#musicFinder,.transport-popover,.transport,.queue-drawer)
+    :is(button,summary,select):not(:disabled,[disabled]){
+      transition:background-color 145ms var(--rp-pop),box-shadow 155ms var(--rp-pop),color 145ms,scale 210ms var(--rp-release);
+      &:active{scale:.973;transition-duration:67ms}
+    }
+}
+html[data-theme] body[data-design] :is(#musicFinder,.matching-dialog,.popup-menu,#settingsGroup,#readingTiming,#readingLayerOptions,#transportOrder,#studioMenu[data-kind=spaces],.sound-lab) {
+  color:var(--finish-ink);font-family:var(--finish-font);border-color:var(--finish-edge);
+  border-radius:var(--finish-radius);background:var(--rp-panel)!important;box-shadow:var(--rp-shadow)!important;
+  backdrop-filter:var(--rp-filter);
+}

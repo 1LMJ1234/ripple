@@ -34,7 +34,7 @@ module.exports=async({evaluate:ev,assert,capture,wait,report,seek,out,previews=f
   if(previews)await ev(`(()=>{const style=document.createElement('style');
     style.textContent='#endSceneView,.narrative-subtitles,.toast,#moteLayer{display:none!important}';
     document.head.append(style);})()`);
-  const items=await ev('SceneRegistry.items.map(({id,name,modeOnly,category,description})=>({id,name,stage:!!modeOnly,category,description})).sort((a,b)=>Number(a.stage)-Number(b.stage))');
+  const items=await ev("SceneRegistry.items.filter(i=>i.renderer!=='recital').map(({id,name,modeOnly,category,description})=>({id,name,stage:!!modeOnly,category,description})).sort((a,b)=>Number(a.stage)-Number(b.stage))");
   const fingerprint=()=>ev(`JSON.stringify([state.trackSelectionGeneration,state.tracks[state.current]?.id,state.playQueue,audio.src,audio.currentTime,audio.paused])`);
   const before=await fingerprint();
   const timbre=()=>ev('JSON.stringify([state.volume,state.eqGains,state.audioFx,SoundLab.inspect().prefs])');
@@ -78,6 +78,7 @@ module.exports=async({evaluate:ev,assert,capture,wait,report,seek,out,previews=f
         NarrativeScenes.inspect().surfaces?.loaded>=4)`
       : `state.scene==='${id}'&&(!SceneCinema.supported('${id}')||SceneCinema.inspect().active==='${id}')
         &&(!NextScenes.supported('${id}')||NextScenes.inspect().active==='${id}')
+        &&(!ExhibitScenes.supported('${id}')||ExhibitScenes.inspect().id==='${id}')
         &&('${id}'!=='alpine_frost'||NextScenes.alpineReady())
         &&('${id}'!=='bamboo_dawn'||NextScenes.bambooReady())
         &&('${id}'!=='dusk_beacon'||BeaconScene.inspect().active)`;
@@ -117,7 +118,7 @@ module.exports=async({evaluate:ev,assert,capture,wait,report,seek,out,previews=f
     if(!previews)assert(await fingerprint()===before&&await timbre()===originalSound,
       'selection, queue, clock, EQ, room and volume are unchanged for '+id);
   }
-  assert(items.length===22&&Object.keys(g).length===22,'all 18 backgrounds and 4 scenic lyric stages render');
+  assert(items.length===25&&Object.keys(g).length===25,'all 21 backgrounds and 4 scenic lyric stages render');
   assert(await fingerprint()===before,'scene changes leave the queue, selected file and paused time intact');
 };
 

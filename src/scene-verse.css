@@ -26,3 +26,15 @@ body[data-caption-ink="auto"] #focusLyricMain[data-verse]:not([data-reveal="word
 #focusLyricMain[data-verse="sanctum"] .lyric-unit,
 #focusLyricMain[data-verse="orrery"] .lyric-unit { transform-origin:50% 15%; }
 @media (prefers-reduced-motion:reduce){.verse-particles {display:none!important}}
+
+/* Keep projected light behind the original caption and outside its scroll box. */
+.verse-surface {
+  position:fixed;position-anchor:--verse-anchor;top:anchor(top);left:anchor(left);
+  z-index:23;pointer-events:none;contain:strict;user-select:none;
+}
+.verse-surface[hidden],
+body:is(.scene-observing,.studio-scene-off,.narrative-active,.listening-collage,.reduced-motion,.comfort-motion,
+  [data-caption-projection=off],[data-caption-readability=none]) .verse-surface,
+body:not([data-single-mode="immersive"][data-view="player"][data-caption-ink="auto"]) .verse-surface,
+body:has(#focusLyric[data-overlong]) .verse-surface {display:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.verse-surface{display:none}}

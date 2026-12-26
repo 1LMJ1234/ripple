@@ -1,0 +1,101 @@
+/* The caption belongs to each print. The live frame spans precisely
+   the print row and leaves the caption, focus and hit area in place. */
+html[data-theme] body[data-design][data-material][data-finish] #effectPanel[data-settings-layout][data-editor-width] #stageLibrary {
+  & :is(.stage-browser-tools,.stage-browser-grid,.stage-categories,.stage-find-empty) [hidden],
+  & :is(.stage-browser-grid,.stage-categories,.stage-find-empty)[hidden] {display:none!important}
+  & .stage-browser-tools {
+    display:flex; align-items:center; justify-content:space-between;
+    gap:14px; margin:0 0 14px; padding:0; min-width:0;
+  }
+  & .stage-search-row {
+    display:flex; align-items:center; position:relative; flex:1; min-width:0;
+    & .stage-search {
+      min-width:0; width:100%; color:var(--finish-ink);
+      padding:0 65px 0 15px; height:43px; font:480 15px/1.55 var(--finish-font);
+      background:var(--rp-fill); border:1px solid var(--rp-line); border-radius:var(--finish-control);
+      &::placeholder {color:var(--finish-muted)}
+      &::-webkit-search-cancel-button {cursor:pointer}
+    }
+    & .score-library-count {
+      position:absolute; right:14px; font:500 13px/1.55 var(--finish-font);
+      font-variant-numeric:tabular-nums; color:var(--finish-muted); pointer-events:none;
+    }
+  }
+  & .stage-commands {display:flex; align-items:center; gap:8px}
+  & :is(.stage-browser-tools,.stage-categories,.stage-find-empty) button {
+    display:inline-flex; align-items:center; justify-content:center;
+    padding:0 14px; min-height:41px; border:0; background:var(--rp-fill);
+    border-radius:var(--finish-control); box-shadow:none; color:var(--finish-ink);
+    font-size:14px; font-weight:540; white-space:nowrap;
+    &:hover {background:var(--rp-tint)}
+    &[data-stage-action=comparison] {
+      background:var(--finish-ink);color:var(--finish-solid);
+      &:hover {background:var(--finish-accent)}
+    }
+    &[data-stage-action=locate] {
+      background:none; gap:9px; min-width:0;
+      & span {color:var(--finish-muted); font-size:13px; font-weight:440}
+      & strong {color:var(--finish-accent); font-weight:620}
+      &:hover {background:var(--rp-fill)}
+    }
+  }
+  & .stage-categories {
+    display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:0 0 10px;
+    border-bottom:1px solid var(--rp-line); margin:0 0 20px;
+    & button {
+      background:none; color:var(--finish-muted); min-height:37px;
+      &[aria-pressed=true] {background:var(--rp-tint); color:var(--finish-accent); font-weight:650}
+      &:hover {background:var(--rp-fill);color:var(--finish-ink)}
+    }
+  }
+  & .stage-find-empty {display:flex; align-items:center; justify-content:center; gap:12px; padding:24px 0}
+  & .stage-browser-grid {
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(min(244px,100%),1fr));
+    gap:23px 19px; padding:0 1px 14px; margin:0; min-width:0; position:relative;
+    & button[data-stage-action=select]:not([hidden]) {
+      display:grid; grid-template-columns:minmax(0,1fr); gap:3px; padding:0;
+      min-width:0; position:relative; height:auto; align-content:start; align-items:start;
+      text-align:left; color:var(--finish-ink); background:none; border:0; box-shadow:none;
+      border-radius:var(--finish-control); overflow:visible; scroll-margin-block:8px;
+      & .stage-print {
+        display:block; width:100%; aspect-ratio:16/9; position:relative;
+        isolation:isolate; margin:0 0 7px; border-radius:var(--finish-control);
+        overflow:hidden; background:#131922;
+      }
+      & img {display:block; width:100%; height:100%; object-fit:cover}
+      & .stage-label {font:600 16px/1.44 var(--finish-font)}
+      & small {
+        font:430 13px/1.5 var(--finish-font); color:var(--finish-muted);
+        white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+      }
+      &[aria-pressed=true] .stage-print {outline:2px solid var(--finish-accent);outline-offset:2px}
+      &[aria-pressed=true] .stage-label:after {content:"当前";font-size:12px;font-weight:560;margin-left:9px}
+      &:is(:focus-visible,:hover,[aria-pressed=true]) .stage-label {color:var(--finish-accent)}
+    }
+    & .stage-live {
+      position:absolute; inset:0 0 auto; pointer-events:none; z-index:2;
+      & .stage-render-surface {border-radius:var(--finish-control)}
+      &:has(.stage-view-note:not([hidden])) {opacity:0}
+    }
+  }
+  @container stagelist (max-width:835px) {
+    & .stage-browser-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 15px}
+    & .stage-commands {gap:6px}
+    & :is(.stage-browser-tools,.stage-categories) button {padding-inline:10px}
+    & .stage-commands [data-stage-action=locate] span {display:none}
+  }
+  @container stagelist (max-width:665px) {
+    & .stage-browser-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+    & .stage-browser-tools {flex-wrap:wrap;gap:9px;margin-bottom:9px}
+    & .stage-search-row {flex:1 1 100%}
+    & .stage-commands {width:100%; flex-wrap:wrap}
+    & .stage-commands [data-stage-action=locate] {margin-right:auto;padding-inline:4px}
+    & .stage-categories {gap:4px; margin-bottom:14px}
+    & .stage-categories button {font-size:13px; padding-inline:8px}
+    & .stage-browser-grid button[data-stage-action=select] .stage-label {font-size:14px}
+    & .stage-browser-grid button[data-stage-action=select] small {display:none}
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.reduced-motion,.comfort-motion) #stageLibrary .stage-live {transition:opacity .18s var(--finish-ease)}
+}

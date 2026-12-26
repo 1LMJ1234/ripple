@@ -1,10 +1,19 @@
 (() => {
   'use strict';
   const key = 'ripple-theme-preference';
+  const paletteKey = 'ripple-theme';
   const system = matchMedia('(prefers-color-scheme: dark)');
-  let preference = localStorage.getItem(key);
-  // Old Ripple had only dark ambient palettes. Keep that explicit selection.
-  if (!['light','dark','system'].includes(preference)) preference = localStorage.getItem('ripple-theme') ? 'dark' : 'light';
+  const valid = value => ['light','dark','system'].includes(value);
+  const saved = localStorage.getItem(key);
+  // Old Ripple only had dark palettes. Do not write this fallback on
+  // startup. A first-run user's default light UI has no saved palette yet.
+  let preference = valid(saved) ? saved : localStorage.getItem(paletteKey) ? 'dark' : 'light';
+  function savePalette(value) {
+    // The first palette chosen on a new profile must not turn that profile
+    // into a legacy dark-only profile on the next launch.
+    if (preference === 'light' && localStorage.getItem(key) !== preference) localStorage.setItem(key, preference);
+    localStorage.setItem(paletteKey, value);
+  }
   let resolved = 'light';
   function apply() {
     resolved = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
@@ -18,10 +27,11 @@
     dispatchEvent(new CustomEvent('ripple:appearance', { detail: { themePreference: preference, resolvedTheme: resolved } }));
   }
   function set(value) {
-    if (!['light','dark','system'].includes(value)) return;
+    if (!valid(value)) return;
+    // Clicking the initial choice still makes it an explicit preference.
+    if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
     if (value === preference) return;
     preference = value;
-    localStorage.setItem(key, value);
     apply();
     window.ripple?.appearanceSave?.(value);
     // 主题切换：光尘从被选中的那颗外观按钮散开，颜色取新主题里的强调色。
@@ -36,6 +46,6 @@
     apply();
     window.ripple?.appearanceSave?.(preference);
   });
-  window.Appearance = { set, get preference() { return preference; }, get resolved() { return resolved; } };
+  window.Appearance = { set, savePalette, get preference() { return preference; }, get resolved() { return resolved; } };
   apply();
 })();

@@ -1,0 +1,50 @@
+/* Only the objects that move inherit the available space. Assigning a
+   changing gutter to #playerView also invalidates every transport button,
+   popup and icon on each click, even when the bar remains stationary. */
+:where(#playerTuning,#playerView,#lyricStage,#focusLyric,#toast,.narrative-toolbar,.narrative-subtitles) {
+  --tune-edge:clamp(14px,2vw,36px);
+  --tune-width:clamp(344px,44vw,404px);
+  @media (width > 1050px) {
+    --tune-width:clamp(388px,29vw,450px);
+  }
+}
+@media (width > 1050px) {
+  #playerTuning[data-detail] {--tune-width:clamp(445px,34vw,550px)}
+}
+:where(#coverWrap,#playerView .track-copy,#interactionHint,#performanceStage,
+       #vinylRoom,#collageViewport,#collageTools,#lyricStage,#focusLyric,
+       #toast,.narrative-toolbar,.narrative-subtitles) {
+  @media (width > 1050px) {
+    body[data-tune-detail] & {--tune-width:clamp(445px,34vw,550px)}
+  }
+  body:where([data-player-shell][data-view=player]) & {
+    --tune-gutter:calc(var(--tune-width) + var(--tune-edge) + 14px);
+    --tune-left:0px;--tune-right:0px;
+    --qt-area:calc(100vw - var(--tune-gutter));
+    --room-left:var(--tools-left,var(--tune-left));
+    --room-right:var(--tools-right,var(--tune-right));
+    --room-width:calc(100vw - var(--room-left) - var(--room-right));
+    --room-height:calc(100dvh - var(--rp-cap) - var(--rp-foot));
+  }
+  body[data-tune-dock] & {--tune-gutter:calc(var(--tune-width) + var(--tune-edge) + 20px)}
+  body:is([data-tune-dock=right],[data-tune-float=right]) & {--tune-right:var(--tune-gutter)}
+  body:is([data-tune-dock=left],[data-tune-float=left]) & {--tune-left:var(--tune-gutter)}
+  body.duet-navigation & {
+    --tune-left:0px;--tune-right:0px;--tune-gutter:0px;
+    --room-left:calc(var(--nav-width,76px) + 36px);
+  }
+  body.panel-open[data-settings-layout=side]:is([data-player-shell=standard],[data-player-shell=immersive]) & {
+    --room-left:0px;--room-right:var(--settings-side-space,0px);
+  }
+}
+html[data-theme] body[data-tune-dock][data-player-shell][data-view=player] {
+  & #playerView #collageViewport,& #playerView #collageTools,& #lyricStage.open{
+    right:calc(16px + var(--tune-right));left:calc(16px + var(--tune-left));width:auto;
+  }
+  & #focusLyric.has-text{right:calc(20px + var(--tune-right));left:calc(20px + var(--tune-left));width:auto}
+}
+/* Keep the chosen typeface ahead of the default display serif. */
+html[data-theme] body[data-view=player][data-player-shell][data-mode-lyric-font][data-lyric-font] #playerView :is(#miniLyric .studio-line,#miniLyricNext,#focusLyricMain,#focusLyricNext){
+  font-family:var(--mode-lyric-family)
+}
+html[data-theme] body #effectPanel #lyricFontSwitch .lyric-font-sample{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}

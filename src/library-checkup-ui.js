@@ -24,6 +24,7 @@
   function run() {
     const report = Core.analyze(state.tracks);
     lastReport = report;
+    const tracks=queueTrackLookup();
     const parts = [];
     parts.push(`<p class="studio-note">共检查 ${report.total} 首歌曲。</p>`);
     parts.push(group('重复歌曲', report.duplicates.map((dup) => `
@@ -32,15 +33,14 @@
         <button class="checkup-keep" type="button" data-keep-group="${esc(dup.key)}" title="保留时长最长、最近添加的一首，移除其余副本">✓ 保留推荐，移除其余</button>
       </div>`), '没有发现重复歌曲'));
     parts.push(group('缺失封面', report.missingCover.map((id) => {
-      const track = state.tracks.find((t) => t.id === id);
+      const track = tracks.get(id);
       return trackButton(id, track?.title || id, track?.artist || '');
     }), '每首歌都有封面'));
     parts.push(group('来源不可用', report.unavailable.map((id) => {
-      const track = state.tracks.find((t) => t.id === id);
+      const track = tracks.get(id);
       return trackButton(id, track?.title || id, '音源已失效');
     }), '全部来源可用'));
     parts.push(group('重复文件路径', report.duplicatePaths.map((dup) => {
-      const track = state.tracks.find((t) => t.id === dup.ids[0]);
       return trackButton(dup.ids[0], dup.path.split(/[\\/]/).pop(), `${dup.ids.length} 首共用`);
     }), '没有共用同一文件的曲目'));
     document.getElementById('checkupResult').innerHTML = parts.join('');
@@ -49,14 +49,16 @@
   document.addEventListener('DOMContentLoaded', () => {
     const studio = document.getElementById('checkupStudio');
     if (!studio) return;
-    document.getElementById('libraryCheckup').addEventListener('click', () => { FeatureStudios.open(studio); run(); });
+    FeatureStudios.register(studio,'libraryCheckup','checkupBack',run);
     document.getElementById('checkupRun').addEventListener('click', run);
-    document.getElementById('checkupBack').addEventListener('click', () => FeatureStudios.close(studio));
     document.getElementById('checkupResult').addEventListener('click', (event) => {
       const keep = event.target.closest('[data-keep-group]');
       if (keep) {
         const group = lastReport?.duplicates?.find((dup) => dup.key === keep.dataset.keepGroup);
-        if (group && window.LibraryToolsUI) { window.LibraryToolsUI.keepRecommended(group); run(); }
+        if (group && window.LibraryToolsUI) {
+          window.LibraryToolsUI.keepRecommended(group);
+          if(!keep.isConnected)document.getElementById('checkupRun').focus({preventScroll:true});
+        }
         return;
       }
       const row = event.target.closest('[data-track-id]');

@@ -4,28 +4,37 @@ html[data-theme] body.narrative-active #visualizer { opacity:1!important;filter:
 html[data-theme] body:is(.narrative-active,.wallpaper-layer-only) #playerView::after { display:none; }
 body.narrative-active #performanceStage :is(.performance-poem,.performance-planes,.performance-meta,.performance-track,#stageRecordArt,.stage-record) { visibility:hidden!important; }
 body.narrative-active #performanceStage .performance-footer { display:none; }
-body:is(.narrative-active,.wallpaper-layer-only) { --scenic-sidebar:var(--ui-sidebar-width,0px); --scenic-caption-bottom:calc(var(--transport-height,96px) + 38px); }
-body:is(.narrative-active,.wallpaper-layer-only):is(.focus-hide,.lite) { --scenic-sidebar:0px; }
-body:is(.narrative-active,.wallpaper-layer-only).focus-hide { --scenic-caption-bottom:46px; }
+body:is(.narrative-active,.narrative-ambient,.wallpaper-layer-only) :where(.narrative-toolbar,.narrative-subtitles) {
+  --scenic-left:var(--room-left,0px);
+  --scenic-right:var(--room-right,0px);
+  --scenic-gutter:clamp(14px,2.25vw,44px);
+  --scenic-width:calc(100vw - var(--scenic-left) - var(--scenic-right) - 2 * var(--scenic-gutter));
+  --scenic-caption-bottom:var(--rp-foot,46px);
+}
+body.narrative-active[data-stage-mixer=right] :where(.narrative-toolbar,.narrative-subtitles) { --scenic-right:max(var(--room-right,0px),var(--mixer-gap,0px)); }
+body.narrative-active[data-stage-mixer=bottom] :where(.narrative-toolbar,.narrative-subtitles) { --scenic-caption-bottom:max(var(--rp-foot,46px),var(--mixer-gap,0px)); }
+body:is(.narrative-active,.wallpaper-layer-only).focus-hide :where(.narrative-toolbar,.narrative-subtitles) { --scenic-caption-bottom:5vh; }
+body.narrative-ambient .narrative-toolbar:not(:has(button:not([hidden]))) { display:none; }
+body:is(.narrative-active,.narrative-ambient).focus-hide .narrative-toolbar { visibility:hidden;pointer-events:none; }
 .narrative-toolbar {
-  position:fixed; right:var(--ui-page-gutter,24px); top:calc(var(--ui-header-height,52px) + 100px);
-  z-index:12; display:flex; flex-wrap:wrap; gap:2px; padding:3px;
-  max-width:calc(100vw - var(--scenic-sidebar) - 44px); pointer-events:auto;
-  border:1px solid var(--optical-edge); border-radius:14px;
+  position:fixed;right:calc(var(--scenic-right) + var(--scenic-gutter));top:var(--rp-cap,90px);
+  z-index:12; display:flex; flex-wrap:wrap;justify-content:flex-end;gap:2px;padding:4px;
+  max-width:var(--scenic-width);pointer-events:auto;
+  border:1px solid var(--optical-edge); border-radius:25px;
   background:var(--optical-fill); backdrop-filter:var(--optical-blur); box-shadow:var(--optical-shadow);
 }
 .narrative-toolbar[hidden],.narrative-toolbar button[hidden] { display:none; }
 .narrative-toolbar button {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 10px;
-  min-height:36px; min-width:36px; border:1px solid transparent; border-radius:10px;
+  min-height:38px; min-width:38px; border:1px solid transparent; border-radius:20px;
   background:transparent; color:var(--text-primary); font:inherit; font-size:12px; cursor:pointer;
 }
 .narrative-toolbar svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .narrative-toolbar button:hover { background:var(--control-selected); border-color:var(--control-selected-edge); }
 .narrative-toolbar button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .narrative-subtitles {
-  position:fixed;z-index:11;left:calc((100% + var(--scenic-sidebar)) / 2);bottom:var(--scenic-caption-bottom);transform:translateX(-50%);
-  width:min(840px,calc(100vw - var(--scenic-sidebar) - 44px));
+  position:fixed;z-index:11;left:calc((100% + var(--scenic-left) - var(--scenic-right)) / 2);bottom:var(--scenic-caption-bottom);transform:translateX(-50%);
+  width:min(840px,var(--scenic-width));
   display:grid;grid-template-columns:minmax(0,1fr);place-items:end center;
   text-align:center;pointer-events:none;
   font-size:calc(clamp(14px,2.1vh,23px) * var(--subtitle-scale,1));line-height:1.35;

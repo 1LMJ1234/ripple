@@ -33,6 +33,7 @@ const SETTINGS_BACKUP_VERSION = 1;
 const SETTINGS_BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 const startupStartedAt = Date.now();
 let mainWindow;
+let roomPermission;
 let desktopLyricsWindow;
 let metadataModulePromise;
 let mainWindowReady = false;
@@ -42,7 +43,7 @@ let desktopLyricsLocked = true;
 let desktopLyricsHotspotTimer = null;
 let desktopLyricsHotspotBounds = null;
 let desktopLyricsPayload = {};
-let desktopLyricsSurface = 'clear';
+let desktopLyricsSurface = 'clear',desktopLyricsTools=true;
 let wallpaperInteractionEnabled = false;
 let libraryStore = null;
 let advancedMatchStore = null;
@@ -65,6 +66,7 @@ function thumbarIcon(name) {
 function sendPlaybackCommand(command) {
   const normalized=PlaybackCommandCore.normalize(command);
   if(!normalized||!mainWindow||mainWindow.isDestroyed())return false;
+  if(normalized.action==='seek'&&!PlaybackCommandCore.canSeek(normalized,playbackSnapshot))return false;
   mainWindow.webContents.send('playback:command',normalized);return true;
 }
 function updateThumbarButtons(playing) {
@@ -93,12 +95,26 @@ ipcMain.on('playback:state', (_event, playing) => {
 // ---- 手机遥控（局域网） ----
 const { createRemoteControlServer } = require('./remote-control-server');
 let remoteControl = null;
+let remotePublisherReady=false;
+function clearRemoteState(){
+  remotePublisherReady=false;
+  remoteControl?.setSnapshot(null);
+  playbackSnapshot={playing:false,clockRunning:false,title:'',duration:0,position:0,updatedAt:Date.now()};
+  pushMiniSnapshot();
+}
 function ensureRemoteControl() {
   if (!remoteControl) {
     remoteControl = createRemoteControlServer({
       configPath: path.join(app.getPath('userData'), 'remote-control.json'),
+      loopbackOnly:renderCheck,
       pagePath: path.join(__dirname, 'remote-page.html'),
       onCommand: (command) => sendPlaybackCommand(command),
+      onPick:key=>{
+        const view=mainWindow?.webContents;
+        if(!view||view.isDestroyed())return false;
+        view.send('remoteControl:pick',key);
+        return true;
+      },
     });
     if (remoteControl.shouldRestore) void remoteControl.start();
   }
@@ -108,9 +124,12 @@ ipcMain.handle('remoteControl:status', async () => {const control=ensureRemoteCo
 ipcMain.handle('remoteControl:enable', async () => { await ensureRemoteControl().start(); return remoteControl.status(); });
 ipcMain.handle('remoteControl:disable', async () => { await ensureRemoteControl().stop(); return remoteControl.status(); });
 ipcMain.on('remoteControl:state', (event, snapshot) => {
-  if(event.sender!==mainWindow?.webContents)return;
-  if (snapshot && typeof snapshot === 'object') playbackSnapshot = { ...snapshot, updatedAt: Date.now() };
-  if (remoteControl) remoteControl.setSnapshot(snapshot);
+  if(!remotePublisherReady||event.sender!==mainWindow?.webContents||event.senderFrame!==event.sender.mainFrame)return;
+  if (snapshot && typeof snapshot === 'object') {
+    const {share,...local}=snapshot;
+    playbackSnapshot = { ...local, updatedAt: Date.now() };
+  }
+  if (remoteControl?.enabled) remoteControl.setSnapshot(snapshot);
   pushMiniSnapshot();
 });
 
@@ -123,6 +142,11 @@ let miniPlayerWindow = null;
 let playbackSnapshot = null;
 const integrationConfigPath = () => path.join(app.getPath('userData'), 'integration.json');
 const miniBoundsPath = () => path.join(app.getPath('userData'), 'mini-player.json');
+const miniFrame=require('./mini-player-frame');
+let adjustMini;
+ipcMain.on('miniPlayer:frame',(event,data)=>{
+  if(event.sender===miniPlayerWindow?.webContents&&data)adjustMini?.(data);
+});
 function readJsonFile(file, fallback) {
   try { return { ...fallback, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { return { ...fallback }; }
 }
@@ -242,10 +266,7 @@ async function closeMiniPlayer() {
 function openMiniPlayer() {
   if (miniPlayerWindow) return;
   const saved = readJsonFile(miniBoundsPath(), {});
-  const area = screen.getPrimaryDisplay().workArea;
-  const width = 360, height = 148;
-  const x = Math.round(Math.max(area.x, Math.min(Number.isFinite(saved.x) ? saved.x : area.x + area.width - width - 26, area.x + area.width - width)));
-  const y = Math.round(Math.max(area.y, Math.min(Number.isFinite(saved.y) ? saved.y : area.y + area.height - height - 26, area.y + area.height - height)));
+  const {x,y,width,height}=miniFrame.place(miniFrame.initialForm(saved),saved,screen);
   miniPlayerWindow = new BrowserWindow({
     x, y, width, height, frame: false, transparent: true, backgroundColor: '#00000000',
     resizable: false, movable: true, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false,
@@ -253,11 +274,10 @@ function openMiniPlayer() {
     webPreferences: { preload: path.join(__dirname, 'mini-player-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   installAnimatedClose(miniPlayerWindow);
-  miniPlayerWindow.setAlwaysOnTop(true, 'screen-saver');
-  const saveBounds = () => { if (miniPlayerWindow && !miniPlayerWindow.isDestroyed()) writeJsonFile(miniBoundsPath(), miniPlayerWindow.getBounds()); };
-  let saveTimer = 0;
-  miniPlayerWindow.on('move', () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 400); });
-  miniPlayerWindow.on('closed', () => { miniPlayerWindow = null;clearTimeout(saveTimer);emitMiniStatus(); });
+  if(renderCheck){miniPlayerWindow.setOpacity(0);miniPlayerWindow.setIgnoreMouseEvents(true);}
+  else miniPlayerWindow.setAlwaysOnTop(true, 'screen-saver');
+  adjustMini=miniFrame.attach(miniPlayerWindow,screen,saved,data=>writeJsonFile(miniBoundsPath(),data));
+  miniPlayerWindow.on('closed', () => { miniPlayerWindow = null;adjustMini=null;emitMiniStatus(); });
   miniPlayerWindow.webContents.once('did-finish-load',pushMiniSnapshot);
   miniPlayerWindow.loadFile(path.join(__dirname, 'mini-player.html'));
   miniPlayerWindow.once('ready-to-show', () => miniPlayerWindow?.showInactive());
@@ -336,6 +356,7 @@ const renderCheck = process.env.RIPPLE_NATIVE_QA === 'background'
   && Boolean(app.commandLine.getSwitchValue('user-data-dir'))
   && Boolean(app.commandLine.getSwitchValue('remote-debugging-port'))
   && app.commandLine.hasSwitch('mute-audio');
+const stageOutput = require('./stage-output-main')(()=>mainWindow,renderCheck);
 const diagnosticRun = renderCheck || process.argv.includes('--smoke')
   || process.argv.includes('--wallpaper-test')
   || Boolean(process.env.RIPPLE_CAPTURE_PATH)
@@ -361,8 +382,31 @@ if (!diagnosticRun) {
   });
 }
 
+// Keep text and timestamps inside the renderer. A real exit, including a
+// tray quit, waits for the same decision as a song change before teardown.
+let workshopActive = false, workshopExit = null;
+function guardWorkshopExit(event, quit) {
+  const win = mainWindow;
+  if (closingApp || !workshopActive || !win || win.isDestroyed() || win.webContents.isCrashed()) return false;
+  event.preventDefault();
+  if (!renderCheck) focusMainWindow();
+  if (workshopExit) return true;
+  const request = win.webContents.executeJavaScript('window.LyricWorkshop.approveQuit()');
+  workshopExit = request;
+  void request.then(approved => {
+    if (workshopExit !== request || win !== mainWindow || win.isDestroyed()) return;
+    workshopExit = null;
+    if (approved !== true) return;
+    workshopActive = false;
+    if (quit) app.quit();
+    else win.close();
+  }, () => { if (workshopExit === request) workshopExit = null; });
+  return true;
+}
+
 let shutdownMotionPending=false,shutdownMotionDone=false;
 app.on('before-quit', (event) => {
+  if (guardWorkshopExit(event, true)) return;
   // Explicit quit (including the tray command) owns one bounded exit phase.
   if(!shutdownMotionDone){
     const visible=BrowserWindow.getAllWindows().filter(win=>!win.isDestroyed()&&win.isVisible());
@@ -995,7 +1039,7 @@ function desktopLyricsStatus() {
   return {
     visible: Boolean(desktopLyricsWindow && !desktopLyricsWindow.isDestroyed() && desktopLyricsWindow.isVisible()),
     locked: desktopLyricsLocked,
-    surface: desktopLyricsSurface,
+    surface: desktopLyricsSurface,tools:desktopLyricsTools,
     unlockShortcut: desktopLyricsUnlockShortcut ? 'Ctrl+Shift+L' : '',
     bounds: desktopLyricsWindow && !desktopLyricsWindow.isDestroyed() ? desktopLyricsWindow.getBounds() : null
   };
@@ -1021,11 +1065,11 @@ function syncDesktopLyricsHotspot() {
   if(!win||win.isDestroyed())return;
   let active=false;
   const apply=()=>{
-    win.setIgnoreMouseEvents(desktopLyricsLocked&&!active,{forward:true});
+    win.setIgnoreMouseEvents(renderCheck||desktopLyricsLocked&&!active,{forward:true});
     win.webContents.send('desktopLyrics:hotspotState',active);
   };
   apply();
-  if(!desktopLyricsLocked||!win.isVisible())return;
+  if(!desktopLyricsLocked||!desktopLyricsTools||!win.isVisible())return;
   // Windows can suppress renderer enter events on a mouse-transparent window.
   // Sample the native pointer only while this locked overlay is visible.
   const poll=()=>{
@@ -1057,7 +1101,7 @@ function saveDesktopLyricsBounds() {
   desktopLyricsGeometryTimer = setTimeout(() => {
     desktopLyricsGeometryTimer = null;
     if (!desktopLyricsWindow || desktopLyricsWindow.isDestroyed()) return;
-    desktopLyricsGeometry().write({ bounds: desktopLyricsWindow.getBounds(), locked: desktopLyricsLocked, surface:desktopLyricsSurface }).catch(() => {});
+    desktopLyricsGeometry().write({ bounds: desktopLyricsWindow.getBounds(), locked: desktopLyricsLocked, surface:desktopLyricsSurface,tools:desktopLyricsTools }).catch(() => {});
   }, 180);
 }
 
@@ -1069,6 +1113,7 @@ async function createDesktopLyricsWindow() {
   const bounds = recoverDesktopLyricsBounds(saved.bounds);
   if (typeof saved.locked === 'boolean') desktopLyricsLocked = saved.locked;
   desktopLyricsSurface=saved.surface==='panel'?'panel':'clear';
+  desktopLyricsTools=saved.tools!==false;
   desktopLyricsWindow = new BrowserWindow({
     ...bounds,
     minWidth: Math.min(520, bounds.width),
@@ -1092,11 +1137,12 @@ async function createDesktopLyricsWindow() {
     }
   });
   installAnimatedClose(desktopLyricsWindow);
-  desktopLyricsWindow.setAlwaysOnTop(true, 'screen-saver');
+  if(renderCheck){desktopLyricsWindow.setOpacity(0);desktopLyricsWindow.setIgnoreMouseEvents(true);}
+  else desktopLyricsWindow.setAlwaysOnTop(true, 'screen-saver');
   desktopLyricsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   desktopLyricsWindow.loadFile(path.join(__dirname, 'desktop-lyrics.html'));
   desktopLyricsWindow.webContents.once('did-finish-load', () => {
-    desktopLyricsWindow?.webContents.send('desktopLyrics:update', {...desktopLyricsPayload,surface:desktopLyricsSurface});
+    desktopLyricsWindow?.webContents.send('desktopLyrics:update', {...desktopLyricsPayload,surface:desktopLyricsSurface,tools:desktopLyricsTools});
     applyDesktopLyricsLock(desktopLyricsLocked);
   });
   desktopLyricsWindow.on('show',()=>{resetWindowMotion(desktopLyricsWindow);syncDesktopLyricsHotspot();emitDesktopLyricsStatus();});
@@ -1105,7 +1151,7 @@ async function createDesktopLyricsWindow() {
   desktopLyricsWindow.on('resize', saveDesktopLyricsBounds);
   desktopLyricsWindow.on('close', () => {
     clearTimeout(desktopLyricsGeometryTimer);
-    if (desktopLyricsWindow && !desktopLyricsWindow.isDestroyed()) desktopLyricsGeometry().write({ bounds: desktopLyricsWindow.getBounds(), locked: desktopLyricsLocked, surface: desktopLyricsSurface }).catch(() => {});
+    if (desktopLyricsWindow && !desktopLyricsWindow.isDestroyed()) desktopLyricsGeometry().write({ bounds: desktopLyricsWindow.getBounds(), locked: desktopLyricsLocked, surface: desktopLyricsSurface,tools:desktopLyricsTools }).catch(() => {});
   });
   desktopLyricsWindow.on('closed', () => {
     clearInterval(desktopLyricsHotspotTimer);
@@ -1158,6 +1204,19 @@ function createWindow() {
     });
   }
 
+  // A preview iframe loading must not revoke the active document. Reject
+  // outgoing renderer updates until a new top-level document commits.
+  for (const event of ['hide','blur','closed']) mainWindow.on(event, () => roomPermission?.revoke());
+  mainWindow.webContents.on('did-start-navigation',({isMainFrame,isSameDocument})=>{
+    if(isMainFrame&&!isSameDocument){
+      roomPermission?.revoke();
+      workshopActive = false;
+      workshopExit = null;
+      clearRemoteState();
+      stageOutput.close();
+    }
+  });
+  mainWindow.webContents.on('did-navigate',()=>{remotePublisherReady=true;});
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
   mainWindow.once('ready-to-show', async () => {
     const window = mainWindow;
@@ -1226,7 +1285,7 @@ const captureScene = ['aurora', 'silk', 'echo', 'cyber', 'nebula', 'galaxy', 'sh
           ? process.env.RIPPLE_CAPTURE_MATERIAL
           : null;
         if (captureMaterial) {
-          await mainWindow.webContents.executeJavaScript(`document.querySelector('[data-material="${captureMaterial}"]')?.click()`);
+          await mainWindow.webContents.executeJavaScript(`document.querySelector('#materialSwitch [data-material="${captureMaterial}"]')?.click()`);
           await new Promise((resolve) => setTimeout(resolve, 400));
         }
         const captureView = ['player', 'library', 'online', 'mine'].includes(process.env.RIPPLE_CAPTURE_VIEW)
@@ -1294,6 +1353,8 @@ const captureScene = ['aurora', 'silk', 'echo', 'cyber', 'nebula', 'galaxy', 'sh
   mainWindow.on('restore',()=>resetWindowMotion(mainWindow));
   mainWindow.on('close', (event) => {
     const win=mainWindow;
+    const hideOnly = integrationConfig().closeToTray && tray && !closingApp;
+    if (!hideOnly && guardWorkshopExit(event, false)) return;
     if(!closingApp&&!animatedClose.has(win)){
       event.preventDefault();
       if(closingWindows.has(win))return;
@@ -1307,7 +1368,7 @@ const captureScene = ['aurora', 'silk', 'echo', 'cyber', 'nebula', 'galaxy', 'sh
     }
     animatedClose.delete(win);
     // “关闭到托盘”开启时，点关闭只隐藏窗口；真正的退出（app.quit / 托盘菜单）不受影响。
-    if (integrationConfig().closeToTray && tray && !closingApp) {
+    if (hideOnly) {
       event.preventDefault();
       mainWindow.hide();
       return;
@@ -1317,7 +1378,15 @@ const captureScene = ['aurora', 'silk', 'echo', 'cyber', 'nebula', 'galaxy', 'sh
     networkTasks.cancelAll('shutdown');
     cancelAllMatchTasks('shutdown');
   });
+  mainWindow.webContents.on('render-process-gone',()=>{
+    workshopActive = false;
+    workshopExit = null;
+    clearRemoteState();
+    stageOutput.close();
+  });
   mainWindow.on('closed', () => {
+    clearRemoteState();
+    stageOutput.close();
     mainWindowReady = false;
     pendingActivation = false;
     mainWindow = null;
@@ -1919,6 +1988,10 @@ app.whenReady().then(async () => {
     desktopLyricsWindow.setBounds(recoverDesktopLyricsBounds(desktopLyricsWindow.getBounds())); saveDesktopLyricsBounds();
   });
 
+  registerMainCapability('workshop:active', (_event, active) => {
+    if (active === true) workshopExit = null;
+    workshopActive = active === true;
+  });
   registerMainCapability('settings:snapshotRead', () => appSettingsSnapshot().read());
   registerMainCapability('recommend:externalCancel', () => {
     externalRecommendationGeneration += 1; externalRecommendationJob?.abort(); externalRecommendationJob = null;
@@ -1943,6 +2016,8 @@ app.whenReady().then(async () => {
     const metrics = app.getAppMetrics().map((entry) => ({ pid: entry.pid, type: entry.type, cpuPercent: entry.cpu?.percentCPUUsage || 0, workingSetKiB: entry.memory?.workingSetSize || 0, peakWorkingSetKiB: entry.memory?.peakWorkingSetSize || 0, idleWakeupsPerSecond: entry.cpu?.idleWakeupsPerSecond || 0 }));
     return { measuredAt: Date.now(), main: await process.getProcessMemoryInfo(), processes: metrics, memoryUnits: 'KiB', pendingStreams: activeStreamOperations.size, pendingNetworkTasks: networkTasks.pending, pendingMatchTasks: matchTasks.pending, pendingLibraryImports: libraryImports.pending, pendingCacheWrites: cacheMutationJobs.online.size + cacheMutationJobs.offline.size, pendingAudioDownloads: audioDownloadJobs.size, pendingRecommendations: externalRecommendationJob ? 1 : 0 };
   });
+  roomPermission = require('./room-permission')(session.defaultSession, () => mainWindow, pathToFileURL(path.join(__dirname, 'index.html')).href);
+  registerMainCapability('room:mic', (event, active) => roomPermission.arm(event.sender, active === true));
   registerMainCapability('app:launchContext', () => ({ showWelcome: !diagnosticRun && process.env.RIPPLE_SKIP_GUIDE !== '1' }));
   registerMainCapability('audio:localRead', async (_event, request) => {
     const id = String(request?.id || '');
@@ -1988,6 +2063,11 @@ app.whenReady().then(async () => {
   registerMainCapability('cache:audioGet', (_event, id) => cacheAudioGet(id));
   registerMainCapability('cache:audioSave', (_event, request) => runCacheMutation('online', () => cacheOnlineAudio(request)));
   registerMainCapability('cache:audioCancel', (_event, id) => { const job = audioDownloadJobs.get(String(id)); job?.controller.abort(); return { ok: Boolean(job) }; });
+  registerMainCapability('library:lyrics', (_event, requests) => require('./lyric-library-core').readBatch(requests, {
+    offline: key => appRecordCache('offline').get(cacheRecordDigest(key), { touch: false }),
+    confirmed: id => appMatchStore().get(id),
+    cached: key => buildMusicService().peekLyric(key)
+  }));
   registerMainCapability('match:get', (_event, id) => appMatchStore().get(id));
   registerMainCapability('match:reset', async (event, id) => { safeId(id); advanceMatchTask(id, event.sender, { reason: 'reset' }); await appRecordCache('offline').delete(cacheRecordDigest(`local-match:${id}`)); return appMatchStore().reset(id); });
   registerMainCapability('match:cancel', (event, id) => { safeId(id); advanceMatchTask(id, event.sender, { reason: 'canceled' }); return { ok: true }; });
@@ -2203,7 +2283,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('desktopLyrics:update', (_event, payload) => {
     desktopLyricsPayload = payload && typeof payload === 'object' ? payload : {};
-    desktopLyricsWindow?.webContents.send('desktopLyrics:update', {...desktopLyricsPayload,surface:desktopLyricsSurface});
+    desktopLyricsWindow?.webContents.send('desktopLyrics:update', {...desktopLyricsPayload,surface:desktopLyricsSurface,tools:desktopLyricsTools});
     return desktopLyricsStatus();
   });
 
@@ -2213,6 +2293,27 @@ app.whenReady().then(async () => {
     return desktopLyricsStatus();
   });
 
+  ipcMain.handle('desktopLyrics:options',async(event,options)=>{
+    if(event.sender!==mainWindow?.webContents)return null;
+    const store=desktopLyricsGeometry();
+    const prior=(await store.read()).data;
+    const active=desktopLyricsWindow&&!desktopLyricsWindow.isDestroyed();
+    if(!active){
+      desktopLyricsSurface=prior.surface==='panel'?'panel':'clear';
+      desktopLyricsTools=prior.tools!==false;
+    }
+    if(options){
+      if(['clear','panel'].includes(options.surface))desktopLyricsSurface=options.surface;
+      if(typeof options.tools==='boolean')desktopLyricsTools=options.tools;
+      if(active){
+        desktopLyricsWindow.webContents.send('desktopLyrics:update',{...desktopLyricsPayload,surface:desktopLyricsSurface,tools:desktopLyricsTools});
+        syncDesktopLyricsHotspot();
+        emitDesktopLyricsStatus();
+        saveDesktopLyricsBounds();
+      }else await store.write({...prior,surface:desktopLyricsSurface,tools:desktopLyricsTools});
+    }
+    return desktopLyricsStatus();
+  });
   ipcMain.handle('desktopLyrics:status', () => desktopLyricsStatus());
 
   ipcMain.on('desktopLyrics:hotspotBounds',(event,box)=>{
@@ -2228,7 +2329,7 @@ app.whenReady().then(async () => {
       || event.sender !== desktopLyricsWindow.webContents) {
       return { ...desktopLyricsStatus(), error: '桌面歌词控制来源无效' };
     }
-    if(action==='surface'){desktopLyricsSurface=desktopLyricsSurface==='clear'?'panel':'clear';saveDesktopLyricsBounds();desktopLyricsWindow.webContents.send('desktopLyrics:update',{...desktopLyricsPayload,surface:desktopLyricsSurface});emitDesktopLyricsStatus();return desktopLyricsStatus();}
+    if(action==='surface'){desktopLyricsSurface=desktopLyricsSurface==='clear'?'panel':'clear';saveDesktopLyricsBounds();desktopLyricsWindow.webContents.send('desktopLyrics:update',{...desktopLyricsPayload,surface:desktopLyricsSurface,tools:desktopLyricsTools});emitDesktopLyricsStatus();return desktopLyricsStatus();}
     if (action === 'close') {
       const win=desktopLyricsWindow;await animateWindowExit(win);if(win&&!win.isDestroyed())win.hide();
       emitDesktopLyricsStatus();
@@ -2298,6 +2399,7 @@ app.whenReady().then(async () => {
   });
   registerMainCapability('navidrome:status', () => getNavidromeSource().status());
   registerMainCapability('navidrome:connect', (_event, profile) => getNavidromeSource().connect(profile));
+  registerMainCapability('navidrome:cancel', () => getNavidromeSource().cancelPending());
   registerMainCapability('navidrome:disconnect', () => getNavidromeSource().disconnect());
   registerMainCapability('net:streamAlternates', (event, track, options = {}) => networkTasks.run({
     sender: event.sender, operationId: options?.operationId, timeoutMs: 12000

@@ -246,7 +246,7 @@
         gravity[2]=gravity[0];gravity[3]=gravity[1];
         gravity[0]=0;gravity[1]=.41+.59*clamp((rise-threshold+.32*(low-bed))/13);
         const accent=contrast-threshold;
-        if(t-lastWell>=2.2&&accent>1.8&&low>bed-2){
+        if(t-lastWell>=2.9&&accent>1.8&&low>bed-2){
           lastWell=t;well[0]=0;
           const w=clamp((accent-1.8+.15*Math.max(0,low-bed))/12);
           well[1]=.24+.76*w*w*(3-2*w);

@@ -180,8 +180,15 @@ function createNavidromeSource({ file, safeStorage, fetchImpl = global.fetch }) 
     }
   }
 
-  function disconnect() {
+  // Cancel a replacement while keeping the active session, its media
+  // streams and the saved profile intact.
+  function cancelPending() {
     pending?.controller.abort();
+    return status();
+  }
+
+  function disconnect() {
+    cancelPending();
     try {
       fs.rmSync(file, { force: true });
       profile?.controller.abort();
@@ -266,7 +273,7 @@ function createNavidromeSource({ file, safeStorage, fetchImpl = global.fetch }) 
     }
   }
 
-  return { status, connect, disconnect, search, lyric, stream, canOpenCover, openCover, proxy };
+  return { status, connect, cancelPending, disconnect, search, lyric, stream, canOpenCover, openCover, proxy };
 }
 
 module.exports = { createNavidromeSource };

@@ -357,8 +357,27 @@ function testLibraryAudioAndThemeExpansion() {
   assert.match(html, /id="aiRadioStudio"/);
   assert.strictEqual((html.match(/data-radio-style="/g) || []).length, 6);
   assert.match(html, /id="recommendPlay"/);
-  assert.strictEqual((html.match(/data-eq-band="/g) || []).length, 10);
-  assert.strictEqual((html.match(/data-noise-preset="/g) || []).length, 12);
+  // Full and quick EQ build their inputs from the actual processor bands.
+  // Count the source frequencies and verify all presets agree with them.
+  const {eqFrequencies}=require('../../../sound-lab-core');
+  const {presets,migrate}=require('../../../equalizer-core');
+  const eqView=fs.readFileSync(path.join(root,'equalizer-view.js'),'utf8');
+  assert.deepEqual(eqFrequencies,[31,62,125,250,500,1000,2000,4000,8000,16000]);
+  assert.equal(Object.keys(presets).length,12);
+  for(const [name,preset] of Object.entries(presets)){
+    if(name!=='custom')assert.strictEqual(preset.gains.length,eqFrequencies.length);
+  }
+  assert.deepEqual(migrate([2,6,4,-2,0,1]),[2,4,6,5,4,-2,-1,0,.5,1]);
+  assert.match(html,/src="equalizer-view\.js"/);
+  assert.match(eqView,/freqs=SoundLabCore\.eqFrequencies/);
+  assert.match(eqView,/freqs\.map\(\(freq,i\)=>[\s\S]*?input\.dataset\.eqBand=i/);
+  // The 12 legacy static choices and ten worker-generated soundscapes
+  // form one catalog for the transport and complete settings.
+  const ambient=require('../../../ambient-core');
+  assert.deepStrictEqual([...html.matchAll(/data-noise-preset="([^"]+)"/g)].map(m=>m[1]),ambient.order.slice(0,12));
+  assert.strictEqual(ambient.order.length,22);
+  assert.deepStrictEqual(ambient.order.slice(12),['brook','bamboo','glass','eaves','pages','clock','cabin','port','snow','bells']);
+  assert.ok(ambient.order.every(id=>ambient.valid(id)&&ambient.cutoff[id]>0));
   const scenes = require('../../../scene-registry').build([]).map(({ id }) => id);
   assert(['lightsea', 'lunar', 'galaxy', 'orrery'].every((id) => scenes.includes(id)));
   assert(['echo', 'noir', 'museum', 'bloom'].every((id) => !scenes.includes(id)));
@@ -447,7 +466,11 @@ function testWorldClassExperiencePass() {
   assert.match(html, /id="dropOverlay"/);
   assert.match(renderer, /playQueue:/);
   assert.match(renderer, /function dequeueNextSlot/);
-  assert.match(renderer, /function syncSceneCuration/);
+  const browser = fs.readFileSync(path.join(root, 'scene-browser.js'), 'utf8');
+  assert.match(html, /src="scene-browser\.js"/);
+  assert.match(renderer, /SceneBrowser\.syncCuration\(\)/);
+  assert.match(browser, /function syncCuration\(\)[\s\S]*?state\.sceneFavoritesOnly[\s\S]*?filterScenes\(\)/);
+  assert.match(browser, /root\.SceneBrowser=\{[^}]*\bsyncCuration\b/);
   assert.match(renderer, /function syncComfortMotion/);
   assert.match(renderer, /function trapOverlayFocus/);
   assert.match(renderer, /const MAX_LIBRARY_TRACKS = 5000/);
@@ -549,7 +572,11 @@ function testFiveOneInteractionSystem() {
   assert.match(html, /class="transport-cluster transport-utilities" role="group"/);
   assert.match(styles, /\.controls-row\s*\{[\s\S]*grid-template-columns: auto auto minmax\(0,\s*1fr\)/);
   assert.match(renderer, /UiMotion\.playbackIcon\(\$\('#playIcon'\)\)/);
-  assert.match(styles, /@keyframes uiPanelContentEnter/);
+  const motion = fs.readFileSync(path.join(root, 'ui-motion.js'), 'utf8');
+  const settings = fs.readFileSync(path.join(root, 'settings-page.js'), 'utf8');
+  assert.match(settings, /UiMotion\.settings\(panel,serial,node\)/);
+  assert.match(motion, /animator\.animate\(target,from,to,timing\(brief\?'menu':'page'\),null,'settings'\)/);
+  assert.doesNotMatch(styles, /uiPanelContentEnter/, 'a second CSS entrance must not replay on a control refresh');
   assert.match(renderer, /UiMotion\.preparePage\(previousKey, view\)/);
   assert.doesNotMatch(styles, /panelElementIn|listItemIn/);
   assert.match(styles, /body\.comfort-motion/);
@@ -576,8 +603,16 @@ function testFiveTwoCrossViewPlayback() {
   assert.match(renderer, /const TUNE_DEF_INDEX = Object\.fromEntries/);
   assert.match(renderer, /trackTuneUsage = true;[\s\S]*?trackTuneUsage = false;/);
   assert.doesNotMatch(renderer, /const finishBoot = \(\) => \{[\s\S]{0,160}refreshCacheStats\(/);
-  assert.match(styles, /body\.show-mini-player #libraryList/);
-  assert.match(styles, /body\.comfort-motion \.mini-player/);
+  const collection = fs.readFileSync(path.join(root, 'collection-refine.css'), 'utf8');
+  assert.match(renderer, /toggleAttribute\('data-collection-track', Boolean\(track\)\)/);
+  assert.match(collection, /\[data-collection-track\][\s\S]*?#libraryList\s*\{\s*padding-bottom:/);
+  assert.doesNotMatch(styles, /body\.show-mini-player #libraryList/);
+  // The small transport now follows UiMotion during page changes. A second
+  // CSS entrance used to replay after focus had already moved to the list.
+  const ui = fs.readFileSync(path.join(root, 'ui-motion.js'), 'utf8');
+  assert.doesNotMatch(styles, /uiMiniPlayerEnter/);
+  assert.match(renderer, /function motionAllowed\(\)\s*{\s*return !state\.comfortMotion[\s\S]*?prefers-reduced-motion: reduce/);
+  assert.match(ui, /function page\(active,\s*snapshot\)[\s\S]*?if \(!allowed\(\)\) \{ cancel\(\); return; \}[\s\S]*?carryTransport\(/);
 }
 
 function testSixZeroListeningSession() {
@@ -589,8 +624,10 @@ function testSixZeroListeningSession() {
   assert.match(html, /id="queueTabHistory"/);
   assert.match(html, /id="toastAction"[^>]*hidden/);
   assert.match(html, /id="streamLoadingCancel"/);
-  assert.match(renderer, /function bindQueueReorderRow/);
-  assert.match(renderer, /Alt \+ ↑ \/ ↓/);
+  const drawer = fs.readFileSync(path.join(root, 'queue-drawer.js'), 'utf8');
+  assert.match(html, /<script src="queue-drawer.js"><\/script>/);
+  assert.match(drawer, /function bindReorder\([\s\S]*?list\.addEventListener\('drop'[\s\S]*?moveQueueItem/);
+  assert.match(drawer, /Alt \+ ↑ \/ ↓/);
   assert.match(renderer, /function clearActiveQueueTab/);
   assert.match(renderer, /actionLabel: '撤销'/);
   assert.match(renderer, /function saveViewScroll/);
@@ -602,7 +639,8 @@ function testSixZeroListeningSession() {
   assert.match(renderer, /function restorePlaybackPosition/);
   assert.match(renderer, /function clearPlaybackPosition/);
   assert.match(renderer, /ripple-resume-positions/);
-  assert.match(styles, /\.queue-row\.drag-target/);
+  assert.match(html, /href="queue-drawer.css"/);
+  assert.match(fs.readFileSync(path.join(root, 'queue-drawer.css'), 'utf8'), /#queueList \.queue-row\s*\{[\s\S]*?&\.drag-target\s*\{/);
   assert.match(styles, /--workflow-focus/);
 }
 
@@ -616,11 +654,19 @@ function testSixZeroOneLyricReadability() {
   assert.match(renderer, /const LYRIC_EMPTY_COPY/);
   assert.match(renderer, /miniLyric\.classList\.add\('show', 'is-status'\)/);
   assert.match(renderer, /const index = Math\.max\(0, timelineIndex\)/);
-  assert.match(renderer, /immersive \? 340 : 260/);
+  const playCss=fs.readFileSync(path.join(root,'playback-caption.css'),'utf8');
+  const sceneCss=fs.readFileSync(path.join(root,'listening-personalization.css'),'utf8');
+  assert.match(html, /class="jacket-caption"[\s\S]*?id="trackTitle"[\s\S]*?class="track-identity"/);
+  assert.match(playCss,/--rp-cover:clamp\([^;]+var\(--room-width\)[^;]+var\(--jacket-scale\)/);
+  assert.match(sceneCss,/--caption-cover-side:[^;]+;[\s\S]*?width:var\(--caption-cover-side\);height:var\(--caption-cover-side\)/);
+  assert.doesNotMatch(renderer+styles+playCss,/--adaptive-cover/);
   assert.match(renderer, /ripple-always-lyric'\) !== '0'/);
-  assert.match(renderer, /if \(hidden\) \{\s*state\.lyricIndex = -2;\s*updateLyricsDisplay\(\);/);
-  assert.match(styles, /body\.stage-short #playerView \.track-copy \.mini-lyric/);
-  assert.match(styles, /body\.stage-narrow \.cover-wrap \{ width: var\(--adaptive-cover\); \}/);
+  const visibility=fs.readFileSync(path.join(root,'playback-visibility.js'),'utf8');
+  assert.match(renderer,/lyricSample\.index!==state\.lyricIndex\) updateLyricsDisplay\(lyricTime/);
+  assert.doesNotMatch(visibility,/state\.lyricIndex\s*=|updateLyricsDisplay\(/,'hiding the controls must not replay a cue');
+  assert.match(playCss,/\[data-player-compact\][\s\S]*?\.track-copy[\s\S]*?#miniLyric\.show/);
+  assert.match(playCss,/width:var\(--rp-cover\);height:var\(--rp-cover\)/);
+  assert.match(playCss,/var\(--line-ceiling,/);
   assert.match(styles, /body\.focus-hide:not\(\.lite\) \.focus-lyric\.has-text/);
 }
 
@@ -630,7 +676,8 @@ function testPlaybackReliabilityRegressions() {
   const renderer = fs.readFileSync(path.join(root, 'renderer.js'), 'utf8');
   const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const mainSource = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-  assert.match(renderer, /function bindQueueReorderRow[\s\S]*?event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*moveQueueItem/);
+  const drawer = fs.readFileSync(path.join(root, 'queue-drawer.js'), 'utf8');
+  assert.match(drawer, /if\(event\.altKey&&dir\)\{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*if\(row\.draggable\)moveQueueItem\(entryId,dir\)/);
   assert.match(renderer, /function keyboardShortcuts\(event\)\s*\{[\s\S]{0,180}?if \(event\.defaultPrevented\) return;/);
   assert.match(renderer, /async function restoreStreamPosition\(trackId, position, selectionGeneration[^)]*\)[\s\S]*?audio\.currentTime\s*=/);
   assert.match(renderer, /async function refreshOnlineTrackStream\(track, options = \{\}\)[\s\S]*?const restoreAt = [^\n]*audio\.currentTime[\s\S]*?audio\.src = track\.url;[\s\S]*?await restoreStreamPosition\(key, restoreAt, selectionGeneration\)/);
@@ -658,7 +705,9 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /function organicParticleFlow\(index, now, speed = 1\)/);
   assert.match(renderer, /function beginVisualTransition\(kind = 'scene'\)/);
   assert.match(renderer, /window\.SceneTransitions\.start\(targets, kind/);
-  assert.match(renderer, /state\.parallaxX \+= \(state\.parallaxTargetX - state\.parallaxX\) \* parallaxAlpha/);
+  assert.match(renderer, /targetX = state\.parallaxTargetX \* nightCamera, targetY = state\.parallaxTargetY \* nightCamera/);
+  assert.match(renderer, /state\.parallaxX \+= \(targetX - state\.parallaxX\) \* parallaxAlpha/);
+  assert.match(renderer, /state\.parallaxY \+= \(targetY - state\.parallaxY\) \* parallaxAlpha/);
   assert.match(renderer, /const SAKURA_SIZES = \[3\.2, 4\.8, 6\.9, 9\.4\]/);
   assert.match(renderer, /const flipLight = \.64 \+ Math\.abs\(Math\.cos/);
   assert.match(renderer, /const envelope = Math\.min\(1, life \* 13, \(1 - life\) \* 11\)/);
@@ -684,7 +733,13 @@ function testPlaybackReliabilityRegressions() {
   assert.match(mainSource, /async function runCacheMutation[\s\S]*?cacheMutationJobs/);
   assert.match(mainSource, /async function clearAppCache[\s\S]*?cacheClearingScopes\.add\(scope\)[\s\S]*?Promise\.allSettled\(\[\.\.\.cacheMutationJobs\[scope\]\]\)/);
   assert.match(renderer, /async function loadTrackLyrics\(track\)[\s\S]*?try \{[\s\S]*?\} catch \(error\) \{\s*if \(token !== state\.lyricToken[\s\S]*?setLyrics\(\[\], navigator\.onLine/);
-  assert.match(html, /<div(?=[^>]*id="lyricStage")(?=[^>]*role="dialog")(?=[^>]*aria-modal="true")(?=[^>]*\binert\b)[^>]*>/);
+  // Reading shares the player's navigation and transport. Inactive pages
+  // are inert, but an open reader must not trap Tab or claim modal focus.
+  const reader = html.match(/<section\b[^>]*\bid="lyricStage"[^>]*>/)?.[0];
+  assert.ok(reader && /\binert\b/.test(reader) && /aria-hidden="true"/.test(reader));
+  assert.match(reader,/aria-label="歌词阅读"/);
+  assert.doesNotMatch(reader,/aria-modal|role="dialog"/);
+  assert.match(renderer,/!readingSurface && trapOverlayFocus\(event, activeOverlay\)/);
   assert.match(html, /<aside(?=[^>]*id="queueDrawer")(?=[^>]*role="dialog")(?=[^>]*aria-modal="true")(?=[^>]*\binert\b)[^>]*>/);
   assert.match(renderer, /stage\.inert = !open/);
   assert.match(renderer, /function openPlayQueue\([\s\S]*?const drawer = \$\('#queueDrawer'\);[\s\S]*?drawer\.inert = false/);
@@ -809,12 +864,14 @@ function testSixSevenContentFirstLiquidMotionSystem() {
   assert.match(css, /body\.panel-open :is\(\.app-shell,\.content,#playerView,\.player-stage\)[\s\S]*?transform: none !important;[\s\S]*?filter: none !important;/);
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.content \{\s*position: absolute;\s*inset: 0;/);
   assert.match(surfaceStyle,/body :is\(\.effect-panel,\.queue-drawer\)\.open \{ translate:0 0; \}/);
-  assert.match(css, /\.effect-panel\.open \.panel-tabs button,[\s\S]*?visibility: visible;/);
+  assert.match(css, /\.effect-panel\.open \.panel-tabs button\s*\{\s*visibility: visible;/);
   assert.match(renderer, /function beginViewTransition\(activeView, snapshot\)/);
   assert.match(renderer, /UiMotion\.preparePage\(previousKey, view\)/);
   assert.match(renderer, /UiMotion\.page\(activeView, snapshot\)/);
   assert.match(renderer, /function beginModeTransition\(previousMode, nextMode, snapshot\)/);
-  assert.match(css, /body\.mode-changing #playerView\.active/);
+  const route=fs.readFileSync(path.join(root,'listening-design.js'),'utf8');
+  assert.match(route,/UiMotion\.prepareSpace\([\s\S]*?UiMotion\.commitSpace\([\s\S]*?UiMotion\.finishSpace\(/);
+  assert.doesNotMatch(css,/mode-changing|uiModeHandOff/);
   assert.doesNotMatch(css, /view-entering|uiViewForward|uiViewBackward/);
   assert.doesNotMatch(css, /viewEnterV5|panelElementIn|listItemIn|r62ViewIn|r64PlayerReveal|r67ViewIn/);
   assert.doesNotMatch(css, /^\s*Ripple \d|--(?:r6|r62|r63|r64|r66|r67|v4)-/m);
@@ -828,20 +885,36 @@ function testSixFourTrueImmersionAndStablePlaybackSurfaces() {
 
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\] #playerView \.track-copy \{[\s\S]*?display: none/);
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.content \{[\s\S]*?background: transparent[\s\S]*?box-shadow: none/);
-  assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.transport \{[\s\S]*?position: absolute[\s\S]*?transform: translateX\(-50%\) !important/);
+  const shell = fs.readFileSync(path.join(root, 'listening-shell.css'), 'utf8');
+  assert.match(shell, /#playerView \.player-stage \.transport\.glass \{\s*left:0;right:0;bottom:var\(--rp-bottom\);top:auto;position:absolute;transform:none!important;translate:none;margin-inline:auto;/);
+  assert.doesNotMatch(css, /body:not\(\.lite\)\[data-view="player"\] \.transport \{[^}]*transform:\s*translateX\(-50%\)/);
   assert.match(css, /\.queue-drawer \{ position: fixed; contain: layout paint; \}/);
   assert.match(css, /\.mini-player \{\s*position: absolute;[\s\S]*?transform: none !important/);
   assert.doesNotMatch(css, /body\.mat-liquid \.glass \{\s*position: relative;/);
 
   assert.match(renderer, /function openPlayQueue[\s\S]*?focus\(\{ preventScroll: true \}\)/);
   assert.match(renderer, /function closePlayQueue[\s\S]*?resetParallax\(\);[\s\S]*?requestAnimationFrame\(\(\) => \{[\s\S]*?updateAdaptivePlayerLayout\(\);[\s\S]*?resizeCanvas\(\);/);
-  assert.match(renderer, /document\.body\.dataset\.view = view;[\s\S]*?#mineView'\)\.classList\.toggle\('active', view === 'mine'\);\s*syncMiniPlayer\(\)/);
+  const navigation = renderer.slice(renderer.indexOf('function switchView('), renderer.indexOf('function syncMiniPlayer('));
+  assert.match(navigation, /state\.activeView = view;[\s\S]*?const workspace = view === 'player' \? 'player' : 'browse';/);
+  assert.match(navigation, /localStorage\.setItem\('ripple-active-view', view\)/);
+  assert.match(navigation, /'ripple:view-changed',\s*\{\s*detail:\s*\{view,\s*previousKey\}/);
+  assert.match(navigation, /document\.body\.dataset\.view = workspace;[\s\S]*?#mineView'\)\.classList\.toggle\('active', view === 'mine'\);\s*syncMiniPlayer\(\)/);
 
   assert.match(monolith, /float antialias = max\(fwidth\(value\)/);
   assert.match(monolith, /uniform float uVariant;[\s\S]*?out float vVariant;/);
   assert.match(monolith, /gl\.uniform1f\(sparkUniforms\.uVariant, variantCode\)/);
   assert.match(monolith, /sceneVariant === 'museum'/);
-  assert.match(css, /\.museum-preview \{/);
+  // Older profiles referred to museum. Exercise the real migration and the
+  // shipped poster rather than testing a retired CSS drawing.
+  const window={};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(root,'scene-catalog.js'),'utf8'),{window});
+  const catalog=window.ExpansionCatalog, migrated=catalog.migrate({scene:'museum'});
+  assert.equal(migrated.scene,'sanctum');
+  const scenes=require(path.join(root,'scene-registry.js')).build(catalog.items);
+  const preview=scenes.find(scene=>scene.id===migrated.scene);
+  assert.equal(preview.preview,'assets/scene-previews/sanctum.png');
+  for(const id of Object.values(catalog.retiredScenes))assert.ok(scenes.some(item=>item.id===id),id);
+    assert.ok(fs.statSync(path.join(root,preview.preview)).size>0);
 }
 
 function testSixFourOneImmersiveLyricsAndWallpaperCompatibility() {
@@ -859,9 +932,11 @@ function testSixFourOneImmersiveLyricsAndWallpaperCompatibility() {
 
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.sidebar \{[\s\S]*?position: fixed;[\s\S]*?opacity: 1;[\s\S]*?visibility: visible/);
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\]\.focus-hide \.sidebar \{[\s\S]*?opacity: 0;[\s\S]*?pointer-events: none/);
-  assert.match(renderer, /window\.addEventListener\('pointermove',[\s\S]*?noteUserActivity\(\)/);
-  assert.match(renderer, /const idle = performance\.now\(\) - state\.lastMouseMove >= FOCUS_HIDE_DELAY_MS/);
-  assert.doesNotMatch(renderer, /const shouldHide = state\.mode === 'immersive'[\s\S]{0,160}&& state\.playing/);
+  const activity=fs.readFileSync(path.join(root, 'playback-visibility.js'),'utf8');
+  assert.match(activity, /addEventListener\('pointermove',moved/);
+  assert.match(activity, /addEventListener\('keydown',[\s\S]*?noteUserActivity\(\)/);
+  assert.match(activity,/performance\.now\(\)-state\.lastMouseMove>=FOCUS_HIDE_DELAY_MS/);
+  assert.doesNotMatch(activity,/const shouldHide = state\.mode === 'immersive'[\s\S]{0,160}&& state\.playing/);
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.focus-lyric\.has-text \{[\s\S]*?opacity: 1;[\s\S]*?visibility: visible/);
   assert.match(css, /body:not\(\.lite\)\[data-view="player"\]\.focus-hide \.focus-lyric\.has-text \{[\s\S]*?opacity: 1/);
 
@@ -915,14 +990,23 @@ function testSixFiveCorePolish() {
   assert.match(cyber, /float highRegion = smoothstep/);
   assert.match(cyber, /float seaWave = crest - trailingTrough \* 0\.28 \+ softWake \* 0\.18/);
   assert.match(cyber, /fwidth\(edgeDistance\)/);
-  assert.match(css, /--player-immersive-cover-left: clamp\(216px, 18vw, 272px\)/);
+  const caption = fs.readFileSync(path.join(root, 'listening-personalization.css'), 'utf8');
+  assert.match(caption, /#playerView #coverWrap \{[^}]*left:var\(--caption-start\);bottom:var\(--caption-bottom\);[^}]*width:var\(--caption-cover-side\)/);
+  assert.match(caption, /#focusLyric\.has-text \{[^}]*left:var\(--caption-start\);right:var\(--caption-end\);top:auto;bottom:var\(--caption-bottom\)/);
+  assert.doesNotMatch(css, /--player-immersive-cover-left/);
   assert.match(css, /\.lyric-line\.active \{ will-change: transform, opacity, filter; \}/);
   assert.match(css, /body\.wallpaper-layer-only #wallpaper\.web \{[\s\S]*?filter: brightness\(clamp\(\.72,/);
-  assert.match(css, /body:not\(\.lite\)\[data-view="player"\] \.transport \{[\s\S]*?left: max\(216px, calc\(\(100% - 1120px\) \/ 2\)\);[\s\S]*?right: max\(28px, calc\(\(100% - 1120px\) \/ 2\)\);/);
-  assert.match(css, /body:not\(\.lite\)\[data-view="player"\] :is\(\.sidebar, \.transport\) \{[\s\S]*?transition-duration: \.34s, \.44s, \.32s, 0s;[\s\S]*?cubic-bezier\(\.16,\.84,\.24,1\)/);
-  assert.match(css, /body:not\(\.lite\)\[data-view="player"\]\.focus-hide :is\(\.sidebar, \.transport\) \{[\s\S]*?opacity: 0;[\s\S]*?visibility: hidden;[\s\S]*?pointer-events: none;/);
+  const player = fs.readFileSync(path.join(root, 'console-player.css'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'listening-shell.css'), 'utf8');
+  assert.match(player, /#playerView \.player-stage \.transport\.glass \{\s*--console-width:min\(96vw,/);
+  assert.match(player, /grid-template-columns:max-content minmax\(0,1fr\) max-content;[^}]*tabular-nums/);
+  assert.match(player, /min-width:max\(38px,var\(--clock-span,0px\)\);white-space:nowrap/);
+  assert.match(shell, /\.focus-hide :is\([^)]*\.transport\.glass[^)]*\) \{visibility:hidden!important;opacity:0!important;pointer-events:none!important/);
+  assert.match(shell, /transition:opacity \.32s var\(--rp-ease\),visibility 0s linear \.32s/);
   assert.match(css, /:is\(\.cover-art\.has-art, \.mini-cover, \.mini-player-cover\.has-art, \.track-detail-cover\.has-art, \.playlist-cover, \.library-group-cover\) \{[\s\S]*?background-size: cover !important;/);
-  assert.match(renderer, /focused\.matches\?\.\(':focus-visible'\)[\s\S]*?focused\.closest\?\.\('\.titlebar, \.sidebar, \.mode-header, \.transport/);
+  const activity=fs.readFileSync(path.join(root,'playback-visibility.js'),'utf8');
+  assert.match(activity, /focused\?\.matches\(':focus-visible'\)&&focused\.closest\(focusTargets\)/);
+  for(const area of ['.titlebar','.sidebar','.mode-header','.transport'])assert.ok(activity.includes(area));
 }
 
 function testSixSixUnifiedInterfaceGeometry() {
@@ -931,7 +1015,7 @@ function testSixSixUnifiedInterfaceGeometry() {
 
   assert.match(css, /Ripple unified design system/);
   assert.match(css, /--ui-radius-window: 26px;[\s\S]*?--ui-radius-surface: 20px;[\s\S]*?--ui-radius-card: 15px;[\s\S]*?--ui-radius-control: 13px;/);
-  assert.match(css, /body:is\(\[data-view="library"\],\[data-view="online"\],\[data-view="mine"\]\) \.app-shell \{[\s\S]*?grid-template-columns: 208px minmax\(0, 1fr\);/);
+  assert.match(css, /body\[data-view="browse"\] \.app-shell \{[\s\S]*?grid-template-columns: 208px minmax\(0, 1fr\);/);
   assert.match(css, /\.personal-dock,[\s\S]*?#mineView \.mine-scroll \{[\s\S]*?margin-left: var\(--ui-page-gutter\);[\s\S]*?border-radius: var\(--ui-radius-surface\);/);
   assert.match(css, /\.effect-panel,[\s\S]*?\.queue-drawer \{[\s\S]*?top: 66px;[\s\S]*?right: 12px;[\s\S]*?border-radius: var\(--ui-radius-window\);/);
   assert.match(css, /\.mini-player \{[\s\S]*?left: var\(--ui-page-gutter\);[\s\S]*?right: var\(--ui-page-gutter\);[\s\S]*?border-radius: var\(--ui-radius-surface\);/);
@@ -948,12 +1032,31 @@ function testSixEightRuntimeAccessibilityAndResilience() {
   assert.match(renderer, /function stopRenderLoop\(\)/);
   assert.match(renderer, /if \(document\.hidden\) \{[\s\S]*?stopRenderLoop\(\);/);
   assert.match(renderer, /state\.renderFrame = requestAnimationFrame\(draw\)/);
-  assert.doesNotMatch(renderer, /setInterval\(updateFocusVisibility/);
-  assert.match(renderer, /const FOCUS_HIDE_DELAY_MS = 3200;/);
+  const activity=fs.readFileSync(path.join(root,'playback-visibility.js'),'utf8');
+  assert.match(renderer,/bindPlayerActivity\(\);/);
+  assert.doesNotMatch(activity, /setInterval\(updateFocusVisibility/);
+  assert.match(activity, /const FOCUS_HIDE_DELAY_MS = 3200;/);
   assert.doesNotMatch(renderer, /DIRECTOR_ROTATION_DELAY_MS/);
-  assert.match(renderer, /state\.focusVisibilityDueAt <= dueAt \+ 24/);
-  assert.match(renderer, /function scheduleSleepTimerTick\(\)[\s\S]*?minuteBoundary = remaining % 60000/);
-  assert.doesNotMatch(renderer, /setInterval\(tickSleepTimer/);
+  assert.match(activity,/timer&&deadline<=next\+24/);
+  const timerCode=fs.readFileSync(path.join(root,'listening-timer.js'),'utf8');
+  assert.match(html,/src="listening-timer\.js"/);
+  assert.match(renderer,/function restoreSleepTimer\(\) \{ ListeningTimer\.restore\(\);/);
+  // Exercise the real boundary calculation. No polling interval or exact
+  // source spelling is needed to tell if a sleeping player wakes per second.
+  const clock={window:{},state:{sleep:{mode:'time',endAt:183456}},Date:{now:()=>0},
+    document:{getElementById:()=>({classList:{toggle(){}}})},clearTimeout(){},
+    setTimeout:(fn,ms)=>{clock.delay=ms;return 1;}};
+  require('node:vm').runInNewContext(timerCode,clock);
+  const timer=clock.window.ListeningTimer;
+  timer.schedule();
+  assert.ok(clock.delay>=3456&&clock.delay<3556,'wake at the next displayed minute');
+  clock.state.sleep.endAt=487;
+  timer.schedule();
+  assert.strictEqual(clock.delay,487,'stop at the deadline, even within the last second');
+  clock.state.sleep={mode:'end',endAt:0};
+  timer.schedule();
+  assert.strictEqual(clock.state.sleepTick,0,'track-count timers do not poll');
+  assert.doesNotMatch(timerCode,/setInterval\(/);
   assert.match(renderer, /function migrateSettingsSchema\(\)[\s\S]*?ripple-settings-schema/);
   assert.match(renderer, /LEGACY_CYBER_MIGRATION_KEYS\.forEach\(\(key\) => localStorage\.removeItem\(key\)\)/);
   assert.match(renderer, /playbackRecoveryPending: ''/);
@@ -1001,6 +1104,7 @@ function testSixNineWorkerLibraryAndPrecisionNavigation() {
 }
 
 async function main() {
+  require('./editor-state')();
   await testProviderFailureIsolation();
   await testHttpFallbackOnRetryableStatus();
   await testAtomicLibraryStoreRecovery();

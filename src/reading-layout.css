@@ -1,0 +1,377 @@
+/* Full-window arrangements use the same toolbar, selection, search and
+   translation layers as the reading spread. Idle controls never move rows. */
+body.focus-hide #lyricStage #lyricStageBody {scrollbar-color:transparent transparent}
+/* Keep the color wash behind navigation and transport. Only the text
+   work area moves when a sidebar opens or changes sides. */
+#playerView #lyricStage[data-reading-layout] {
+  --layer-reading:8;inset-inline:0!important;width:auto;
+  & .reading-spread {
+    container:reader / size;width:auto;
+    margin-left:var(--room-left,0px);margin-right:var(--room-right,0px);
+  }
+}
+body.listening-reading #playerView #interactionHint:not([data-notice]) {visibility:hidden;pointer-events:none}
+html[data-theme] body.listening-reading[data-view=player][data-lyric-style]:is(
+  [data-lyric-style=panes],[data-lyric-style=longroll],[data-lyric-style=depthway]
+):not(.lite,.wallpaper-only,.studio-scene-off) {
+  & :is(#visualizer,#monolithVisualizer,#cyberVisualizer,#rainVisualizer) {opacity:1}
+  /* Keep the art's native exposure. Only the reader's targeted text wash
+     applies here, without the standard player's second opaque overlay. */
+  & #playerView::after {display:none}
+}
+#lyricStage[data-reading-layout] {
+  inset-block:0;
+  --read-veil:var(--finish-solid);
+  --read-light:var(--finish-accent);
+  --read-contrast:var(--finish-ink);
+  --read-shadow:color-mix(in srgb,var(--read-veil) 52%,transparent);
+  --read-curve:cubic-bezier(.22,.72,.18,1);
+  --read-motion:440ms;
+  --read-edge:clamp(18px,4.4cqi,112px);
+  pointer-events:none;
+  & #lyricStageBg {
+    opacity:.66;mask:none;filter:none;
+    background:linear-gradient(139deg,rgba(var(--accent-rgb),.25),transparent 42%);
+  }
+  &::before {
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--read-veil) 86%,transparent),transparent 38% 68%,color-mix(in srgb,var(--read-veil) 60%,transparent));
+  }
+  & .reading-spread {
+    position:relative;display:block;width:100%;padding:var(--rp-cap,86px) 0 var(--rp-foot,120px);
+  }
+  & #readingRecord {
+    display:block;position:absolute;left:var(--read-edge);top:var(--rp-cap,86px);z-index:2;
+    width:max-content;padding:0;pointer-events:auto;
+    & > :not(.reading-jumps) {display:none}
+    & .reading-jumps {margin:0;flex-wrap:nowrap}
+  }
+  & .reading-page {width:100%;padding:0;pointer-events:auto}
+  & .lyric-stage-top {margin-inline:var(--read-edge);padding-bottom:4px}
+  & .lyric-stage-actions {justify-content:flex-end;flex-wrap:nowrap}
+  & :is(.lyric-stage-actions,.reading-jumps,#readingStatus) button:enabled:not(:hover,[aria-expanded=true]),
+  & #readingIndex {
+    color:color-mix(in srgb,var(--read-contrast) 82%,var(--finish-muted));
+    text-shadow:0 1px .26em var(--read-veil);
+  }
+  & #closeLyricStage {margin-left:6px}
+  & #readingStatus {
+    margin:0 var(--read-edge);padding-top:4px;border:0;
+  }
+  & #lyricFind {margin-inline:var(--read-edge)}
+  & #lyricStageBody {border-radius:0}
+  &:not(.open),&.motion-reading-outgoing {
+    & :is(.reading-page,#readingRecord) {pointer-events:none}
+  }
+}
+#lyricStage[data-reading-spatial] {
+  & #lyricStageBody {
+    overflow:clip;touch-action:none;
+    mask-image:linear-gradient(transparent,#000 5%,#000 95%,transparent);
+  }
+  & #lyricLines {
+    padding:0;height:100%;width:100%;--read-base:clamp(24px,min(3.83cqi,10.65cqb),82px);
+    --read-x:9%;--read-width:82%;--read-origin:center;--read-align:center;
+    & .lyric-line {
+      display:none;position:absolute;top:0;left:var(--read-x);
+      width:var(--read-width);line-height:calc(1.31 * var(--reading-space,1));
+      font-size:calc(var(--read-base) * var(--reading-size,1) * var(--read-fit,1));
+      font-weight:520;padding:0;margin:0;text-align:var(--read-align);
+      z-index:var(--reading-z);opacity:var(--reading-alpha,0);color:var(--read-contrast);
+      text-shadow:0 .05em .45em var(--read-shadow);transform-origin:var(--read-origin) center;
+      transform:var(--reading-pose);transition:transform var(--read-motion) var(--read-curve),opacity .3s ease,color .24s;
+      & > span {text-wrap:balance}
+      &[data-reading-near]{display:block}
+      &[data-reading-out]{pointer-events:none}
+      &[data-reading-anchor]{font-weight:720}
+      &:hover:not([data-reading-anchor]){opacity:1;color:var(--read-light)}
+      &:is([data-find-current],.active) {--sweep-ink:var(--read-contrast);--sweep-light:var(--read-light)}
+      &[data-find-current] {background:transparent;box-shadow:none;text-decoration:underline;text-decoration-color:var(--read-light);text-underline-offset:.19em}
+      & :is(.lyric-trans,.reading-phonetic){font-weight:450;line-height:1.34;margin-top:.16em}
+    }
+  }
+  &[data-align=left] #lyricLines{--read-align:left;--read-origin:left}
+  &[data-align=center] #lyricLines{--read-align:center;--read-origin:center}
+  &[data-align=right] #lyricLines{--read-align:right;--read-origin:right}
+  &[data-reading-snap] :is(#lyricLines .lyric-line,.reading-scale-marks) {transition:none!important}
+  & #readingTicks {
+    position:absolute;top:50%;transform:translateY(-50%);right:var(--read-edge);pointer-events:none;
+    display:flex;flex-direction:column;align-items:flex-end;justify-content:center;
+    gap:clamp(3px,1.14cqb,10px);
+    & i {
+      width:5px;height:2px;border-radius:3px;background:var(--read-contrast);opacity:.25;
+      transition:opacity .21s,transform .21s;transform-origin:right center;
+    }
+    & i.is-current {background:var(--read-light);opacity:1;transform:scaleX(3.2)}
+  }
+}
+
+/* A and B share a vertical time scale. A uses cover light, B keeps the
+   scene visible on the left and shades only the reading edge. */
+#lyricStage[data-reading-layout=lightfield] {
+  & #lyricStageBg {opacity:.92}
+  & #lyricLines {
+    & [data-reading-anchor] {text-shadow:0 .09em .82em var(--read-shadow)}
+  }
+}
+#lyricStage[data-reading-layout=panes] {
+  & #lyricStageBg {opacity:.22}
+  &::before {
+    background:linear-gradient(90deg,transparent 27%,color-mix(in srgb,var(--read-veil) 79%,transparent) 56%,color-mix(in srgb,var(--read-veil) 88%,transparent)),
+      linear-gradient(0deg,color-mix(in srgb,var(--read-veil) 74%,transparent),transparent 30% 70%,color-mix(in srgb,var(--read-veil) 88%,transparent));
+  }
+  & #lyricLines {
+    --read-x:51%;--read-width:40.5%;--read-origin:left;--read-align:left;
+    --read-base:clamp(22px,min(3.15cqi,9.8cqb),70px);
+  }
+}
+
+/* C uses measured sentence widths. Long sentences can wrap and occupy the
+   centre, while short ones leave the ends of neighbouring lines visible. */
+#lyricStage[data-reading-layout=longroll] {
+  &::before {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--read-veil) 86%,transparent),color-mix(in srgb,var(--read-veil) 59%,transparent) 13%,
+      transparent 31%,color-mix(in srgb,var(--read-veil) 17%,transparent) 42%,
+      color-mix(in srgb,var(--read-veil) 69%,transparent) 60%,color-mix(in srgb,var(--read-veil) 74%,transparent) 88%);
+  }
+  & #lyricStageBg {opacity:.21}
+  & .lyric-line {text-shadow:0 .025em .22em var(--read-veil),0 .04em .5em var(--read-veil)}
+  & #lyricStageBody {
+    mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+    /* The long roll can rise into the sky on small windows. Lift contrast
+       behind those taller blocks locally, leaving the horizon clear otherwise. */
+    &::before {
+      content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+      background:radial-gradient(ellipse 62% 68% at 50% 42%,color-mix(in srgb,var(--read-veil) 67%,transparent) 18%,transparent);
+    }
+    &[data-tall-cue]::before {opacity:1}
+  }
+  & #lyricLines {
+    --read-x:50%;--read-width:max-content;
+    --read-base:clamp(25px,min(4.17cqi,12cqb),86px);
+    & .lyric-line {max-width:76%;transform-origin:center center}
+  }
+  & #readingTicks {
+    top:auto;bottom:4%;left:50%;transform:translateX(-50%);right:auto;flex-direction:row;align-items:center;
+    gap:clamp(5px,.65cqi,13px);
+    & i {width:4px;height:4px;border-radius:50%;transform-origin:center}
+    & i.is-current {transform:scale(1.6)}
+  }
+}
+
+/* D keeps line breaks stable even when an inline lyric becomes active. */
+#lyricStage[data-reading-layout=prose] {
+  & #lyricStageBg {opacity:.23}
+  &::before {
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--read-veil) 84%,transparent) 19% 81%,transparent);
+  }
+  & #lyricLines {
+    margin:auto;width:min(69%,1560px);padding:19cqb 0;
+    --read-base:clamp(21px,min(2.89cqi,9cqb),58px);
+    font-size:calc(var(--read-base) * var(--reading-size,1));
+    line-height:calc(1.95 * var(--reading-space,1));text-wrap:pretty;
+    & .lyric-line {
+      display:inline;position:static;white-space:normal;letter-spacing:.035em;
+      font-size:calc(1em * var(--read-fit,1));font-weight:510;line-height:inherit;color:var(--finish-muted);padding:0;
+      transition:color .28s ease;
+      & > :is(span,.studio-line){display:inline;white-space:normal}
+      & > :is(.lyric-trans,.reading-phonetic){margin:0 .31em;opacity:.87}
+      &:not(:first-child)::before {
+        content:"\2009·\2009";color:color-mix(in srgb,var(--read-light) 78%,var(--read-contrast));font-weight:450;
+      }
+      &[data-paragraph]::before {content:"";display:block;height:.81em}
+      &.active {color:var(--read-contrast)}
+      &.active:not([data-layered]) > span {
+        background:linear-gradient(transparent 88%,color-mix(in srgb,var(--read-light) 23%,transparent) 88%);
+      }
+      /* Each visible translation stays next to its own source. Leave
+         unilingual lyrics in running paragraphs with their original breaks. */
+      &:is([data-layered],[data-prose-block]) {
+        display:block;position:relative;line-height:calc(1.32 * var(--reading-space,1));
+        margin-block:.56em;letter-spacing:.012em;
+        &:not(:first-child)::before,&[data-paragraph]::before {content:none}
+        &[data-paragraph] {margin-block-start:1.16em}
+        & > :is(span,.studio-line) {display:block;white-space:pre-wrap;text-wrap:pretty}
+        & > :is(.lyric-trans,.reading-phonetic) {margin:.17em 0 0;line-height:1.35;text-wrap:balance}
+        &.active::after {
+          content:"";position:absolute;inset-block:.11em;inset-inline-start:clamp(-28px,-2cqi,-10px);
+          width:clamp(2px,.32cqi,4px);border-radius:4px;background:var(--read-light);
+        }
+      }
+      /* A sparse translation in between two plain paragraphs starts a
+         separate run. Do not leave a leading separator after a block. */
+      &:is([data-layered],[data-prose-block]) + .lyric-line:not([data-paragraph])::before {content:none}
+      &[data-find-current],&:hover {color:var(--read-light)}
+    }
+  }
+  &[data-align=center] #lyricLines {text-align:center}
+  &[data-align=right] #lyricLines {text-align:right}
+  &[data-align=left] #lyricLines {text-align:left}
+}
+
+/* E has one vanishing point and a shallow reflection below the current line. */
+#lyricStage[data-reading-layout=depthway] {
+  &::before {
+    background:radial-gradient(ellipse 58% 46% at 50% 57%,color-mix(in srgb,var(--read-veil) 74%,transparent) 11%,transparent),
+      linear-gradient(180deg,color-mix(in srgb,var(--read-veil) 82%,transparent),transparent 38% 68%,color-mix(in srgb,var(--read-veil) 72%,transparent));
+  }
+  & #lyricStageBg {opacity:.22}
+  & #lyricLines {
+    --read-base:clamp(25px,min(4.42cqi,11.4cqb),90px);
+    perspective:100cqi;perspective-origin:50% 65%;
+    & [data-reading-anchor] { -webkit-box-reflect:below .08em linear-gradient(transparent 65%,#0002) }
+  }
+}
+
+/* F. The dial moves in 12-degree steps. Dragging previews a new time,
+   releasing commits one seek. The minute labels stay at a constant size. */
+#lyricStage[data-reading-layout=turnscale] {
+  &::before {
+    background:radial-gradient(ellipse at 27% 28%,transparent,color-mix(in srgb,var(--read-veil) 82%,transparent) 70%);
+  }
+  & #lyricLines {
+    --read-x:40%;--read-width:56%;--read-align:left;--read-origin:left;
+    --read-base:clamp(22px,min(3.15cqi,9.45cqb),68px);
+    & .lyric-line::before {
+      content:attr(data-reading-time);position:absolute;top:50%;
+      right:calc(100% + 2.25cqi / var(--reading-k));transform-origin:right center;
+      transform:translateY(-50%) scale(calc(1 / var(--reading-k)));
+      font:500 clamp(12px,1.46cqi,24px)/1.2 var(--finish-font);font-variant-numeric:tabular-nums;
+      white-space:nowrap;letter-spacing:0;text-shadow:none;color:var(--read-contrast);
+    }
+    & [data-reading-anchor]::before {color:var(--read-light);font-weight:670}
+  }
+  & #readingDial {
+    position:absolute;left:0;top:0;height:100%;width:min(31%,calc(38% - 65px));
+    mask-image:linear-gradient(transparent,#000 18% 82%,transparent);
+    cursor:ns-resize;touch-action:none;user-select:none;z-index:14;
+    & svg {width:100%;height:100%;display:block;pointer-events:none}
+    & .reading-scale-marks {transform-origin:0 200px;transition:transform var(--read-motion) var(--read-curve)}
+    &:focus-visible {outline:2px solid var(--read-light);outline-offset:-2px;border-radius:16px}
+  }
+  &[data-align=center] #lyricLines,&[data-align=right] #lyricLines {--read-origin:left}
+}
+
+@container reader (max-width:860px) {
+  #lyricStage[data-reading-layout] .lyric-stage-actions button {padding-inline:7px;font-size:14px}
+  #lyricStage[data-reading-layout=panes] {
+    & #lyricLines {--read-x:44%;--read-width:48%}
+    &::before {
+      background:linear-gradient(90deg,transparent 13%,color-mix(in srgb,var(--read-veil) 80%,transparent) 49%,color-mix(in srgb,var(--read-veil) 88%,transparent)),
+        linear-gradient(0deg,color-mix(in srgb,var(--read-veil) 74%,transparent),transparent 30% 70%,color-mix(in srgb,var(--read-veil) 88%,transparent));
+    }
+  }
+  #lyricStage[data-reading-layout=prose] #lyricLines {width:82%}
+}
+@container reader (max-width:728px) {
+  #lyricStage[data-reading-layout] {
+    & .lyric-stage-actions button:not(#closeLyricStage) {
+      font-size:0;gap:0;min-width:38px;
+      & svg {display:block;width:19px;height:19px}
+    }
+    & #closeLyricStage {margin:0}
+  }
+  #lyricStage[data-reading-layout=panes] {
+    &::before {
+      background:linear-gradient(180deg,color-mix(in srgb,var(--read-veil) 60%,transparent),transparent 18%,color-mix(in srgb,var(--read-veil) 75%,transparent) 54%,color-mix(in srgb,var(--read-veil) 88%,transparent));
+    }
+    & #lyricStageBody {margin-top:11cqb}
+    & #lyricLines {--read-x:10%;--read-width:81%}
+  }
+  #lyricStage[data-reading-layout=turnscale] {
+    & #lyricLines {--read-x:33%;--read-width:63%}
+    & #readingDial {width:min(22%,calc(31% - 61px))}
+  }
+}
+@container reader (max-width:510px) {
+  #lyricStage[data-reading-layout] {
+    & #readingRecord #readingBackToWall {
+      font-size:0;gap:0;min-width:36px;padding:0;
+      & svg {display:block;width:18px;height:18px}
+    }
+    & #readingStyleMenu {padding:0 6px;gap:5px;font-size:13px}
+    & .lyric-stage-actions button {min-width:34px!important;padding:0 5px}
+    & #closeLyricStage {width:34px}
+  }
+  #lyricStage[data-reading-layout=prose] #lyricLines {width:88%}
+}
+@container reader (max-width:355px) {
+  #lyricStage[data-reading-layout] #readingStyleMenu {font-size:0;gap:0;padding:0}
+  #lyricStage[data-reading-layout] #readingStyleMenu svg {width:19px;height:19px}
+}
+body:is(.comfort-motion,.reduced-motion) #lyricStage[data-reading-layout] :is(#lyricLines .lyric-line,#readingTicks i,.reading-scale-marks) {transition:none}
+@media (prefers-reduced-motion:reduce) {
+  #lyricStage[data-reading-layout] :is(#lyricLines .lyric-line,#readingTicks i,.reading-scale-marks) {transition:none}
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.comfort-motion,.reduced-motion) #lyricStage[data-reading-layout=longroll] #lyricStageBody::before {
+    transition:opacity .32s var(--read-curve);
+  }
+}
+
+/* Live text previews share the six reading silhouettes. */
+html[data-theme] #studioMenu .reading-layout-options {
+  & .studio-option .reading-layout-preview {
+    position:relative;display:flex;flex-direction:column;justify-content:center;
+    align-items:stretch;gap:1px;height:65px;padding:6px 11px;
+  }
+  & [data-layout=parallel] .reading-layout-preview {display:grid}
+  & [data-layout=folio] .reading-layout-preview i:nth-child(2)::before {content:"02  "}
+  & [data-layout=folio] .reading-layout-preview i:nth-child(3)::before {content:"03  "}
+  & .reading-layout-preview i {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;min-height:1.1em}
+  & :is([data-layout=lightfield],[data-layout=depthway]) .reading-layout-preview i {text-align:center}
+  & [data-layout=lightfield] .reading-layout-preview i:nth-child(2) {font-size:13px;font-weight:650}
+  & [data-layout=panes] .reading-layout-preview {
+    padding-left:44%;background:linear-gradient(115deg,var(--rp-tint),transparent 62%);
+  }
+  & [data-layout=longroll] .reading-layout-preview {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr) minmax(0,1fr);align-items:center;gap:4px;
+    & i:nth-child(2) {text-align:center}
+  }
+  & [data-layout=prose] .reading-layout-preview {
+    display:block;padding:8px;
+    & i {display:inline;white-space:normal}
+    & i + i::before{content:" · "}
+  }
+  & [data-layout=depthway] .reading-layout-preview {
+    & i:first-child {transform:scale(.65);order:1}
+    & i:nth-child(2) {font-size:13px;font-weight:650;order:3}
+    & i:last-child {transform:scale(.85);order:2}
+  }
+  & [data-layout=turnscale] .reading-layout-preview {
+    padding-left:35%;
+    &::before {
+      content:"";position:absolute;right:74%;top:50%;width:52%;aspect-ratio:1;transform:translateY(-50%);
+      background:repeating-conic-gradient(currentColor 0 1deg,transparent 1deg 8deg);
+      mask:radial-gradient(circle closest-side,transparent 80%,#000 80% 99%,transparent 100%);
+      opacity:.68;
+    }
+  }
+}
+
+/* A/B comparison in Quick Tune follows the original layout, too. */
+html[data-theme] body #playerTuning .qt-proof[data-reading-layout] {
+  &[data-reading-layout=panes] :is(.qt-verse,.qt-next-line) {width:auto;padding-left:24%}
+  &[data-reading-layout=depthway] .qt-next-line {order:-1;transform:scale(.86)}
+  &[data-reading-layout=turnscale] {
+    & :is(.qt-verse,.qt-next-line) {width:auto;padding-left:16%}
+    &::before {
+      content:"";position:absolute;inset:38px auto 12px 0;aspect-ratio:.53;
+      max-width:15%;pointer-events:none;
+      background:repeating-conic-gradient(from 0deg at left center,currentColor 0 2deg,transparent 2deg 9deg);
+      mask:radial-gradient(ellipse 100% 50% at left center,transparent 78%,#000 79% 98%,transparent 100%);
+      opacity:.72;
+    }
+  }
+  &[data-reading-layout=longroll] {
+    grid-template-columns:minmax(0,4fr) minmax(0,1fr);align-items:center;gap:9px;
+    & .qt-next-line {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  }
+  &[data-reading-layout=prose] {
+    display:block;align-content:center;
+    & :is(.qt-verse,.qt-next-line) {display:inline}
+    & .qt-next-line::before {content:" · "}
+  }
+}

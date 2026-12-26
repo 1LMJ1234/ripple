@@ -1,18 +1,18 @@
-/* Only the player bar samples the moving backdrop. Keep sidebars, menus
-   and dialogs independent of the per-frame scene compositing cost. */
+/* The transport and a single front sheet can use displacement. The editor
+   rules restore one colour layer. Nested panes do not sample it again. */
 html[data-theme] body.mat-liquid :is(
   .glass,.titlebar,.titlebar-tools,.room-views,.room-submenu > summary,.room-submenu-body,
-  .deck-console,#collageJourney,#collageSearchBar,#lyricStage,#immersiveChoose,.narrative-toolbar,
-  #queueTabs,.effect-panel,.queue-drawer,#studioMenu,.settings-jump-nav,.workflow-popover,
-  .transport-popover,.library-sort-menu,.browse-menu-popover,.optical-menu,.stream-loading,.stream-loading-card
+  #collageJourney,#collageSearchBar,#lyricStage,#immersiveChoose,.narrative-toolbar,
+  #queueTabs,.effect-panel,.queue-drawer,#studioMenu,.workflow-popover,
+  .transport-popover,.library-sort-menu,.browse-menu-popover,.stream-loading,.stream-loading-card
 ) {
   backdrop-filter:none!important;
 }
 @media (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
-html[data-theme] body.mat-liquid[data-glass-budget="local"][data-view="player"]:not(
+html[data-theme] body[data-design][data-player-shell].mat-liquid[data-glass-budget="local"][data-view="player"]:not(
   .window-resizing,.focus-hide,.panel-open,.queue-open,.command-open,.shortcut-open,.creative-editing,.comfort-motion,.reduced-motion,.drop-active
-):not(:has(dialog:modal,.stream-loading.show,[popover]:popover-open:not(#moteLayer))) #playerView .transport {
-  backdrop-filter:var(--ripple-lens,brightness(1)) blur(clamp(1.5px,calc(var(--mat-blur,15px)*.27),5px)) saturate(1.23)!important;
+) #playerView .player-stage .transport.glass:not([data-behind-tool]) {
+  --transport-filter:var(--rp-filter) var(--ripple-lens,brightness(1));
 }
 }
 html[data-theme] body.mat-liquid :is(.sidebar,.transport,.mini-player,#effectPanel,#queueDrawer,.stream-loading-card) {
@@ -36,7 +36,7 @@ html[data-theme] body.drop-active .drop-overlay { visibility:visible; }
   --layer-feedback:820;
   --layer-sheet-veil:860;
   --layer-sheet:870;
-  --layer-shortcuts:920;
+  --layer-shortcuts:945;
   --layer-details:930;
   --layer-notice:935;
   --layer-command:940;
@@ -52,7 +52,6 @@ html[data-theme] body #shortcutOverlay { z-index:var(--layer-shortcuts); }
 html[data-theme] body #trackDetailOverlay { z-index:var(--layer-details); }
 html[data-theme] body #toast { z-index:var(--layer-notice); }
 html[data-theme] body #commandCenter { z-index:var(--layer-command); }
-html[data-theme] body #lyricEditorOverlay { z-index:var(--layer-editor); }
 html[data-theme] body #streamLoading { z-index:var(--layer-stream); }
 html[data-theme] body #streamLoading.show { visibility:visible; transition:opacity var(--motion-menu) ease; }
 html[data-theme] body #streamLoading:not(.show) { pointer-events:none; }

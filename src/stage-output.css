@@ -1,0 +1,71 @@
+/* The same editor is embedded in settings and available from stage comparison.
+   Each one has a fixed layout root. The active view owns the preview renderer. */
+html[data-theme] body[data-design][data-finish] #projectionDialog {
+  width:min(1070px,94vw);
+  & form { display:block;background:none;padding:0 }
+  & .projection-columns {padding:var(--aux-pad)}
+  & footer {padding:16px var(--aux-pad)}
+  &::backdrop {backdrop-filter:none}
+}
+html[data-theme] body[data-design][data-finish] #effectPanel[data-settings-layout] #stageOutputSettings {
+  --aux-text:var(--finish-ink);--aux-key:var(--finish-accent);--aux-mute:var(--finish-muted);
+  --aux-pad:clamp(16px,2vw,28px);--aux-rule:var(--desk-line,var(--finish-edge));
+  --aux-field:var(--finish-matte);--aux-invert:var(--finish-solid);
+  & .projection-heading {
+    display:flex; align-items:center;gap:8px;flex-wrap:wrap;min-height:48px;margin-bottom:12px;
+    & h3 {margin-right:auto;font:600 18px/1.45 var(--finish-font)}
+    & button {min-height:40px;background:none;color:var(--aux-key);padding:6px 10px}
+    & button:enabled:hover {background:var(--finish-matte)}
+  }
+  & #projectionPage {width:100%;min-width:0}
+  & #inlineProjectionStart:enabled {background:var(--finish-ink);color:var(--finish-solid);font-weight:600;padding-inline:18px}
+  & #inlineProjectionStart:enabled:hover {background:var(--aux-key)}
+  & :is(#inlineProjectionReset,#inlineProjectionStop) {color:var(--aux-key);background:none;min-height:40px}
+  & :is(button,select,input):focus-visible {outline:2px solid var(--aux-key);outline-offset:3px}
+  & footer {padding-block:18px}
+}
+html[data-theme] body[data-design][data-finish] :is(#projectionDialog,#effectPanel[data-settings-layout] #stageOutputSettings) {
+  & [hidden] {display:none!important}
+  & .projection-editor {container:projector / inline-size; min-width:0}
+  & .projection-columns {
+    display:grid;grid-template-columns:minmax(0,1.32fr) minmax(282px,1fr);
+    gap:var(--aux-pad);align-items:start;
+  }
+  & .projection-columns section {
+    display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px;min-width:0;
+    color:var(--aux-text);margin:0;
+  }
+  & .projection-columns .projection-caption {
+    padding:14px 19px;border:none;border-radius:var(--finish-control);background:var(--aux-field);
+  }
+  & .projection-tools {display:flex;align-items:center;justify-content:space-between;gap:8px}
+  & [data-projection=Reset]:disabled {opacity:.52;cursor:default}
+  & [data-projection=View] {
+    overflow:hidden;min-width:0;min-height:0;isolation:isolate;
+    display:grid;place-items:stretch;grid-template-rows:100%;grid-template-columns:100%;
+    border-radius:16px;border:0;box-shadow:none;margin:0;height:auto;aspect-ratio:16/9;background:var(--finish-solid);
+  }
+  & [data-projection=View] iframe {width:100%;height:100%;border:none;pointer-events:none;min-width:0;min-height:0}
+  & .projection-columns label {
+    display:grid;grid-template-columns:5em minmax(0,1fr);gap:12px;align-items:center;min-width:0;
+    margin:0;padding:0;min-height:42px;font:500 15px/1.5 var(--finish-font);
+  }
+  & label select {grid-column:2;display:block;width:100%;min-width:0;text-overflow:ellipsis}
+  & .projection-columns label.projection-slider {grid-template-columns:minmax(0,1fr) auto;gap:3px}
+  & .projection-slider output {grid-column:2;grid-row:1;color:var(--aux-key);font:550 14px/1.4 var(--finish-font);font-variant-numeric:tabular-nums}
+  & .projection-columns .projection-slider input[type=range] {
+    appearance:none;grid-column:1/-1;width:100%;min-width:0;height:30px;margin:0;padding:0;cursor:pointer;background:none;border:none;box-shadow:none;
+    &::-webkit-slider-runnable-track {height:4px;border-radius:6px;background:linear-gradient(90deg,var(--aux-key) var(--project-range),var(--aux-rule) var(--project-range))}
+    &::-webkit-slider-thumb {appearance:none;width:15px;height:15px;margin-top:-5.5px;border-radius:50%;background:var(--aux-key);box-shadow:0 1px 4px #0b192631}
+  }
+  & :is([data-projection=Hint],[data-projection=Status]) {margin:0;color:var(--aux-mute);text-align:start;font:400 13px/1.55 var(--finish-font)}
+  & [data-projection=Status] {margin-right:auto;flex:1 1 145px;overflow-wrap:anywhere;white-space:normal}
+  & .projection-editor footer {display:flex;align-items:center;gap:12px;border-top:1px solid var(--aux-rule);justify-content:flex-end;flex-wrap:wrap}
+  & [data-projection=Stop] {margin:0}
+  @container projector (max-width:739px) {
+    & .projection-columns {grid-template-columns:minmax(0,1fr);gap:20px}
+    & .projection-columns section {gap:9px}
+    & .projection-columns .projection-caption {background:none;padding:0;border:0}
+    & [data-projection=View] {height:clamp(136px,25vh,290px);aspect-ratio:auto}
+  }
+}

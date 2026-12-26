@@ -191,7 +191,7 @@ window.SceneFields.add("argent","pace",["detail","glow"],`
     // Silver beads separate from the meniscus along oblique trajectories.
     // They pass behind or in front of the foil at their own depth.
     float px=fit*2./uResolution.y;
-    for(int i=0;i<10;i++){
+    for(int i=0;i<uBeadCount;i++){
       float f=float(i),id=seed2(vec2(f,32.71));
       float phi=f*2.39996+t*(.21+.16*id)+.31*uStory.x+.17*uGroove.z;
       float id2=seed2(vec2(f,4.93));

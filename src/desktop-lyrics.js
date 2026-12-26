@@ -20,45 +20,59 @@ let previousCue=null,desktopHandoff=null,handoffFrame=0,quiet=false,snapEntryKey
 const hasCueLayers=form=>form==='stage'||form==='ribbon';
 const motionClock=payload=>payload.clockRunning??payload.playing;
 
-function fitLine(node,height,minSize,wrap){
-  const base=parseFloat(getComputedStyle(node).fontSize);
-  node.toggleAttribute('data-lyric-wrap',wrap);
-  const fits=()=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=height+1;
-  if(fits())return;
-  let low=Math.min(minSize,base),high=base;
-  for(let i=0;i<6&&high-low>.25;i++){
-    const size=(low+high)/2;
-    node.style.fontSize=size+'px';
-    if(fits())low=size;
-    else high=size;
+// Fit the whole group, including line margins. Do not reserve space for
+// translations or track metadata that this particular form does not show.
+function fitLyrics(){
+  fitFrame=0;
+  if(document.hidden||!surface.clientHeight)return;
+  const lines=[mainLine,transLine,nextLine,nextTransLine];
+  for(const node of lines){
+    node.style.fontSize='';node.style.display='';
+    node.removeAttribute('data-lyric-wrap');
   }
-  node.style.fontSize=low+'px';
-  if(!fits()&&wrap)node.style.maxHeight=height+'px';
-}
-
-function scheduleLyricFit(){
-  if(fitFrame)return;
-  fitFrame=requestAnimationFrame(()=>{
-    fitFrame=0;
-    if(document.hidden||!surface.clientHeight)return;
-    for(const node of [mainLine,transLine,nextLine,nextTransLine]){
-      node.style.fontSize='';node.style.maxHeight='';node.removeAttribute('data-lyric-wrap');
-    }
-    const style=getComputedStyle(surface),{form,subtitleLayout}=document.documentElement.dataset;
-    const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-    const metadata=form==='card'&&trackInfo.offsetHeight?trackInfo.offsetHeight+parseFloat(style.rowGap||0):0;
-    const available=Math.max(22,surface.clientHeight-padding-metadata-8);
-    const details=[transLine,nextLine,nextTransLine].filter(node=>node.textContent&&getComputedStyle(node).display!=='none');
-    const canWrap=form!=='line'&&available>48;
-    const groupedNext=subtitleLayout==='groups'&&details.includes(nextLine);
-    for(const node of details){
-      const share=groupedNext?(node===nextLine?.28:.14):(details.length>1?.51:.32)/details.length;
-      const budget=Math.max(12,available*share);
-      fitLine(node,budget,node===nextLine&&groupedNext?12:9,canWrap&&budget>=32);
-    }
-    const taken=details.reduce((height,node)=>height+node.offsetHeight+parseFloat(getComputedStyle(node).marginTop),0);
-    fitLine(mainLine,Math.max(14,available-taken),12,canWrap);
+  const style=getComputedStyle(surface),{form}=document.documentElement.dataset;
+  const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+  const metadata=form==='card'&&trackInfo.offsetHeight?trackInfo.offsetHeight+parseFloat(style.rowGap||0):0;
+  const budget=Math.max(16,surface.clientHeight-padding-metadata-3);
+  const container=mainLine.parentElement;
+  const active=lines.filter(node=>node.textContent&&node.offsetWidth);
+  if(!active.length)return;
+  const primary=active[0];
+  const sizes=active.map(node=>{
+    const base=parseFloat(getComputedStyle(node).fontSize);
+    const min=Math.min(base,node===primary?12:node===nextLine?11:9);
+    return {node,base,min};
   });
+  const fits=()=>container.offsetHeight<=budget+1&&
+    active.every(node=>node.scrollWidth<=node.clientWidth+1);
+  function scale(amount){
+    for(const {node,base,min} of sizes)node.style.fontSize=(min+(base-min)*amount)+'px';
+  }
+  for(const node of active)node.toggleAttribute('data-lyric-wrap',form!=='line'&&budget>46);
+  if(!fits()){
+    scale(0);
+    // Prioritise the current line over optional companions only if even the
+    // smallest sizes cannot fit in this native window.
+    if(!fits())primary.setAttribute('data-lyric-wrap','');
+    for(const node of [nextTransLine,nextLine,transLine]){
+      if(fits())break;
+      if(node!==primary&&active.includes(node))node.style.display='none';
+    }
+    let low=0,high=1;
+    for(let i=0;i<7;i++){
+      const mid=(low+high)/2;
+      scale(mid);
+      if(fits())low=mid;
+      else high=mid;
+    }
+    scale(low);
+  }
+  // Apply the motion to the final geometry in the very same frame.
+  const settle=layoutMove;layoutMove=null;settle?.();
+}
+let layoutMove=null;
+function scheduleLyricFit(){
+  if(!fitFrame)fitFrame=requestAnimationFrame(fitLyrics);
 }
 const fitObserver=new ResizeObserver(scheduleLyricFit);
 fitObserver.observe(surface);
@@ -196,11 +210,12 @@ function presentLyric(payload){
 }
 
 function applyPayload(payload = {}) {
-  document.documentElement.dataset.theme = payload.resolvedTheme || 'light';
+  CompanionFinish.apply(payload);
+  document.body.toggleAttribute('data-fully-clear',payload.tools===false);
   document.body.dataset.surface=payload.surface==='panel'?'panel':'clear';
   quiet=Boolean(payload.reduced)||matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.body.toggleAttribute('data-quiet',quiet);
-  if(quiet){resetDesktopHandoff();window.ParticleMotes?.clear();}
+  if(quiet){resetDesktopHandoff();window.ParticleMotes?.clear();CompanionMotion.clear();layoutMove=null;}
   const layout=payload.subtitleLayout||'auto';
   document.documentElement.dataset.subtitleLayout=layout;
   let translation,upcoming,upcomingTranslation;
@@ -236,9 +251,9 @@ function applyPayload(payload = {}) {
       LyricPresentation.tagLanguage(node,text);
     }
   }
-  track.textContent = payload.title || '等待播放';
-  artist.textContent = payload.artist || '导入音乐后，歌词会显示在这里';
-  source.textContent = payload.source || 'RIPPLE';
+  for(const [node,text] of [[track,payload.title||'等待播放'],[artist,payload.artist||'导入音乐后，歌词会显示在这里'],[source,payload.source||'RIPPLE']]){
+    if(node.textContent!==text)node.textContent=text;
+  }
   lockedMedia.hidden=!payload.title;
   for(const button of [desktopPlay,lockedPlay]){
     const label=payload.playing?'暂停':'播放';
@@ -262,13 +277,16 @@ function applyPayload(payload = {}) {
   document.documentElement.style.setProperty('--progress', `${progress}%`);
 }
 
-window.ripple.onDesktopLyrics?.(applyPayload);
-window.ripple.onDesktopLyricsLock?.((locked) => shell.classList.toggle('locked', Boolean(locked)));
+window.ripple?.onDesktopLyrics?.(applyPayload);
+window.ripple?.onDesktopLyricsLock?.((locked) => shell.classList.toggle('locked', Boolean(locked)));
 
 const formLabels={stage:'透明舞台',stack:'双行',line:'单行',card:'卡片',ribbon:'错落',cinema:'字幕'};
 const FORMS=Object.keys(formLabels);
 const formNow=()=>{try{const saved=localStorage.getItem('ripple-desktop-lyric-form');return FORMS.includes(saved)?saved:'stage';}catch{return 'stage';}};
 const applyForm=form=>{
+  if(document.documentElement.dataset.form&&document.documentElement.dataset.form!==form){
+    layoutMove=CompanionMotion.capture('.lyrics,.track-line,.progress');
+  }
   document.documentElement.dataset.form=form;
   const button=document.querySelector('[data-action="form"]');
   button.textContent=formLabels[form];
@@ -277,12 +295,21 @@ const applyForm=form=>{
   scheduleLyricFit();
 };
 applyForm(formNow());
+if(window.parent!==window){
+  document.body.dataset.preview='true';
+  window.showTrial=payload=>{
+    if(FORMS.includes(payload.form)&&document.documentElement.dataset.form!==payload.form)applyForm(payload.form);
+    applyPayload(payload);
+  };
+}
+addEventListener('storage',e=>{
+  if(e.key==='ripple-desktop-lyric-form'&&FORMS.includes(e.newValue))applyForm(e.newValue);
+});
 document.querySelector('[data-action="form"]').addEventListener('click', (event) => {
   event.stopImmediatePropagation();
   const next = FORMS[(FORMS.indexOf(document.documentElement.dataset.form) + 1) % FORMS.length];
   applyForm(next);
   try { localStorage.setItem('ripple-desktop-lyric-form', next); } catch {}
-  if(!quiet)window.ParticleMotes?.burstAt(event.currentTarget,'view',{count:10});
 }, true);
 
 const glyphs={
@@ -296,14 +323,13 @@ const glyphs={
   close:'<path d="m7 7 10 10M17 7 7 17"/>'
 };
 document.querySelectorAll('[data-action]').forEach((button) => {
+  if(button.title&&!button.hasAttribute('aria-label'))button.setAttribute('aria-label',button.title);
   const icon=glyphs[button.dataset.action];
   if(icon)button.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
-  button.addEventListener('pointerup',event=>{
-    if(!quiet&&event.button===0&&button.dataset.action!=='close')window.ParticleMotes?.interact(button,event.clientX,event.clientY);
-  });
+  // Pointer feedback is already dispatched by window-motion.js.
   button.addEventListener('click', () => { if(button.dataset.action!=='form')window.ripple.desktopLyricsControl(button.dataset.action); });
 });
-window.ripple.onDesktopLyricsHotspot?.(active=>{
+window.ripple?.onDesktopLyricsHotspot?.(active=>{
   lockedControls.classList.toggle('hotspot-active',Boolean(active));
   const focus=document.activeElement;
   if(!active&&lockedControls.contains(focus)&&!focus.matches(':focus-visible'))focus.blur();
@@ -317,12 +343,13 @@ function reportHotspot(){
   const stamp=JSON.stringify(box);
   if(stamp===reportedHotspot)return;
   reportedHotspot=stamp;
-  window.ripple.desktopLyricsHotspotBounds(box);
+  window.ripple?.desktopLyricsHotspotBounds?.(box);
 }
 new ResizeObserver(reportHotspot).observe(lockedControls);
 window.addEventListener('resize',reportHotspot,{passive:true});
 
-window.ripple.desktopLyricsStatus?.().then((status) => {
+window.ripple?.desktopLyricsStatus?.().then((status) => {
+  document.body.toggleAttribute('data-fully-clear',status?.tools===false);
   shell.classList.toggle('locked', Boolean(status?.locked));
   document.body.dataset.surface=status?.surface==='panel'?'panel':'clear';
 });
