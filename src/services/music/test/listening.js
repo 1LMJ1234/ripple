@@ -13,6 +13,9 @@ assert.equal(readOffsets([{ id: '__proto__', ms: 100 }, { id: 'b', ms: NaN }]).g
 for (const [a, b, d] of [[null, 2, 10], [2, 1, 10], [-1, 2, 10], [0, 10.1, 10], [1, 1.49, 10], [0, 1, Infinity]]) assert.equal(validSegment(a, b, d), false);
 assert.equal(validSegment(0, .5, 10), true);
 assert.equal(validSegment(9.5, 10, 10), true);
+assert.equal(validSegment(.07, .57, .57), true);
+assert.equal(validSegment(.07, .569999, .57), false);
+assert.equal(validSegment(0, .5, .5), true);
 const media = { seekable: { length: 2, start: n => [2, 7][n], end: n => [5, 10][n] } };
 assert.equal(canSeek(media, 3), true); assert.equal(canSeek(media, 6), false);
 assert.equal(canSeek({ seekable: { length: 0 } }, 0), false);

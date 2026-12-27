@@ -17,8 +17,8 @@ window.RoomAudio = (() => {
   const sink = () => typeof context?.sinkId === 'string' ? context.sinkId : '';
   const isFixed = id => !!id && id !== 'default' && id !== 'communications';
   let context, graph, mainGate, prefs, current, override, loading;
-  let active = null, trial = null, undo = null, route, lastConfirmed;
-  let cache, lastSignal, events, devicesVersion = 0, phones = false;
+  let active = null, trial = null, retiringTrial = null, undo = null, route, lastConfirmed;
+  let cache, lastSignal, events, devicesVersion = 0, phones = false, detached = false, checkingSink = false;
   // Closing one node must never prevent the release of the other resources.
   function release(fn) { try { fn(); } catch { /* Already closed by the OS or the previous context. */ } }
   function stopStream(stream) {
@@ -26,6 +26,9 @@ window.RoomAudio = (() => {
   }
   // A shared laptop jack can expose both speakers and headphones in its
   // label. Only reject explicit headphone-only routes. Never infer a tuning.
+  // Permission changes can redact labels without changing the endpoint.
+  // Keep only the headphone IDs in memory, never device names or settings.
+  const headphoneIds = new Set();
   function inspectOutput(list) {
     const outputs = list.filter(d => d.kind === 'audiooutput');
     const selected = outputs.find(d => d.deviceId === (sink() || 'default')) ||
@@ -34,31 +37,43 @@ window.RoomAudio = (() => {
     // endpoint behind the alias as well, including the communications sink.
     const actual = !isFixed(sink()) && selected?.groupId &&
       outputs.find(d => isFixed(d.deviceId) && d.groupId === selected.groupId);
+    const id = actual?.deviceId || (isFixed(selected?.deviceId) ? selected.deviceId : '');
     const labels = [selected?.label, actual?.label].filter(Boolean);
-    if (labels.length) phones = labels.some(label =>
+    const speaker = /speaker|扬声器|喇叭|音箱/i;
+    if (labels.some(label =>
       /head[ -]?(?:phone|set)|ear[ -]?(?:bud|phone)|airpods|耳机|耳麦/i.test(label) &&
-      !/speaker|扬声器|喇叭|音箱/i.test(label));
+      !speaker.test(label))) {
+      if (id) headphoneIds.add(id);
+      phones = true;
+    } else if (labels.some(label => speaker.test(label) || /\bmonitors?\b|音响/i.test(label))) {
+      if (id) headphoneIds.delete(id);
+      phones = false;
+    } else if (id) phones = headphoneIds.has(id);
     return phones;
+  }
+  function validRecord(item) {
+    const numeric = (list, n, optional = false) => Array.isArray(list) && list.length === n &&
+      list.every(value => (optional && value === null) || Number.isFinite(value));
+    const r = item?.result;
+    return typeof item?.id === 'string' && typeof item?.seat === 'string' &&
+      typeof item?.binding === 'string' && Object.hasOwn(A.recipes, item?.selected) &&
+      Object.keys(A.recipes).every(id => item?.profiles?.[id] && typeof item.profiles[id] === 'object') &&
+      r && Number.isInteger(r.rate) && r.rate >= 22050 && r.rate <= 192000 &&
+      numeric(r.correction, A.frequencies.length) && numeric(r.measured, A.frequencies.length, true) &&
+      Array.isArray(r.unstable) && r.unstable.length === A.frequencies.length &&
+      r.unstable.every(v => typeof v === 'boolean') && numeric(r.delay, 2) && numeric(r.trim, 2) &&
+      (r.resonances == null || (Array.isArray(r.resonances) && r.resonances.length <= A.maxResonances &&
+        r.resonances.every(m => m && [m.frequency, m.q, m.db].every(Number.isFinite)))) &&
+      Array.isArray(r.positions) && [1,3].includes(r.positions.length) &&
+      r.positions.every(p => p && Number.isFinite(p.level) && Number.isFinite(p.arrival) &&
+        Array.isArray(p.channels) && p.channels.length === 2 &&
+        p.channels.every(c => c && numeric(c.bands, A.frequencies.length, true)));
   }
   function read() {
     if (cache) return cache;
     let records;
     try { records = JSON.parse(localStorage.getItem(key)); } catch {}
-    const numeric = (list, n, optional = false) => Array.isArray(list) && list.length === n &&
-      list.every(value => (optional && value === null) || Number.isFinite(value));
-    return cache = (Array.isArray(records) ? records : []).filter(item => {
-      const r = item?.result;
-      return typeof item?.id === 'string' && typeof item?.seat === 'string' &&
-        typeof item?.binding === 'string' && Object.hasOwn(A.recipes, item?.selected) &&
-        Object.keys(A.recipes).every(id => item?.profiles?.[id] && typeof item.profiles[id] === 'object') &&
-        r && Number.isInteger(r.rate) && r.rate >= 22050 && r.rate <= 192000 &&
-        numeric(r.correction, A.frequencies.length) && numeric(r.measured, A.frequencies.length, true) &&
-        Array.isArray(r.unstable) && numeric(r.delay, 2) && numeric(r.trim, 2) &&
-        Array.isArray(r.positions) && [1,3].includes(r.positions.length) &&
-        r.positions.every(p => p && Number.isFinite(p.level) && Number.isFinite(p.arrival) &&
-          Array.isArray(p.channels) && p.channels.length === 2 &&
-          p.channels.every(c => c && numeric(c.bands, A.frequencies.length, true)));
-    });
+    return cache = (Array.isArray(records) ? records : []).filter(validRecord);
   }
   function write(records) {
     try { localStorage.setItem(key, JSON.stringify(records)); }
@@ -82,7 +97,7 @@ window.RoomAudio = (() => {
   }
   function records() { return read().filter(r => r.binding === binding()).map(clone); }
   function permitted(record) {
-    return !phones && allowed(owner()) && record?.binding === (route || identify()) &&
+    return !checkingSink && !detached && !phones && allowed(owner()) && record?.binding === (route || identify()) &&
       (!record.binding.endsWith(':unidentified') || record.id === lastConfirmed);
   }
   function describe() {
@@ -108,7 +123,7 @@ window.RoomAudio = (() => {
   }
   function apply() {
     if (!graph) return;
-    const selected = override && allowed(type()) ? override : {id:'current'};
+    const selected = override && !checkingSink && allowed(type()) ? override : {id:'current'};
     const {plan, dry} = audible(selected.record, selected.id);
     const signature = JSON.stringify([plan, dry]);
     if (lastSignal === signature) return;
@@ -122,9 +137,9 @@ window.RoomAudio = (() => {
   }
   function preview(record = null, id = 'current') {
     if (id !== 'current' && phones) issue('headphones');
-    if (id !== 'current' && (!allowed(type()) || !record || record.binding !== binding())) issue('device');
+    if (id !== 'current' && (detached || !allowed(type()) || !record || record.binding !== binding())) issue('device');
     override = id === 'current' ? null : {record, id};
-    target?.monitor(!!override && id !== 'dry');
+    target?.monitor(!checkingSink && !!override && id !== 'dry');
     apply();
   }
   function stageDevice(choice = null) {
@@ -133,24 +148,32 @@ window.RoomAudio = (() => {
     if (choice === target) return;
     preview();
     target = choice;
+    if (isFixed(sink()) && !allowed(owner())) {
+      // A temporary speaker target may start while the saved device type
+      // remains headphones. Resolve the physical jack before monitoring.
+      checkingSink = !!choice;
+      const version = ++devicesVersion;
+      if (checkingSink) checkFixedOutput(version);
+    }
     listener('route');
   }
   function confirm(record) {
     if (phones) issue('headphones');
-    if (!allowed(type()) || record.binding !== binding()) issue('device');
+    if (detached || checkingSink || !allowed(type()) || record?.binding !== binding()) issue('device');
+    if (!validRecord(record)) issue('invalid');
     finishTrial();
     const before = read();
     const next = clone(record);
     for (const id of Object.keys(A.recipes)) next.profiles[id] = C.profile(record.profiles[id]);
     next.enabled = true;
-    const updated = [next, ...before.filter(r => r.id !== next.id).map(r =>
+    const updated = [next, ...before.filter(r => r.id !== next.id || r.binding !== next.binding).map(r =>
       r.binding === next.binding ? {...r, enabled:false} : r)];
     write(updated);
     override = null;
     // Commit the output's own existing profile only after the room record
     // has been saved successfully. Never overwrite the previous profile.
     const staged = target;
-    undo = {before, current:staged ? before.find(x => x.enabled && x.binding === next.binding) || null : current,
+    undo = {before, current:staged ? before.find(x => x.enabled === true && x.binding === next.binding) || null : current,
       lastConfirmed:staged ? null : lastConfirmed};
     lastConfirmed = next.id;
     current = next;
@@ -176,22 +199,55 @@ window.RoomAudio = (() => {
     undo = override = null; apply(); listener('saved');
   }
   function restore() {
-    current = read().find(r => r.enabled && permitted(r)) || null;
+    current = read().find(r => r.enabled === true && permitted(r)) || null;
     apply(); listener('route');
   }
+  function missingSink(list) {
+    if (!isFixed(sink())) return false;
+    const outputs = list.filter(d => d.kind === 'audiooutput' && isFixed(d.deviceId));
+    return outputs.length ? !outputs.some(d => d.deviceId === sink()) : detached;
+  }
   function outputsChanged(list) {
-    if (!allowed(type()) || !context || active || trial || override) return;
+    if (!context) return;
+    // Remember the actual route even if the next speaker audition is staged
+    // while the active personal settings still belong to headphones.
+    if (!allowed(type())) { inspectOutput(list); return; }
+    // Enumeration can reveal a new system default before sinkchange fires.
+    // Never leave an audition, sweep or saved filter on that new endpoint.
     const wasPhones = phones;
-    if (inspectOutput(list)) {
-      if (!wasPhones || current) {
-        current = undo = lastConfirmed = null;apply();listener('device',{code:'headphones'});
+    const next = identify(list);
+    const missing = missingSink(list);
+    inspectOutput(list);
+    const changed = next !== route;
+    if (missing === detached && !changed && phones === wasPhones) {
+      // A matching fixed ID still resolves a pending check. It also
+      // supersedes older requests, even when the route string is unchanged.
+      if (checkingSink && list.some(d => d.kind === 'audiooutput' && d.deviceId === sink())) {
+        ++devicesVersion;
+        checkingSink = false;
+        if (!phones && !missing) {
+          if (override) target?.monitor(override.id !== 'dry');
+          restore();
+        }
       }
       return;
     }
+    // A first permission grant may resolve an unknown alias. acquire()
+    // owns that check for the active point, including expectedRoute.
+    if (active && !active.started && !active.released && !phones && !missing && route?.endsWith(':unidentified')) return;
+    cutTail();
+    ++devicesVersion;
+    checkingSink = false;
+    detached = missing;
+    route = next;
+    current = undo = lastConfirmed = null;
+    if (active || trial || override) cancel('device', false);
+    if (phones || missing) {
+      apply(); listener('device', {code:phones ? 'headphones' : 'device'});
+      return;
+    }
+    restore();
     if (wasPhones) listener('device');
-    const next = identify(list);
-    if (next.endsWith(':unidentified') || next === route) return;
-    route = next; lastConfirmed = undo = null; restore();
   }
   function configure(next) {
     const previous = owner(); prefs = next;
@@ -201,22 +257,26 @@ window.RoomAudio = (() => {
       deviceChanged();
     } else apply();
   }
+  function checkFixedOutput(version) {
+    const expected = route;
+    navigator.mediaDevices?.enumerateDevices?.().then(list => {
+      if (version !== devicesVersion || expected !== route) return;
+      outputsChanged(list);
+    }).catch(() => {});
+  }
   function deviceChanged() {
+    cutTail();
     reference();
     if (active || trial || override) cancel('device', false);
     const version = ++devicesVersion;
-    phones = false;
+    detached = false;
+    if (isFixed(sink())) phones = headphoneIds.has(sink());
+    checkingSink = isFixed(sink()) && allowed(type());
     route = identify(); override = undo = lastConfirmed = null;
     current = null; apply();
     // Explicit sink identifiers survive a profile swap. Never enable on a
     // generic audio device change until the actual endpoint is re-identified.
-    if (isFixed(sink()) && allowed(type())) {
-      const expected = route;
-      navigator.mediaDevices?.enumerateDevices().then(list => {
-        if (version !== devicesVersion || expected !== route || active || trial || override) return;
-        if (!inspectOutput(list) && list.some(d => d.kind === 'audiooutput' && d.deviceId === sink())) restore();
-      }).catch(() => {});
-    }
+    if (checkingSink) checkFixedOutput(version);
     listener('device');
   }
   function connect(ctx, output) {
@@ -244,6 +304,7 @@ window.RoomAudio = (() => {
     }, {signal});
     ctx.addEventListener('statechange', () => {
       if (signal.aborted || ctx.state === 'running') return;
+      cutTail();
       if (active?.started || trial?.playing || ctx.state === 'closed' && (active || trial || override)) {
         cancel('interrupted', false);
       }
@@ -379,20 +440,34 @@ window.RoomAudio = (() => {
     const devices = await navigator.mediaDevices.enumerateDevices();
     live(t);
     t.devices = devices;
+    if (checkingSink && !devices.some(d => d.kind === 'audiooutput' && isFixed(d.deviceId))) {
+      // Input permission does not guarantee any output identity. Keep the
+      // pending fixed-device check alive until the endpoint is known.
+      if (!t.enumerate) issue('device');
+      return;
+    }
+    const wasPhones = phones, wasChecking = checkingSink;
+    ++devicesVersion;
+    checkingSink = false;
     if (inspectOutput(devices)) {
       current = undo = lastConfirmed = null; apply();
       if (!t.enumerate) issue('headphones');
       return;
     }
     const next = identify(devices);
-    if (!t.enumerate && isFixed(sink()) &&
-        devices.some(d => d.kind === 'audiooutput' && isFixed(d.deviceId)) &&
-        !devices.some(d => d.kind === 'audiooutput' && d.deviceId === sink())) issue('device');
+    if (missingSink(devices)) {
+      detached = true;
+      current = undo = lastConfirmed = null; apply();
+      if (!t.enumerate) issue('device');
+      return;
+    }
+    const wasDetached = detached;
+    detached = false;
     // After explicit permission the fresh device list takes precedence over
     // the cached default. Never bind an anonymous measurement to a previous
     // speaker, or keep that speaker's filters active on an unknown output.
     const lostOutput = next.endsWith(':unidentified') && route && next !== route;
-    if (next !== route) {
+    if (wasPhones || wasChecking || wasDetached || next !== route) {
       route = next;lastConfirmed = undo = null;restore();
     }
     if (lostOutput || t.expectedRoute && binding(next) !== t.expectedRoute) issue('device');
@@ -515,7 +590,25 @@ window.RoomAudio = (() => {
     if (buffer.duration < .5) issue('source');
     t.start = Math.max(0, Math.min(buffer.duration - 8, t.start));
     t.duration = Math.min(8, buffer.duration - t.start);
-    return buffer;
+    if (!context.createBuffer) return buffer;
+    // Use the same sample-accurate excerpt for scoring, looping and replay.
+    // The full decode can be released. No edit ever touches the source file.
+    const rate = buffer.sampleRate, frames = Math.min(buffer.length, Math.round(t.duration * rate));
+    const first = Math.min(buffer.length - frames, Math.round(t.start * rate));
+    const clip = context.createBuffer(buffer.numberOfChannels, frames, rate);
+    const fade = Math.min(frames >> 1, Math.round(rate * .005));
+    for (let c = 0; c < clip.numberOfChannels; c++) {
+      const samples = clip.getChannelData(c);
+      samples.set(buffer.getChannelData(c).subarray(first, first + frames));
+      // Arbitrary end points can be opposite in phase. Join at zero on both
+      // channels without offsetting the chosen excerpt or its repeat period.
+      for (let i = 0; i < fade; i++) {
+        const gain = .5 - .5 * Math.cos(Math.PI * i / fade);
+        samples[i] *= gain; samples[frames - 1 - i] *= gain;
+      }
+    }
+    t.start = 0; t.duration = frames / rate;
+    return clip;
   }
   async function score(t, choice) {
     if (trial !== t) issue('cancelled');
@@ -550,28 +643,61 @@ window.RoomAudio = (() => {
       return sum > frames * 1e-9 ? sum : null;
     } finally {lab.dispose();processor.dispose();}
   }
+  function detachSource(t, source) {
+    source.onended = null;
+    release(() => source.disconnect());
+    t.sources.delete(source);
+    if (trial !== t && !t.sources.size) {
+      release(() => t.amp?.disconnect());
+      if (retiringTrial === t) retiringTrial = null;
+    }
+  }
+  function makeSource(t) {
+    const source = context.createBufferSource();
+    t.sources.set(source, Infinity);
+    source.onended = () => detachSource(t, source);
+    source.buffer = t.buffer;
+    source.loop = true;
+    source.loopStart = t.start;
+    source.loopEnd = t.start + t.duration;
+    source.connect(t.amp);
+    return source;
+  }
+  function stopSource(t, source, at) {
+    // stop() replaces an earlier scheduled stop. Never extend a previous
+    // replay past its hand-off when finishing the whole comparison.
+    if (at >= t.sources.get(source)) return;
+    t.sources.set(source, at);
+    try { source.stop(at); } catch { detachSource(t, source); }
+  }
+  function cutTail() {
+    const t = retiringTrial;
+    if (!t) return;
+    retiringTrial = null;
+    for (const source of t.sources.keys()) {
+      release(() => source.stop());
+      detachSource(t, source);
+    }
+  }
   function finishTrial(resume = true, immediate = false) {
     const t = trial;
+    if (immediate || t) cutTail();
     if (!t) return;
     trial = null;
     clearInterval(t.clock); t.abort.abort();
-    if (t.source) {
-      const {source, amp} = t;
-      const disconnect = () => {
-        source.onended = null;
-        release(() => source.disconnect());release(() => amp.disconnect());
-      };
-      // A closed audio clock will never reach a scheduled stop or ended
-      // event. Disconnect immediately on interruption or partial startup.
-      if (immediate || context.state !== 'running' || !t.playing) {
-        release(() => source.stop());disconnect();
-      } else {
+    if (t.sources.size) {
+      retiringTrial = t;
+      // A suspended or replaced clock cannot deliver onended for old
+      // replays. Keep every source reachable through the last release ramp.
+      if (immediate || context.state !== 'running' || !t.playing) cutTail();
+      else {
         const now = context.currentTime;
-        amp.gain.cancelScheduledValues(now);amp.gain.setTargetAtTime(0, now, .003);
-        source.onended = disconnect;
-        try {source.stop(now + .025);} catch {disconnect();}
+        t.amp.gain.cancelScheduledValues(now);
+        t.amp.gain.setTargetAtTime(0, now, .003);
+        for (const source of t.sources.keys()) stopSource(t, source, now + .025);
       }
-    }
+    } else release(() => t.amp?.disconnect());
+    t.buffer = t.source = null;
     preview();
     releaseSong(t.song, resume);
   }
@@ -581,30 +707,45 @@ window.RoomAudio = (() => {
     const j = index === 1 ? 1 : 0;
     t.current = j;
     preview(t.record, t.choices[j]);
-    t.amp.gain.setTargetAtTime(.78 * (t.levels?.[j] ?? 1), context.currentTime, .015);
-    if (replay) {
-      const previous = t.source;
-      const replacement = context.createBufferSource();
-      replacement.buffer = t.buffer;
-      replacement.loop = true; replacement.loopStart = t.start; replacement.loopEnd = t.start + t.duration;
-      replacement.connect(t.amp);
-      const at = context.currentTime + .035;
-      t.amp.gain.cancelScheduledValues(context.currentTime);
-      t.amp.gain.setTargetAtTime(0, context.currentTime, .005);
-      t.amp.gain.setTargetAtTime(.78 * (t.levels?.[j] ?? 1), at, .01);
-      previous.stop(at); previous.onended = () => previous.disconnect();
-      replacement.start(at,t.start);t.source = replacement;
+    const now = context.currentTime, level = .78 * (t.levels?.[j] ?? 1);
+    if (!replay) {
+      if (t.replaying && t.when > now) {
+        // Keep the retiring source's fade intact. Only replace the gain
+        // scheduled for the new source at the exact hand-off.
+        t.amp.gain.cancelScheduledValues(t.when);
+        t.amp.gain.setTargetAtTime(level, t.when, .01);
+      } else t.amp.gain.setTargetAtTime(level, now, .015);
+      return;
+    }
+    try {
+      const previous = t.source, at = now + .035;
+      const replacement = makeSource(t);
+      t.amp.gain.cancelScheduledValues(now);
+      t.amp.gain.setTargetAtTime(0, now, .005);
+      t.amp.gain.setTargetAtTime(level, at, .01);
+      replacement.start(at, t.start);
+      if (t.when > now) {
+        // Superseded before its first sample. Don't queue a silent loop.
+        release(() => previous.stop());
+        detachSource(t, previous);
+      } else stopSource(t, previous, at);
+      t.source = replacement;
+      t.when = at;
+      t.replaying = true;
+    } catch {
+      finishTrial(true, true);
+      listener('interrupted', {code:'source'});
     }
   }
   async function compare(record, ids, local = false) {
     if (trial || active) issue('busy');
     if (phones) issue('headphones');
     if (state.muted || state.volume === 0) issue('volume');
-    if (!allowed(type()) || record.binding !== binding()) issue('device');
+    if (detached || checkingSink || !allowed(type()) || record.binding !== binding()) issue('device');
     if (ids.length !== 2 || ids[0] === ids[1]) issue('same');
     preview();
     const song = pauseForTest();
-    const t = trial = {record, song, local, abort:new AbortController(), start:local ? audio.currentTime : 18,
+    const t = trial = {record, song, local, sources:new Map(), abort:new AbortController(), start:local ? audio.currentTime : 18,
       choices:Math.random() < .5 ? [...ids] : [...ids].reverse(), sink:sink()};
     t.clock = setInterval(() => {
       if (trial === t && (!sameSong(song) || !audio.paused || t.sink !== sink())) cancel('interrupted', false);
@@ -619,11 +760,11 @@ window.RoomAudio = (() => {
       if (!sameSong(song) || !audio.paused || t.sink !== sink() || context.state !== 'running') issue('interrupted');
       if (scores.every(x => Number.isFinite(x) && x > 0)) t.levels = scores.map(x => Math.sqrt(Math.min(...scores) / x));
       t.amp = context.createGain();t.amp.gain.value = 0;
-      t.source = context.createBufferSource(); t.source.buffer = t.buffer;
-      t.source.loop = true; t.source.loopStart = t.start; t.source.loopEnd = t.start + t.duration;
-      t.source.connect(t.amp).connect(state.fxBusIn);
+      t.amp.connect(state.fxBusIn);
+      t.source = makeSource(t);
       switchTrial(0);
-      t.source.start(context.currentTime + .065, t.start);t.playing = true;
+      t.when = context.currentTime + .065;
+      t.source.start(t.when, t.start);t.playing = true;
       return {matched:!!t.levels, duration:t.duration};
     } catch (error) {
       if (trial !== t) issue('cancelled');
@@ -634,13 +775,16 @@ window.RoomAudio = (() => {
   function reveal() { return trial ? [...trial.choices] : []; }
 
   document.addEventListener('ripple:selection-changed', () => {
+    cutTail();
     if (active || trial || override) cancel('interrupted', false);
   });
   navigator.mediaDevices?.addEventListener('devicechange', deviceChanged);
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cutTail();
     if (document.hidden && (active || trial || override)) cancel('interrupted', false);
   });
   window.addEventListener('blur', () => {
+    cutTail();
     if (active || trial || override) cancel('interrupted', false);
   });
   window.addEventListener('pagehide', () => cancel('interrupted', false));

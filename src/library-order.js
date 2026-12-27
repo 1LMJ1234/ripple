@@ -85,13 +85,14 @@
   function sync() {
     if (!installed) return;
     const order = normalize(state.libraryOrder);
-    const groups = ['artists', 'genres'].includes(state.libraryFacet) && !state.libraryGroup;
+    // All four indexes have a playable set of songs. Changing its order
+    // affects Play All, gallery tiles and the songs inside each group.
+    const groups = !state.libraryGroup && Object.hasOwn(collectionGroupLabels, state.libraryFacet);
     const label = choices.find(([key]) => key === order.key)[1];
-    trigger.querySelector('span').textContent = `排序 · ${label}`;
-    trigger.disabled = groups;
-    trigger.title = groups ? '进入歌手或类型后，可调整其中歌曲的顺序' : '调整当前歌曲列表的顺序';
+    trigger.querySelector('span').textContent = `${groups ? '曲目排序' : '排序'} · ${label}`;
+    trigger.title = groups ? '调整分组内的歌曲与播放顺序，分类卡片仍按歌曲数量排列' : '调整当前歌曲列表的顺序';
     trigger.setAttribute('aria-label', `歌曲排序：${label}${order.key === 'default' ? '' : order.direction === 'desc' ? '，降序' : '，升序'}`);
-    reverse.disabled = groups || order.key === 'default';
+    reverse.disabled = order.key === 'default';
     reverse.textContent = order.direction === 'desc' ? '↓' : '↑';
     reverse.title = order.direction === 'desc' ? '当前为降序，点击切换升序' : '当前为升序，点击切换降序';
     reverse.setAttribute('aria-label', reverse.title);
@@ -105,7 +106,6 @@
         order.direction==='desc'?'按名称降序':'按名称升序':button.title;
       if(description.textContent!==text)description.textContent=text;
     }
-    if (groups) dismiss();
   }
   function apply(raw) {
     state.libraryOrder = normalize(raw);

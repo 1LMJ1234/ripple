@@ -34,6 +34,17 @@ html[data-theme] body[data-companion][data-accent=fixed]{--console-accent:var(--
 html[data-theme] body[data-companion][data-material=default]{
   --console-face:color-mix(in srgb,var(--console-base) 66%,var(--finish-solid));
 }
+/* Floating on an arbitrary desktop needs the reading palette even when
+   the album tint is pale. Clear lyrics don't paint a plate at all. */
+html[data-theme] body:is([data-companion=mini],[data-companion=desktop])[data-material]{
+  --console-base:var(--finish-solid);
+  --console-ink:var(--finish-ink);
+  --console-muted:var(--finish-muted);
+  --console-key:var(--finish-focus);
+  &[data-material=liquid]{
+    --console-face:color-mix(in srgb,var(--console-base) 39%,var(--finish-reading));
+  }
+}
 html[data-theme] body[data-companion] :is(button,summary,input):focus-visible{
   outline:2px solid var(--console-accent);outline-offset:2px;
 }

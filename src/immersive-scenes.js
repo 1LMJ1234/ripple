@@ -164,7 +164,7 @@
       renderers[id]=create;
     }
   }
-  let room=null,drag=null,warm=null,warmTicket=0;
+  let room=null,drag=null,warm=null,warmTicket=0,warmTimer=0,warmFrom;
   const soundValue=n=>Number.isFinite(n)?clamp(n):0;
   // Read the same timed glyph the caption paints. A short release lets light
   // travel into the set; the lyric engine remains the only playback clock.
@@ -176,18 +176,27 @@
     if(active){
       const phase=soundValue(cur.phase),p=soundValue(cur.progress);
       const onset=phase<cue.phase-.22||p<cue.p-.17||!cue.wasLive;
-      const first=!cue.initial||p<cue.p-.37;
-      const amount=first?1:1-exp(-r.dt*17);
+      const jumped=cue.initial&&cur.revision!==cue.revision;
+      const first=jumped||!cue.initial||p<cue.p-.37;
+      cue.revision=cur.revision;
+      // A font or line break can change the glyph while playback is
+      // paused. A frozen exposure should not chase its old location.
+      const amount=first||f.paused?1:1-exp(-r.dt*17);
       // Follow actual position on a wrapped line; the building or instrument
       // may instead use p to span its whole physical width.
-      cue.x=mix(cue.x,clamp(cur.x),amount);
-      cue.y=mix(cue.y,soundValue(cur.y),amount);
+      // Translate the whole light rig with the caption. Ease only the
+      // movement of the sung glyph relative to that moving anchor.
+      const dx=cue.wasLive&&Number.isFinite(cur.anchorX)?cur.anchorX-(cue.anchorX??cur.anchorX):0;
+      const dy=cue.wasLive&&Number.isFinite(cur.anchorY)?cur.anchorY-(cue.anchorY??cur.anchorY):0;
+      cue.anchorX=cur.anchorX;cue.anchorY=cur.anchorY;
+      cue.x=clamp(mix(cue.x+dx,clamp(cur.x),amount));
+      cue.y=clamp(mix(cue.y+dy,soundValue(cur.y),amount));
       cue.p=p;cue.phase=phase;cue.initial=true;
       cue.travel=mix(cue.travel,p,amount);
       const ink=soundValue(cur.ink),voice=soundValue(cur.voice);
       const gain=ink*(.23+.77*voice)*(.68+.32*sin(phase*PI));
-      if(onset&&!f.paused&&ink>0)cue.hits++;
-      cue.level+=(gain-cue.level)*(1-exp(-r.dt*(gain>cue.level?21:8)));
+      if(onset&&!f.paused&&ink>0&&!(jumped&&cue.wasLive))cue.hits++;
+      cue.level+=(gain-cue.level)*(jumped?1:1-exp(-r.dt*(gain>cue.level?21:8)));
       cue.bow=cue.level*(.5+.5*cos(PI*phase));
     }else{
       cue.level*=f.reduced||f.musicOff?0:exp(-r.dt*8);
@@ -211,10 +220,7 @@
       // collect drag distance or impulses to be replayed on the next frame.
       const blocked=!!f.reduced||f.interactionAllowed===false;
       if(blocked&&!r.blocked){
-        const held=drag;
-        drag=null;
-        if(hand.down)r.stage?.letGo?.(f.now,true);
-        if(held?.host.hasPointerCapture?.(held.id))held.host.releasePointerCapture(held.id);
+        endHover();endDrag(true,f.now);
         hand.down=false;hand.touched=-Infinity;
         hand.strength=hand.power=hand.pressure=r.dx=r.dy=0;
         r.gestures.length=0;
@@ -251,18 +257,88 @@
     if(!r)return;
     r.stage?.dispose?.();r.stage=null;r.still=null;
   }
+  // The previous room can be requested again before the next frame.
+  // Only opt-in factories can drop all transient state and keep their art.
+  const recent=new Map();
+  function take(id){
+    const saved=recent.get(id);
+    if(!saved)return;
+    clearTimeout(saved.timer);recent.delete(id);
+    return saved.stage;
+  }
+  function discardExcept(id){
+    for(const name of recent.keys())if(name!==id)take(name).dispose?.();
+  }
+  function cancelWarm(){
+    if(warmTicket)cancelIdleCallback(warmTicket);
+    warmTicket=0;
+  }
+  function takeWarm(){
+    const prepared=warm;
+    if(warmTimer)clearTimeout(warmTimer);
+    warmTimer=0;warm=null;
+    return prepared;
+  }
+  function clearPrepared(){
+    cancelWarm();takeWarm()?.dispose?.();discardExcept();
+  }
+  function endHover(){
+    if(room?.hover==null)return;
+    room.hover=null;
+    room.stage?.endHover?.();
+  }
+  function endDrag(cancelled,now){
+    const held=drag;
+    if(!held)return;
+    drag=null;
+    if(room){
+      room.hand.down=false;room.hand.touched=now;
+      room.stage?.letGo?.(now,cancelled);
+    }
+    if(held.host.hasPointerCapture?.(held.id))held.host.releasePointerCapture(held.id);
+  }
+  function resetView(){
+    endHover();
+    if(drag)endDrag(true,performance.now());
+    clearPrepared();
+  }
+  const page=typeof document==='object'?document:null;
+  page?.addEventListener?.('visibilitychange',()=>{if(page.hidden)resetView()});
+  page?.addEventListener?.('ripple:view-changed',resetView);
+  root.addEventListener?.('pagehide',resetView);
+  root.addEventListener?.('resize',resetView);
   function suspend(){
-    release(room);room=null;drag=null;
+    if(drag)endDrag(true,performance.now());
+    const target=page?.body?.dataset?.scene;
+    // A narrative scene calls suspend on every frame. A hover from
+    // that scene remains useful until selection changes or it expires.
+    if(room||target!==warmFrom||page?.hidden){
+      cancelWarm();
+      if(warm&&(warm.id!==target||page?.hidden))takeWarm().dispose?.();
+    }
+    if(!room&&(recent.size>1||!renderers[target]))discardExcept(target);
+    if(room&&target!==room.id&&renderers[target]&&!page.hidden){
+      // Keep the destination until it consumes its slot, plus one way back.
+      // The returning frame may be interrupted or use another aspect ratio.
+      discardExcept(target);
+      if(room.stage?.reset){
+        const {id,stage}=room;
+        room.stage=null;stage.reset();
+        recent.set(id,{stage,timer:setTimeout(()=>take(id)?.dispose?.(),5000)});
+      }
+    }else if(room)discardExcept();
+    release(room);room=null;
   }
   function render(c,id,f){
     if(!supported(id)||!(f.width>0&&f.height>0))return false;
-    if(room?.id!==id){suspend();room=fresh(id);}
+    if(room?.id!==id){if(room)suspend();room=fresh(id);}
     const r=room;
     sample(r,f);
     const {width:w,height:h}=f;
     c.save();
     try{
-      c.globalAlpha=1;c.globalCompositeOperation='source-over';c.filter='none';c.shadowBlur=0;
+      c.globalAlpha=1;c.globalCompositeOperation='source-over';c.shadowBlur=0;
+      if(c.filter!=='none')c.filter='none';
       if(rects[id]){
         recital(c,w,h,r,f);
       }else if(renderers[id]){
@@ -275,8 +351,14 @@
         if(r.pending!==descriptor.key){r.pending=descriptor.key;r.changed=f.now;}
         if(!r.stage||r.stage.key!==descriptor.key&&f.now-r.changed>=84){
           release(r);
-          if(warm?.key===descriptor.key){r.stage=warm;warm=null;}
-          else r.stage=create(descriptor);
+          if(warm&&warm.key!==descriptor.key)takeWarm().dispose?.();
+          const saved=take(id);
+          if(saved?.key===descriptor.key)r.stage=saved;
+          else{
+            saved?.dispose?.();
+            if(warm?.key===descriptor.key)r.stage=takeWarm();
+            else r.stage=create(descriptor);
+          }
         }
         c.scale(w/r.stage.w,h/r.stage.h);
         if(f.reduced){
@@ -306,14 +388,20 @@
   }
   function create(d){return {...d,...renderers[d.id](d.w,d.h)};}
   function prepare(id,w,h){
+    cancelWarm();
     if(!renderers[id]||id===room?.id)return;
     const d=spec(id,w,h);
-    if(warm?.key===d.key)return;
-    if(warmTicket)cancelIdleCallback(warmTicket);
+    warmFrom=page?.body?.dataset?.scene;
+    const prepared=()=>warm?.key===d.key||recent.get(id)?.stage.key===d.key;
+    if(prepared())return;
     warmTicket=requestIdleCallback(deadline=>{
       warmTicket=0;
-      if(document.hidden||deadline.timeRemaining()<4||room?.id===id)return;
-      warm?.dispose?.();warm=create(d);
+      if(document.hidden||deadline.timeRemaining()<4||room?.id===id||prepared())return;
+      // A prepared replacement supersedes the old aspect ratio. Never
+      // keep two full-size sets for the same room across a resize.
+      take(id)?.dispose?.();
+      takeWarm()?.dispose?.();warm=create(d);
+      warmTimer=setTimeout(()=>takeWarm()?.dispose?.(),8000);
     });
   }
   const canPlay=(id)=>ids.includes(id)||!!rects[id];
@@ -334,29 +422,41 @@
     }
     host.addEventListener('pointerdown',e=>{
       if(drag||!target(e))return;
+      endHover();
       drag={host,id:e.pointerId,x:e.clientX,y:e.clientY};
       room.hand.down=true;
       if(e.isTrusted)host.setPointerCapture(e.pointerId);
       gesture(e,'down');redraw();
     });
-    host.addEventListener('pointermove',e=>{
-      if(!room||room.blocked||drag&&drag.id!==e.pointerId||!drag&&!target(e))return;
+    function move(e){
+      if(!room||room.blocked||drag&&drag.id!==e.pointerId)return;
+      // A touch still in progress after a cut, blur or resize is not
+      // a new hover. A fresh primary press can start another gesture.
+      if(!drag){
+        if(e.buttons>0||e.pointerType==='touch'||!target(e)){
+          if(room.hover===e.pointerId)endHover();
+          return;
+        }
+        if(room.hover!==e.pointerId){endHover();room.hover=e.pointerId;}
+      }
       if(drag){
         room.dx=(e.clientX-drag.x)/innerWidth;room.dy=(e.clientY-drag.y)/innerHeight;
         drag.x=e.clientX;drag.y=e.clientY;
       }
       gesture(e,drag?'drag':'move');
-    },{passive:true});
+    }
+    host.addEventListener('pointermove',move,{passive:true});
     function end(e){
       if(!drag||e&&e.pointerId!==drag.id)return;
-      drag=null;
-      if(room){
-        room.hand.down=false;room.hand.touched=performance.now();
-        room.stage?.letGo?.(room.hand.touched,e?.type!=='pointerup');redraw();
-      }
+      const released=e?.type==='pointerup';
+      if(released&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)&&
+        (e.clientX!==drag.x||e.clientY!==drag.y))move(e);
+      endDrag(!released,performance.now());
+      if(room)redraw();
     }
     for(const type of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(type,end);
-    root.addEventListener('blur',()=>end());
+    host.addEventListener('pointerleave',e=>{if(room?.hover===e.pointerId)endHover();});
+    root.addEventListener('blur',()=>{endHover();end();});
   }
   const inspect=()=>room?{id:room.id,frames:room.frames,time:room.time,strokes:room.strokes,
     pressure:room.hand.pressure,cue:{...room.cue},draw:room.stage?.key||'recital',...(room.stage?.inspect?.()||{})}:null;

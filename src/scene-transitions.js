@@ -108,20 +108,50 @@
     frame.append(layer.copy);
     return {sheet:frame,restore:()=>restoreScroll(layer)};
   }
+  function concertLayers(active,destination,opacity){
+    // A CSS opacity group fades as one image. A fully hidden child
+    // must never come to the front just because its own opacity is 1.
+    const old=stageCopy?.children;
+    let left=opacity,returning=0,top=null;
+    for(let i=(old?.length??0)-1;i>=0;i--){
+      const node=old[i],share=left*Number(node.style.opacity);
+      left-=share;
+      if(node.dataset.feature===destination)returning+=share;
+      else if(share>.035&&(!top||share>top.opacity))top={node,opacity:share};
+    }
+    // Keep the active pen for continuity and the strongest old layer.
+    // The new canvas supplies its own share on a reversal. Any weaker
+    // third scene is absorbed by the active layer, never a third copy.
+    const available=1-(top?.opacity||0);
+    const bottom={node:active,opacity:returning&&available>0?Math.max(0,1-returning/available):1};
+    return top?[bottom,top]:[bottom];
+  }
   function prepareStage(stage,enabled,source){
     if(!enabled){cancelStage();return;}
     const active=stage.querySelector(stageSurface);
     const outgoingOpacity=stageCopy?Number(getComputedStyle(stageCopy).opacity):0;
-    const candidates=[];
-    if(active)candidates.push({node:active,opacity:Number(getComputedStyle(active).opacity)});
-    for(const node of stageCopy?.children||[]){
-      candidates.push({node,opacity:Number(node.style.opacity)*outgoingOpacity});
+    // Full concert canvases have no scroll, cloned IDs or typography to
+    // extract. Their CSS already fills the entire departure sheet.
+    const concert=source?.destination&&active===source.node&&
+      (!stageCopy||[...stageCopy.children].every(node=>stageRenderers.get(node)?.destination));
+    let candidates=concert?concertLayers(active,source.destination,outgoingOpacity):[];
+    if(!concert){
+      if(active)candidates.push({node:active,opacity:Number(getComputedStyle(active).opacity)});
+      for(const node of stageCopy?.children||[]){
+        candidates.push({node,opacity:Number(node.style.opacity)*outgoingOpacity});
+      }
+      const strongest=new Set(candidates.filter(({opacity})=>opacity>.035)
+        .sort((a,b)=>b.opacity-a.opacity).slice(0,2));
+      candidates=candidates.filter(item=>strongest.has(item));
     }
-    const bounds=stage.getBoundingClientRect();
-    // Keep paint order when retaining the two strongest contributors.
-    const strongest=new Set(candidates.filter(({opacity})=>opacity>.035).sort((a,b)=>b.opacity-a.opacity).slice(0,2));
-    const copies=candidates.filter(item=>strongest.has(item)).map(({node,opacity})=>{
+    const bounds=concert?null:stage.getBoundingClientRect();
+    const copies=candidates.map(({node,opacity})=>{
       const live=node===source?.node?source:stageRenderers.get(node);
+      if(concert){
+        node.classList.add('stage-layout-layer');
+        node.style.opacity=String(opacity);
+        return {copy:node,live};
+      }
       return copyLayer(node,opacity,bounds,live);
     }).filter(Boolean);
     clearStage(new Set(copies.filter(item=>item.live).map(item=>item.copy)));

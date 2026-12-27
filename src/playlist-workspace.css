@@ -166,6 +166,14 @@ html[data-theme] body[data-design][data-material][data-finish] #mineView {
     min-height:0;flex:1;min-width:0;max-height:none;margin:0;padding:9px 0;overflow:auto;
     scrollbar-width:thin;overscroll-behavior:contain;scrollbar-gutter:stable;overflow-anchor:none;
   }
+  & #localPlaylistDetail .local-playlist-rows[role=list] {
+    --playlist-pitch:62px;position:relative;display:block;
+    &::before {content:"";display:block;height:calc(var(--song-count) * var(--playlist-pitch) - 2px)}
+    & .local-playlist-row {
+      position:absolute;inset-inline:0;top:calc(9px + var(--slot) * var(--playlist-pitch));
+      height:calc(var(--playlist-pitch) - 2px);
+    }
+  }
   & #localPlaylistDetail .local-playlist-row,& #mineDetail #mineDetailList .online-row {
     display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 42px;align-items:center;
     gap:12px;min-width:0;height:auto;min-height:60px;padding:5px 8px;border-radius:12px;
@@ -192,6 +200,7 @@ html[data-theme] body[data-design][data-material][data-finish] #mineView {
     & .row-queue-next:is(:hover,:focus-visible){background:var(--cc-picked)}
   }
   @container cc-detail (max-width:690px){
+    & #localPlaylistDetail .local-playlist-rows[role=list] {--playlist-pitch:56px}
     & #playlistWorkspace .playlist-detail-head {
       column-gap:10px;padding:6px 0 12px;
       & .cc-jacket {width:56px;height:56px}
@@ -263,6 +272,9 @@ html[data-theme] body[data-design][data-material][data-finish] #mineView {
       & .collection-layout button:not([hidden]){min-width:50px;padding-inline:9px}
     }
     & .cc-identities button:not(.primary-button){padding-inline:12px}
+  }
+  @media(max-width:740px) {
+    & .library-tools .collection-layout:has([data-layout=split]:disabled) {display:none}
   }
   @media(max-height:700px) {
     & #playlistSources {min-height:46px;padding-bottom:4px}

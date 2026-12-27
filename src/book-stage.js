@@ -104,6 +104,15 @@ window.BookStage = (() => {
     // A wheel or drag also releases the lens when an entire column fits.
     if (event.type === 'wheel' && (event.ctrlKey || !event.deltaX && !event.deltaY)) return;
     browse(0);
+    // A standard wheel has no horizontal delta. vertical-rl starts at the
+    // right edge and uses negative scrollLeft to advance through columns.
+    if (event.type === 'wheel' && !event.deltaX && !event.shiftKey && host?.dataset.orientation === 'vertical') {
+      const copy = event.target.closest('.book-copy');
+      if (!copy || !host.contains(copy) || copy.scrollWidth <= copy.clientWidth) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? copy.clientWidth
+        : event.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(copy.firstElementChild).lineHeight) || 16 : 1;
+      copy.scrollLeft -= event.deltaY * unit;
+    }
   }
 
   function makePage(side, number, frame) {
@@ -552,6 +561,7 @@ window.BookStage = (() => {
       const leaves = ['left','right'].map((side,index) => printLeaf(side,first,index,frame,2,reverse));
       preparedHost.append(...(reverse ? [...leaves].reverse() : leaves).map(leaf=>leaf.page));
       camera.append(preparedHost);
+      for (const leaf of leaves) fitPrinted(leaf);
       preparedSpread = {key,host:preparedHost,pages:leaves};
     },{timeout:450});
     preparation = {id,key};
@@ -795,13 +805,10 @@ window.BookStage = (() => {
       currentInk = null;
       inkTransitions = [];
       if (prepared) {
-        resizeObserver.unobserve(host);
-        host.remove();
-        host = prepared.host;
-        resizeObserver.observe(host);
-        host.classList.remove('book-prepared');
-        host.removeAttribute('aria-hidden');
-        host.inert = false;
+        // Observing a fresh host dispatches an initial resize, which would
+        // snap the camera to the new cue before the page has turned.
+        host.replaceChildren(...prepared.host.children);
+        prepared.host.remove();
         pages = prepared.pages;
       } else {
         pages = sides.map((side,i)=>printed

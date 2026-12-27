@@ -4,6 +4,7 @@ window.SourceLight=(()=>{
   'use strict';
   const waves=[];
   const tau=Math.PI*2;
+  let observer=null,inView=true;
   let layer=null,g=null,w=0,h=0,sea=0,shore=0,lampY=0,last=0,painted=false;
   let px=0,py=0,over=false,strength=0,fired=0,energy=0,focus=0,count=0;
   function reset(){
@@ -11,8 +12,14 @@ window.SourceLight=(()=>{
     waves.length=0;last=fired=energy=strength=focus=0;painted=over=false;
   }
   function resize(node,width,height,scaled,crop){
+    if(!node||!width||!height){reset();return;}
     const ratio=Math.min(1.75,devicePixelRatio,Math.sqrt(1750000/(width*height)));
     if(layer===node&&w===width&&h===height&&node.width===Math.round(width*ratio))return;
+    if(layer!==node){
+      observer?.disconnect();
+      observer?.observe(node);
+      inView=true;
+    }
     reset();layer=node;w=width;h=height;
     sea=(h-scaled)*crop+scaled*490/900;
     shore=(h-scaled)*crop+scaled*613/900;
@@ -22,10 +29,13 @@ window.SourceLight=(()=>{
     if(g)g.setTransform(layer.width/w,0,0,layer.height/h,0,0);
   }
   function touch(event){
-    if(!g||!layer.parentElement?.contains(event.target)||!motionAllowed())return;
+    // Delegation covers the entire shelf, but the water on the compact
+    // original strip occupies just part of the button.
+    if(!g||!inView||!layer.parentElement?.contains(event.target)||!motionAllowed()){over=false;return;}
     const rect=layer.getBoundingClientRect();
-    if(!rect.width||!rect.height)return;
-    over=true;px=(event.clientX-rect.left)*w/rect.width;py=(event.clientY-rect.top)*h/rect.height;
+    const x=event.clientX-rect.left,y=event.clientY-rect.top;
+    if(x<0||x>=rect.width||y<0||y>=rect.height){over=false;return;}
+    over=true;px=x*w/rect.width;py=y*h/rect.height;
     const now=performance.now(),press=event.type==='pointerdown';
     if(!press&&now-fired<125)return;
     const ground=px>w*.6&&px<w*.977?shore:sea;
@@ -37,8 +47,18 @@ window.SourceLight=(()=>{
     waves.push({time:now,x:px,y:py,depth:Math.max(.08,(py-sea)/(h-sea)),strong:press});
   }
   function init(box){
+    // The original can be below the fold even when discovery is visible.
+    if(typeof IntersectionObserver==='function'){
+      observer=new IntersectionObserver(entries=>{
+        for(const entry of entries)if(entry.target===layer){
+          inView=entry.isIntersecting;
+          if(!inView)reset();
+        }
+      });
+      if(layer)observer.observe(layer);
+    }
     for(const name of ['pointermove','pointerdown'])box.addEventListener(name,touch,{passive:true});
-    for(const name of ['pointerleave','pointercancel'])box.addEventListener(name,()=>{over=false;});
+    for(const name of ['pointerleave','pointercancel','scroll'])box.addEventListener(name,()=>{over=false;},{passive:true});
     box.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')over=false;});
     document.addEventListener('visibilitychange',reset);
   }
@@ -78,8 +98,8 @@ window.SourceLight=(()=>{
   }
   function frame(now,visible){
     if(!g)return;
-    if(!visible||document.hidden||!motionAllowed()){
-      if(painted||over)reset();
+    if(!visible||!inView||document.hidden||!motionAllowed()){
+      if(painted||over||waves.length)reset();
       return;
     }
     const live=state.playing&&!audio.paused;

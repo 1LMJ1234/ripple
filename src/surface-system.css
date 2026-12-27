@@ -365,7 +365,17 @@ html[data-theme] body:not(.comfort-motion) input[data-range-drag]::-webkit-slide
     & option:enabled:active {background-color:color-mix(in srgb,var(--choice-tone) 18%,transparent)}
     & option:disabled {opacity:.5;cursor:default}
   }
-  html[data-theme] body[data-material=liquid] select:not([multiple]) {--choice-wash:80%}
+  html[data-theme] body[data-material=liquid] select:not([multiple],[size]:not([size="1"])) {
+    --choice-wash:76%;--choice-blur:blur(10px) saturate(125%);
+  }
+  html[data-theme] body:is(.comfort-motion,.reduced-motion) select:not([multiple],[size]:not([size="1"])) {
+    &::picker(select),&::picker-icon,& option{transition:none}
+  }
+  @media(prefers-reduced-transparency:reduce),(forced-colors:active){
+    html[data-theme] body[data-material] select:not([multiple],[size]:not([size="1"])){
+      --choice-wash:100%;--choice-blur:none;
+    }
+  }
   html[data-theme] body:is([data-material=default],[data-glass-budget=tint]) select:not([multiple],[size]:not([size="1"])) {
     --choice-wash:98%;--choice-blur:none;
   }

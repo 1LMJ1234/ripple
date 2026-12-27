@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   let gesture = null;
+  let pointer = null;
   let returnPoint = null;
   let previewFrame = null;
   let previewRequest = null;
@@ -13,8 +14,11 @@
   const menu = () => $('#playbackTimelineMenu');
   const track = () => state.tracks[state.current];
   const lineAt = time => lyricIndexAt(time - ListeningTools.offset() / 1000);
-  const seekDuration = () => track() && !track().live && audio.readyState >= 1 && audio.hasAttribute('src')
-    ? MusicSpace.duration() : 0;
+  function seekDuration() {
+    if (!track() || track().live || audio.readyState < 1 || !audio.hasAttribute('src')) return 0;
+    const duration = MusicSpace.duration();
+    return Number.isFinite(duration) && duration > 0 ? duration : 0;
+  }
   const hasDuration = () => seekDuration() > 0;
   const current=()=>MusicSpace.clock();
   const ownsSource = session => session.generation === state.trackSelectionGeneration && session.source === audio.currentSrc;
@@ -27,6 +31,14 @@
     return { time, offset, index: lyricIndexAt(time), preview: true };
   }
 
+  // The transport uses whole seconds. Keep the preview and cue rows distinct
+  // even when several marks fit inside one second of a short recording.
+  function cueTime(time) {
+    if (MusicSpace.duration() >= 60) return formatTime(time);
+    const ms = Math.round(time * 1000);
+    return formatTime(ms / 1000) + '.' + String(ms % 1000).padStart(3, '0');
+  }
+
   function jump(time, remember = true) {
     if (!hasDuration() || !Number.isFinite(time)) return false;
     const target = Math.max(0, Math.min(MusicSpace.duration(), time));
@@ -35,9 +47,19 @@
       return false;
     }
     const before = current();
-    if (Math.abs(before - target) < .035) return false;
+    // One native arrow step is duration / 1000, often less than 35 ms.
+    if (before === target) return false;
     try { audio.currentTime = target; }
     catch { toast('暂时无法跳转到此处'); return false; }
+    // A timeupdate can run the loop timer before seeked handles a manual seek.
+    // Only a successful jump outside [A, B) should suspend the selected range.
+    if (ListeningTools.looping()) {
+      const { a, b } = ListeningTools.status();
+      if (target < a || target >= b) {
+        ListeningTools.pauseLoop();
+        toast('已跳到片段外，A/B 循环暂停');
+      }
+    }
     if (remember) returnPoint = before;
     positionChanged(target);
     return true;
@@ -59,6 +81,8 @@
   }
   function syncAvailability() {
     const duration = seekDuration(), available = duration > 0;
+    if (gesture && (!ownsSource(gesture) || duration !== gesture.duration)) finish(true);
+    if (!available && (previewRequest || $('#seekPreview')?.hidden === false)) hidePreview();
     reserveClock(available ? duration : track()?.live ? 0 : track()?.duration);
     for (const id of ['#currentTime', '#miniCue', '#seek', '#miniSeek']) {
       const control = $(id);
@@ -75,7 +99,7 @@
     const index = lineAt(time);
     const line = state.lyrics[index];
     const range = line && SegmentBookmarks.lyricRange(state.lyrics, index, ListeningTools.offset(), MusicSpace.duration());
-    const stamp = formatTime(time);
+    const stamp = cueTime(time);
     const position = $('#playbackTimelineTime');
     if (position.textContent !== stamp) position.textContent = stamp;
     const caption = $('#playbackTimelineLine');
@@ -118,7 +142,7 @@
         cueRows.set(item.index, button);
       }
       const time = document.createElement('time');
-      time.textContent = formatTime(item.time);
+      time.textContent = cueTime(item.time);
       const label = document.createElement('span');
       label.textContent = item.bookmark ? `书签 · ${item.label}` : item.label;
       label.dir = 'auto';
@@ -135,11 +159,13 @@
     positionChanged();
   }
 
-  function locate() {
+  function locate(reveal = false) {
     const host = $('#playbackTimelineRows');
     const row = host.querySelector('[aria-current]') || host.firstElementChild;
     if (!row) return;
-    host.scrollTop += row.getBoundingClientRect().top - host.getBoundingClientRect().top - host.clientHeight * .35;
+    const height = row.getBoundingClientRect().height;
+    host.scrollTop += row.getBoundingClientRect().top - host.getBoundingClientRect().top - Math.max(0, (host.clientHeight - height) * .35);
+    if (reveal) row.scrollIntoView({ block: 'nearest' });
   }
 
   function focusResult(event) {
@@ -207,13 +233,15 @@
     const { input, pointerX } = request;
     const rect = sliderGeometry(input);
     if (rect.width <= 0) return;
-    const fraction = request.fraction ?? Math.max(0, Math.min(1, (pointerX - rect.left) / rect.width));
+    // Hover and a press at the same point must resolve to the same slider tick.
+    const ticks = Number(input.max);
+    const fraction = request.fraction ?? Math.round(Math.max(0, Math.min(1, (pointerX - rect.left) / rect.width)) * ticks) / ticks;
     const time = MusicSpace.duration() * fraction;
     const card = $('#seekPreview');
     const caption = card.lastElementChild;
     const held = gesture?.input === input;
     const stageBadge = held && textStageVisible();
-    const stamp = formatTime(time);
+    const stamp = cueTime(time);
     if (card.firstElementChild.textContent !== stamp) card.firstElementChild.textContent = stamp;
     if (stageBadge) caption.hidden = true;
     else paintPreviewLyric(caption, time);
@@ -244,7 +272,7 @@
 
   function finish(cancel = false) {
     if (!gesture) return;
-    const { input } = gesture;
+    const { input, label } = gesture;
     if (cancel) {
       cancelled.add(input);
       window.WindowMotion?.cancelRange?.(input);
@@ -254,7 +282,14 @@
     input.removeAttribute('data-seek-hold');
     input.style.removeProperty('--seek-live');
     hidePreview();
-    updateProgress();
+    if (hasDuration()) updateProgress();
+    else {
+      // updateProgress returns early without metadata. Drop the draft anyway.
+      input.value = 0;
+      syncRange(input);
+      label.textContent = formatTime(current());
+      input.setAttribute('aria-valuetext', label.textContent);
+    }
     repaintStage();
   }
 
@@ -264,7 +299,9 @@
       if (event.button !== 0 || !event.isPrimary || !hasDuration()) return;
       finish(true);
       cancelled.delete(input);
-      gesture = { input, id: event.pointerId, generation: state.trackSelectionGeneration, source: audio.currentSrc, fraction: fraction() };
+      pointer = event.pointerId;
+      gesture = { input, label, generation: state.trackSelectionGeneration, source: audio.currentSrc,
+        duration: seekDuration(), fraction: fraction(), mediaTime: audio.currentTime };
       state.draggingSeek = true;
       input.setAttribute('data-seek-hold', '');
       markLivePosition();
@@ -273,7 +310,7 @@
       repaintStage();
     });
     input.addEventListener('pointermove', event => {
-      if (gesture || event.buttons || event.pointerType === 'touch' || input.disabled) return;
+      if (gesture || pointer !== null || event.buttons || event.pointerType === 'touch' || input.disabled) return;
       requestPreview(input, null, event.clientX);
     }, { passive: true });
     input.addEventListener('pointerleave', () => { if (!gesture) hidePreview(); });
@@ -296,7 +333,9 @@
       }
     });
     input.addEventListener('change', () => {
-      if (cancelled.has(input) || gesture && (gesture.input !== input || !ownsSource(gesture))) {
+      // Chromium may fire change on blur before it delivers the blur event.
+      if (cancelled.has(input) || !hasDuration() || pointer !== null || gesture &&
+          (gesture.input !== input || !ownsSource(gesture) || gesture.duration !== seekDuration())) {
         if (gesture?.input === input) finish(true);
         else updateProgress();
         return;
@@ -307,11 +346,25 @@
       updateProgress();
     });
     input.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' && !gesture) cancelled.delete(input);
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
+      // Escape or a track change can discard the draft before pointerup.
+      if (pointer !== null) event.preventDefault();
+      else cancelled.delete(input);
     });
-    input.addEventListener('blur', () => { if (gesture?.input === input) finish(true); else hidePreview(); });
+    input.addEventListener('lostpointercapture', interruptPointer);
+    input.addEventListener('blur', () => {
+      if (gesture?.input === input && pointer !== null) finish(true);
+      else hidePreview();
+    });
     const time = formatTime(current());
     input.setAttribute('aria-valuetext', time);
+  }
+
+  function interruptPointer(event) {
+    if (event && pointer !== event.pointerId) return;
+    pointer = null;
+    finish(true);
+    hidePreview();
   }
 
   function init() {
@@ -326,12 +379,19 @@
     document.body.append(card);
     bindRange($('#seek'), $('#currentTime'));
     bindRange($('#miniSeek'), $('#miniCurrentTime'));
+    // The popover positioner briefly removes its height limit to measure it.
+    // Keep that measurement from snapping a scrolled, zoomed menu to the top.
+    const panel = menu();
+    panel.addEventListener('scroll', () => {
+      panel.style.height = panel.scrollTop > 0 ? panel.style.maxHeight : '';
+    }, { passive: true });
     for(const trigger of [$('#currentTime'),$('#miniCue')])trigger.addEventListener('click', () => {
       const open = menu().hidden;
       UiTransportMenus.dismiss(false);
       if (!open || !hasDuration()) return;
       hidePreview();
       $('#playbackTimelineSearch').value = '';
+      panel.style.height = '';
       $('#playbackTimelineTrack').textContent = track().title || '未知歌曲';
       if(!UiTransportMenus.openFrom(menu(),trigger))return;
       contentChanged();
@@ -356,7 +416,7 @@
     $('#playbackTimelineLocate').addEventListener('click', () => {
       $('#playbackTimelineSearch').value = '';
       contentChanged();
-      locate();
+      locate(true);
     });
     $('#playbackTimelineReturn').addEventListener('click', () => {
       if (returnPoint !== null && jump(returnPoint, false)) {
@@ -388,23 +448,31 @@
       if (!menu().hidden && !event.target.closest('#currentTime,#miniCue,#playbackTimelineMenu,#seek,#miniSeek')) menu().hidden = true;
     });
     window.addEventListener('pointerup', event => {
-      if (gesture?.id !== event.pointerId) return;
+      if (pointer !== event.pointerId) return;
+      pointer = null;
+      if (!gesture) return;
       const ended = gesture;
-      setTimeout(() => { if (gesture === ended) finish(); }, 0);
+      setTimeout(() => { if (gesture === ended) finish(true); }, 0);
     }, true);
-    window.addEventListener('pointercancel', event => { if (gesture?.id === event.pointerId) finish(true); }, true);
+    window.addEventListener('pointercancel', interruptPointer, true);
     window.addEventListener('keydown', event => {
       if (!gesture || event.key !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       finish(true);
     }, true);
-    window.addEventListener('blur', () => { finish(true); hidePreview(); });
-    window.addEventListener('resize', hidePreview);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { finish(true); hidePreview(); } });
-    audio.addEventListener('seeking', () => { if (gesture) finish(true); });
+    window.addEventListener('blur', () => interruptPointer());
+    window.addEventListener('resize', () => { panel.style.height = ''; hidePreview(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) interruptPointer(); });
+    audio.addEventListener('seeking', () => {
+      // A queued seeking event can belong to a jump just before this press.
+      if (gesture && (!ownsSource(gesture) || audio.currentTime !== gesture.mediaTime)) finish(true);
+    });
     audio.addEventListener('loadedmetadata', () => { positionChanged(); contentChanged(); });
-    audio.addEventListener('durationchange', syncAvailability);
+    audio.addEventListener('durationchange', () => {
+      hidePreview();
+      if (syncAvailability()) contentChanged();
+    });
     audio.addEventListener('emptied', () => { finish(true); positionChanged(); });
   }
 

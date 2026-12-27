@@ -131,7 +131,12 @@
     window.addEventListener('resize', position, {passive:true});
   }
   function render() {
-    if (!events || !state.lyricStage || rendered === state.lyrics) return;
+    if (!events || !state.lyricStage) return;
+    if (rendered === state.lyrics) {
+      // Apply an undo performed in another mode only once the reader has a viewport.
+      layout.change(MusicSpace.style, layout.spatial ? layout.selected : freeAnchor?.index);
+      return;
+    }
     if (menu.matches(':popover-open')) menu.hidePopover();
     rendered = state.lyrics;
     const available = new Set();
@@ -217,7 +222,7 @@
   function installScroll() {
     body.addEventListener('scroll', () => {
       if (!state.lyricStage || events.following() || layout.spatial || find?.opened) return;
-      freeAnchor = layout.anchor();
+      freeAnchor = layout.anchor(freeAnchor?.index);
     }, {passive:true});
     body.addEventListener('wheel', () => {
       if (layout.spatial) return;
@@ -330,7 +335,7 @@
       if (panel.hidden) {
         closeTools();
         wasFollowing = events.following();
-        anchor = layout.anchor();
+        anchor = layout.anchor(freeAnchor?.index);
         panel.hidden = false;
         toggle.setAttribute('aria-expanded','true');
         events.pause();
@@ -351,7 +356,10 @@
       indexed = []; hits = []; at = -1; source = generation = null;
       toggle.setAttribute('aria-expanded','false');
       if (restore && wasFollowing) events.resume();
-      else if (restore && state.lyricStage) layout.restore(anchor);
+      else if (restore && state.lyricStage) {
+        freeAnchor = anchor;
+        layout.restore(anchor);
+      }
       if (focus && state.lyricStage) toggle.focus({preventScroll:true});
     }
     function jump() {
@@ -388,11 +396,19 @@
     buildLayers();
     installScroll();
     find = installFind();
-    new ResizeObserver(() => {
+    const resize = new ResizeObserver(entries => {
       if (!state.lyricStage) return;
-      recenter();
-      position();
-    }).observe(body);
+      if (entries.some(entry => entry.target === body)) {
+        recenter();
+        position();
+      } else if (freeAnchor && !events.following() && !layout.spatial && !find.opened) {
+        // Font and spacing edits can rewrap the transcript without resizing
+        // the viewport. Scrolling to the saved line does not resize the text.
+        layout.restore(freeAnchor);
+      }
+    });
+    resize.observe(body);
+    resize.observe(lines);
     render();
     return find;
   }
@@ -406,8 +422,17 @@
   window.ReadingRoom = {
     install, render, reset, select, leave, timingChanged:recenter,
     layoutChanged(style) {
+      if (!layout || !state.lyricStage) return;
+      // MusicSpace has already applied the new typography. Measuring the old
+      // scroll offset against those line heights can skip many sentences.
+      if (!events.following() && !find?.opened) {
+        const index = layout.spatial ? layout.selected : freeAnchor?.index ?? layout.anchor().index;
+        freeAnchor = {index};
+        layout.change(style, index);
+        return;
+      }
       freeAnchor = null;
-      layout?.change(style);
+      layout.change(style);
       recenter();
     },
     frame(index, changed, continuous) { return layout?.frame(index, changed, continuous); },

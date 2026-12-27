@@ -5,7 +5,20 @@
   const editor = get('lyricEditorOverlay'), decision = get('workshopExit');
   const input = get('lyricEditorText'), list = get('lyricEditorLines'), seek = get('workshopSeek');
   const stampButton = get('lyricEditorStamp'), saveButton = get('lyricEditorSave');
-  const focus = node => node.focus({ preventScroll: true });
+  const sameTrack = () => session && state.tracks[state.current]?.id === session.track.id;
+  function focus(node) {
+    node.focus({ preventScroll: true });
+    revealControl(node);
+  }
+  function revealControl(node) {
+    // A short window also scrolls the dialog. Keep the focus ring in view
+    // without resetting the text selection or the inner list's scroll.
+    if (!editor.contains(node) || editor.scrollHeight <= editor.clientHeight) return;
+    const box = editor.getBoundingClientRect();
+    const rect = (list.contains(node) ? list : node).getBoundingClientRect();
+    if (rect.top < box.top + 4) editor.scrollTop += rect.top - box.top - 4;
+    else if (rect.bottom > box.bottom - 4) editor.scrollTop += rect.bottom - box.bottom + 4;
+  }
   const pad = value => String(value).padStart(2, '0');
   function format(time, short = false) {
     const ms = Math.max(0, Math.round(time * 1000));
@@ -17,6 +30,7 @@
     const warning = get('workshopError');
     warning.textContent = text;
     warning.hidden = !text;
+    if (text && editor.scrollHeight > editor.clientHeight) warning.scrollIntoView({ block: 'nearest' });
   }
 
   // One seek gesture, one playback engine and one clock across both panes.
@@ -29,7 +43,9 @@
   function tick() {
     clearTimeout(timer);
     if (!session || !editor.open || document.hidden) return;
-    const play = get('workshopPlay'), length = MusicSpace.duration();
+    const play = get('workshopPlay'), available = sameTrack();
+    play.disabled = !available;
+    const length = available ? MusicSpace.duration() : 0;
     const label = state.playbackWanted ? '暂停' : '播放';
     if (play.title !== label) {
       play.title = label;
@@ -37,8 +53,9 @@
     }
     position.reconcile();
     if (!position.dragging) {
-      const time = MusicSpace.clock();
+      const time = available ? MusicSpace.clock() : 0;
       setClock(time);
+      if (session.doc.sync && !decision.open) previewLine(available ? time : -1);
       const fraction = length > 0 ? Math.min(1, Math.max(0, time / length)) : 0;
       const value = String(Math.round(fraction * Number(seek.max)));
       if (seek.value !== value || !seek.style.getPropertyValue('--through')) {
@@ -52,25 +69,30 @@
     timer = setTimeout(tick, state.playbackWanted && !decision.open ? 50 : 240);
   }
   function jump(time) {
-    if (!session || state.tracks[state.current]?.id !== session.track.id) return;
+    if (!sameTrack() || decision.open) return;
     if (!MusicSpace.seek(time)) message('音频准备好后才可以定位。');
+    else resumePreview();
     tick();
   }
   const position = SeekControl.attach(seek, {
-    read: () => session && state.tracks[state.current]?.id === session.track.id
+    read: () => sameTrack() && !decision.open
       ? { duration: MusicSpace.duration(), selection: session } : null,
     preview: setClock, commit: jump, refresh: tick
   });
   function focusCue() {
-    if (session?.doc.sync) focus(stampButton.disabled ? saveButton : stampButton);
+    // An extra Space after the final cue must never activate Save.
+    if (session?.doc.sync) focus(stampButton.disabled ? list : stampButton);
   }
   get('workshopPlay').onclick = event => {
+    if (!sameTrack()) return;
+    if (!state.playbackWanted) resumePreview();
     void runTransportControl('play');
     tick();
     if (event.detail) focusCue();
   };
   get('workshopReplay').onclick = event => {
-    jump(MusicSpace.clock() - 3);
+    if (!sameTrack()) return;
+    jump(Math.max(0, MusicSpace.clock() - 3));
     if (event.detail) focusCue();
   };
   seek.addEventListener('pointerup', () => { if (editor.open) focusCue(); });
@@ -115,6 +137,8 @@
     const time = document.createElement('button'), text = document.createElement('button');
     time.type = text.type = 'button';
     time.className = 'time';
+    // A wrapped cue may be taller than the viewport. Keep its clock within that row.
+    Object.assign(time.style, { position: 'sticky', top: '0', alignSelf: 'start' });
     text.className = 'cue';
     text.textContent = line.text;
     time.tabIndex = text.tabIndex = -1;
@@ -136,14 +160,59 @@
     cue.setAttribute('aria-label', '第 ' + (index + 1) + ' 句 ' + line.text);
     time.tabIndex = cue.tabIndex = current || doc.cursor === doc.lines.length && index === doc.cursor - 1 ? 0 : -1;
   }
-  function reveal() {
-    const row = list.children[session.doc.cursor];
+  function reveal(index = selected) {
+    const row = list.children[index];
     if (!row) return;
+    session.anchor = index;
     const box = list.getBoundingClientRect(), rect = row.getBoundingClientRect();
+    if (rect.top <= box.top && rect.bottom >= box.bottom) return;
     if (rect.top < box.top || rect.bottom > box.bottom - 4) {
       list.scrollTop += rect.top - box.top - Math.max(0, Math.min(70, (box.height - rect.height) * .4));
     }
   }
+  // The playback indicator follows the clock, independently of the next cue
+  // to edit. Rebuild the sorted index on edits, never on the 50 ms tick.
+  function previewLine(time, force = false) {
+    const { timeline, sounding } = session;
+    const index = timeline[ListeningEngine.indexAt(timeline, time)]?.index;
+    const row = list.children[index];
+    if (row !== sounding) {
+      if (sounding) {
+        sounding.removeAttribute('aria-current');
+        sounding.firstElementChild.style.textDecoration = '';
+        sounding.firstElementChild.style.backgroundColor = '';
+      }
+      if (row) {
+        row.setAttribute('aria-current', 'time');
+        row.firstElementChild.style.textDecoration = 'underline 2px';
+        row.firstElementChild.style.backgroundColor = 'var(--aux-hover)';
+      }
+      session.sounding = row;
+    }
+    if (row && session.follow && (row !== sounding || force)) reveal(index);
+  }
+  function resumePreview() {
+    if (!session.doc.sync || session.doc.format !== 'timed') return;
+    session.follow = true;
+    previewLine(MusicSpace.clock(), true);
+  }
+  function pausePreview() {
+    if (!session) return;
+    session.follow = false;
+    session.anchor = null;
+  }
+  list.tabIndex = -1;
+  list.addEventListener('focusin', event => { if (event.target !== list) pausePreview(); });
+  list.addEventListener('wheel', pausePreview, { passive: true });
+  list.addEventListener('pointerdown', pausePreview);
+  window.addEventListener('resize', () => {
+    if (!session || decision.open || position.dragging) return;
+    // Reflow can move a distant cue by thousands of pixels at high zoom.
+    const active = document.activeElement;
+    const index = active.closest('.lyric-editor-line')?.dataset.index ?? session.anchor;
+    if (session.doc.sync && index != null) reveal(index);
+    revealControl(active);
+  });
   function refresh(modified, full = false) {
     const doc = session.doc;
     if (full) {
@@ -154,9 +223,17 @@
         if (index != null) refreshRow(index);
       }
     }
-    selected = doc.cursor;
+    selected = Math.min(doc.cursor, doc.lines.length - 1);
+    if (full || modified != null) {
+      session.timeline = doc.lines.map(({ t }, index) => ({ t, index }))
+        .filter(entry => Number.isFinite(entry.t)).sort((a, b) => a.t - b.t);
+      previewLine(sameTrack() ? MusicSpace.clock() : -1);
+    }
     get('lyricEditorUndoStamp').disabled = !doc.undo.length;
     stampButton.disabled = doc.cursor >= doc.lines.length;
+    const target = '第 ' + (doc.cursor + 1) + ' 句';
+    stampButton.firstChild.textContent = stampButton.disabled ? '打点 ' : '打点' + target + ' ';
+    stampButton.title = stampButton.disabled ? '已完成打点' : '为' + target + '打点 · 空格';
     const { marked, pending, skipped } = Core.summary(doc);
     saveButton.disabled = !marked;
     get('lyricEditorStatus').textContent = (pending ? '已打点 ' + marked + ' / ' + doc.lines.length + ' 句'
@@ -164,6 +241,7 @@
     if (!full) reveal();
   }
   function pane(sync, animate = true) {
+    pausePreview();
     session.doc.sync = sync;
     get('lyricEditorInput').hidden = sync;
     get('lyricEditorSync').hidden = !sync;
@@ -181,15 +259,18 @@
     const apply = () => {
       if (result.next) Object.assign(doc, result.next);
       pane(true);
+      if (result.next && sameTrack()) resumePreview();
     };
     if (result.replaceMarks) {
       confirmAction('重新生成时间轴？', '这会替换刚才手动打点的时间。返回编辑后可保留原来的打点。', '重新生成', apply);
     } else apply();
   }
   function editCue(action) {
-    if (!session?.doc.sync || decision.open || session.saving) return;
-    const index = action(session.doc, MusicSpace.clock());
+    if (!session?.doc.sync || decision.open || session.saving || position.dragging) return;
+    if (action === Core.mark && !sameTrack()) return message('歌曲已切换，请返回原曲后打点。');
+    const index = action(session.doc, action === Core.mark ? MusicSpace.clock() : undefined);
     if (index == null) return;
+    pausePreview();
     message();
     refresh(index);
     focusCue();
@@ -198,6 +279,7 @@
     const doc = session.doc;
     const line = doc.lines[index];
     if (!line) return;
+    pausePreview();
     doc.cursor = index;
     refresh();
     if (replay) jump(line.t);
@@ -205,8 +287,9 @@
   list.onclick = event => {
     const target = event.target.closest('.cue,.time');
     if (!target) return;
-    selectLine(Number(target.parentElement.dataset.index), target.classList.contains('time'));
-    focusCue();
+    const replay = target.classList.contains('time');
+    selectLine(Number(target.parentElement.dataset.index), replay);
+    if (event.detail || !replay) focusCue();
   };
   get('lyricEditorParse').onclick = () => compile('timed');
   get('lyricEditorPlain').onclick = () => compile('plain');
@@ -217,6 +300,7 @@
 
   function confirmAction(title, warning, label, yes, discard = null, cancel = null) {
     if (decision.open) return;
+    position.cancel();
     remember();
     const previous = document.activeElement;
     answer = { previous, yes, discard, cancel };
@@ -362,30 +446,39 @@
     const r = editor.getBoundingClientRect();
     if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) requestExit();
   };
-  editor.onkeydown = event => {
-    if (event.isComposing || event.altKey) return;
+  // Capture before the range input's own Escape handler clears its drag.
+  editor.addEventListener('keydown', event => {
     if (event.key === 'Escape' && position.dragging) {
       event.preventDefault();
       position.cancel();
-      return;
     }
-    if (!session.doc.sync || session.saving) return;
+  }, true);
+  editor.onkeydown = event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
+    if (!session?.doc.sync || session.saving || decision.open) return;
     if (event.ctrlKey || event.metaKey) {
-      if (event.code === 'KeyZ' && !event.shiftKey) { event.preventDefault(); editCue(Core.undo); }
+      if (event.code === 'KeyZ' || event.code === 'KeyY' && !event.shiftKey) {
+        event.preventDefault();
+        editCue(event.shiftKey || event.code === 'KeyY' ? Core.redo : Core.undo);
+      }
       return;
     }
     if (event.target === seek) return;
-    if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    if (event.key === 'PageDown' || event.key === 'PageUp') pausePreview();
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
       const { cursor, lines } = session.doc;
-      selectLine(Math.max(0, Math.min(lines.length - 1, cursor + (event.key === 'ArrowDown' ? 1 : -1))));
+      const destination = event.key === 'Home' ? 0 : event.key === 'End' ? lines.length - 1
+        : cursor + (event.key === 'ArrowDown' ? 1 : -1);
+      selectLine(Math.max(0, Math.min(lines.length - 1, destination)));
       focus(list.children[session.doc.cursor].querySelector('.cue'));
     }
-    if (event.code === 'Space' && (!event.target.closest('button') || event.target === stampButton || list.contains(event.target))) {
+    if (event.code === 'Space' && (!event.target.closest('button') || event.target === stampButton || event.target.matches('.cue'))) {
       event.preventDefault();
       if (!event.repeat) editCue(Core.mark);
     }
   };
+  get('lyricEditorUndoStamp').title = '撤销打点 · Ctrl+Z，重做 · Ctrl+Y 或 Ctrl+Shift+Z';
   get('lyricEditorOpen').onclick = open;
   get('lyricEditorClose').onclick = requestExit;
   window.LyricWorkshop = { open, deferSwitch, approveQuit };

@@ -10,7 +10,7 @@
   const chosen=new Set();
   const rowsById=new Map();
   let selecting=false,anchor='',history=false,filtered=false,visible=[];
-  let dragId='',dragOver=null,cover,shown;
+  let dragId='',dragOver=null,cover,shown,nextSlotId='',summary='';
   const cleanText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   const control=(key,label)=>{
     const item=id(key);
@@ -21,9 +21,10 @@
   function updateNext(){
     const lookup=queueTrackLookup();
     let next;
+    nextSlotId='';
     for(const entry of state.playQueue){
       next=lookup.get(entry.trackId);
-      if(next&&!next.sourceUnavailable)break;
+      if(next&&!next.sourceUnavailable){nextSlotId=entry.queueEntryId;break;}
       next=null;
     }
     const queued=!!next;
@@ -54,6 +55,20 @@
   }
   new MutationObserver(()=>{if(drawer.classList.contains('open'))updateNext();})
     .observe(id('playMode'),{attributes:true,attributeFilter:['aria-label']});
+  // The same input survives closing the drawer. Keep an untouched public
+  // filter, but cancel private typing even during the renderer's debounce.
+  let publicQuery=window.ExperienceTools?.privateMode?.()?'':null;
+  document.addEventListener('ripple:privacy-changed',event=>{
+    const enabled=event.detail?.enabled;
+    if(enabled===true){publicQuery??=search.value;return;}
+    if(enabled!==false||publicQuery===null)return;
+    const keep=search.value===publicQuery?publicQuery:'';
+    publicQuery=null;
+    if(search.value!==keep||state.queueQuery!==keep||list.hasAttribute('aria-busy')){
+      filterPlayQueue(keep);
+      id('queueSearchClear').hidden=!keep;
+    }
+  });
   function paintChoice(){
     drawer.toggleAttribute('data-choosing',selecting);
     all.hidden=remove.hidden=!selecting;
@@ -61,7 +76,13 @@
     multi.setAttribute('aria-pressed',String(selecting));
     multi.disabled=!state.playQueue.length&&!selecting;
     remove.textContent='移除 '+chosen.size;remove.disabled=!chosen.size;
-    const complete=visible.length>0&&visible.every(key=>chosen.has(key));
+    const selectedHere=chosen.size?visible.reduce((count,key)=>count+Number(chosen.has(key)),0):0;
+    const outside=chosen.size-selectedHere;
+    const complete=visible.length>0&&selectedHere===visible.length;
+    // Preserve selections across searches but disclose what a batch removal includes.
+    const warning=outside?'已选 '+chosen.size+' 首，其中 '+outside+' 首未显示':'';
+    cleanText(id('queueSummary'),warning||summary);
+    remove.title=warning?warning+'，将一起移除':'';
     all.disabled=!visible.length;
     all.textContent=complete?'取消本页':'全选本页';
     clear.hidden=selecting;
@@ -139,7 +160,7 @@
     const {node,pick,handle,play,promote,drop}=entry;
     const title=track.title||'未命名歌曲',artist=track.artist||'未知歌手';
     const current=history&&track.id===state.tracks[state.current]?.id;
-    const first=!history&&key===state.playQueue[0]?.queueEntryId;
+    const first=!history&&key===nextSlotId;
     const disabled=!!track.sourceUnavailable;
     node.dataset.queueId=key;node.dataset.trackId=track.id;
     node.classList.toggle('history-row',history);
@@ -181,8 +202,8 @@
       const track=queueTrackLookup().get(row.dataset.trackId);
       if(enqueueTrackNext(track))toast('下一首播放 · '+track.title);
     }else{
-      const target=state.playQueue[0]?.queueEntryId;
-      if(target&&target!==row.dataset.queueId){moveQueueItem(row.dataset.queueId,target);list.scrollTop=0;}
+      moveQueueItem(row.dataset.queueId,{playNext:true});
+      list.scrollTop=0;
     }
   }
   function removeOne(entryId){
@@ -350,7 +371,7 @@
     }
     const count=filtered?'找到 '+matches+' / '+total+' 首':history?'最近 '+recentTotal+' 首':queuedTotal+' 首等待播放';
     const duration=QueueView.durationLabel(projection);
-    cleanText(id('queueSummary'),count+(duration?' · '+duration:''));
+    summary=count+(duration?' · '+duration:'');
     cleanText(clear,filtered?(history?'清空全部历史':'清空全部队列'):(history?'清空历史':'清空队列'));
     clear.disabled=!total;
     paintChoice();

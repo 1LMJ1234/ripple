@@ -585,7 +585,10 @@
           maxVelocity:max(...rods.map(q=>abs(q.velocity))),fixedX:rods[0].x}),
         interact(r,kind,x,y,now){
           const target=round(((x-.162)/.791)*count-.55),rod=rods[target];
-          if(!rod||y*h>rod.y+56||kind!=='down'&&last===target&&now-when<450)return;
+          // Interpolate only along one unbroken path through the rods.
+          if(kind==='down')last=-1;
+          if(!rod||y*h>rod.y+56){last=-1;return;}
+          if(last===target&&(kind==='drag'||now-when<450))return;
           const sign=target>=last?1:-1;
           const power=kind==='move'?.34:1;
           rod.velocity=clamp(rod.velocity+sign*power*.47,-1.15,1.15);
@@ -594,6 +597,8 @@
           }
           last=target;when=now;impulses++;
         },
+        letGo(){last=-1;},
+        endHover(){last=-1;},
         draw(c,r,f){
           const t=r.time;
           c.drawImage(room,0,0,w,h);

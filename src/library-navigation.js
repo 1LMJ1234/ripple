@@ -28,11 +28,13 @@
   }
   if(typeof module==='object'&&module.exports){module.exports={locations};return;}
   const positions=locations();
-  document.addEventListener('ripple:privacy-changed',positions.clear);
   function startList(){
     const list=byId('trackList');
+    // Group cards are ordered by count and name, independent of the song
+    // order selected inside a group. Keep their loaded pages on Back.
+    const index=!state.libraryGroup&&Object.hasOwn(collectionGroupLabels,state.libraryFacet);
     const key=JSON.stringify([state.libraryFacet,state.librarySource,state.libraryGroup,
-      state.libraryOrder,LibrarySearch.terms(byId('librarySearch').value)]);
+      index?null:state.libraryOrder,LibrarySearch.terms(byId('librarySearch').value)]);
     const point=positions.begin(key,()=>list.clientHeight?list.scrollTop:null,list.dataset.rendered);
     if(point)state.libraryRenderLimit=point.limit;
     return point;
@@ -224,14 +226,37 @@
       const btn=event.target.closest('[data-library-source]');
       if(btn)select({source:btn.dataset.librarySource});
     });
-    field.addEventListener('input',syncFilters);
+    let privateQuery=false;
+    field.addEventListener('input',()=>{
+      privateQuery=ExperienceTools.privateMode();
+      syncFilters();
+    });
+    document.addEventListener('ripple:privacy-changed',event=>{
+      positions.clear();
+      // Finder seeds its next query from this field. Discard a private
+      // search on exit without moving focus from the privacy control.
+      if(event.detail?.enabled!==false||!privateQuery)return;
+      privateQuery=false;
+      if(!field.value)return;
+      field.value='';
+      syncFilters();
+      renderTrackList();
+    });
     syncFilters();
 
     function returnToList(){FeatureStudios.close(undefined,false);}
     // The unified result action owns this route, including keyboard activation.
     window.LibraryNavigation.searchAll=query=>{
       returnToList();window.LyricLibrary?.close();
+      privateQuery=ExperienceTools.privateMode();
       field.value=query;resetScope();field.focus({preventScroll:true});
+      // switchView restores the whole page on the next frame. A Finder
+      // handoff has a more specific location, including its search terms.
+      const list=byId('trackList'),top=list.scrollTop,key=state.libraryRenderKey;
+      requestAnimationFrame(()=>{
+        if(state.activeView==='library'&&document.activeElement===field&&
+            state.libraryRenderKey===key&&field.value===query)list.scrollTop=top;
+      });
     };
     field.addEventListener('focus',returnToList);
     return returnToList;
@@ -239,22 +264,26 @@
 
   window.addEventListener('DOMContentLoaded', () => {
     const returnToList = library();
-    const globalFind = byId('browseFind');
-    if (globalFind) {
-      globalFind.title = '全局搜索 · 本地音乐和歌单优先（Ctrl + Shift + F）';
-      globalFind.setAttribute('aria-keyshortcuts','Control+Shift+F');
+    const browseFind=byId('browseFind'), playerFind=byId('duetFind');
+    for(const button of [browseFind,playerFind]){
+      if(!button)continue;
+      button.title='全局搜索 · 本地音乐和歌单优先（Ctrl + Shift + F）';
+      button.setAttribute('aria-keyshortcuts','Control+Shift+F');
     }
     document.addEventListener('keydown',event => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey ||
           !(event.ctrlKey || event.metaKey) || !['f','k'].includes(event.key.toLowerCase()) ||
-          !['mine','library','online'].includes(state.activeView) ||
           document.querySelector('dialog:modal,select:open,[popover]:popover-open:not(#moteLayer,#windowExitSurface)') ||
           window.SurfaceSystem?.activeModal()) return;
       const find = event.key.toLowerCase() === 'f';
+      const globalFind=state.activeView==='player'?playerFind:browseFind;
       if (find && event.shiftKey && globalFind) {
         event.preventDefault();
-        globalFind.click();
-      } else if (find && state.activeView === 'mine') {
+        if(!event.repeat)globalFind.click();
+        return;
+      }
+      if (state.activeView === 'player') return;
+      if (find && state.activeView === 'mine') {
         event.preventDefault();
         PlaylistWorkspace.focusSearch();
       } else if (!find || state.activeView === 'library') {

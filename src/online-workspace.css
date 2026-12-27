@@ -126,6 +126,28 @@ html[data-theme] body[data-design][data-material] #onlineView {
     & #onlineList,& .browse-gallery{position:relative;inset:auto;flex:1 1 0;min-height:0;max-height:none;
       margin:0;overflow-y:auto;overflow-anchor:none;scroll-snap-type:none;overscroll-behavior:contain;scrollbar-width:thin}
     & #onlineList{padding:4px 5px 8px 0}
+    /* Reuse the existing loading rows and source-specific message in all
+       layouts. Keep mixed search's own empty state and filters intact. */
+    & #onlineList[aria-busy=true]{display:block;overflow:clip}
+    & #onlineList[aria-busy=true] ~ .browse-gallery,
+    & #onlineStatus:not([data-mixed]) ~ #onlineList:empty ~ .browse-gallery{
+      /* A display:none gallery keeps its old scroll offset in Chromium. */
+      flex:0;visibility:hidden;overflow:hidden;
+      & .browse-empty{display:none}
+    }
+    & #onlineEditQuery{display:none}
+    & #onlineStatus:not([data-mixed]):has(+ #onlineList:empty){
+      justify-content:center;text-align:center;flex-wrap:wrap;border:0;
+      margin-top:clamp(8px,5vh,56px);padding:12px 8px;overflow-wrap:anywhere;
+    }
+    & #onlineStatus:not([data-mixed]) ~ #onlineList:empty{flex:0;padding:0;overflow:hidden}
+    & #onlineStatus:not([data-mixed]) ~ #onlineList:empty:not([aria-busy]) ~ #onlineEditQuery{
+      display:block;align-self:center;flex:none;padding:0 18px;min-height:38px;
+      font:var(--cc-btn);color:var(--cc-key);background:var(--cc-picked);
+      border:0;border-radius:var(--online-radius);cursor:pointer;
+      &:hover{background:var(--cc-wash)}
+      &:focus-visible{outline:2px solid var(--cc-key);outline-offset:2px}
+    }
     & .browse-gallery{padding:0}
     & .browse-gallery[data-field=collage]{overflow:hidden}
     & #onlineList .online-row :is([data-access],.row-queue-next) {

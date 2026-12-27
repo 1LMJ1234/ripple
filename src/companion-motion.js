@@ -6,6 +6,13 @@
   const running=new Map();
   const quiet=()=>document.hidden||reduced.matches||
     document.body.matches('[data-quiet],.reduced-motion')||!Element.prototype.animate;
+  // Detached windows get the player's motion preference in their payload,
+  // without the main renderer's state. Honour it on native close/hide too.
+  const detached=document.body.matches('[data-companion=mini],[data-companion=desktop]');
+  if(detached && window.WindowMotion?.exit){
+    const exit=window.WindowMotion.exit;
+    window.WindowMotion.exit=(...args)=>quiet()?Promise.resolve(false):exit(...args);
+  }
   function stop(element) {
     running.get(element)?.cancel();
     running.delete(element);
@@ -17,7 +24,8 @@
     if(!element)return;
     stop(element);
     if(quiet()||!element.getClientRects().length)return;
-    const animation=element.animate([from,{transform:'none',opacity:1}],{
+    // Return to the live CSS state, including controls disabled mid-transition.
+    const animation=element.animate([from,detached?{}:{transform:'none',opacity:1}],{
       duration,easing:'cubic-bezier(.18,.78,.22,1)'
     });
     running.set(element,animation);
@@ -44,7 +52,10 @@
         const ratio=from.width/to.width;
         const scale=el.matches('.art,#toggle')?Math.max(.55,Math.min(1.38,ratio)):1;
         if(Math.abs(dx)+Math.abs(dy)<1&&Math.abs(1-scale)<.005)continue;
-        enter(el,{transform:'translate('+dx+'px,'+dy+'px) scale('+scale+')',opacity:.84},315);
+        // Bounds are viewport pixels. Transforms run inside the fitted layout.
+        const zoom=detached?(el.currentCSSZoom||parseFloat(document.documentElement.style.zoom)||1):1;
+        const transform='translate('+dx/zoom+'px,'+dy/zoom+'px) scale('+scale+')';
+        enter(el,detached?{transform}:{transform,opacity:.84},315);
       }
     };
   }

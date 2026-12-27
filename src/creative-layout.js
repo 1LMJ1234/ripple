@@ -41,12 +41,12 @@
         <section id="creativeStage" aria-label="作品预览">
           <div class="creative-space">
             <div class="creative-preview-wrap">
-              <canvas id="creativePreview" aria-label="氛围作品画面"></canvas>
+              <canvas id="creativePreview" aria-label="氛围作品画面" aria-describedby="creativePanHelp"></canvas>
               <div class="creative-guides" hidden></div>
             </div>
           </div>
           <p id="creativeSource"></p>
-          <p id="creativeGuideNote" hidden>左侧为桌面图标留白，参考线不会导出</p>
+          <p id="creativeTruncation" role="status" hidden></p>
         </section>
         <aside class="creative-controls" aria-label="构图与文字设置">
           <div role="tablist" aria-label="编辑项目">
@@ -72,9 +72,11 @@
               <label>文字位置<select data-design="position"><option value="left">左侧</option><option value="center">居中</option><option value="right">右侧</option></select></label>
               <label>文字明暗<select data-design="tone"><option value="dark">浅色文字</option><option value="light">深色文字</option></select></label>
             </div>
-            <label class="creative-check">图标留白参考<input id="creativeGuideToggle" type="checkbox"></label>
+            <label class="creative-check">图标留白参考<input id="creativeGuideToggle" type="checkbox" aria-describedby="creativeGuideNote"></label>
+            <p id="creativeGuideNote" hidden>左侧为桌面图标留白，参考线不会导出</p>
             <details>
               <summary>取景微调</summary>
+              <p id="creativePanHelp">画面超出边框时可拖动取景，按 Esc 取消本次拖动。</p>
               ${[['zoom','缩放',100,180],['panX','水平取景',0,100],['panY','垂直取景',0,100],['shade','衬底强度',0,80]]
                 .map(([id,label,min,max])=>`<label>${label}<output data-for="${id}"></output><input aria-label="${label}" type="range" min="${min}" max="${max}" data-design="${id}"></label>`).join('')}
             </details>

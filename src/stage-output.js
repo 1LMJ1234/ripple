@@ -11,7 +11,7 @@ window.StageOutput=(()=>{
 
   let preferences=StageViewModel.caption(),session={active:false};
   let timer=0,sig='',request=0,origin,frame,previewStamp,targets=[],lastPreview=0;
-  let pageVisible=false,expanded=null,selected='',opening=false;
+  let pageVisible=false,expanded=null,selected='',opening=null;
   try{preferences=StageViewModel.caption(JSON.parse(localStorage.getItem(storageKey)))}catch{}
 
   function makeEditor(root,prefix){
@@ -73,12 +73,21 @@ window.StageOutput=(()=>{
   }
   function inspect(){return {...session,targets:targets.map(t=>({...t}))};}
   function present(){
-    const text=session.active?
+    const text=opening?'正在打开演出窗口…':session.active?
       session.health?.error?'画面加载失败，请更换舞台或结束演出。':
       (session.displayId===null?'窗口预演中':'副屏演出中')+' · '+(session.health?.ready?StageCatalog.find(session.health.style)?.label||'已连接':'正在准备画面'):
+      session.reason==='unavailable'?'主窗已移到所选屏幕，请重新选择。':
       session.reason==='removed'?'显示器已断开，音乐继续播放。':session.reason==='failed'?'演出窗口已关闭，请重试。':'主屏控制音乐，演出窗口按 Esc 退出。';
+    const hideStop=!session.active&&!opening;
+    const action=opening?'取消打开':'结束演出';
     for(const view of editors){
-      view.Stop.hidden=!session.active;
+      // Only hand focus back when its current control is about to disappear.
+      if(hideStop&&document.activeElement===view.Stop){
+        const retry=['removed','unavailable'].includes(session.reason)?view.Screen:view.Start;
+        retry.focus({preventScroll:true});
+      }
+      view.Stop.hidden=hideStop;
+      if(view.Stop.textContent!==action)view.Stop.textContent=action;
       if(view.Status.textContent!==text)view.Status.textContent=text;
     }
   }
@@ -86,7 +95,20 @@ window.StageOutput=(()=>{
     const data=ListeningStudio.stageSnapshot();
     if(!data)return;
     data.independentCaption=preferences.position!=='auto';
-    if(preferences.mode!=='same'){
+    if(!data.independentCaption)return data;
+    if(preferences.mode==='same'){
+      const layout=data.prefs.modeLyrics[data.style]?.companions;
+      const translate=data.visual.lyricTrans&&data.prefs.translation;
+      if(layout==='current-translation-reading'||layout==='triple'){
+        // The independent overlay has a single companion block. Keep both
+        // requested rows together so its existing safe-area fit measures them.
+        data.lines=data.lines.map((line,i,lines)=>({...line,
+          trans:LyricPresentation.companionRows(layout,line,lines[i+1],translate)
+            .map(row=>row.text).join('\n')
+        }));
+        data.visual.lyricTrans=true;
+      }else data.visual.lyricTrans=translate;
+    }else{
       data.visual.lyricTrans=data.prefs.translation=preferences.mode==='translation';
       const value=preferences.mode==='lyrics'?'off':preferences.mode==='romanization'?'reading':'translation';
       for(const mode of Object.values(data.prefs.modeLyrics))mode.companions=value;
@@ -122,10 +144,12 @@ window.StageOutput=(()=>{
   }
   function reflectTargets(){
     const preview=selected==='preview',available=targets.some(d=>!d.current);
+    const running=session.active&&selected===String(session.displayId??'preview');
     for(const view of editors){
       view.Screen.value=selected;
-      view.Start.disabled=!selected||opening;
-      view.Start.textContent=preview?'窗口预演':'开始副屏演出';
+      view.Screen.disabled=!!opening;
+      view.Start.disabled=!selected||!!opening||running;
+      view.Start.textContent=running?(preview?'窗口预演中':'副屏演出中'):preview?'窗口预演':'开始副屏演出';
       view.Hint.textContent=preview?available?'在独立窗口预演，主屏继续选歌。':'未连接副屏，可先在本机窗口预演。':'仅在所选屏幕全屏显示舞台与字幕。';
     }
   }
@@ -155,7 +179,7 @@ window.StageOutput=(()=>{
   // between the regular settings page and the large standalone editor.
   function showPreview(){
     const narrow=by('effectPanel').dataset.previewPlacement!=='rail'||by('projectionPage').clientWidth<740;
-    const showInline=pageVisible&&(expanded??!narrow);
+    const showInline=pageVisible&&(!narrow||expanded===true);
     reveal.hidden=!narrow;
     reveal.textContent=showInline?'收起预览':'显示预览';
     reveal.setAttribute('aria-expanded',String(showInline));
@@ -200,7 +224,14 @@ window.StageOutput=(()=>{
     await list();
     if(box.open)dialog.Screen.focus();
   }
+  // Native close is queued for a later render step. Cancel on Esc or the
+  // form's close button before a pending open can finish and become visible.
+  const cancelPending=()=>{if(opening?.view===dialog)void stop();};
+  box.addEventListener('cancel',cancelPending);
+  box.addEventListener('submit',cancelPending);
   box.onclose=()=>{
+    if(box.open)return;
+    cancelPending();
     if(!pageVisible)++request;
     showPreview();
     if(origin?.isConnected)origin.focus({preventScroll:true});
@@ -208,27 +239,43 @@ window.StageOutput=(()=>{
   };
   box.addEventListener('keydown',e=>e.stopPropagation());
   async function start(view){
-    if(opening||!selected)return;
-    opening=true;reflectTargets();
+    if(opening||!selected||view.Start.disabled)return;
+    const attempt=opening={view};
+    const focusStop=document.activeElement===view.Start;
+    reflectTargets();present();
+    if(focusStop)view.Stop.focus({preventScroll:true});
+    let opened=false,failed=false;
     try{
-      await bridge.stageControl('open',selected==='preview'?null:Number(selected));
-      if(view===dialog&&box.open)box.close();
-    }catch{view.Status.textContent='无法打开所选屏幕，请重新选择。'}
-    finally{opening=false;reflectTargets()}
+      const result=await bridge.stageControl('open',selected==='preview'?null:Number(selected));
+      opened=!!result?.active;
+    }catch{failed=true;}
+    // The user may already have cancelled and started a different window.
+    if(opening!==attempt)return;
+    opening=null;reflectTargets();present();
+    if(failed&&session.reason!=='failed'){
+      for(const editor of editors)editor.Status.textContent='无法打开所选屏幕，请重新选择后重试。';
+    }
+    if(opened&&view===dialog&&box.open)box.close();
   }
-  function stop(){return bridge.stageControl('close')}
+  function stop(){
+    if(opening){opening=null;reflectTargets();present();}
+    return bridge.stageControl('close');
+  }
   by('stageOutputOpen').onclick=open;
   reflect();present();
   bridge.onStageOutput(next=>{
     if(next.token<session.token)return;
-    session=next;present();
+    if(next.reason==='health'&&(!session.active||next.token!==session.token))return;
+    session=next;
+    if(next.reason!=='health')reflectTargets();
+    present();
     if(next.reason==='health')return;
     sig='';schedule();
-    if((box.open||pageVisible)&&['screens','removed'].includes(next.reason))void list();
+    if((box.open||pageVisible)&&['screens','removed','unavailable'].includes(next.reason))void list();
   });
   for(const name of ['play','pause','seeked','seeking','ratechange','loadedmetadata','ended']){
     document.querySelector('#audio')?.addEventListener(name,()=>{if(session.active)transmit();});
   }
-  addEventListener('pagehide',()=>{clearInterval(timer);if(session.active)stop();},{once:true});
+  addEventListener('pagehide',()=>{clearInterval(timer);if(session.active||opening)stop();},{once:true});
   return {open,stop,inspect,showPage};
 })();

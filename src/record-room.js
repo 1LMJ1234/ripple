@@ -58,6 +58,8 @@
           <path d="M54 163Q165 ${y-27} 266 187V320H54Z" fill="${accent}"/>
           <g stroke="${paper}" opacity=".7" stroke-width="1.2" fill="none">${repeat(12,i=>`<ellipse cx="${140+(x%36)}" cy="208" rx="${11+i*9}" ry="${2+i*3}"/>`)}</g>`;
     }
+    // The corner imprint stays outside the inscribed circle when the
+    // same generated sleeve is cropped into a label or picture disc.
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="640" height="640">
       <defs>
         <linearGradient id="sun" x2=".2" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${accent}"/></linearGradient>
@@ -65,7 +67,7 @@
       </defs>
       <rect width="320" height="320" fill="${paper}"/>${print}
       <rect width="320" height="320" fill="url(#paper)"/>
-      <text x="21" y="31" font-family="sans-serif" font-size="10" font-weight="bold" letter-spacing="4" fill="${ink}">RIPPLE</text>
+      <text x="21" y="31" font-family="sans-serif" font-size="10" font-weight="bold" textLength="40" lengthAdjust="spacing" fill="${ink}">RIPPLE</text>
       <g fill="none" stroke="${ink}" stroke-width="1.1">${repeat(3,i=>`<circle cx="${274+i*8}" cy="27" r="6"/>`)}</g>
     </svg>`;
     const url='data:image/svg+xml;base64,'+btoa(svg);
@@ -133,7 +135,7 @@
   function pose(progress,now=performance.now()){
     const {exchangePose,deck,yaw}=RecordGeometry;
     const goal=current()?yaw(progress):deck.park;
-    if(!cue)return {lift:current()?0:.87,park:0,x:0,y:0,yaw:goal};
+    if(!cue)return {lift:current()?0:deck.restLift,park:0,x:0,y:0,yaw:goal};
     const t=Math.max(0,now-cue.start);
     const p=exchangePose(phase,t,cue.exchange);
     if(phase==='lifting'){
@@ -165,12 +167,15 @@
     cue={exchange,start,from:prior.yaw,lift:prior.lift};
     room.classList.toggle('record-exchanging',exchange);
     if(exchange&&oldTrack){
-      const copy=$('#spinningRecord').cloneNode(true);
+      // Keep the stationary lacquer reflection separate from the spinning
+      // label, including during braking and an interrupted insertion.
+      const carrier=$('#recordCarrier').cloneNode(true);
+      const copy=carrier.querySelector('#spinningRecord');
       copy.removeAttribute('id');copy.querySelector('image')?.setAttribute('href',artwork(oldTrack));
       copy.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
       copy.style.animation='none';copy.style.transformOrigin='270px 240px';
       copy.style.transform=getComputedStyle($('#spinningRecord')).transform;
-      $('#outgoingRecord').replaceChildren(copy);
+      $('#outgoingRecord').replaceChildren(...carrier.children);
     }
     setPhase(!oldTrack?'inserting':reverse?'removing':'lifting');
     window.RecordPlayer3D?.requestFinish();
@@ -460,6 +465,7 @@
       <filter id="discShadow" x="-16%" y="-16%" width="132%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0a080b" flood-opacity=".57"/></filter>
       <filter id="armShadow" x="-80%" y="-18%" width="300%" height="150%"><feDropShadow dx="6" dy="10" stdDeviation="3" flood-opacity=".44"/></filter>
       <clipPath id="labelClip"><circle cx="270" cy="240" r="61"/></clipPath>
+      <clipPath id="pressingBore"><path clip-rule="evenodd" d="M84 240a186 186 0 1 0 372 0a186 186 0 1 0-372 0ZM266.5 240a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z"/></clipPath>
       <pattern id="brushed" width="5" height="4" patternUnits="userSpaceOnUse"><path d="M0 .5H3M4 2h1M2 3h1" stroke="#eee" stroke-opacity=".045" stroke-width=".56"/></pattern>
     </defs>
     <rect id="deckBase" x="28" y="15" width="586" height="451" rx="14" fill="#161619" filter="url(#discShadow)"/>
@@ -475,8 +481,13 @@
       <circle cx="270" cy="240" r="190.4" stroke-dasharray=".98 6.14"/>
     </g>
     <circle cx="270" cy="240" r="188" fill="#111114" stroke="url(#rim)" stroke-width=".6"/>
-    <g id="recordCarrier">
-      <g id="spinningRecord">
+    <g transform="translate(71 410)" data-deck-action="play"><title>播放或暂停</title>
+      <circle r="20" fill="#141416"/><circle r="17.3" fill="url(#rim)" stroke="#adadaf"/><path d="M0 -10V0M-4 -5A7 7 0 1 0 4 -5" stroke="#262629" fill="none" stroke-width="1.65"/>
+    </g>
+    <circle cx="102" cy="410" r="6" fill="url(#rubyLamp)"/>
+    <circle id="deckSpindle" cx="270" cy="240" r="3.2" fill="url(#rim)" stroke="#47474c" stroke-width=".6"/>
+    <g id="recordCarrier" pointer-events="none">
+      <g id="spinningRecord" clip-path="url(#pressingBore)">
         <circle cx="270" cy="240" r="186" fill="url(#vinylSheen)"/>
         <image id="vinylLabel" x="209" y="179" width="122" height="122" preserveAspectRatio="xMidYMid slice" clip-path="url(#labelClip)"/>
         ${grooves}
@@ -484,21 +495,17 @@
       </g>
       <circle cx="270" cy="240" r="124" fill="none" stroke="url(#waxLight)" stroke-width="121"/>
       <circle cx="270" cy="240" r="62" fill="none" stroke="#09090b" stroke-width="1.1"/>
+      <circle cx="270" cy="240" r="5.6" fill="none" stroke="url(#rim)" stroke-width=".7"/>
     </g>
     <g id="vinylInlay" pointer-events="none" transform="translate(270 240)">
       <circle r="183" fill="none" stroke="#d7e3f3" stroke-width="1" stroke-opacity=".45"/>
       <circle r="130" fill="none" stroke="#aca083" stroke-width="104" stroke-dasharray=".8 75" stroke-opacity=".085"/>
     </g>
     <g id="outgoingRecord" pointer-events="none"></g>
-    <circle cx="270" cy="240" r="3.2" fill="url(#rim)" stroke="#47474c" stroke-width=".6"/>
     <g id="deckLeds" pointer-events="none" transform="translate(411 418) scale(1.32 .74)">
       <rect width="78" height="24" rx="4" fill="#17171d" stroke="#fff" stroke-opacity=".13"/>
       ${Array.from({length:12},(_,i)=>'<rect x="'+(5+i*5.8)+'" width="3.5" height="15" rx="1.2" y="-15" transform="translate(0 19) scale(1 .05)" fill="'+(i<7?'#8be8d6':'#ffd489')+'"/>').join('')}
     </g>
-    <g transform="translate(71 410)" data-deck-action="play"><title>播放或暂停</title>
-      <circle r="20" fill="#141416"/><circle r="17.3" fill="url(#rim)" stroke="#adadaf"/><path d="M0 -10V0M-4 -5A7 7 0 1 0 4 -5" stroke="#262629" fill="none" stroke-width="1.65"/>
-    </g>
-    <circle cx="102" cy="410" r="6" fill="url(#rubyLamp)"/>
     <g fill="#28282c" stroke="url(#rim)" stroke-width="1.1">
       <g transform="translate(121.5 438)" data-deck-action="previous"><title>上一首</title><circle r="11"/><path d="M3 -4L-3 0L3 4ZM-4 -4V4" fill="#e7e7ec" stroke="#e7e7ec"/></g>
       <g transform="translate(157.6 438)" data-deck-action="play"><title>播放或暂停</title><circle r="13"/><path class="deck-transport-glyph" d="M-3 -5L5 0L-3 5Z" fill="#e7e7ec" stroke="none"/></g>
@@ -583,7 +590,10 @@
     $('#tonearmAssembly').setAttribute('transform','translate(510 70) rotate('+(-p.yaw*180/Math.PI)+')');
     if(cue?.exchange){
       const moving=phase==='removing'?'#outgoingRecord':'#recordCarrier';
-      $(moving).setAttribute('transform','translate('+(p.x/RecordGeometry.deck.unit)+' '+(-p.y/RecordGeometry.deck.unit*.44)+')');
+      const {unit,spindleClearance}=RecordGeometry.deck;
+      // Keep the centre hole aligned until the pressing clears the crown.
+      const rise=Math.max(0,p.y-spindleClearance);
+      $(moving).setAttribute('transform','translate('+(p.x/unit)+' '+(-rise/unit*.44)+')');
     }
     $('#stylus').style.pointerEvents=cue?'none':'';
     $('#vinylRoom').classList.toggle('needle-preview',window.MusicSpace?.inspect().preview!==null);

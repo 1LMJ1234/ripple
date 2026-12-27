@@ -86,9 +86,83 @@
       home.scrollTop += rect.top - bounds.top - 8;
     }
   }
+  // Slots are stable within this snapshot, even if several songs share an ID.
+  // Keep the focused row mounted during wheel scrolling, including offscreen.
+  let rowView;
+  function mountRows(rows, items, available) {
+    rows.setAttribute('role','list');
+    rows.style.setProperty('--song-count',items.length);
+    let pitch=0;
+    function fill() {
+      if (!pitch || !rows.clientHeight) return;
+      const start=Math.max(0,Math.floor(rows.scrollTop/pitch)-10);
+      const end=Math.min(items.length,Math.ceil((rows.scrollTop+rows.clientHeight)/pitch)+10);
+      for (const row of [...rows.children]) {
+        const i=Number(row.dataset.slot);
+        if ((i<start || i>=end) && !row.contains(document.activeElement)) row.remove();
+      }
+      let node=rows.firstElementChild;
+      if (node && Number(node.dataset.slot)<start) node=node.nextElementSibling;
+      for (let i=start;i<end;i++) {
+        if (node && Number(node.dataset.slot)===i) node=node.nextElementSibling;
+        else rows.insertBefore(CollectionConsole.playlistRow(items[i],available.get(items[i].id),i,items.length),node);
+      }
+    }
+    function restore(top=rows.scrollTop, oldPitch=pitch) {
+      if (!rows.clientHeight) return;
+      pitch=parseFloat(getComputedStyle(rows).getPropertyValue('--playlist-pitch'));
+      rows.dataset.pitch=String(pitch);
+      if (oldPitch && oldPitch!==pitch) top=Math.max(0,(top-9)*pitch/oldPitch+9);
+      rows.scrollTop=top;
+      fill();
+    }
+    function focus(index,remove=false) {
+      if (!pitch || index<0 || index>=items.length) return;
+      const y=9+index*pitch;
+      if (y<rows.scrollTop) rows.scrollTop=y-9;
+      else if (y+pitch-2>rows.scrollTop+rows.clientHeight) rows.scrollTop=y+pitch+7-rows.clientHeight;
+      fill();
+      const row=rows.querySelector('[data-slot="'+index+'"]');
+      row?.querySelector(remove?'[data-remove-item]':'button')?.focus({preventScroll:true});
+    }
+    rows.addEventListener('keydown', event=>{
+      const row=event.target.closest('.local-playlist-row');
+      if (!row || event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      let index=Number(row.dataset.slot);
+      const remove=event.target.matches('[data-remove-item]');
+      const forward=event.key==='ArrowDown' || event.key==='Home';
+      if (event.key==='Tab') {
+        // A wheel scroll can put a large gap between the focused row and
+        // the rendered rows. Follow the snapshot order across that gap.
+        if (event.shiftKey) {
+          if (!remove || !available.has(items[index].id)) index--;
+        } else if (remove) index++;
+        if (index<0 || index>=items.length) return;
+        event.preventDefault();
+        focus(index,event.shiftKey ? index!==Number(row.dataset.slot) : !remove);
+      } else if (forward || event.key==='ArrowUp' || event.key==='End') {
+        event.preventDefault();event.stopPropagation();
+        if (event.key==='Home') index=-1;
+        if (event.key==='End') index=items.length;
+        for (let i=0;i<items.length;i++) {
+          index=(index+(forward?1:-1)+items.length)%items.length;
+          if (remove || available.has(items[index].id)) return focus(index,remove);
+        }
+      } else if (event.key==='ArrowLeft' || event.key==='ArrowRight') {
+        event.preventDefault();event.stopPropagation();
+        focus(index,event.key==='ArrowRight');
+      }
+    });
+    rows.addEventListener('scroll',fill,{passive:true});
+    const size=new ResizeObserver(()=>restore());
+    size.observe(rows);
+    return {focus,restore,count:items.length,disconnect:()=>size.disconnect()};
+  }
+
   function renderDetail(lists = read(), notify = true) {
     const detail = document.getElementById('localPlaylistDetail');
     if (!detail) return;
+    rowView?.disconnect(); rowView=null;
     const selected = cardFor(openId);
     for (const card of document.querySelectorAll('#localPlaylistGrid .local-playlist-card')) {
       card.classList.toggle('open', card === selected);
@@ -103,18 +177,7 @@
     const top = detail.dataset.playlist === openId ? detail.querySelector('.local-playlist-rows')?.scrollTop : 0;
     detail.dataset.playlist = openId;
     const available = new Map(resolved.live.map(({ track }) => [track.id, track]));
-    const rows = resolved.playlist.items.map((item) => {
-      const track = available.get(item.id);
-      return track ? `
-      <div class="local-playlist-row" data-item-id="${esc(item.id)}" data-live="1">
-        <button type="button" class="local-row-play" data-play-index="${esc(String(track.id))}" title="播放">${esc(item.title)}</button>
-        <small>${esc(item.artist || track.artist || '')}</small>
-        <button type="button" data-remove-item="${esc(item.id)}" title="从歌单移除">×</button>
-      </div>` : `
-      <div class="local-playlist-row missing" data-item-id="${esc(item.id)}" data-live="">
-        <span class="local-row-play">${esc(item.title)}</span><small>原曲已不在曲库</small><button type="button" data-remove-item="${esc(item.id)}" title="从歌单移除">×</button>
-      </div>`;
-    });
+    const items = resolved.playlist.items;
     detail.innerHTML = `
       <header class="playlist-detail-head">
         <button id="localPlaylistBack" type="button" aria-label="返回歌单" title="返回歌单（Esc）"></button>
@@ -122,18 +185,19 @@
           <small>${resolved.live.length} 首可播放${resolved.missing.length ? ` · ${resolved.missing.length} 首已失效` : ''}</small></div>
         <span class="local-detail-actions">
           <button type="button" class="primary-button playlist-play-all" id="localPlaylistPlayAll" ${resolved.live.length ? '' : 'disabled'}>播放全部</button>
-          <button type="button" id="localPlaylistAdd" title="从曲库添加歌曲" ${rows.length ? '' : 'hidden'}>加歌</button>
+          <button type="button" id="localPlaylistAdd" title="从曲库添加歌曲" ${items.length ? '' : 'hidden'}>加歌</button>
           <button type="button" class="secondary-button subtle" id="localPlaylistExport" ${resolved.live.length ? '' : 'disabled'}>导出 M3U</button>
         </span>
       </header>
-      <div class="local-playlist-rows">${rows.join('') || `
+      <div class="local-playlist-rows">${items.length ? '' : `
         <div class="playlist-empty">
           <strong>歌单里还没有歌曲</strong>
           <button type="button" id="playlistFirstSong">${state.tracks.length?'从曲库选歌':'导入音乐'}</button>
         </div>`}</div>`;
     CollectionConsole.playlistDetail(resolved.playlist);
+    if (items.length) rowView=mountRows(detail.querySelector('.local-playlist-rows'), items, available);
     if (notify) PlaylistWorkspace.localChanged(openId);
-    if(top)detail.querySelector('.local-playlist-rows').scrollTop=top;
+    rowView?.restore(top || detail.querySelector('.local-playlist-rows').scrollTop);
   }
 
   function showDetail(id) {
@@ -198,10 +262,7 @@
       const update=Core.addItems(read(),id,Array.from(selected,x=>byId.get(x)).filter(Boolean));
       if(!update.added)return toast(update.reason==='full'?'数量超过歌单上限，请减少选择':'可用曲目已变化，请重新选择');
       if(!write(update.lists))return;
-      const next=detail.querySelector('.local-playlist-rows');
-      const item=next?.children[next.children.length-update.count];
-      item?.querySelector('button')?.focus({preventScroll:true});
-      item?.scrollIntoView({block:'nearest',behavior:'instant'});
+      rowView?.focus(update.playlist.items.length-update.count);
       toast('已添加 '+update.count+' 首到「'+update.playlist.name+'」');
     }
     picker.addEventListener('click',event=>{
@@ -255,9 +316,7 @@
     if (target.id === 'localPlaylistPlayAll') return playPlaylist(openId);
     if (target.id === 'localPlaylistExport') return exportPlaylist(openId);
     if (target.matches('[data-remove-item]')) {
-      const rows = target.closest('.local-playlist-rows');
-      const index = [...rows.children].indexOf(target.closest('.local-playlist-row'));
-      const top = rows.scrollTop;
+      const index = Number(target.closest('.local-playlist-row').dataset.slot);
       const change = Core.takeItem(read(), openId, index);
       if (!change || change.removal.item.id !== target.dataset.removeItem) { render(); return; }
       const { removal } = change;
@@ -267,14 +326,10 @@
           if (result.reason === 'missing') return toast('这张歌单已删除');
           if (result.reason === 'full') return toast('歌单已满，无法恢复');
           if (!result.lists || !write(result.lists) || openId !== removal.id) return;
-          const row = document.querySelectorAll('#localPlaylistDetail [data-remove-item]')[result.position];
-          row?.focus({preventScroll:true});
+          rowView?.focus(result.position,true);
         }});
-        const replacement = document.querySelector('#localPlaylistDetail .local-playlist-rows');
-        if (!replacement) return;
-        replacement.scrollTop = top;
-        const next = replacement.querySelectorAll('[data-remove-item]');
-        (next[Math.min(index, next.length - 1)] || document.getElementById('localPlaylistBack'))?.focus({ preventScroll: true });
+        if (rowView) rowView.focus(Math.min(index,rowView.count-1),true);
+        else document.getElementById('localPlaylistBack')?.focus({preventScroll:true});
       }
       return;
     }
@@ -302,7 +357,20 @@
     showDetail(playlist.id);
   }
 
+  const visibleCards = () => [...document.querySelectorAll('#localPlaylistGrid .local-playlist-card:not([hidden])')];
+  function focusAfterEdit(index) {
+    // The grid observer reapplies the current filter after render().
+    queueMicrotask(()=>{
+      const cards=visibleCards();
+      const next=cards[Math.min(index,cards.length-1)];
+      if (next) reveal(next.dataset.id);
+      else if (document.getElementById('playlistSearch').value) PlaylistWorkspace.focusSearch();
+      else document.querySelector('.playlist-create-menu summary')?.focus({preventScroll:true});
+    });
+  }
+
   function renameInline(card, id) {
+    const index=visibleCards().indexOf(card);
     const copy = card.querySelector('.local-playlist-copy');
     if (copy.querySelector('input')) return;
     const current = find(id);
@@ -320,7 +388,7 @@
       finished = true;
       const changed = save && input.value.trim() && input.value.trim() !== current.name;
       if (!changed || !write(Core.rename(read(), id, input.value))) render();
-      if (restoreFocus) cardFor(id)?.focus({ preventScroll:true });
+      if (restoreFocus) focusAfterEdit(index);
     }
     input.addEventListener('keydown', event => {
       if (event.isComposing || event.keyCode === 229 || !['Enter','Escape'].includes(event.key)) return;
@@ -336,15 +404,17 @@
     const index = lists.findIndex(entry => entry.id === id);
     if (index < 0) return;
     const playlist = lists[index];
+    const visibleIndex=visibleCards().findIndex(card=>card.dataset.id===id);
     if (!write(Core.remove(lists, id))) return;
-    const cards = document.querySelectorAll('#localPlaylistGrid .local-playlist-card:not([hidden])');
-    (cards[Math.min(index, cards.length - 1)] || document.querySelector('.playlist-create-menu summary'))?.focus({ preventScroll:true });
+    focusAfterEdit(visibleIndex);
     toast(`已删除「${playlist.name}」`, { actionLabel: '撤销', action: () => {
       const current = read();
       if (current.some(entry => entry.id === id)) return;
       if (current.length >= Core.LIMITS.playlists) return toast('歌单已满，无法恢复');
       current.splice(Math.min(index, current.length), 0, playlist);
-      if (write(current)) reveal(id);
+      if (write(current)) queueMicrotask(()=>{
+        if (cardFor(id)?.getClientRects().length) reveal(id);
+      });
     }});
   }
 
@@ -408,5 +478,6 @@
     renderDetail([],notify);
   }
   window.LocalPlaylistsUI = { addSong, saveQueue, render, read, showDetail, closeDetail,
+    restoreRows:(top,pitch)=>rowView?.restore(top,pitch),
     refreshDetail:()=>{if(openId)renderDetail();} };
 })();

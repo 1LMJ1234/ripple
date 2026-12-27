@@ -1,15 +1,17 @@
 /* The grip and every interactive region live outside the window drag zone. */
 *{box-sizing:border-box;margin:0;user-select:none}
 html,body{height:100%;overflow:hidden;background:transparent}
+/* Dimensions follow the fitted layout, including when page zoom is active. */
+html{container-type:size}
 html[data-form] body[data-companion=mini]{
   --gold:var(--console-accent);--ink:var(--console-ink);--dim:var(--console-muted);--line:var(--console-rule);
-  --dial:clamp(32px,23vh,42px);--photo:min(26vw,calc(100vh - 81px),215px);
+  --dial:clamp(32px,23cqh,42px);--photo:min(26cqw,calc(100cqh - 81px),215px);
   padding:4px;color:var(--ink);font-family:var(--finish-font);
   & #card{
     display:grid;grid-template-areas:"head head" "art titles" "art keys" "time time";
     grid-template-columns:var(--photo) minmax(0,1fr);
     grid-template-rows:27px minmax(0,1fr) var(--dial) 23px;
-    gap:0 clamp(10px,4vw,20px);align-items:center;
+    gap:0 clamp(10px,4cqw,20px);align-items:center;
     position:relative;width:100%;height:100%;padding:3px 15px 5px;
     border-radius:var(--console-radius);border:1px solid var(--console-edge);
     background:var(--comp-texture),var(--console-face);backdrop-filter:var(--comp-blur);
@@ -45,14 +47,14 @@ html[data-form] body[data-companion=mini]{
     box-shadow:0 3px 9px #06151c21,inset 0 0 0 1px var(--line);
   }
   & .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  & .art span{font:600 clamp(20px,7vw,40px)/1 var(--finish-title)}
+  & .art span{font:600 clamp(20px,7cqw,40px)/1 var(--finish-title)}
   & .art:has(img:not([hidden])) span{visibility:hidden}
   & .titles{grid-area:titles;min-width:0;align-self:center;line-height:1.35}
   & :is(#title,#artist){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  & #title{font-size:clamp(15px,min(5vw,11vh),25px);font-weight:640}
-  & #artist{font-size:clamp(12px,3.6vw,15px);color:var(--dim)}
+  & #title{font-size:clamp(15px,min(5cqw,11cqh),25px);font-weight:640}
+  & #artist{font-size:clamp(12px,3.6cqw,15px);color:var(--dim)}
   & .empty #title{color:var(--dim)}
-  & .controls{grid-area:keys;display:flex;gap:clamp(6px,3vw,16px);align-items:center;justify-content:start;margin-left:-5px}
+  & .controls{grid-area:keys;display:flex;gap:clamp(6px,3cqw,16px);align-items:center;justify-content:start;margin-left:-5px}
   & #toggle{
     width:var(--dial);height:var(--dial);border-radius:50%;color:var(--console-on);
     background:var(--gold);box-shadow:0 3px 9px #07171820,inset 0 1px #fff3;
@@ -61,6 +63,7 @@ html[data-form] body[data-companion=mini]{
   & .seek{grid-area:time;display:flex;align-items:center;gap:8px;min-width:0;padding-right:7px}
   & time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:11px}
   & #seek{width:0;min-width:0;flex:1;appearance:none;background:none;cursor:pointer;height:20px}
+  & #seek:focus-visible{outline-offset:-2px;border-radius:10px}
   & #seek::-webkit-slider-runnable-track{
     height:4px;border-radius:4px;
     background:linear-gradient(to right,var(--gold) var(--through,0%),var(--line) var(--through,0%))
@@ -69,14 +72,14 @@ html[data-form] body[data-companion=mini]{
   & #miniGrip{
     position:absolute;bottom:0;right:0;width:20px;height:20px;cursor:nwse-resize;touch-action:none;
     &::after{content:"";position:absolute;inset:0 7px 7px 0;background:linear-gradient(135deg,transparent 60%,var(--dim) 61% 65%,transparent 66% 76%,var(--dim) 77% 81%,transparent 82%);opacity:.6}
-    &:focus-visible{outline-offset:-4px;border-radius:12px}
+    &:focus-visible{outline:2px solid var(--gold);outline-offset:-4px;border-radius:12px}
   }
   & .mini-head button:focus-visible{outline-offset:-1px}
   & :is(#toggle,button):enabled:active{box-shadow:inset 0 2px 5px #03151c45}
 }
 html[data-form=bar] body[data-companion=mini]{
-  --photo:min(23vw,calc(100vh - 69px),180px);
-  --dial:clamp(31px,min(10vw,23vh),42px);
+  --photo:min(23cqw,calc(100cqh - 69px),180px);
+  --dial:clamp(31px,min(10cqw,23cqh),42px);
   & #card{
     grid-template-areas:"head head" "art titles" "art keys" "time time";
     grid-template-columns:var(--photo) minmax(0,1fr);padding-inline:14px;
@@ -84,13 +87,13 @@ html[data-form=bar] body[data-companion=mini]{
   & .controls{justify-content:space-between;gap:4px;margin-inline:0;max-width:185px}
 }
 html[data-form=cover] body[data-companion=mini]{
-  --photo:min(39vw,calc(100vh - 32px),246px);
+  --photo:min(39cqw,calc(100cqh - 32px),246px);
   & #card{grid-template-areas:"art head" "art titles" "art keys" "art time";padding:7px 14px 7px 8px;column-gap:14px}
-  & #title{font-size:clamp(16px,min(5.5vw,12vh),26px)}
+  & #title{font-size:clamp(16px,min(5.5cqw,12cqh),26px)}
   & .mini-state{font-size:0;gap:0}
   & .controls{margin:0;justify-content:space-between;gap:4px;max-width:178px}
   & #card{grid-template-rows:26px minmax(0,1fr) var(--dial) 24px}
-  @media(max-height:165px){
+  @container (max-height:165px){
     --dial:32px;
     & #card{padding-block:3px;grid-template-rows:24px minmax(0,1fr) var(--dial) 21px}
     & #title{font-size:16px}
@@ -98,7 +101,7 @@ html[data-form=cover] body[data-companion=mini]{
   }
 }
 html[data-form=pill] body[data-companion=mini]{
-  --photo:min(19vw,calc(100vh - 63px),100px);--dial:clamp(34px,31vh,42px);
+  --photo:min(19cqw,calc(100cqh - 63px),100px);--dial:clamp(34px,31cqh,42px);
   & #card{
     grid-template-areas:"head head head" "art titles keys" "time time time";
     grid-template-columns:var(--photo) minmax(0,1fr) var(--dial);
@@ -106,7 +109,7 @@ html[data-form=pill] body[data-companion=mini]{
   }
   & .controls{margin:0}
   & :is(#prev,#next){display:none}
-  @media(min-width:384px){
+  @container (min-width:384px){
     & #card{grid-template-columns:var(--photo) minmax(0,1fr) auto}
     & .controls{gap:2px}
     & :is(#prev,#next){display:grid}
@@ -116,16 +119,17 @@ html[data-form=pill] body[data-companion=mini]{
   & #card{border-radius:28px}
   & #seek{height:16px}
   & #artist{font-size:11px}
-  & #title{font-size:clamp(14px,4.8vw,21px)}
+  & #title{font-size:clamp(14px,4.8cqw,21px)}
 }
 html[data-form=record] body[data-companion=mini]{
-  --photo:min(36vw,calc(100vh - 48px),224px);
+  --photo:min(36cqw,calc(100cqh - 48px),224px);
   & #card{grid-template-areas:"head head" "art titles" "art keys" "art time";column-gap:12px;padding:3px 15px 7px 9px}
   & .controls{justify-content:space-between;margin-inline:0;gap:0;max-width:184px}
   & .art{
     border-radius:50%;background:repeating-radial-gradient(circle,#14202a 0 2px,#273741 2.4px 3px);
     box-shadow:0 0 0 1px #ffffff23,0 4px 9px #04141e40
   }
+  & .art span{font-size:0;width:52%;aspect-ratio:1;border-radius:50%;background:var(--gold)}
   & .art img{inset:24%;width:52%;height:52%;border-radius:50%;box-shadow:0 0 0 2px #fff3}
   & .art::before{content:"";position:absolute;inset:0;background:conic-gradient(from 34deg,#eff6ff4f,transparent 20% 43%,#eff6ff36 51%,transparent 66% 94%,#eff6ff4f)}
   @media(prefers-reduced-motion:no-preference){
@@ -134,14 +138,14 @@ html[data-form=record] body[data-companion=mini]{
   }
   & .art::after{content:"";position:absolute;inset:45%;border-radius:50%;background:var(--console-base);box-shadow:0 0 0 2px #fff7}
 }
-@media(max-width:360px){
+@container (max-width:360px){
   html:is([data-form=cover],[data-form=record]) body[data-companion=mini] #dur{display:none}
 }
 html[data-form=focus] body[data-companion=mini]{
   & #card{grid-template-areas:"head" "titles" "keys" "time";grid-template-columns:minmax(0,1fr)}
   & .art{display:none}
   & .titles{text-align:center}
-  & #title{font-size:clamp(17px,min(6vw,12vh),28px)}
+  & #title{font-size:clamp(17px,min(6cqw,12cqh),28px)}
   & #artist{font-size:12px}
   & #card{background:radial-gradient(ellipse at center bottom,var(--console-hover),transparent 80%),var(--comp-texture),var(--console-face)}
   & .controls{margin:0;justify-content:center}

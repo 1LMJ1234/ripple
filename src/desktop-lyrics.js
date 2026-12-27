@@ -19,12 +19,70 @@ let fitFrame=0,fitStamp='';
 let previousCue=null,desktopHandoff=null,handoffFrame=0,quiet=false,snapEntryKey=null;
 const hasCueLayers=form=>form==='stage'||form==='ribbon';
 const motionClock=payload=>payload.clockRunning??payload.playing;
+const isPlainEntry=motion=>['fade','rise','mist'].includes(motion);
+
+// Only at the minimum type size can a single cue still exceed the window.
+// Reveal whole rows on the media clock, including when paused or seeking.
+const wordWindow=.32;
+let pagedLine=null,pageTimer=0;
+function followLongCue(){
+  clearTimeout(pageTimer);
+  if(!pagedLine||!previousCue||document.hidden||pagedLine.node!==mainLine||previousCue.preview)return;
+  const {node,rows,visible,lineHeight,starts}=pagedLine;
+  const {time:sample,t,end,received,rate}=previousCue;
+  // Extrapolate only as far as our last word-paint sample, or one ordinary
+  // subtitle update. A stalled player must not turn the pages indefinitely.
+  const horizon=starts.length?wordWindow:.78;
+  const elapsed=Math.min(horizon,Math.max(0,performance.now()-received)/1000);
+  const time=sample+elapsed*rate;
+  const progress=end>t?Math.max(0,Math.min(1,(time-t)/(end-t))):0;
+  const page=starts.length?Math.max(0,starts.findLastIndex(start=>start<=time)):Math.floor(progress*rows/visible);
+  const first=Math.min(rows-visible,page*visible);
+  if(first!==pagedLine.first){
+    pagedLine.first=first;
+    node.scrollTop=first*lineHeight;
+  }
+  if(!rate||first===rows-visible)return;
+  const next=starts.length?starts.find((start,i)=>i>page&&start>time):t+(page+1)*visible*(end-t)/rows;
+  if(next>time&&next<=sample+horizon*rate){
+    pageTimer=setTimeout(followLongCue,Math.ceil((next-time)*1000/rate));
+  }
+}
+
+// Fade and rise use one span, mist one span per grapheme. Map authored
+// word offsets to their rendered rows without splitting or retiming either.
+function plainPageStarts(starts,visible,lineHeight){
+  const {ranges}=ListeningEngine.sweepPlan(desktopLine,{t:previousCue.end});
+  const range=document.createRange();
+  let index=0,offset=0,top;
+  for(const word of ranges){
+    if(!word.text.trim())continue;
+    while(index<lyricUnits.length&&offset+lyricUnits[index].textContent.length<=word.at){
+      offset+=lyricUnits[index++].textContent.length;
+    }
+    const text=lyricUnits[index]?.firstChild;
+    if(!text)break;
+    range.setStart(text,word.at-offset);
+    range.setEnd(text,Math.min(text.length,word.end-offset));
+    const rect=range.getClientRects()[0];
+    if(!rect)continue;
+    top??=rect.top;
+    const row=Math.round((rect.top-top)/lineHeight);
+    starts[Math.floor(row/visible)]??=word.startTime;
+  }
+}
 
 // Fit the whole group, including line margins. Do not reserve space for
 // translations or track metadata that this particular form does not show.
 function fitLyrics(){
   fitFrame=0;
   if(document.hidden||!surface.clientHeight)return;
+  if(pagedLine){
+    clearTimeout(pageTimer);
+    pagedLine.node.style.maxHeight='';
+    pagedLine.node.scrollTop=0;
+    pagedLine=null;
+  }
   const lines=[mainLine,transLine,nextLine,nextTransLine];
   for(const node of lines){
     node.style.fontSize='';node.style.display='';
@@ -58,14 +116,45 @@ function fitLyrics(){
       if(fits())break;
       if(node!==primary&&active.includes(node))node.style.display='none';
     }
-    let low=0,high=1;
-    for(let i=0;i<7;i++){
-      const mid=(low+high)/2;
-      scale(mid);
-      if(fits())low=mid;
-      else high=mid;
+    if(!fits()){
+      const css=getComputedStyle(primary),lineHeight=parseFloat(css.lineHeight);
+      const inset=parseFloat(css.paddingTop)+parseFloat(css.paddingBottom);
+      const room=budget-(container.offsetHeight-primary.offsetHeight)-inset;
+      const visible=Math.max(1,Math.floor(room/lineHeight));
+      const rows=Math.max(visible,Math.round((primary.scrollHeight-inset)/lineHeight));
+      // Cache the first word of each actual wrapped page. Uneven word
+      // timings must not make the overlay skip ahead of the sung syllable.
+      const starts=[];
+      if(primary===mainLine&&isPlainEntry(mainLine.dataset.entrance)&&desktopLine.words?.length){
+        plainPageStarts(starts,visible,lineHeight);
+      }else if(primary===mainLine&&lyricUnits.length>1){
+        const motion=mainLine.dataset.entrance,next={t:previousCue.end};
+        const sweep=motion==='words'||(motion==='still'&&desktopLine.words?.length);
+        const ink=motion==='ripple'||ListeningEngine.isInk(motion);
+        const ranges=sweep?ListeningEngine.sweepPlan(desktopLine,next).ranges:null;
+        const plan=ink?ListeningEngine.inkPlan(desktopLine,next,motion):null;
+        if(ranges||plan?.timed){
+          const top=lyricUnits[0].offsetTop;
+          lyricUnits.forEach((span,i)=>{
+            if(!span.textContent.trim())return;
+            const row=Math.round((span.offsetTop-top)/lineHeight);
+            starts[Math.floor(row/visible)]??=ranges?ranges[i].startTime:plan.cues[i].start;
+          });
+        }
+      }
+      primary.style.maxHeight=(visible*lineHeight+inset)+'px';
+      pagedLine={node:primary,rows,visible,lineHeight,starts};
+      followLongCue();
+    }else{
+      let low=0,high=1;
+      for(let i=0;i<7;i++){
+        const mid=(low+high)/2;
+        scale(mid);
+        if(fits())low=mid;
+        else high=mid;
+      }
+      scale(low);
     }
-    scale(low);
   }
   // Apply the motion to the final geometry in the very same frame.
   const settle=layoutMove;layoutMove=null;settle?.();
@@ -80,6 +169,7 @@ new MutationObserver(scheduleLyricFit).observe(shell,{attributes:true,attributeF
 document.fonts.addEventListener('loadingdone',scheduleLyricFit);
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){scheduleLyricFit();return;}
+  clearTimeout(pageTimer);
   cancelAnimationFrame(inkFrame);
   inkFrame=0;
   resetDesktopHandoff();
@@ -94,7 +184,8 @@ function resetDesktopHandoff(){
 
 function handoffLine(payload,motion){
   const current={key:payload.lineKey,track:payload.trackKey,generation:payload.selectionGeneration,index:payload.lineIndex,revision:payload.seekRevision,
-    t:payload.lineStart,time:payload.time,text:payload.line,presentation:payload.presentation};
+    t:payload.lineStart,end:payload.lineEnd,time:Number(payload.time)||0,text:payload.line,presentation:payload.presentation,
+    received:performance.now(),rate:motionClock(payload)?Number(payload.rate)||1:0,preview:payload.groupPreview};
   const prior=previousCue;
   previousCue=current;
   if(!prior||document.hidden||!hasCueLayers(document.documentElement.dataset.form)||motion==='still'||current.revision!==prior.revision
@@ -118,16 +209,17 @@ function handoffLine(payload,motion){
   }
   if(!desktopHandoff||desktopHandoff.style!==style){resetDesktopHandoff();return;}
   cancelAnimationFrame(handoffFrame);
-  const received=performance.now();
+  const {received,rate}=current;
   const tick=now=>{
     handoffFrame=0;
-    const age=current.time+(motionClock(payload)?(now-received)/1000*(payload.rate||1):0)-desktopHandoff.start;
+    const age=current.time+Math.max(0,now-received)/1000*rate-desktopHandoff.start;
     const frame=LyricPresentation.handoffFrame(desktopHandoff.timing,age,desktopHandoff.direction);
     LyricPresentation.paintHandoff(shell,outgoingLine,frame);
     if(!frame)resetDesktopHandoff();
     else if(motionClock(payload)&&!document.hidden)handoffFrame=requestAnimationFrame(tick);
   };
   tick(received);
+  if(current.key!==prior.key&&!outgoingLine.hidden)outgoingLine.scrollTop=mainLine.scrollTop;
 }
 
 function presentLyric(payload){
@@ -150,9 +242,11 @@ function presentLyric(payload){
   handoffLine(payload,motion);
   const rippleMotion=motion==='ripple';
   const usesInk=rippleMotion||ListeningEngine.isInk(motion);
-  const plainEntry=['fade','rise','mist'].includes(motion);
+  const plainEntry=isPlainEntry(motion);
   const sweep=motion==='words'&&payload.line?ListeningEngine.sweepPlan(line,next):null;
-  const stamp=JSON.stringify([payload.lineKey,text,motion,usesInk||sweep?desktopLineStamp:null,payload.lineEnd]);
+  // Reduced motion still needs the same word boundaries for long cues.
+  const timedText=motion==='still'&&payload.line&&line.words?.length?ListeningEngine.sweepPlan(line,next):sweep;
+  const stamp=JSON.stringify([payload.lineKey,text,motion,usesInk||timedText?desktopLineStamp:null,payload.lineEnd]);
   if(stamp!==lineStamp){
     lineStamp=stamp;
     mainLine.dataset.entrance=motion;
@@ -162,23 +256,23 @@ function presentLyric(payload){
       inkLine=line;inkNext=next;
       lyricUnits=ListeningEngine.mountInk(mainLine,ListeningEngine.inkPlan(inkLine,inkNext,motion),'desktop-lyric-unit');
     }else{
-      const tokens=motion==='mist'?ListeningEngine.units(text):sweep?.tokens||[text];
+      const tokens=motion==='mist'?ListeningEngine.units(text):timedText?.tokens||[text];
       lyricUnits=ListeningEngine.mountInk(mainLine,{tokens},'',(span,token)=>{
         if(sweep&&/\p{L}/u.test(token))span.dataset.sweepDir=ListeningEngine.textDirection(token);
       });
     }
   }
   if((sweep||usesInk||plainEntry)&&payload.line){
-    const origin=performance.now(),time=Number(payload.time)||0,rate=Number(payload.rate)||1;
-    const running=motionClock(payload);
+    const {received:origin,time,rate}=previousCue;
+    const running=rate>0;
     const step=payload.entrance==='step';
     const tick=now=>{
       inkFrame=0;
       const elapsed=Math.max(0,(now-origin)/1000);
-      const at=time+(running?elapsed*rate:0);
+      const at=time+(plainEntry?elapsed:Math.min(elapsed,wordWindow))*rate;
       if(sweep){
         lyricUnits.forEach((span,index)=>ListeningEngine.paintSweep(span,ListeningEngine.sweepProgress(sweep.ranges[index],at)));
-        if(running&&elapsed<.32&&!document.hidden&&at<sweep.ranges.at(-1)?.endTime)inkFrame=requestAnimationFrame(tick);
+        if(running&&elapsed<wordWindow&&!document.hidden&&at<sweep.ranges.at(-1)?.endTime)inkFrame=requestAnimationFrame(tick);
         return;
       }
       if(plainEntry){
@@ -203,7 +297,7 @@ function presentLyric(payload){
         if(rippleMotion)ListeningEngine.paintRipple(span,ink);
         else ListeningEngine.paintInk(span,step?{...ink,alpha:.42+ink.alpha*.58,blur:ink.blur*.28,y:ink.y*.7,edge:true}:ink);
       });
-      if(running&&elapsed<.32&&!document.hidden&&frame.states.some(s=>s.alpha<1||s.glow>0))inkFrame=requestAnimationFrame(tick);
+      if(running&&elapsed<wordWindow&&!document.hidden&&frame.states.some(s=>s.alpha<1||s.glow>0))inkFrame=requestAnimationFrame(tick);
     };
     tick(origin);
   }
@@ -226,7 +320,7 @@ function applyPayload(payload = {}) {
     const main=groups.current.primary,usesOriginal=main?.role==='original'&&!groups.preview;
     mainLine.dataset.content=main?.role||'';
     const entrance=groups.preview?'still':usesOriginal||payload.entrance==='still'?payload.entrance:'fade';
-    presentLyric({...payload,line:main?.text||'',entrance,words:usesOriginal?payload.words:undefined,
+    presentLyric({...payload,line:main?.text||'',entrance,groupPreview:groups.preview,words:usesOriginal?payload.words:undefined,
       presentation:layout+'|'+main?.role+'|'+groups.preview});
     translation=groups.current.companion?.text;
     upcoming=groups.next?.primary?.text;
@@ -271,14 +365,27 @@ function applyPayload(payload = {}) {
   document.documentElement.style.setProperty('--desktop-main-size', `${Math.round(43 * lyricScale)}px`);
   document.documentElement.style.setProperty('--desktop-trans-size', `${Math.round(15 * lyricScale)}px`);
   document.body.dataset.lyricFont = payload.lyricFontStyle || 'modern';
-  const layoutKey=JSON.stringify([lineStamp,layout,translation,upcoming,upcomingTranslation,lyricScale,payload.lyricFont,payload.lyricFontStyle,payload.subtitleFont,document.body.dataset.surface]);
-  if(fitStamp!==layoutKey){fitStamp=layoutKey;scheduleLyricFit();}
+  const pageClock=isPlainEntry(mainLine.dataset.entrance)&&desktopLine.words?.length?desktopLineStamp:null;
+  const layoutKey=JSON.stringify([lineStamp,pageClock,layout,translation,upcoming,upcomingTranslation,lyricScale,payload.lyricFont,payload.lyricFontStyle,payload.subtitleFont,document.body.dataset.surface]);
+  if(fitStamp!==layoutKey){clearTimeout(pageTimer);fitStamp=layoutKey;scheduleLyricFit();}
+  else if(pagedLine)followLongCue();
   const progress = Math.max(0, Math.min(100, Number(payload.progress) || 0));
   document.documentElement.style.setProperty('--progress', `${progress}%`);
 }
 
 window.ripple?.onDesktopLyrics?.(applyPayload);
-window.ripple?.onDesktopLyricsLock?.((locked) => shell.classList.toggle('locked', Boolean(locked)));
+let keyboardLockAction='';
+window.ripple?.onDesktopLyricsLock?.(locked=>{
+  shell.classList.toggle('locked',Boolean(locked));
+  // The control IPC can resolve before the lock event makes the new button
+  // visible. Transfer keyboard focus only once the actual state has arrived.
+  if(keyboardLockAction===(locked?'lock':'unlock')){
+    // Full click-through has no focusable button until an external unlock.
+    if(locked&&document.body.hasAttribute('data-fully-clear')){keyboardLockAction='unlock';return;}
+    shell.querySelector(locked?'[data-action=unlock]':'[data-action=lock]').focus({preventScroll:true});
+  }
+  keyboardLockAction='';
+});
 
 const formLabels={stage:'透明舞台',stack:'双行',line:'单行',card:'卡片',ribbon:'错落',cinema:'字幕'};
 const FORMS=Object.keys(formLabels);
@@ -327,7 +434,12 @@ document.querySelectorAll('[data-action]').forEach((button) => {
   const icon=glyphs[button.dataset.action];
   if(icon)button.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
   // Pointer feedback is already dispatched by window-motion.js.
-  button.addEventListener('click', () => { if(button.dataset.action!=='form')window.ripple.desktopLyricsControl(button.dataset.action); });
+  button.addEventListener('click', event=>{
+    const action=button.dataset.action;
+    if(action==='form')return;
+    if(action==='lock'||action==='unlock')keyboardLockAction=event.detail===0?action:'';
+    window.ripple.desktopLyricsControl(action);
+  });
 });
 window.ripple?.onDesktopLyricsHotspot?.(active=>{
   lockedControls.classList.toggle('hotspot-active',Boolean(active));

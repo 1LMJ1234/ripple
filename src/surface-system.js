@@ -65,6 +65,13 @@
       for(let i=0;i<properties.length;i++)host.style.setProperty(properties[i],values[i]);
       lit.set(host,rig);
     }
+    // Native overlays receive the current rig just before painting. Avoid
+    // invalidating every closed dialog and menu during a scene change.
+    function lightPlane(node,rig,opening=false){
+      if(!opening&&node.matches('dialog:not([open]),[popover]:not(:popover-open)'))return;
+      const owner=node.parentElement?.closest('[data-room-lit]');
+      illuminate(node,owner?null:rig);
+    }
     function lightPlanes(rig){
       if(!rig){
         for(const node of document.querySelectorAll('[data-room-lit]'))illuminate(node,null);
@@ -72,10 +79,7 @@
       }
       // A nested popup normally inherits the light of its parent. The
       // same popup may also be detached into a separate settings surface.
-      for(const node of document.querySelectorAll(planes)){
-        const owner=node.parentElement?.closest('[data-room-lit]');
-        illuminate(node,owner?null:rig);
-      }
+      for(const node of document.querySelectorAll(planes))lightPlane(node,rig);
     }
     function syncLighting(){
       const {view,singleMode,scene,studioStage,playbackView}=document.body.dataset;
@@ -200,7 +204,7 @@
     // Menus created after startup join the active light without polling.
     new MutationObserver(changes=>{
       for(const change of changes)for(const el of change.addedNodes){
-        if(el.nodeType===1&&el.matches(planes))illuminate(el,lightingRig);
+        if(el.nodeType===1&&el.matches(planes))lightPlane(el,lightingRig);
       }
     }).observe(document.body,{childList:true});
     const surfaces='dialog:modal,#playerTuning,#quickSettings,#settingsGroup,#musicFinder,#nightMenu,.transport-popover,.workflow-popover,.library-sort-menu,.tool-sheet,.titlebar-tools,.sidebar,.effect-panel,.queue-drawer,.transport,.mini-player,.performance-footer,.narrative-toolbar,.library-explorer,.library-card,.room-views,[data-optical-popup]:popover-open,.room-submenu-body';
@@ -295,19 +299,86 @@
     // every unrelated lyric or artwork insertion.
     const bar=document.querySelector('#playerView .transport');
     const nested='#quickSettings:popover-open,#abMenu:popover-open,#sleepMenu:popover-open,#noiseMenu:popover-open,#speedChoices:popover-open';
+    // Speed and EQ close competing popovers before showing their own.
+    // Keep their overflow parent mounted only during that launch click.
+    let launch,returnRow;
+    // An auto popover may close on pointerup, before More receives the
+    // click. Remember its owner so the click returns to the visible row
+    // instead of closing the still-mounted parent as well.
+    const nestedRow=()=>document.querySelector('#transportPalette:popover-open [aria-expanded=true]');
+    bar?.addEventListener('pointerdown',event=>{
+      returnRow=event.button===0&&event.target.closest('#transportMore')&&document.querySelector(nested)
+        ?{id:event.pointerId,button:nestedRow()}:null;
+    },true);
+    bar?.addEventListener('click',event=>{
+      launch=event.target.closest('#transportPalette :is(#playbackRate,#transportFx)')?event:null;
+      const row=returnRow?.id===event.pointerId?returnRow?.button:null;
+      returnRow=null;
+      if(!event.target.closest('#transportMore'))return;
+      const child=document.querySelector(nested);
+      const owner=row||(child&&nestedRow());
+      if(!owner?.closest('#transportPalette:popover-open'))return;
+      event.stopPropagation();
+      if(child?.popover==='manual')window.UiTransportMenus.dismiss(false);
+      else child?.hidePopover();
+      owner.focus({preventScroll:true});
+    },true);
     function markLayers(){
       const occupied=!!document.querySelector('dialog:modal,.stream-loading.show,[popover]:popover-open:not(#moteLayer,#windowExitSurface)');
       bar?.toggleAttribute('data-behind-tool',occupied);
       document.getElementById('transportPalette')?.toggleAttribute('data-behind-tool',!!document.querySelector(nested));
       document.getElementById('mainNavigation')?.toggleAttribute('data-behind-tool',!!document.querySelector('#nightMenu:popover-open'));
     }
+    // While the overflow palette is suspended the lyrics are still in its
+    // displaced column. Reserve the new tool's actual footprint before the
+    // parent gap vanishes, without sending a synthetic resize to the stage.
+    function speedSpace(){
+      const speed=document.querySelector('#speedChoices.transport-popover:popover-open');
+      const gap=speed&&speed.offsetLeft>=255?innerWidth-speed.offsetLeft+12:0;
+      for(const item of document.querySelectorAll('#playerView :is(#coverWrap,.track-copy)')){
+        if(gap)item.style.setProperty('--speed-inset',gap+'px');
+        else item.style.removeProperty('--speed-inset');
+      }
+    }
+    // The same speed button moves between the row and More. A resize can
+    // move it after playback-rate.js has measured the old position.
+    const rate=document.getElementById('playbackRate');
+    const speedAnchor=new ResizeObserver(()=>{
+      const speed=document.querySelector('#speedChoices:popover-open');
+      if(!speed)return;
+      const parent=rate.closest('#transportPalette');
+      if(parent&&!parent.matches(':popover-open')){
+        speed.hidePopover();
+        document.getElementById('transportMore').focus({preventScroll:true});
+      }else if(!parent&&speed.classList.contains('transport-popover')){
+        speed.classList.remove('transport-popover');
+        document.querySelector('#transportPalette:popover-open')?.hidePopover();
+        const right=rate.getBoundingClientRect().right;
+        speed.style.left=Math.max(10,Math.min(innerWidth-10,right+22)-speed.offsetWidth)+'px';
+        speedSpace();
+      }
+    });
     const stream=document.getElementById('streamLoading');
     if(stream)new MutationObserver(markLayers).observe(stream,{attributes:true,attributeFilter:['class']});
     document.addEventListener('toggle',event=>{
       if(event.target.matches?.('dialog,[popover]:not(#moteLayer,#windowExitSurface)'))markLayers();
+      if(event.target.id==='speedChoices'){
+        speedSpace();
+        if(event.newState==='open'){
+          window.addEventListener('resize',speedSpace);
+          speedAnchor.observe(rate);
+        }else{
+          speedAnchor.disconnect();
+          window.removeEventListener('resize',speedSpace);
+        }
+      }
     },true);
     document.addEventListener('beforetoggle',event=>{
       const node=event.target;
+      if(node.id==='speedChoices'&&event.newState==='open'){
+        node.classList.toggle('transport-popover',!!document.querySelector('#transportPalette:popover-open #playbackRate'));
+      }
+      if(event.newState==='open'&&node.matches?.(planes))lightPlane(node,lightingRig,true);
       if(node.matches?.('dialog,[popover]:not(#moteLayer,#windowExitSurface)'))queueMicrotask(markLayers);
       if(dismissing||!node.matches?.(popups))return;
       if(event.newState==='open'){
@@ -374,6 +445,7 @@
           window.LibraryOrder?.dismiss();
           if(document.querySelector('#studioMenu[data-kind="spaces"]:popover-open'))window.ListeningStudio?.closeMenu(true);
           for(const node of document.querySelectorAll('[popover]:popover-open:not(#moteLayer,#windowExitSurface)')){
+            if(node.id==='transportPalette'&&launch?.eventPhase){launch=null;continue}
             const owner=node.closest('details[open]');
             if(owner)owner.open=false;
             node.hidePopover();

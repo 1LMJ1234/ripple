@@ -18,7 +18,7 @@
     const group=new THREE.Group();group.name='Ripple RP-02 · editable turntable';
     group.userData={product:'Ripple RP-02',units:'metres',dimensions:[SIZE.width,SIZE.height,SIZE.depth],originalProceduralModel:true};
     const geometries=new Set(),materials={},textures=new Set(),controls=[];
-    let disposed=false,theme='light',progress=0,lift=0;
+    let disposed=false,theme='light',progress=0,lift=0,requestedLift=0;
     const geometry=g=>(geometries.add(g),g);
     function material(name,params,physical){
       const value=physical?new THREE.MeshPhysicalMaterial(params):new THREE.MeshStandardMaterial(params);
@@ -389,11 +389,20 @@
       satin.color.set(night?0xb2b1b5:0xa3a4a7);
       return theme;
     }
-    function setProgress(value){progress=clamp(value);armPivot.rotation.y=guide.yaw(progress);return progress;}
-    function setArmLift(value){lift=clamp(value);arm.rotation.x=-.090*lift;return lift;}
+    // At the stop the underside of the tube sits on the 117.5 mm pad.
+    // Reduced motion may request zero lift even with the arm over its rest.
+    function applyLift(){
+      const parked=armPivot.rotation.y>=ARM.park-1e-7;
+      lift=parked?Math.max(deck.restLift,requestedLift):requestedLift;
+      arm.rotation.x=-.090*lift;
+      return lift;
+    }
+    function setProgress(value){progress=clamp(value);armPivot.rotation.y=guide.yaw(progress);applyLift();return progress;}
+    function setArmLift(value){requestedLift=clamp(value);return applyLift();}
     function setArmAngle(value){
       const angle=Number(value);
       if(Number.isFinite(angle))armPivot.rotation.y=Math.min(ARM.park,Math.max(ARM.end,angle));
+      applyLift();
       return armPivot.rotation.y;
     }
     function needlePosition(value){

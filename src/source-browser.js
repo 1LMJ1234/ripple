@@ -56,10 +56,21 @@ window.SourceBrowser=(()=>{
   function quick(key,term,label){
     return '<button type="button" data-pick="'+key+'" data-query="'+escapes(term)+'">'+escapes(label||term)+'</button>';
   }
-  function drawHome(){
+  // DailyPicks falls back to an online chart when its local pool is empty.
+  // Don't mount that fallback on startup, tab changes or source switches.
+  function hasRecommendations(){
+    return state.tracks.some(t=>t?.id&&t.title&&!t.live&&!t.sourceUnavailable&&!state.radioBlocked.has(t.id)&&
+      (!t.source||t.source==='local'||(navigator.onLine&&C.mixed.includes(t.source))||
+        (t.offlineAudio&&!['studio','podcast','feeds','radio','direct','webdav','jellyfin','navidrome'].includes(t.source))));
+  }
+  function drawHome({openChart=false}={}){
     const id=state.onlineSource;
     const box=$('#sourceHome'),isConnected=connected(id);
-    const key=JSON.stringify([id,isConnected,profile.connected[id]||'',folder(id),saved(id).length]);
+    // Returning to a loaded chart should keep its page and its local results.
+    const shelf=id==='mix'&&box.querySelector('.picks')&&DailyPicks.inspect();
+    const keepChart=shelf&&(shelf.pending||(shelf.tab!=='picks'&&shelf.count&&shelf.privacy===ExperienceTools.privateMode()));
+    const welcome=id==='mix'&&!openChart&&!keepChart&&!hasRecommendations();
+    const key=JSON.stringify([id,isConnected,profile.connected[id]||'',folder(id),saved(id).length,welcome]);
     if(box.dataset.signature===key)return;
     box.dataset.signature=key;
     DailyPicks.leave();
@@ -68,13 +79,30 @@ window.SourceBrowser=(()=>{
     const cfg=C.get(id);
     // The short recommendation strip gets its light and ripples directly
     // from SourceLight. Keep the swept beam for the full panorama.
-    const lantern=id==='mix'?'':'<span class="feature-glow"></span><span class="feature-beam"></span><span class="feature-glints"></span>';
+    const lantern=id==='mix'&&!welcome?'':'<span class="feature-glow"></span><span class="feature-beam"></span><span class="feature-glints"></span>';
     const trial='<button type="button" class="source-feature" data-original aria-label="播放 Ripple 原创试听曲 潮光手记">'+
       '<span class="feature-scene" aria-hidden="true">'+lantern+'</span>'+
       '<canvas class="feature-water" aria-hidden="true"></canvas>'+
       '<span class="feature-copy"><small>RIPPLE ORIGINAL</small><strong>潮光手记</strong><span>声场试听　·　00:54　·　FLAC</span></span>'+
       '<span class="feature-play"><svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8Q4 1 5.7 2L14 7q1.7 1 0 2l-8.3 5Q4 15 4 13Z"/></svg> 播放原声</span></button>';
-    if(id==='mix'){
+    if(welcome){
+      box.innerHTML='<div class="source-showcase source-welcome">'+trial+
+        '<section class="source-taster"><h3>今天想听什么？</h3>'+
+        '<p>还没有可推荐的歌曲。先听一首本机原声，或在线找歌。</p>'+
+        '<div><button type="button" data-focus-search>搜索音乐</button>'+
+        '<button type="button" data-open-chart>查看网易云热歌榜</button></div>'+
+        '<div class="source-suggestions"><span>点歌名一起搜</span>'+['晴天','茉莉花','喜欢你','夜曲'].map(q=>quick('mix',q)).join('')+'</div></section></div>';
+      box.querySelector('[data-open-chart]').addEventListener('click',()=>{
+        drawHome({openChart:true});
+        resize();
+        const button=box.querySelector('[data-shelf="hot"]');
+        button.focus({preventScroll:true});
+        // Private and offline sessions skip the automatic fallback. Let the
+        // shelf handle the explicit action, including its normal offline hint.
+        const shelf=DailyPicks.inspect();
+        if(!shelf.pending&&shelf.tab!=='hot')button.click();
+      });
+    }else if(id==='mix'){
       DailyPicks.mount(box,trial);
     }else{
       const setup=cfg?.setup||id==='navidrome';
@@ -170,6 +198,10 @@ window.SourceBrowser=(()=>{
   }
   function recover(query,failures){
     const current=state.onlineSource;
+    if(C.has(current)&&!state.onlineRows.length&&!failures[current]){
+      const area=$('#onlineStatus');
+      area.textContent=area.textContent.replace(/^没有找到匹配的歌曲/,C.emptyHint(current,!!query));
+    }
     if(!query||current!=='all'&&!C.publicSearch.includes(current))return;
     const affected=C.publicSearch.filter(key=>(key===current||current==='all')&&failures[key]);
     if(!affected.length)return;
@@ -194,7 +226,7 @@ window.SourceBrowser=(()=>{
   }
   function hint(item){
     const text=C.searchHint(item,state.authFlow.statuses[item.platform]);
-    return text?' · '+text:'';
+    return '<span data-source-hint>'+(text?' · '+escapes(text):'')+'</span>';
   }
   // Never make a song lookup block the result list. A cover belongs to the
   // platform and ID, not to the position the row used to occupy.
@@ -269,7 +301,11 @@ window.SourceBrowser=(()=>{
   function menu(){
     const summary=(name,hint,glyph)=>'<summary>'+icon(glyph)+'<span><b>'+name+'</b><small>'+hint+'</small></span></summary>';
     const active=C.mixed.includes(state.onlineSource)?'':C.get(state.onlineSource)?.group;
-    return groups.map(([group,name,hint,glyph])=>{
+    return '<div class="source-filter">'+
+      '<input id="sourceFilter" type="text" autocomplete="off" spellcheck="false" maxlength="80" aria-label="筛选更多音源" aria-keyshortcuts="Control+f" placeholder="按名称或类型筛选音源">'+
+      '<small id="sourceFilterCount" role="status"></small><button type="button" data-clear-filter hidden>清除筛选</button></div>'+
+      '<p id="sourceFilterEmpty" hidden>没有匹配的音源。试试「播客」或「私人曲库」。</p>'+
+      groups.map(([group,name,hint,glyph])=>{
       const list=Object.entries(C.sources).filter(([key,v])=>v.group===group&&!v.local&&!C.mixed.includes(key));
       const linked=list.filter(([id])=>connected(id)).map(([,v])=>v.label);
       return '<details name="source-family" data-family="'+group+'"'+(active===group?' open':'')+'>'+
@@ -277,13 +313,96 @@ window.SourceBrowser=(()=>{
         list.map(([key,v],i)=>{
         const on=connected(key);
         const sub=on?(v.saved?'已保存 '+saved(key).length+' 项':profile.connected[key]||'已连接'):v.info||'自托管音乐库';
+        const action=key==='navidrome'?(on?'选择':'连接'):on?'管理':v.setup?'添加':'›';
         return '<button type="button" class="source-tile" data-tile="'+key+'" aria-pressed="'+(state.onlineSource===key)+'">'+icon(key,i)+
-          '<span><b>'+v.label+'</b><small>'+escapes(sub)+'</small></span><em>'+(on?'管理':v.setup?'添加':'›')+'</em></button>';
+          '<span><b>'+v.label+'</b><small>'+escapes(sub)+'</small></span><em>'+action+'</em></button>';
       }).join('')+'</div></details>';
     }).join('')+
       '<details name="source-family" data-family="portals" class="source-portals">'+summary('在浏览器打开','在平台官网搜索和播放','portal')+
       '<form id="sourcePortalForm" autocomplete="off"><input aria-label="在官网搜索的内容" name="term" placeholder="输入作品或歌手" maxlength="150" required>'+
       Object.entries(C.portals).map(([key,v])=>'<button type="submit" value="'+key+'">'+v.label+' ↗</button>').join('')+'</form></details>';
+  }
+  // This filter is deliberately local. It never shares a draft with the
+  // online composer or the form that opens a provider's own website.
+  function filterMenu(value){
+    const body=$('#sourcePanel'),query=value.trim().toLowerCase();
+    const filtering=!!query,wasFiltering=body.hasAttribute('data-filtering');
+    if(filtering&&!wasFiltering)originFamily=body.querySelector('details[open]')?.dataset.family||'';
+    body.toggleAttribute('data-filtering',filtering);
+    let count=0;
+    for(const group of body.querySelectorAll('details')){
+      const family=group.querySelector('summary b').textContent;
+      let matches=0;
+      for(const button of group.querySelectorAll('button')){
+        const id=button.dataset.tile||button.value;
+        const info=C.get(id)?.info||'';
+        const text=[family,id,button.textContent,info].join(' ').toLowerCase();
+        button.hidden=!text.includes(query);
+        if(!button.hidden)matches++;
+      }
+      count+=matches;
+      group.hidden=!matches;
+      // A search can show matches in several groups simultaneously.
+      if(filtering){
+        group.removeAttribute('name');
+        group.open=!!matches;
+      }else if(wasFiltering){
+        group.open=group.dataset.family===originFamily;
+        group.name='source-family';
+      }
+    }
+    $('#sourceFilterCount').textContent=filtering?count+' 项':'';
+    $('[data-clear-filter]').hidden=!value;
+    $('#sourceFilterEmpty').hidden=!!count;
+    body.scrollTop=0;
+  }
+  function clearFilter(){
+    const field=$('#sourceFilter');
+    field.value='';filterMenu('');field.focus();
+  }
+  function navigate(event){
+    if(event.isComposing||event.keyCode===229||event.defaultPrevented||event.altKey||event.metaKey||event.shiftKey)return;
+    const node=event.target,key=event.key,filter=$('#sourceFilter');
+    let next;
+    if(event.ctrlKey){
+      if(!filter||key.toLowerCase()!=='f')return;
+      next=filter;filter.select();
+    }else if(node.closest('#sourceChoices')){
+      const choices=Array.from($('#sourceChoices').children),at=choices.indexOf(node);
+      next=choices[{ArrowLeft:(at+choices.length-1)%choices.length,ArrowRight:(at+1)%choices.length,Home:0,End:choices.length-1}[key]];
+    }else if(!filter)return;
+    else if(key==='Escape'&&filter.value&&!node.closest('#sourcePortalForm')){
+      clearFilter();next=filter;
+    }else if(node===filter&&(key==='ArrowDown'||key==='Enter')){
+      next=$('#sourcePanel details[open]:not([hidden]) :is([data-tile]:not([hidden]),input)')||
+        $('#sourcePanel details:not([hidden]) summary');
+    }else if(node.matches('summary')){
+      const group=node.parentElement;
+      const choices=Array.from(document.querySelectorAll('#sourcePanel details:not([hidden]) summary'));
+      const at=choices.indexOf(node);
+      if(key==='ArrowRight'){
+        group.open=true;next=group.querySelector('[data-tile]:not([hidden]),input');
+      }else if(key==='ArrowLeft'){
+        group.open=false;next=node;
+      }else next=choices[{ArrowUp:(at+choices.length-1)%choices.length,ArrowDown:(at+1)%choices.length,Home:0,End:choices.length-1}[key]];
+    }else if(node.matches('[data-tile]')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(key)){
+      const grid=node.parentElement,choices=Array.from(grid.querySelectorAll('button:not([hidden])'));
+      const at=choices.indexOf(node),columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      const index={ArrowLeft:at-1,ArrowRight:at+1,ArrowUp:at-columns,ArrowDown:at+columns,Home:0,End:choices.length-1}[key];
+      next=index<0?grid.closest('details').querySelector('summary'):choices[Math.min(index,choices.length-1)];
+    }
+    if(next){event.preventDefault();event.stopPropagation();next.focus();}
+  }
+  let portalRequest=0;
+  async function openPortal(form,button,term){
+    const request=++portalRequest;
+    if(!term.trim()){message('请先输入作品或歌手。');form.elements.term.focus();return;}
+    if(!button||button.hidden)return;
+    message('');
+    const ok=await window.ripple.catalogPortal(button.value,term).catch(()=>false);
+    if(!ok&&request===portalRequest&&form.isConnected&&$('#sourceDialog').open){
+      message('未能打开'+C.portals[button.value].label+'，请检查默认浏览器后重试。');
+    }
   }
   function input(name,title,placeholder,type='text',len=2048,required=true){
     return '<label>'+title+'<input name="'+name+'" type="'+type+'" placeholder="'+placeholder+'" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="'+len+'" '+(required?'required':'')+'></label>';
@@ -303,11 +422,11 @@ window.SourceBrowser=(()=>{
     const reply=await window.ripple.catalogPlayers(action,key).catch(()=>({ok:false,error:'无法连接 Windows 媒体服务'}));
     if(stamp!==deviceRequest||!area.isConnected||!$('#sourceDialog').open)return;
     area.removeAttribute('aria-busy');
-    if(!reply.ok)message(reply.error||'系统未接受操作');else{
+    if(!reply?.ok)message(reply?.error||'系统未接受操作');else{
       message('');
       if(action==='play'&&!audio.paused){setPlaybackIntent(false);audio.pause();toast('已暂停 Ripple');}
     }
-    if(!reply.rows)return;
+    if(!Array.isArray(reply?.rows))return;
     $('#sourcePanel [data-devices]').textContent='刷新播放器';
     area.innerHTML=reply.rows.map(item=>{
       const control=(command,label)=>'<button type="button" data-control="'+command+'" data-system-key="'+escapes(item.key)+'"'+
@@ -359,16 +478,18 @@ window.SourceBrowser=(()=>{
     form.inert=busy;
     $('#sourceBack').disabled=$('#sourceClose').disabled=busy;
   }
-  let originTile='',originScroll=0;
+  let originTile='',originScroll=0,originFilter='',originFamily='';
   function show(id='',family=''){
     if(busy)return;
     const dialog=$('#sourceDialog');
     if(id==='navidrome'){openNavidromeDialog();return;}
     deviceRequest++;
     const changing=dialog.open,back=changing&&!id&&panel;
-    if(!changing){originTile='';originScroll=0;}
+    if(!changing){originTile='';originScroll=0;originFilter='';originFamily='';}
     else if(!panel&&id){
       originTile=id;originScroll=$('#sourcePanel').scrollTop;
+      originFilter=$('#sourceFilter').value;
+      if(!originFilter.trim())originFamily=$('#sourcePanel details[open]')?.dataset.family||'';
     }
     panel=C.get(id)?.setup||id==='system'?id:'';
     const body=$('#sourcePanel');
@@ -376,6 +497,7 @@ window.SourceBrowser=(()=>{
     $('#sourceTrial').hidden=$('#sourceSystem').hidden=!!panel;
     $('#sourceDialogTitle').textContent=panel==='system'?'系统播放器':panel?labels[panel]:'更多音源';
     $('#sourceKicker').textContent=panel?'我的连接':'RIPPLE  /  SOURCES';
+    body.removeAttribute('data-filtering');
     body.innerHTML=panel==='system'?controls():panel?settings(panel):menu();
     dialog.dataset.page=panel?'setup':'browse';
     body.scrollTop=0;
@@ -383,17 +505,22 @@ window.SourceBrowser=(()=>{
     if(!changing)dialog.showModal();
     else UiMotion.content(body,back?-1:1);
     let focus;
-    if(panel)focus=body.querySelector('input,[data-devices]');
-    else if(back){
-      focus=body.querySelector('[data-tile="'+CSS.escape(originTile)+'"]')||$('#sourceSystem');
-      const group=focus?.closest('details');
+    if(panel)focus=body.querySelector('[data-browse-saved],input,[data-devices]');
+    else if(back&&originTile){
+      for(const group of body.querySelectorAll('details'))group.open=group.dataset.family===originFamily;
+      if(originFilter){
+        $('#sourceFilter').value=originFilter;
+        filterMenu(originFilter);
+      }
+      focus=body.querySelector('[data-tile="'+CSS.escape(originTile)+'"]:not([hidden])')||$('#sourceSystem');
+      const group=focus.closest('details');
       if(group)group.open=true;
       body.scrollTop=originScroll;
     }else if(family){
       const group=body.querySelector('[data-family="'+CSS.escape(family)+'"]');
       if(group){group.open=true;focus=group.querySelector('summary');}
     }
-    if(!focus)focus=body.querySelector('details[open] [aria-pressed=true]')||body.querySelector('summary')||$('#sourceClose');
+    if(!focus)focus=$('#sourceFilter')||$('#sourceClose');
     focus.focus({preventScroll:true});
     if(body.contains(focus))focus.scrollIntoView({block:'nearest',behavior:'instant'});
   }
@@ -417,13 +544,17 @@ window.SourceBrowser=(()=>{
         toast(C.get(id)?.saved?'已保存并验证':'已连接 '+labels[id]);
       }
     }catch(error){
-      message(error.message||'连接失败，请检查地址');
+      setBusy(false);
+      message(error.message||(remove?'未能更新连接，请重试。':'连接失败，请检查地址。'));
+      const retry=remove?$('#sourcePanel [data-confirm]'):($('#sourceSetup [type=password]')||$('#sourceSetup input'));
+      retry?.focus();
     }finally{setBusy(false);}
   }
   function choose(event){
     const target=event.target.closest('button');
     if(!target||busy)return;
     const d=target.dataset,dialog=$('#sourceDialog');
+    if(target.hasAttribute('data-clear-filter'))return clearFilter();
     if(target.hasAttribute('data-system'))return show('system');
     if(target.hasAttribute('data-devices'))return void devices();
     if(d.control)return void devices(d.control,d.systemKey);
@@ -485,19 +616,30 @@ window.SourceBrowser=(()=>{
     SourceLight.init($('#sourceHome'));
     $('#sourceChoices').addEventListener('click',choose);
     dialog.addEventListener('click',choose);
+    $('#sourceChoices').addEventListener('keydown',navigate);
+    dialog.addEventListener('keydown',navigate,true);
+    dialog.addEventListener('input',event=>{
+      if(panel)return;
+      portalRequest++;message('');
+      if(event.target.id==='sourceFilter')filterMenu(event.target.value);
+    });
     dialog.addEventListener('cancel',e=>{
       if(busy||panel&&originTile)e.preventDefault();
       if(!busy&&panel&&originTile)show();
     });
-    dialog.addEventListener('close',()=>{if(!dialog.open)$('#sourcePanel').replaceChildren();});
+    dialog.addEventListener('close',()=>{
+      if(dialog.open)return;
+      originFilter='';
+      $('#sourcePanel').replaceChildren();
+    });
     dialog.addEventListener('submit',e=>{
       e.preventDefault();
       if(busy)return;
       const form=e.target;
       const fields=Object.fromEntries(new FormData(form));
       if(form.id==='sourcePortalForm'){
-        if(!fields.term.trim())return;
-        void window.ripple.catalogPortal(e.submitter?.value||'apple',fields.term).then(ok=>{if(!ok)message('未能打开官方网站');}).catch(()=>message('未能打开浏览器'));
+        const button=e.submitter&&!e.submitter.hidden?e.submitter:form.querySelector('button:not([hidden])');
+        void openPortal(form,button,fields.term);
         return;
       }
       if(form.id!=='sourceSetup')return;

@@ -76,10 +76,31 @@
         this.pauseBuffers();
       });
       this.listen('play', () => { if (this.bufferState?.paused) this.resumeBuffers(); this.prepareNext(); });
-      this.listen('seeking', () => { if ((this.suppressSeekUntil || 0) > this.context.currentTime) return; if (!this.internalSeek && this.bufferState) this.seekBuffered(Number(this.audio.currentTime) || 0); else if (!this.internalSeek && this.fade) this.cancelFade(); });
+      this.seekTails = new Set();
+      this.listen('seeking', () => {
+        const position = Number(this.audio.currentTime) || 0;
+        // A queued internal seek and a drag can arrive in the same frame.
+        // Ignore only the matching target, never a window of user input.
+        if (this.shadowSeek != null && Math.abs(position - this.shadowSeek) < .002) return;
+        this.shadowSeek = null;
+        if (this.bufferState) this.seekBuffered(position);
+        else if (this.fade || this.pendingPromotion) {
+          this.cancelFade();
+          this.prepareNext();
+        }
+      });
+      this.listen('seeked', () => { this.shadowSeek = null; });
       this.timer = setInterval(() => this.tick(), 40);
     }
     listen(type, callback) { this.audio.addEventListener(type, callback); this.listeners.push([type, callback]); }
+    seekShadow(position) {
+      this.shadowSeek = position;
+      try { this.audio.currentTime = position; }
+      catch (error) { this.shadowSeek = null; throw error; }
+    }
+    clearMetadataWaiters() {
+      for (const finish of this.metadataWaiters) finish();
+    }
     waitMetadata(delay) {
       if (this.audio.readyState >= 1 || this.destroyed) return Promise.resolve();
       return new Promise((resolve) => {
@@ -100,21 +121,26 @@
       this.status = { ...this.status, mode, message, ...extra }; this.options.onStatus?.({ ...this.status });
     }
     selected(track, { transition = '' } = {}) {
+      this.shadowSeek = null;
+      this.clearMetadataWaiters();
       if (transition === 'gapless' && this.bufferState?.track.id === track?.id) {
         this.generation += 1; this.cancelAnalysis();
-        this.syncShadow(); this.applyLoudness(); this.prepareNext(); return;
+        // promoteBuffer owns the single shadow sync after commitTrack returns.
+        if (!this.committingTransition) this.syncShadow();
+        this.applyLoudness(); this.prepareNext(); return;
       }
       if (transition === 'crossfade' && this.pendingPromotion?.track.id === track?.id) {
         this.generation += 1; this.cancelAnalysis(); this.loadLoudness(track);
         const elapsed = this.secondary.currentTime || 0;
         const promotion = this.pendingPromotion;
-        this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = 0;
+        this.resetGain(this.primaryGain, 0);
+        this.resetGain(this.secondaryGain, this.trackGain(track));
         const promote = async () => {
           try {
             await this.waitMetadata(1200);
             if (this.pendingPromotion !== promotion) return;
-            this.suppressSeekUntil = this.context.currentTime + .25;
-            this.internalSeek = true; this.audio.currentTime = this.secondary.currentTime || elapsed + Math.max(0, this.context.currentTime - promotion.at)*this.rate(); this.internalSeek = false;
+            if (this.audio.paused && this.options.canAdvance?.() === false) { this.cancelFade(); return; }
+            this.seekShadow(this.secondary.currentTime || elapsed + Math.max(0, this.context.currentTime - promotion.at)*this.rate());
             await this.audio.play();
             if (this.pendingPromotion !== promotion || this.destroyed) return;
             const now = this.context.currentTime, gain = this.trackGain(track);
@@ -124,8 +150,9 @@
         };
         promote(); return;
       }
-      this.generation += 1; this.cancelFade(); this.stopBuffers(); this.cancelAnalysis(); this.prepared = null;
-      this.audio.muted = false; this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = this.trackGain(track);
+      this.generation += 1; this.prepared = null;
+      this.cancelFade(); this.stopBuffers(); this.cancelAnalysis();
+      this.audio.muted = false; this.resetGain(this.primaryGain, this.trackGain(track));
       this.report('ordinary', '普通播放'); this.loadLoudness(track); this.prepareNext();
     }
     trackGain(track) { return this.settings.normalization ? normalizationGain(track?.replayGain || this.records.get(track?.id), this.options.getEqHeadroomDb?.() || 0) : 1; }
@@ -133,6 +160,12 @@
       const track = this.options.getTrack?.(), gain = this.trackGain(track), now = this.context.currentTime;
       if (!this.fade && !this.pendingPromotion) this.primaryGain.gain.setTargetAtTime(this.bufferState ? 0 : gain, now, .05);
       if (this.bufferState?.gain) this.bufferState.gain.gain.setTargetAtTime(gain, now, .05);
+      const next = this.bufferState?.next;
+      if (next) {
+        const target = this.trackGain(next.track);
+        if (next.at > now) this.resetGain(next.gain, target);
+        else next.gain.gain.setTargetAtTime(target, now, .05);
+      }
       this.report(this.status.mode, this.status.message, { normalization: !this.settings.normalization ? 'off' : track?.replayGain ? 'ReplayGain' : this.records.has(track?.id) ? 'measured' : this.analysis ? 'analyzing' : 'unavailable', gainDb: 20 * Math.log10(gain) });
     }
     async loadLoudness(track) {
@@ -160,7 +193,7 @@
           if (data.token !== token || !current()) return;
           clearTimeout(timeout); worker.terminate(); this.analysis = null;
           if (data.ok && this.settings.normalization) { this.records.set(track.id, data.data); await root.ripple?.loudnessSet?.(track.id, track.contentFingerprint, data.data).catch(() => {}); }
-          this.applyLoudness();
+          if (current()) this.applyLoudness();
         };
         worker.onerror = () => { if (current()) { this.cancelAnalysis(); this.applyLoudness(); } };
         worker.postMessage({ token, channels, sampleRate: buffer.sampleRate }, channels.map((channel) => channel.buffer)); this.applyLoudness();
@@ -225,16 +258,25 @@
       const at=this.context.currentTime;
       const duration=Math.max(.03,seconds), curves=equalPower();
       const outGain=this.trackGain(this.options.getTrack?.()),inGain=this.trackGain(fade.track);
-      // The same attenuation is maintained when retiming partway through a
-      // crossfade. Never seek the secondary back to the start.
+      // Preserve the equal-power ratio but reserve headroom only as the
+      // signals overlap. A fixed -3 dB pad stepped down at the first sample.
       for(let i=0;i<curves.incoming.length;i++){
         const phase=(progress+(1-progress)*i/(curves.incoming.length-1))*Math.PI*.5;
-        curves.outgoing[i]=Math.cos(phase)*outGain*Math.SQRT1_2;
-        curves.incoming[i]=Math.sin(phase)*inGain*Math.SQRT1_2;
+        const a=Math.cos(phase), b=Math.sin(phase), pad=1/(a+b);
+        curves.outgoing[i]=a*outGain*pad;
+        curves.incoming[i]=b*inGain*pad;
       }
       for(const [param,curve] of [[this.primaryGain.gain,curves.outgoing],[this.secondaryGain.gain,curves.incoming]]){
         if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(at);else param.cancelScheduledValues(at);
-        param.setValueCurveAtTime(curve,at,duration);
+        // Chromium can retain a truncated value curve when speed changes.
+        // Cancelling that curve again at promotion then throws. Linear
+        // segments yield the same interpolation and can be cut repeatedly.
+        if (param.linearRampToValueAtTime) {
+          param.setValueAtTime(curve[0], at);
+          for (let i=1;i<curve.length;i++) {
+            param.linearRampToValueAtTime(curve[i], at + duration * i / (curve.length - 1));
+          }
+        } else param.setValueCurveAtTime(curve,at,duration);
       }
       clearTimeout(fade.timeout);
       fade.at=at;fade.seconds=duration;fade.start=progress;
@@ -311,7 +353,11 @@
       } else if(plan.mode==='ordinary')this.report('ordinary',plan.reason);
     }
     tick() {
+      if (this.destroyed) return;
       if (this.options.canAdvance?.() === false) {
+        // load() may already have paused the shadow. In that interval
+        // an explicit stop produces no additional media pause event.
+        if (this.audio.paused && (this.pendingPromotion || this.fade || (this.bufferState && !this.bufferState.paused))) this.pauseBuffers();
         if (!this.advanceBlocked) { this.advanceBlocked = true; this.prepareRevision += 1; this.reconcileNext(null); }
         return;
       }
@@ -329,7 +375,7 @@
         const track = this.options.getTrack?.(), buffer = this.buffers.get(track?.id);
         if (buffer) { this.startBuffered(track, buffer, Number(this.audio.currentTime) || 0); return; }
       }
-      if (this.audio.paused || this.fade || this.pendingPromotion || !this.prepared || !this.settings.crossfadeSeconds || !Number.isFinite(this.audio.duration)) return;
+      if (this.audio.paused || this.audio.seeking || this.fade || this.pendingPromotion || !this.prepared?.url || !this.settings.crossfadeSeconds || !Number.isFinite(this.audio.duration)) return;
       const remaining = (this.audio.duration - this.audio.currentTime)/this.rate();
       if (remaining > .15 && remaining <= this.settings.crossfadeSeconds && this.secondary.readyState >= 2) this.startFade(Math.min(this.settings.crossfadeSeconds, remaining));
     }
@@ -345,7 +391,12 @@
         if (this.fade !== fade || generation !== this.generation || this.destroyed) return;
         this.fadeEnvelope(fade, Math.min(seconds,(this.audio.duration-this.audio.currentTime)/this.rate()));
         this.report('crossfade', '等功率交叠进行中');
-      } catch { if (this.fade === fade) { this.cancelFade(); this.report('ordinary', '下一首预载不可播放，使用普通切歌'); } }
+      } catch {
+        if (this.fade === fade) {
+          this.cancelFade(); this.reconcileNext(null);
+          this.report('ordinary', '下一首预载不可播放，使用普通切歌');
+        }
+      }
     }
     finishFade() {
       if (!this.fade || this.fade.generation !== this.generation || this.nextCandidate()?.id !== this.fade.track.id) { this.cancelFade(); this.prepareNext(); return false; }
@@ -354,30 +405,54 @@
       if (!this.commitTransition(track, 'crossfade')) { this.cancelFade(); this.prepareNext(); return false; }
       return true;
     }
+    resetGain(node, value) {
+      const param = node.gain, now = this.context.currentTime;
+      if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+      else param.cancelScheduledValues(now);
+      if (param.setValueAtTime) param.setValueAtTime(value, now);
+      else param.value = value;
+    }
     cancelFade() {
       if (this.fade) clearTimeout(this.fade.timeout);
+      if (this.pendingPromotion) this.clearMetadataWaiters();
       clearTimeout(this.promotionTimer); this.promotionTimer = null;
       this.fade = null; this.pendingPromotion = null;
-      this.secondary.pause(); this.secondaryGain.gain.cancelScheduledValues(this.context.currentTime); this.secondaryGain.gain.value = 0;
-      if (!this.bufferState) { this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = this.trackGain(this.options.getTrack?.()); }
+      this.secondary.pause();
+      if (!this.prepared?.url) this.secondary.removeAttribute('src');
+      this.resetGain(this.secondaryGain, 0);
+      if (!this.bufferState) this.resetGain(this.primaryGain, this.trackGain(this.options.getTrack?.()));
     }
     makeSource(track, buffer, at, offset = 0) {
       const source = this.context.createBufferSource(), gain = this.context.createGain(); source.buffer = buffer;
       gain.gain.value = this.trackGain(track); source.connect(gain); gain.connect(this.options.inputNode); source.start(at, Math.min(Math.max(0, offset), Math.max(0, buffer.duration - .001)));
       return { source, gain, track, buffer, at, offset, end: at + buffer.duration - offset };
     }
-    startBuffered(track, buffer, offset) {
-      const at = this.context.currentTime + .04;
-      const adjustedOffset = Math.min(buffer.duration - .01, offset + .04);
-      if (adjustedOffset < 0 || buffer.duration - adjustedOffset < .15) return;
+    startBuffered(track, buffer, offset, restart = false) {
+      // The media element covers the 40 ms lead only on initial takeover.
+      // On resume/seek it is already muted. Start at the requested sample.
+      const lead = restart ? 0 : .04, at = this.context.currentTime + lead;
+      const adjustedOffset = Math.max(0, offset + lead);
+      if (buffer.duration - adjustedOffset < (restart ? .005 : .15)) {
+        if (restart) this.resetGain(this.primaryGain, this.trackGain(track));
+        return;
+      }
       this.bufferState = { ...this.makeSource(track, buffer, at, adjustedOffset), paused: false, next: null };
-      this.primaryGain.gain.cancelScheduledValues(at); this.primaryGain.gain.setValueAtTime(0, at);
+      if (restart) {
+        this.resetGain(this.primaryGain, 0);
+        const param = this.bufferState.gain.gain;
+        if (param.linearRampToValueAtTime) {
+          param.setValueAtTime(0, at);
+          param.linearRampToValueAtTime(this.trackGain(track), at + .004);
+        }
+      } else {
+        this.primaryGain.gain.cancelScheduledValues(at); this.primaryGain.gain.setValueAtTime(0, at);
+      }
       this.scheduleBufferNext(); this.report('gapless', '本地 PCM 连续调度');
     }
     scheduleBufferNext() {
       const state = this.bufferState, prepared = this.prepared;
       if (!state || state.paused || state.next || !prepared?.buffer || this.options.canAdvance?.() === false || prepared.track.id === state.track.id) return;
-      if (state.end < this.context.currentTime + .02) return;
+      if (state.end <= this.context.currentTime) return;
       state.next = this.makeSource(prepared.track, prepared.buffer, state.end);
     }
     promoteBuffer() {
@@ -397,35 +472,68 @@
       const synchronize = async () => {
         await this.waitMetadata(1000);
         if (state !== this.bufferState) return;
-        this.suppressSeekUntil = this.context.currentTime + .25;
-        this.internalSeek = true; try { this.audio.currentTime = this.clock(); } catch {} this.internalSeek = false;
-        this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = 0;
+        if (this.audio.paused && this.options.canAdvance?.() === false) { this.pauseBuffers(); return; }
+        try { this.seekShadow(this.clock()); } catch {}
+        this.resetGain(this.primaryGain, 0);
         if (!state.paused) await this.audio.play().catch(() => {});
       };
       synchronize();
     }
     clock() { const state = this.bufferState; return state ? Math.max(0, Math.min(state.buffer.duration, state.paused ? state.offset : state.offset + this.context.currentTime - state.at)) : Number(this.audio.currentTime) || 0; }
     pauseBuffers() {
+      this.stopSeekTails();
       if (this.fade || this.pendingPromotion) this.cancelFade();
       const state = this.bufferState; if (!state || state.paused) return;
       state.offset = this.clock(); state.paused = true;
       try { state.source.stop(); } catch {} state.source.disconnect(); state.gain.disconnect();
       if (state.next) { try { state.next.source.stop(); } catch {} state.next.source.disconnect(); state.next.gain.disconnect(); state.next = null; }
     }
-    resumeBuffers() { const state = this.bufferState; if (!state?.paused) return; this.bufferState = null; this.startBuffered(state.track, state.buffer, state.offset); }
+    resumeBuffers() { const state = this.bufferState; if (!state?.paused) return; this.bufferState = null; this.startBuffered(state.track, state.buffer, state.offset, true); }
     seekBuffered(position) {
       const state = this.bufferState; if (!state) return;
       const paused = state.paused || this.audio.paused, track = state.track, buffer = state.buffer;
-      this.stopBuffers();
+      const now = this.context.currentTime;
+      this.clearMetadataWaiters();
+      this.stopScheduledNext();
+      // A 4 ms complementary ramp softens discontinuous waveform edits.
+      // Stop these short tails immediately on pause, selection or teardown.
+      if (!paused && state.at < now && state.gain?.gain.linearRampToValueAtTime) {
+        const param = state.gain.gain;
+        if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+        else { param.cancelScheduledValues(now); param.setValueAtTime(param.value, now); }
+        param.linearRampToValueAtTime(0, now + .004);
+        this.seekTails.add(state);
+        state.source.onended = () => this.disconnectTail(state);
+        state.source.stop(now + .004);
+        this.bufferState = null;
+      } else this.stopBuffers(false);
       if (paused) this.bufferState = { track, buffer, offset: Math.max(0, Math.min(buffer.duration, position)), at: this.context.currentTime, paused: true, next: null };
-      else this.startBuffered(track, buffer, position);
+      else this.startBuffered(track, buffer, position, true);
     }
-    stopBuffers() {
+    disconnectTail(item) {
+      item.source.onended = null;
+      item.source.disconnect(); item.gain.disconnect();
+      this.seekTails.delete(item);
+    }
+    stopSeekTails() {
+      for (const item of this.seekTails) {
+        try { item.source.stop(); } catch {}
+        this.disconnectTail(item);
+      }
+    }
+    stopBuffers(stopTails = true) {
+      if (stopTails) this.stopSeekTails();
       const state = this.bufferState;
       if (state) for (const item of [state, state.next].filter(Boolean)) { try { item.source?.stop(); } catch {} item.source?.disconnect(); item.gain?.disconnect(); }
       this.bufferState = null;
     }
-    releaseBuffered() { const position = this.clock(); this.stopBuffers(); this.primaryGain.gain.cancelScheduledValues(this.context.currentTime); this.primaryGain.gain.value = this.trackGain(this.options.getTrack?.()); this.suppressSeekUntil = this.context.currentTime + .25; this.internalSeek = true; try { this.audio.currentTime = position; } catch {} this.internalSeek = false; this.report('ordinary', 'PCM 连续调度已结束，普通播放'); }
+    releaseBuffered() {
+      const position = this.clock();
+      this.stopBuffers();
+      this.resetGain(this.primaryGain, this.trackGain(this.options.getTrack?.()));
+      try { this.seekShadow(position); } catch {}
+      this.report('ordinary', 'PCM 连续调度已结束，普通播放');
+    }
     handlesEnd() {
       if (this.bufferState?.next && this.options.canAdvance?.() !== false) {
         if (this.nextCandidate()?.id !== this.bufferState.next.track.id) { this.stopScheduledNext(); this.releaseBuffered(); this.prepareNext(); return false; }
@@ -444,7 +552,18 @@
       return total;
     }
     inspect() { return { ...this.status, settings: { ...this.settings }, bufferBytes: this.bufferBytes, residentPcmBytes: this.residentBytes(), buffers: this.buffers.size, analyzing: Boolean(this.analysis), preparedId: this.prepared?.track.id || '', clock: this.clock(), gaplessBoundary: this.bufferState?.next ? { currentEnd: this.bufferState.end, nextStart: this.bufferState.next.at, differenceMs: (this.bufferState.next.at - this.bufferState.end) * 1000 } : null }; }
-    destroy() { this.destroyed = true; this.generation += 1; this.prepareRevision += 1; clearInterval(this.timer); for (const finish of [...this.metadataWaiters]) finish(); this.cancelAnalysis(); this.cancelFade(); this.stopBuffers(); for (const [type, callback] of this.listeners) this.audio.removeEventListener(type, callback); this.listeners = []; this.secondary.pause(); this.secondary.removeAttribute('src'); this.secondarySource.disconnect(); this.secondaryGain.disconnect(); this.primaryGain.disconnect(); this.buffers.clear(); this.loading.clear(); this.bufferBytes = 0; }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true; this.generation += 1; this.prepareRevision += 1;
+      clearInterval(this.timer); this.clearMetadataWaiters();
+      this.prepared = null;
+      this.cancelAnalysis(); this.cancelFade(); this.stopBuffers();
+      for (const [type, callback] of this.listeners) this.audio.removeEventListener(type, callback);
+      this.listeners = [];
+      try { this.options.source.disconnect(this.primaryGain); } catch { /* Context already detached. */ }
+      this.secondarySource.disconnect(); this.secondaryGain.disconnect(); this.primaryGain.disconnect();
+      this.buffers.clear(); this.loading.clear(); this.records.clear(); this.bufferBytes = 0;
+    }
   }
   const api = { albumPair,transitionPlan,attach: (options) => new Engine(options), equalPower, normalizationGain, MAX_PCM_BYTES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

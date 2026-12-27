@@ -168,10 +168,10 @@
   panel.append(badge,head,content,footer);
   function resetIdle(){
     clearTimeout(idle);
-    if(panel.hidden||!narrow.matches||panel.hasAttribute('data-fold'))return;
+    if(panel.hidden||!narrow.matches||panel.hasAttribute('data-fold')||routeMenu?.hidden===false)return;
     idle=setTimeout(()=>{
       if(panel.matches(':hover')||panel.matches(':focus-within')&&document.activeElement.matches(':focus-visible')||
-        panel.querySelector('select:open')){resetIdle();return;}
+        panel.querySelector('select:open,input:active,[data-range-drag]')){resetIdle();return;}
       fold(true);
     },3400);
   }
@@ -373,6 +373,7 @@
     const b=footer.querySelector('[data-tool=other]');
     b?.setAttribute('aria-expanded','false');
     if(focus)b?.focus({preventScroll:true});
+    resetIdle();
     return true;
   }
   function expand(value,tool){
@@ -385,6 +386,8 @@
     if(value){
       const field=content.querySelector('[data-tool=weight], [data-tool=musicGlow], [data-stage-gain]');
       (field||footer.querySelector('[data-tool=return]'))?.focus({preventScroll:true});
+      // Keep the first editable field clear of the sticky proof and footer.
+      field?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
       if(compare&&sample)toggleCompare();
     }else{restore(base);base=null}
     resizeSheet(box);
@@ -401,24 +404,41 @@
     const execute=(route,from)=>route==='full'?leaveTo(section,studioPage,from):expand(true,from);
     const group=el('div','qt-route');
     const primary=control('detail',label,()=>execute(EditSession.preferred,'detail'),'qt-primary');
-    const change=tool('other','本次使用其他精调方式',()=>{
-      if(dismissChoice(true))return;
+    function showChoice(last=false){
       change.setAttribute('aria-expanded','true');
       routeMenu.hidden=false;
-      routeMenu.firstChild.focus({preventScroll:true});
+      (last?pref:once).focus({preventScroll:true});
       travel(routeMenu,[{opacity:0,translate:'0 '+distance()+'px',scale:calm() ? 1 : .96},
         {opacity:1,translate:'0 0',scale:1}],UiMotion.timing('menu'));
-    });
+    }
+    const change=tool('other','精调打开方式',()=>{if(!dismissChoice(true))showChoice()});
     primary.title=EditSession.preferred==='full'?'直达完整设置':'原处展开';
+    primary.setAttribute('aria-label',label+' · '+primary.title);
     change.setAttribute('aria-controls','quickDetailOnce');change.setAttribute('aria-expanded','false');
     group.append(primary,change);
     const alt=EditSession.preferred==='inline'?'full':'inline';
     routeMenu=el('div','qt-once');routeMenu.id='quickDetailOnce';routeMenu.hidden=true;
     const once=control('once',alt==='full'?'本次直达完整设置':'本次原处展开',()=>execute(alt,'other'));
     const pref=control('route-pref','更改默认方式',()=>leaveTo('visual:#entryLayoutSettings',null,'other'));
+    routeMenu.setAttribute('role','group');
+    routeMenu.setAttribute('aria-label','精调打开方式');
     routeMenu.append(once,pref);group.append(routeMenu);footer.prepend(group);
-    routeMenu.onfocusout=()=>queueMicrotask(()=>{
-      if(routeMenu&&!routeMenu.contains(document.activeElement)&&document.activeElement!==change)dismissChoice();
+    group.onkeydown=e=>{
+      if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      const arrow=e.key==='ArrowUp'||e.key==='ArrowDown';
+      if(arrow&&routeMenu.hidden){
+        e.preventDefault();showChoice(e.key==='ArrowUp');return;
+      }
+      if(routeMenu.hidden||(!arrow&&e.key!=='Home'&&e.key!=='End'))return;
+      e.preventDefault();
+      const last=arrow?e.target===once:e.key==='End';
+      (last?pref:once).focus({preventScroll:true});
+    };
+    // Tab and pointer dismissal keep their natural destination. Escape
+    // returns to the arrow via stepBack without also closing the sheet.
+    group.onfocusout=()=>queueMicrotask(()=>{
+      if(group.isConnected&&routeMenu&&group.contains(routeMenu)&&
+        !routeMenu.contains(document.activeElement)&&document.activeElement!==change)dismissChoice();
     });
   }
   function stepBack(){
@@ -676,8 +696,12 @@
     const poster=readyPoster?.getAttribute('src')===chosen.preview?readyPoster:el('img');
     readyPoster=null;
     const art=el('div','qt-landscape'),apply=control('enter','',async()=>{
-      await SceneBrowser.activate(chosen);
-      if(!position.pin)close();else if(!panel.hidden)draw();
+      const requested=chosen;
+      await SceneBrowser.activate(requested);
+      // The transition may outlive this editor. Leave a newly opened
+      // quick setting or a newer selection where the listener put it.
+      if(!apply.isConnected||panel.hidden||chosen!==requested)return;
+      if(!position.pin)close();else draw();
     },'qt-primary');
     const sceneName=el('strong','qt-scene-name'),caption=el('div','qt-scene-caption');
     poster.alt='';poster.decoding='async';caption.append(sceneName,apply);art.append(poster,caption);content.append(art);
@@ -712,9 +736,12 @@
     else VisualControls.reflect();
   }
   panel.addEventListener('pointerdown',()=>UiMotion.stopWorkspace(),true);
+  TypeControls.bindPickers(panel);
   for(const name of ['pointermove','keydown','pointerdown','focusin','pointerleave'])panel.addEventListener(name,resetIdle,{passive:true});
   document.addEventListener('pointerdown',e=>{
-    if(panel.hidden||panel.contains(e.target)||e.target.closest('#duetTuning'))return;
+    if(panel.hidden)return;
+    if(!e.target.closest('#quickDetailOnce,[data-tool=other]'))dismissChoice();
+    if(panel.contains(e.target)||e.target.closest('#duetTuning'))return;
     if(!position.pin)close();else resetIdle();
   },true);
   panel.addEventListener('keydown',e=>{

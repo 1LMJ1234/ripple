@@ -208,6 +208,7 @@
         }
       }
       return {
+        reset(){dx=lit=0;ride=zoom=undefined;},
         inspect:()=>({pan:dx,lit,ride,zoom}),
         interact(r,kind,x,y){
           if(kind==='drag'){r.view=clamp(r.view+r.dx*w/panLimit,-1,1);return;}
@@ -459,6 +460,10 @@
       });
       let dial=physics.makeDial(),tuning=dial.x;
       return {
+        reset(){
+          X=Y=raise=knobX=knobY=0;size=scale;initiated=false;
+          dial=physics.makeDial();tuning=dial.x;
+        },
         inspect:()=>({tuning,dial:[knobX/w,knobY/h],radius:73*size/h,angle:(tuning-.5)*physics.dialRange,
           velocity:dial.v,held:dial.held,needle:371+480*tuning}),
         interact(r,kind,x,y,when){

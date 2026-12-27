@@ -171,16 +171,26 @@
     id('localPlaylistPlayAll').prepend(symbol(paths.play));
     (id('playlistFirstSong')||id('localPlaylistAdd')).prepend(symbol(paths.import));
     id('localPlaylistBack').after(jacket(null,playlist));
-    const lookup=queueTrackLookup();
-    for(const row of detail.querySelectorAll('.local-playlist-row')){
-      const b=row.querySelector('.local-row-play');
-      if(b){
-        const name=make('span','cc-song-name',b.textContent);
-        b.replaceChildren(jacket(lookup.get(row.dataset.itemId)),name);
-      }
-      const remove=row.querySelector('[data-remove-item]');
-      if(remove)remove.setAttribute('aria-label','从歌单移除 '+b.textContent);
-    }
+  }
+  function playlistRow(item,track,index,total){
+    const row=make('div','local-playlist-row'+(track?'':' missing'));
+    Object.assign(row.dataset,{itemId:item.id,live:track?'1':'',slot:index});
+    row.setAttribute('role','listitem');
+    row.setAttribute('aria-posinset',index+1);
+    row.setAttribute('aria-setsize',total);
+    row.style.setProperty('--slot',index);
+    const play=make(track?'button':'span','local-row-play');
+    if(track){play.type='button';play.dataset.playIndex=track.id;}
+    play.title=(track?'播放 ':'')+item.title;
+    play.append(jacket(track),make('span','cc-song-name',item.title));
+    const artist=make('small','',track?(item.artist||track.artist):'原曲已不在曲库');
+    artist.title=artist.textContent;
+    const remove=make('button','','×');
+    remove.type='button';remove.dataset.removeItem=item.id;
+    remove.title='从歌单移除';
+    remove.setAttribute('aria-label','从歌单移除 '+item.title);
+    row.append(play,artist,remove);
+    return row;
   }
   // Page navigation and row reordering have dedicated animators. Local swaps
   // own only the revealed pane, its caption and (when present) the same cover.
@@ -322,7 +332,7 @@
       if(first)animate(first,[{opacity:.55,translate:'0px 5px'},{opacity:1,translate:'0px 0px'}],'menu');
     },true);
   }
-  window.CollectionConsole={artwork,jacket,symbol,menuIcon,playlistCards,playlistDetail};
+  window.CollectionConsole={artwork,jacket,symbol,menuIcon,playlistCards,playlistDetail,playlistRow};
   window.addEventListener('DOMContentLoaded',()=>{
     library();playlists();installCollectionMotion();
   },{once:true});

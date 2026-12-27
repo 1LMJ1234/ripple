@@ -206,9 +206,9 @@
     function mounted(){
       return projected(style)&&state.lyricStage;
     }
-    function change(next){
+    function change(next,manualIndex){
       if(style===next)return;
-      const index=events.following()?current():anchor().index;
+      const index=events.following()?current():(manualIndex??anchor().index);
       clearFits();
       for (const row of moving)resetRow(row);
       moving=[];style=next;at=pin(index);previous=null;
@@ -223,7 +223,7 @@
       else if(!events.following())scrollCue(at,true);
       if(!events.reduced()&&body.clientWidth)UiMotion.content(body);
     }
-    function anchor(){
+    function anchor(preferred){
       if(mounted()||!lines.childElementCount)return {index:at};
       const rect=body.getBoundingClientRect(),centre=rect.top+rect.height/2;
       // Search the natural list instead of scanning a whole lyric transcript.
@@ -233,21 +233,38 @@
         if(lines.children[n].getBoundingClientRect().bottom<centre)lo=n+1;
         else hi=n;
       }
+      // Several consecutive prose cues can share one baseline. Keep the
+      // previously selected one as long as it still crosses the centre.
+      if(style==='prose'&&preferred>lo){
+        const prior=lines.children[preferred]?.getBoundingClientRect();
+        if(prior&&prior.top<=centre&&prior.bottom>=centre)lo=preferred;
+      }
       const row=lines.children[lo].getBoundingClientRect();
-      return {index:lo, top:(row.top-centre)/Math.max(1,rect.height)};
+      // Keep the same point within the line, even if a smaller font collapses
+      // several wrapped lines into one while the viewport stays the same.
+      return {index:lo, fraction:(centre-row.top)/Math.max(1,row.height)};
     }
     function restore(saved){
       if(!saved)return;
       if(mounted())return place(saved.index,false);
       const row=lines.children[saved.index];if(!row)return;
       const r=body.getBoundingClientRect(),c=row.getBoundingClientRect();
-      body.scrollTo({top:body.scrollTop+c.top-r.top-r.height*(.5+(saved.top??-c.height/2/r.height)),behavior:'instant'});
+      const delta=c.top+c.height*(saved.fraction??.5)-(r.top+r.height/2);
+      body.scrollTo({top:body.scrollTop+delta,behavior:'instant'});
+    }
+    function fitScrollCue(row,height){
+      if(style==='prose')return fitRows([row],height*.84,true);
+      // Match the scroll mask. Echo centres at 48% and performance scales
+      // the active line by 1.04, so neither can use the whole centre band.
+      const room=height-2*Math.min(22,height*.06);
+      const limit=style==='echo'?room-height*.04:style==='performance'?room/1.04:room;
+      fitRows([row],limit);
     }
     function scrollCue(index,force=false,animate=false){
       const el=lines.children[pin(index)];
       if(!el)return;
       const frame=body.getBoundingClientRect(),pad=frame.height*.075;
-      if(style==='prose')fitRows([el],frame.height*.84,true);
+      fitScrollCue(el,body.clientHeight);
       const ink=el.getBoundingClientRect();
       if(!force&&ink.top>=frame.top+pad&&ink.bottom<=frame.bottom-pad)return;
       const delta=ink.top-frame.top+(ink.height-frame.height)/2;
@@ -318,11 +335,13 @@
     function frame(index,changed,continuous){
       // Fit the actual three-layer cue before the standard scrolling reader
       // measures its centre. Keep the saved type size for every normal line.
-      if(style==='centered'&&changed&&events.following()){
-        const row=lines.children[pin(index)];
-        if(row)fitRows([row],body.clientHeight*.88);
+      if(!full(style)){
+        if(changed&&events.following()){
+          const row=lines.children[pin(index)];
+          if(row)fitScrollCue(row,body.clientHeight);
+        }
+        return false;
       }
-      if(!full(style))return false;
       if(changed){
         if(mounted())place(events.following()?index:at,continuous);
         else if(events.following())scrollCue(index,false,continuous);

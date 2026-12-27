@@ -9,10 +9,11 @@
   }
   function bookmarks(max=72){
     const positions=new Map();
-    function save(key,top,rendered=0){
+    function save(key,top,rendered=0,pitch=0){
       if(!key||!Number.isFinite(top))return;
       positions.delete(key);
       positions.set(key,{top:Math.max(0,top),rendered:Math.max(0,Number(rendered)||0)});
+      if(pitch)positions.get(key).pitch=Number(pitch);
       if(positions.size>max)positions.delete(positions.keys().next().value);
     }
     return {save,read:key=>positions.get(key)||{top:0,rendered:0},clear:()=>positions.clear()};
@@ -41,7 +42,7 @@
   function rememberRows(){
     if(!active||active.pending)return;
     const rows=detailRows();
-    if(rows?.clientHeight)positions.save(active.key,rows.scrollTop,rows.dataset.rendered);
+    if(rows?.clientHeight)positions.save(active.key,rows.scrollTop,rows.dataset.rendered,rows.dataset.pitch);
   }
   function rememberHome(){
     if(!active&&home.clientHeight)positions.save(overviewKey,home.scrollTop);
@@ -52,7 +53,10 @@
   }
   function restoreRows(){
     const rows=detailRows();
-    if(rows&&rows.clientHeight&&!active.pending)rows.scrollTop=positions.read(active.key).top;
+    if(!rows?.clientHeight||active.pending)return;
+    const saved=positions.read(active.key);
+    if(active.kind==='local')LocalPlaylistsUI.restoreRows(saved.top,saved.pitch);
+    else rows.scrollTop=saved.top;
   }
   function ensure(card,focus=false){
     if(!card||!card.getClientRects().length)return;
@@ -331,18 +335,6 @@
         if(first)ensure(first,true);
       }
     });
-    local.addEventListener('keydown',event=>{
-      if(!event.target.closest('.local-playlist-row')||event.isComposing||event.altKey||event.metaKey||event.ctrlKey)return;
-      const remove=event.target.matches('[data-remove-item]');
-      if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){
-        const rows=[...local.querySelectorAll(remove?'[data-remove-item]':'button.local-row-play')];
-        BrowseMenu.step(event,rows);
-      }else if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
-        event.preventDefault();event.stopPropagation();
-        const row=event.target.closest('.local-playlist-row');
-        row.querySelector(event.key==='ArrowRight'?'[data-remove-item]':'button.local-row-play')?.focus({preventScroll:true});
-      }
-    });
     workspace.addEventListener('scroll',event=>{
       if(event.target===detailRows())rememberRows();
       if(event.target===home)rememberHome();
@@ -353,8 +345,39 @@
     };
     const grids=new MutationObserver(refresh);
     for(const node of home.querySelectorAll('.playlist-grid'))grids.observe(node,{childList:true});
-    new ResizeObserver(updateLayout).observe(workspace);
-    document.addEventListener('ripple:privacy-changed',()=>{positions.clear();fromGallery='';galleryFocus='';});
+    // Hiding the sources bar changes the workspace height during a layout
+    // switch. Commit that change outside the observer delivery cycle.
+    let width=0;
+    new ResizeObserver(()=>{
+      if(workspace.clientWidth===width)return;
+      width=workspace.clientWidth;
+      requestAnimationFrame(updateLayout);
+    }).observe(workspace);
+    let privateEdits=root.ExperienceTools?.privateMode?.()?new WeakSet():null;
+    function markPrivateEdit(event){
+      if(privateEdits&&(event.target===field||event.target.matches('.playlist-picker input')))privateEdits.add(event.target);
+    }
+    view.addEventListener('input',markPrivateEdit,true);
+    view.addEventListener('compositionend',markPrivateEdit,true);
+    document.addEventListener('ripple:privacy-changed',event=>{
+      positions.clear();fromGallery='';galleryFocus='';galleryTop=0;
+      if(event.detail?.enabled){privateEdits??=new WeakSet();return;}
+      if(event.detail?.enabled!==false||!privateEdits)return;
+      const edited=privateEdits;
+      privateEdits=null;
+      // Refresh in place: do not reopen the list, drop pending additions
+      // or save the previous (private) query as a new scroll bookmark.
+      if(edited.has(field)&&field.value){
+        field.value='';
+        overviewKey=matchKey();
+        filter(true);
+      }
+      const picker=local.querySelector('.playlist-picker input');
+      if(picker?.value&&edited.has(picker)){
+        picker.value='';
+        picker.dispatchEvent(new Event('input'));
+      }
+    });
     document.addEventListener('ripple:view-changed',event=>{
       if(event.detail.view!=='mine')return;
       updateLayout();

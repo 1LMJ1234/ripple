@@ -39,12 +39,13 @@
 <script src="seek-control.js"></script>
 <script src="companion-finish.js"></script>
 <script src="companion-motion.js"></script>
+<script src="mini-player-sizes.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
-  const FORMS = ['bar', 'pill', 'cover', 'record', 'focus'];
+  const FORMS = Object.keys(MiniPlayerSizes);
   const seek = $('seek');
   let snapshot = null, progressTimer = 0;
   const scrub=SeekControl.attach(seek,{
@@ -55,14 +56,33 @@
     }
   });
   const currentForm = () => { try { const saved = localStorage.getItem('ripple-mini-form'); return FORMS.includes(saved) ? saved : 'bar'; } catch { return 'bar'; } };
-  const applyForm = (form) => { document.documentElement.dataset.form = FORMS.includes(form) ? form : 'bar'; $('form').textContent=({bar:'标准条',pill:'轻量条',cover:'封面',record:'唱片',focus:'专注'})[document.documentElement.dataset.form]; $('form').title='切换形式 · 当前'+$('form').textContent; };
-  function windowFrame(width,height){
-    window.mini.frame?.({layout:document.documentElement.dataset.form,width,height});
+  function fitLayout(){
+    // Page zoom changes CSS pixels without changing the native frame. Fit
+    // only when the minimum layout would otherwise overlap or clip controls.
+    const root=document.documentElement;
+    const [,,width,height]=MiniPlayerSizes[root.dataset.form];
+    root.style.zoom=Math.min(1,innerWidth/width,innerHeight/height);
+  }
+  window.addEventListener('resize',fitLayout);
+  function applyForm(form){
+    // A key can switch the layout while the pointer still owns the grip.
+    if(resizing){
+      if(grip.hasPointerCapture(resizing.id))grip.releasePointerCapture(resizing.id);
+      resizing=null;
+    }
+    const layout=FORMS.includes(form)?form:'bar';
+    document.documentElement.dataset.form=layout;
+    fitLayout();
+    $('form').textContent=({bar:'标准条',pill:'轻量条',cover:'封面',record:'唱片',focus:'专注'})[layout];
+    $('form').title='切换形式 · 当前'+$('form').textContent;
+  }
+  function windowFrame(width,height,relative=false){
+    window.mini.frame?.({layout:document.documentElement.dataset.form,width,height,relative});
   }
   let resizing,formAnimation;
   function switchForm(next){
-    // Wait for the native frame to resize before settling the cover and keys.
-    // If the two forms happen to have identical bounds, settle on the next frame.
+    // Prefer the native resize, but start before the first paint even when
+    // bounds are identical or the OS delivers its resize event later.
     const animate=CompanionMotion.capture('.art,.titles,#toggle,#prev,#next,.seek');
     formAnimation?.();
     const settle=()=>{
@@ -72,44 +92,71 @@
     };
     applyForm(next);windowFrame();
     window.addEventListener('resize',settle,{once:true});
-    let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(settle)});
+    const frame=requestAnimationFrame(settle);
     formAnimation=()=>{cancelAnimationFrame(frame);window.removeEventListener('resize',settle)};
     try { localStorage.setItem('ripple-mini-form', next); } catch {}
   }
   const grip=$('miniGrip'),img=$('artImage');
   grip.onpointerdown=e=>{
-    if(e.button!==0)return;
-    resizing={id:e.pointerId,x:e.screenX,y:e.screenY,width:innerWidth,height:innerHeight};
+    if(e.button!==0||!e.isPrimary||resizing)return;
+    resizing={id:e.pointerId,x:e.screenX,y:e.screenY,width:outerWidth,height:outerHeight};
     grip.setPointerCapture(e.pointerId);e.preventDefault();
   };
   grip.onpointermove=e=>{
     if(resizing?.id===e.pointerId)windowFrame(resizing.width+e.screenX-resizing.x,resizing.height+e.screenY-resizing.y);
   };
-  grip.onlostpointercapture=()=>{resizing=null;};
+  grip.onlostpointercapture=e=>{if(resizing?.id===e.pointerId)resizing=null;};
   grip.onkeydown=e=>{
     const step={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[e.key];
-    if(step){e.preventDefault();windowFrame(innerWidth+step[0],innerHeight+step[1]);}
+    if(step){e.preventDefault();windowFrame(step[0],step[1],true);}
   };
-  let lastArt='',imageTicket=0;
-  function changeCover(url,fallback){
-    if(lastArt===url)return;
-    lastArt=url;
-    const ticket=++imageTicket;
-    const clear=()=>{img.hidden=true;img.removeAttribute('src');};
-    if(!url){clear();return;}
-    const preflight=new Image();
-    preflight.onload=()=>{
-      if(ticket!==imageTicket)return;
-      img.src=preflight.src;
+  let lastCover,fallbackTimer,retryTimer;
+  function changeCover(url,fallback,selection){
+    if(lastCover?.url===url&&lastCover.fallback===fallback&&lastCover.selection===selection)return;
+    clearTimeout(fallbackTimer);
+    clearTimeout(retryTimer);
+    const ticket=lastCover={url,fallback,selection};
+    // Only reuse an already loaded primary. A shared failed URL can have
+    // different fallback artwork for every track in the queue.
+    if(url&&!img.hidden&&img.getAttribute('src')===url)return;
+    img.hidden=true;
+    img.removeAttribute('src');
+    if(!url)return;
+    let loaded=false,fallbackStarted=false;
+    function reveal(picture){
+      if(ticket!==lastCover)return;
+      img.src=picture.src;
       img.hidden=false;
       CompanionMotion.enter(img,{transform:'scale(1.055)',opacity:.55},250);
-    };
-    preflight.onerror=()=>{
-      if(ticket!==imageTicket)return;
-      if(fallback&&preflight.getAttribute('src')!==fallback)preflight.src=fallback;
-      else clear();
-    };
-    preflight.src=url;
+    }
+    function showFallback(){
+      if(ticket!==lastCover||loaded||fallbackStarted||!fallback||fallback===url)return;
+      fallbackStarted=true;
+      const sleeve=new Image();
+      sleeve.onload=()=>{if(!loaded)reveal(sleeve);};
+      sleeve.src=fallback;
+    }
+    function loadPrimary(retry=false){
+      if(ticket!==lastCover)return;
+      const primary=new Image();
+      primary.onload=()=>{
+        if(ticket!==lastCover)return;
+        loaded=true;
+        clearTimeout(fallbackTimer);
+        reveal(primary);
+      };
+      primary.onerror=()=>{
+        if(ticket!==lastCover)return;
+        clearTimeout(fallbackTimer);
+        showFallback();
+        // A partially written local cache entry may be repaired in place.
+        // Retry it once without asking remote providers for extra requests.
+        if(!retry&&/^file:/i.test(url))retryTimer=setTimeout(()=>loadPrimary(true),1200);
+      };
+      primary.src=url;
+    }
+    if(fallback&&fallback!==url)fallbackTimer=setTimeout(showFallback,300);
+    loadPrimary();
   }
   function showTime(position) {
     const time = fmt(position);
@@ -148,15 +195,19 @@
     document.body.classList.toggle('reduced-motion',Boolean(snapshot.reducedMotion));
     $('toggle').setAttribute('aria-label',snapshot.playing?'暂停':'播放');
     CompanionFinish.apply(snapshot);
-    const url=snapshot.art||snapshot.artFallback||'';
+    const url=has?(snapshot.art||snapshot.artFallback||''):'';
     if(has&&changed)CompanionMotion.enter($('title').parentElement,{transform:'translateY(5px)',opacity:.32},220);
-    changeCover(url,snapshot.artFallback);
+    changeCover(url,snapshot.artFallback,snapshot.selection);
     for(const id of ['toggle','prev','next'])$(id).disabled=!has;
     seek.disabled = !has || !snapshot.selection || !(snapshot.duration > 0);
     $('dur').textContent = fmt(snapshot.duration);
     updateProgress();
   };
-  applyForm(currentForm());windowFrame();
+  const preferred=currentForm();
+  applyForm(preferred);
+  Promise.resolve(window.mini.frame?.({layout:preferred,restore:true})).then(layout=>{
+    if(layout&&layout!==preferred&&document.documentElement.dataset.form===preferred)applyForm(layout);
+  });
   $('form').addEventListener('click', () => {
     const next = FORMS[(FORMS.indexOf(document.documentElement.dataset.form) + 1) % FORMS.length];
     switchForm(next);

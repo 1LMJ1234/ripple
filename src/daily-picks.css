@@ -138,7 +138,7 @@ html[data-theme=light] #sourceHome .picks [data-group]{color:white}
   .pick-title strong{font-size:13px}
 }
 @container daily (max-width:416px){
-  .pick-deck{grid-template-columns:100%}
+  .pick-deck[data-count]{grid-template-columns:minmax(0,1fr)}
   .pick-print{height:52%;width:auto}
   .pick-tabs{overflow:auto}
 }

@@ -6,6 +6,9 @@ const { parseLrc, parseYrc, parsePlainLines, serializeLrc, stamp } = require('..
 assert.deepEqual(parseLrc('[00:01.00][00:05.50]副歌'), [{ t: 1, text: '副歌' }, { t: 5.5, text: '副歌' }]);
 assert.deepEqual(parseLrc('[00:30.00]乙\n[00:10.00]甲\n[00:30.00]丙').map(l => l.text), ['甲', '乙', '丙']);
 
+assert.deepEqual(parseLrc('[00:01.11]  [00:03.14]\t[00:05.560]重复句', {precise:true}),
+  [1.11, 3.14, 5.56].map(t => ({t, text: '重复句'})));
+
 // 元数据标签、纯时间标签、无标签文本、畸形行整行忽略
 assert.deepEqual(parseLrc('[ti:歌名]\n[ar:歌手]\n[al:专辑]\n[by:制作]\n[offset:xx]\n[00:10.00]\nhello\n[by:2]\n[00:20.00]正文'),
   [{ t: 20, text: '正文' }]);

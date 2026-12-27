@@ -64,42 +64,50 @@
       preview(next);
       if(!watch)watch=requestAnimationFrame(watchPicker);
     }
-    // Preserve the live verse and the transport on opposite sides of a
-    // picker. Use real positions: a docked tool can move between monitors
-    // or switch sides, and its proof can grow by several lines.
+    // Other editors have no adjacent player. Keep their viewport sizing.
     function fit(){
-      const r=select.getBoundingClientRect();
-      const limit=window.innerHeight-r.bottom-18;
-      let space=limit,above=0,up=false,step=41;
-      const pane=select.closest('#playerTuning');
-      if(pane){
-        const proof=pane.querySelector('.qt-proof')?.getBoundingClientRect();
-        const player=document.querySelector('#playerView .transport')?.getBoundingClientRect();
-        if(player?.height&&player.top>r.bottom&&player.left<r.right&&player.right>r.left)
-          space=Math.min(space,player.top-r.bottom-9);
-        above=r.top-Math.max(10,proof?.bottom||0)-9;
-        // Prefer opening downward. Flip if there is a longer clear run
-        // above the field and Chromium can use the upper anchor.
-        up=r.top>window.innerHeight-r.bottom&&above>space+26&&above>=125;
-        if(up)space=above;
-        if(space<137&&space>=125)step=37;
-        if(space<125)space=limit;
-      }
-      const lines=Math.min(6,Math.floor((space-14)/step));
-      select.style.setProperty('--picker-order',up?'most-height':'normal');
-      select.style.setProperty('--picker-row',step+'px');
-      select.style.setProperty('--picker-height',(lines>=3?lines*step+14:260)+'px');
+      if(select.closest('#playerTuning')||select.matches(':open'))return;
+      const space=window.innerHeight-select.getBoundingClientRect().bottom-18;
+      const lines=Math.min(6,Math.floor((space-14)/41));
+      select.style.setProperty('--picker-height',(lines>=3?lines*41+14:260)+'px');
     }
     // Scrolling to End/Home can generate pointerover for an option beneath
     // a stationary pointer. Keep keyboard preview until it actually moves.
-    select.addEventListener('pointerdown',()=>{usingKeys=false;if(!select.matches(':open'))fit()});
-    select.addEventListener('keydown',()=>{usingKeys=true;if(!select.matches(':open'))fit()});
+    select.addEventListener('pointerdown',()=>{usingKeys=false;fit()});
+    select.addEventListener('keydown',()=>{usingKeys=true;fit()});
     select.addEventListener('pointerover',event=>{if(!usingKeys)inspect(event)});
     select.addEventListener('pointermove',event=>{
       if(usingKeys&&(event.movementX||event.movementY)){usingKeys=false;inspect(event)}
     });
     select.addEventListener('focusin',inspect);
     select.addEventListener('input',reset);
+  }
+  // Size every quick choice, including those without a live audition.
+  // The list is in the top layer, so clipping its scroll container won't
+  // protect the playback controls. Budget 6px anchor gap + 3px clearance.
+  function bindPickers(pane){
+    function fit(event){
+      const select=event.target.closest('select');
+      if(!select||select.matches(':open')||select.multiple||select.size>1)return;
+      const r=select.getBoundingClientRect();
+      const proof=pane.querySelector('.qt-proof')?.getBoundingClientRect();
+      const player=document.querySelector('#playerView .transport')?.getBoundingClientRect();
+      const overBar=player?.height&&player.left<r.right&&player.right>r.left;
+      const below=(overBar?player.top:innerHeight-9)-r.bottom-9;
+      const above=r.top-Math.max(10,proof?.bottom||0)-9;
+      // Chromium's most-height compares the viewport on both sides.
+      // On very short windows, allow a shorter scrolling list instead of
+      // falling back to a full 260px list across the volume controls.
+      const up=r.top>innerHeight-r.bottom&&above>below&&(below<125||above>below+26);
+      const space=Math.floor(up?above:below);
+      const step=space<137?37:41;
+      const lines=Math.min(6,Math.floor((space-14)/step));
+      select.style.setProperty('--picker-order',up?'most-height':'normal');
+      select.style.setProperty('--picker-row',step+'px');
+      select.style.setProperty('--picker-height',Math.max(51,lines*step+14)+'px');
+    }
+    pane.addEventListener('pointerdown',fit,true);
+    pane.addEventListener('keydown',fit,true);
   }
   function install(){
     if(scope)return;
@@ -117,5 +125,5 @@
     for(const key of Object.keys(TypeSettings.fields))field(host,key,profile[key],false);
     reflect(profile);
   }
-  window.TypeControls={audition,install,field,reflect,scopeButton,weights};
+  window.TypeControls={audition,bindPickers,install,field,reflect,scopeButton,weights};
 })();

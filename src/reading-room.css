@@ -115,7 +115,7 @@
   }
   & .lyric-line {
     display:block;position:relative;min-width:0;padding:.51em .65em;
-    font-size:calc(var(--read-base) * var(--reading-size,1));font-weight:530;
+    font-size:calc(var(--read-base) * var(--reading-size,1) * var(--read-fit,1));font-weight:530;
     line-height:calc(1.58 * var(--reading-space,1));letter-spacing:.012em;text-align:start;
     color:color-mix(in srgb,var(--finish-muted) 84%,var(--finish-ink));cursor:pointer;
     overflow-wrap:anywhere;-webkit-text-fill-color:currentColor;box-sizing:border-box;
@@ -128,7 +128,7 @@
     & .lyric-unit {display:inline}
     & :is(.lyric-trans,.reading-phonetic){
       color:inherit;opacity:.88;font-weight:440;letter-spacing:0;font-size:var(--read-trans,65%);
-      line-height:1.48;margin-top:.32em;
+      line-height:1.48;margin-top:.32em;text-wrap:balance;
     }
     & .reading-phonetic{font-size:var(--read-romanization,58%)}
     &:has(.studio-line[hidden]) :is(.lyric-trans,.reading-phonetic){opacity:1;margin-top:0}
@@ -162,8 +162,7 @@ body[data-lyric-style=compact] #lyricStage .lyric-line{
   --read-base:clamp(17px,2.34cqi,22px);padding-block:.31em;line-height:calc(1.46 * var(--reading-space,1))
 }
 body[data-lyric-style=centered] #lyricStage .lyric-line{
-  --read-base:clamp(22px,4.25cqi,42px);text-align:center;padding-block:.68em;
-  font-size:calc(var(--read-base) * var(--reading-size,1) * var(--read-fit,1))
+  --read-base:clamp(22px,4.25cqi,42px);text-align:center;padding-block:.68em
 }
 body[data-lyric-style=manuscript] #lyricStage .lyric-line{
   --read-base:clamp(20px,3.6cqi,35px);font-family:Georgia,KaiTi,STKaiti,serif;
@@ -198,6 +197,13 @@ body[data-lyric-style=folio] #lyricStage .lyric-line {
 body[data-lyric-style=cascade] #lyricStage .lyric-line {
   width:89%;padding-block:.68em;
   &:nth-child(even){margin-left:11%;text-align:right}
+  /* With three visible layers beside Quick Tune, reclaim space before reducing type. */
+  @container scroll (max-width:400px) {
+    &:has(> :nth-child(3 of [data-layer]:not([hidden]))){
+      width:94%;padding:.24em .35em;
+      &:nth-child(even){margin-left:6%}
+    }
+  }
 }
 body[data-lyric-style=echo] #lyricStage .lyric-line {
   --read-base:clamp(22px,4.65cqi,46px);

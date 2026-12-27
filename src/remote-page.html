@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
 <title>Ripple 遥控</title>
 <link rel="stylesheet" href="companion-ui.css">
 <link rel="stylesheet" href="finish-palette.css">
 <link rel="stylesheet" href="companion-material.css">
 <link rel="stylesheet" href="remote-surface.css">
 </head>
-<body data-companion="remote">
+<body data-companion="remote" data-private="offline">
   <header class="remote-head"><span class="brand">Ripple <span>遥控</span></span><small id="remoteState" role="status">连接中</small></header>
   <main class="remote-main">
   <section class="remote-track" aria-label="当前歌曲">
@@ -29,16 +29,17 @@
   </section>
   <section class="remote-time" aria-label="歌曲进度">
   <span class="time"><span id="cur">00:00</span><span id="dur">00:00</span></span>
-  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
+  <input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度">
   </section>
   <div class="transport" role="group" aria-label="播放控制">
     <button id="prev" aria-label="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button>
     <button id="toggle" aria-label="播放或暂停"></button>
     <button id="next" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7z"/></svg></button>
   </div>
-  <div class="vol"><button id="mute" aria-label="静音" aria-pressed="false">静音</button><input id="volume" type="range" min="0" max="100" value="50" aria-label="音量"><span id="volVal">50</span></div>
+  <div class="vol"><button id="mute" aria-label="静音" aria-pressed="false">静音</button><input id="volume" type="range" min="0" max="100" value="0" aria-label="音量"><span id="volVal">—</span></div>
   <p class="msg" id="msg" role="status" hidden></p>
-  <details id="queue" hidden><summary>接下来播放</summary><div id="tracks"></div></details>
+  <button id="retry" hidden>重新连接</button>
+  <details id="queue" hidden><summary>接下来播放<span id="queueCount"></span></summary><div id="tracks"></div></details>
   </main>
 <script src="particle-motes.js"></script>
 <script src="window-motion.js"></script>
@@ -49,7 +50,8 @@
 <script>
 (() => {
   'use strict';
-  const token = (location.hash.match(/tk=([0-9a-f]+)/i) || [])[1] || '';
+  const readToken=()=>location.hash.match(/(?:^#|&)tk=([0-9a-f]+)(?:&|$)/i)?.[1]||'';
+  let token=readToken();
   const $ = (id) => document.getElementById(id);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; };
   let sequence=0,queueStamp='',muted=false,playback=null,progressTimer=0;
@@ -75,41 +77,74 @@
     if(playback.clockRunning&&position<duration)progressTimer=setTimeout(updateProgress,180);
   }
   const fill=id=>$(id).style.setProperty('--through',100*$(id).value/$(id).max+'%');
+  // Both sliders own their preview through pointer-up, even when Chromium
+  // clears :active mid-touch. Only a completed gesture sends a command.
+  let volume=0;
+  const volumeScrub=SeekControl.attach($('volume'),{
+    read:()=>$('volume').disabled?null:{selection:'volume',duration:100},
+    preview:showVolume,refresh:updateVolume,
+    commit(value){volume=Math.round(value);void cmd('volume',volume);}
+  });
+  function showVolume(value){
+    const label=Math.round(value)+'%';
+    $('volVal').textContent=label;
+    $('volume').setAttribute('aria-valuetext',label);
+  }
+  function updateVolume(){
+    if(volumeScrub.dragging)return;
+    $('volume').value=volume;fill('volume');
+    if(!$('volume').disabled)return showVolume(volume);
+    $('volVal').textContent='—';$('volume').removeAttribute('aria-valuetext');
+  }
   function showStatus(text){
     const indicator=$('remoteState');
     if(indicator.textContent!==text)indicator.textContent=text;
   }
-  function clearSong(label){
-    document.body.dataset.private=label==='私密听歌'?'listening':'offline';
+  function clearSong(label,privateMode=false){
+    reopenQueue=false;
+    document.body.dataset.private=privateMode?'listening':'offline';
     window.CompanionFinish?.apply({resolvedTheme:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'});
     $('title').textContent=label;$('artist').textContent='';
-    showStatus(label==='私密听歌'?'已连接':label==='连接暂停'?'已断开':'等待连接');
-    $('line').hidden=true;$('line').textContent='';
-    $('art').hidden=true;$('art').removeAttribute('src');
-    $('queue').hidden=true;$('queue').open=false;$('tracks').replaceChildren();queueStamp='';
+    showStatus(privateMode?'已连接':closed?'已断开':'等待连接');
+    renderSharing({});
     playback=null;scrub.cancel();clearTimeout(progressTimer);
     $('seek').disabled=true;$('seek').value=0;$('seek').removeAttribute('aria-valuetext');
     $('cur').textContent=$('dur').textContent='--:--';fill('seek');
   }
   function disableTransport(disabled){
     for(const id of ['prev','next','toggle','mute','volume'])$(id).disabled=disabled;
+    if(!disabled)return;
+    $('seek').disabled=true;scrub.cancel();
+    volume=0;volumeScrub.cancel();updateVolume();
+    muted=false;$('mute').setAttribute('aria-pressed','false');$('mute').textContent='静音';
+    $('toggle').setAttribute('aria-pressed','false');$('toggle').setAttribute('aria-label','播放或暂停');
   }
   const pollMs=1200;
-  let pending=null,expiry=0,closed=false,events=null,poller=0;
-  function invalidate(){
-    sequence++;
-    clearTimeout(expiry);expiry=0;
+  let pending=null,refreshQueued=false,expiry=0,closed=false,events=null,poller=0;
+  let commands=new AbortController(),noticeUntil=0,reopenQueue=false;
+  function cancelRead(){
+    sequence++;refreshQueued=false;
     pending?.abort();pending=null;
+  }
+  function invalidate(){
+    cancelRead();
+    clearTimeout(expiry);expiry=0;
+    commands.abort();commands=new AbortController();
+    noticeUntil=0;$('msg').hidden=true;$('msg').textContent='';$('retry').hidden=true;
     disableTransport(true);
   }
-  function fail(text) {
-    invalidate();clearSong('连接暂停');
+  function message(text){
     $('msg').hidden=false;$('msg').textContent=text;
-    if(closed){
-      $('title').textContent='遥控已断开';
-      $('volume').value=0;fill('volume');$('volVal').textContent='—';
-      $('toggle').setAttribute('aria-pressed','false');
-    }
+  }
+  function stopWatching(){
+    events?.close();events=null;clearInterval(poller);poller=0;
+  }
+  function fail(text,permanent=false) {
+    if(closed)return;
+    if(permanent){closed=true;stopWatching();}
+    invalidate();clearSong(closed?'遥控已断开':'连接暂停');
+    if(!closed){showStatus('正在重连');$('retry').hidden=false;}
+    message(closed?text:text+'。若电脑已重新开启遥控，请重新扫码');
   }
   // The deadline follows the last valid response. Starting a new poll must
   // never extend the lifetime of a previous song or an authorised queue.
@@ -118,53 +153,79 @@
     expiry=setTimeout(()=>fail('连接超时，正在重新连接'),3*pollMs);
   }
   function renderSharing(s){
-    $('line').hidden=!s.lyric;$('line').textContent=s.lyric||'';
-    if(!s.cover)$('art').removeAttribute('src');
-    else if($('art').getAttribute('src')!==s.cover)$('art').src=s.cover;
-    $('art').hidden=!s.cover;
+    const line=$('line'),art=$('art');
+    if(line.textContent!==(s.lyric||'')){
+      line.textContent=s.lyric||'';line.scrollTop=0;
+    }
+    line.hidden=!s.lyric;
+    if(!s.cover){art.hidden=true;art.removeAttribute('src');}
+    else if(art.getAttribute('src')!==s.cover){
+      art.hidden=true;art.src=s.cover;
+    }
     const stamp=JSON.stringify(s.queue||[]);
     if(stamp===queueStamp)return;
     queueStamp=stamp;$('queue').hidden=!s.queue?.length;
+    $('queueCount').textContent=s.queue?.length||'';
     if($('queue').hidden)$('queue').open=false;
+    $('tracks').scrollTop=0;
     $('tracks').replaceChildren(...(s.queue||[]).map(item=>{
       const b=document.createElement('button'),name=document.createElement('strong'),artist=document.createElement('span');
       name.textContent=item.title;artist.textContent=item.artist;b.append(name,artist);
-      b.onclick=()=>cmd('pick',item.key);return b;
+      b.onclick=()=>{if(b.isConnected)void cmd('pick',item.key);};return b;
     }));
   }
+  $('art').onload=()=>{$('art').hidden=!$('art').naturalWidth;};
+  $('art').onerror=()=>{$('art').hidden=true;};
   async function cmd(action,value,selection){
-    if(closed||document.hidden)return;
+    if(closed||document.hidden||$('toggle').disabled)return;
+    const {signal}=commands;
     try {
-      const res = await fetch(`/api/cmd?tk=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({action,value,selection}) });
-      if(res.status===409){await tick(true);return;}
-      if(!res.ok){fail(res.status===403?'令牌无效：请重新扫码':'指令未送达，请确认电脑播放器正在运行');return;}
+      const res=await fetch('/api/cmd?tk='+encodeURIComponent(token),{
+        method:'POST',signal,body:JSON.stringify({action,value,selection})
+      });
+      if(signal.aborted)return;
+      if(!res.ok){
+        // A stale queue key also returns 403. Only the state endpoint can
+        // distinguish withdrawn access from an expired connection.
+        const stale=action==='pick'&&res.status===403;
+        message(stale?'队列已更新，请重新选歌':res.status===409?'歌曲已切换，请重新定位':
+          res.status===429?'操作太快，请稍后再试':'指令未送达，请稍后重试');
+        noticeUntil=Date.now()+2400;
+      }
       await tick(true);
-    } catch { if(!closed)fail('网络不可用'); }
+    } catch { if(!signal.aborted)fail('指令未送达，正在重新连接电脑'); }
   }
   async function tick(refresh=false) {
-    if(closed||document.hidden||(pending&&!refresh))return;
-    pending?.abort();
+    if(closed||document.hidden)return;
+    // Frequent lyric and volume updates must not starve a slow state read.
+    // Privacy and lifecycle events cancel it synchronously via invalidate().
+    if(pending){if(refresh)refreshQueued=true;return;}
     const request=++sequence;
     pending=new AbortController();
     if(!expiry)expireAfterSilence();
     try {
       const res = await fetch(`/api/state?tk=${encodeURIComponent(token)}`,{signal:pending.signal,cache:'no-store'});
       if(request!==sequence)return;
-      if(!res.ok)return fail(res.status===403?'连接已失效，请重新扫码':'暂时无法连接');
+      if(res.status===403)return fail('链接已失效，请在电脑上重新扫码',true);
+      if(!res.ok)return fail('暂时无法连接，正在重试');
       const s = await res.json();
       if(request!==sequence)return;
       expireAfterSilence();
-      $('msg').hidden=true;
+      $('retry').hidden=true;
+      if(Date.now()>=noticeUntil){$('msg').hidden=true;$('msg').textContent='';}
       if(s.empty){disableTransport(true);clearSong('等待播放器…');return;}
       disableTransport(false);
-      if(s.private)clearSong('私密听歌');
+      if(s.private)clearSong('私密听歌',true);
       else{
         delete document.body.dataset.private;
         showStatus(s.buffering?'缓冲中':s.playing?'正在播放':'已暂停');
-        if(s.palette)window.CompanionFinish?.apply(s.palette);
-        $('title').textContent = s.title || '尚未播放';
-        $('artist').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
+        window.CompanionFinish?.apply(s.palette||{resolvedTheme:document.documentElement.dataset.theme});
+        const title=s.title||'尚未播放',artist=[s.artist,s.album].filter(Boolean).join(' · ');
+        if($('title').textContent!==title){$('title').textContent=title;$('title').scrollTop=0;}
+        if($('artist').textContent!==artist){$('artist').textContent=artist;$('artist').scrollTop=0;}
         renderSharing(s);
+        if(reopenQueue&&!$('queue').hidden)$('queue').open=true;
+        reopenQueue=false;
       }
       muted=s.muted===true;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'恢复':'静音';
       if(!s.private){
@@ -179,49 +240,69 @@
       }
       $('toggle').setAttribute('aria-pressed',String(s.playing));
       $('toggle').setAttribute('aria-label',s.playing?'暂停':'播放');
-      if (!$('volume').matches(':active')) { $('volume').value = s.volume ?? 0; $('volVal').textContent = Math.round(s.volume ?? 0); }
-      fill('volume');
+      volume=Math.round(s.volume??0);updateVolume();
     } catch { if(request===sequence)fail('无法连接电脑，请检查同一网络'); }
-    finally{if(request===sequence)pending=null;}
+    finally{
+      if(request===sequence){
+        pending=null;
+        if(refreshQueued){refreshQueued=false;void tick();}
+      }
+    }
   }
-  $('volume').addEventListener('input',()=>{fill('volume');$('volVal').textContent=$('volume').value});
   $('mute').onclick=()=>cmd('mute',!muted);
   $('toggle').addEventListener('click', () => cmd('toggle'));
   $('prev').addEventListener('click', () => cmd('prev'));
   $('next').addEventListener('click', () => cmd('next'));
-  $('volume').addEventListener('change', () => { cmd('volume', Number($('volume').value)); $('volVal').textContent = $('volume').value; });
   $('queue').querySelector('summary').addEventListener('click',()=>{
     const move=CompanionMotion.capture('.remote-main');
     requestAnimationFrame(move);
   });
   disableTransport(true);
-  if (!token) return fail('链接不完整，请使用扫码或完整链接打开');
   function watch(){
     if(closed||events||document.hidden||!window.EventSource)return;
-    events=new EventSource('/api/events?tk='+encodeURIComponent(token));
-    events.onmessage=({data})=>{
-      if(data==='closed'){
-        closed=true;events?.close();events=null;clearInterval(poller);
-        fail('请在电脑上开启遥控，重新扫码连接');
-        return;
-      }
+    const stream=new EventSource('/api/events?tk='+encodeURIComponent(token));
+    events=stream;
+    stream.onmessage=({data})=>{
+      if(events!==stream||closed||document.hidden)return;
+      if(data==='closed')return fail('请在电脑上开启遥控，重新扫码连接',true);
       if(data==='clear'){
         invalidate();clearSong('正在同步…');
       }else if(data==='revoke'){
+        // Remember only the disclosure state. Reopen after an authorised
+        // response if a different field was withdrawn and the queue remains.
+        reopenQueue||=$('queue').open;
         invalidate();renderSharing({});
         window.CompanionFinish?.apply({resolvedTheme:document.documentElement.dataset.theme});
       }
       void tick(true);
     };
   }
-  watch();void tick();
-  poller=setInterval(tick,pollMs);
-  window.addEventListener('offline',()=>{if(!closed)fail('网络不可用')});
-  document.addEventListener('visibilitychange',()=>{
+  function resume(){
+    if(closed||document.hidden)return;
+    if(!token)return fail('链接不完整，请使用扫码或完整链接打开',true);
+    cancelRead();watch();void tick();
+    if(!poller)poller=setInterval(tick,pollMs);
+  }
+  function suspend(){
     if(closed)return;
-    if(document.hidden){events?.close();events=null;invalidate();clearSong('恢复连接中…');}
-    else {watch();void tick(true);}
+    stopWatching();invalidate();clearSong('恢复连接中…');
+  }
+  // A new QR link on a reused port may change only the fragment. Retire
+  // every old request and grant before connecting within this same document.
+  window.addEventListener('hashchange',()=>{
+    const next=readToken();
+    if(next===token)return;
+    stopWatching();invalidate();
+    closed=false;clearSong('连接中…');
+    token=next;resume();
   });
+  $('retry').onclick=resume;
+  window.addEventListener('offline',()=>fail('网络不可用，请检查手机与电脑是否连接同一网络'));
+  window.addEventListener('online',resume);
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',event=>{if(event.persisted)resume();});
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+  resume();
 })();
 </script>
 </body>

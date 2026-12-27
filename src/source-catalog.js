@@ -57,11 +57,44 @@
   });
   const isExcerpt=(platform,total,actual)=>trackCatalogs.includes(platform)&&Number.isFinite(actual)&&actual>0&&
     Number.isFinite(total)&&total>=45&&actual<total*.72&&total-actual>15;
+  // These are catalogue formats, never evidence that a stream is full length.
+  // The NetEase adapter supplies the same preference list for every result.
   function searchHint(item,auth){
-    if(item.platform==='kugou'&&!auth?.logged&&!auth?.credentialPresent)return '登录后播放';
-    if(!publicSearch.includes(item.platform))return '';
-    const formats=Array.isArray(item.qualities)?item.qualities:[];
-    return formats.includes('lossless')?'最高无损':formats.includes('high')?'最高可选高品质':formats.length?'标准音质':'';
+    const id=item?.platform;
+    if(!publicSearch.includes(id)||item.live||item.preview===true)return '';
+    if(!auth?.logged){
+      if(auth?.credentialPresent)return auth.needsLogin?'需重新登录':'授权未确认';
+      if(id==='kugou')return '登录后播放';
+    }
+    if(id==='netease'||!Array.isArray(item.qualities))return '';
+    const formats=item.qualities;
+    if(formats.includes('lossless'))return id==='qq'?'曲库最高无损':'最高无损';
+    if(formats.includes('high'))return '曲库标注高品质';
+    return formats.includes('standard')?'标准音质':'';
+  }
+  // The renderer keeps result rows alive across account changes. Update only
+  // the text owned by the matching provider, without touching the focused row.
+  function refreshHints(id,auth,list,items){
+    if(!publicSearch.includes(id)||!list||!items?.length)return;
+    for(const node of list.querySelectorAll('[data-source-hint]')){
+      const item=items[node.closest('[data-online]')?.dataset.online];
+      if(item?.platform!==id)continue;
+      const hint=searchHint(item,auth),text=hint?' · '+hint:'';
+      if(node.textContent!==text)node.textContent=text;
+    }
+  }
+  function emptyHint(id,hasQuery=true){
+    switch(id){
+      case 'radio':return '没找到匹配的电台，试试城市、语言或风格。';
+      case 'podcast':return '没找到匹配的单集，试试节目名或单集标题。';
+      case 'feeds':return hasQuery?'这份订阅里没有匹配的单集，试试缩短关键词或切换订阅。':'这份订阅暂无单集，可切换订阅。';
+      case 'direct':return hasQuery?'没找到匹配的音频，试试已保存的名称。':'暂无音频，可先添加地址。';
+      case 'webdav':return hasQuery?'没找到匹配的音频，试试文件名。':'暂无可浏览的音频，请检查已连接的目录。';
+      case 'navidrome':case 'jellyfin':return hasQuery?'曲库中没有匹配的歌曲，试试歌名或歌手。':'曲库中暂无可浏览的歌曲。';
+      case 'archive':case 'commons':return '没找到匹配的录音，试试作品名或作曲家。';
+      case 'studio':return hasQuery?'没找到匹配的原声，清空关键词后点「浏览」。':'本机原声暂时不可用。';
+      default:return '没找到匹配的歌曲，试试歌名或歌手。';
+    }
   }
   function destination(id,query) {
     const term=String(query||'').trim().slice(0,150).toWellFormed();
@@ -69,6 +102,6 @@
     if(Object.hasOwn(guestSearch,id))return guestSearch[id](term);
     return Object.hasOwn(portals,id)?portals[id].url(term):'';
   }
-  const api={sources,accounts,adapters,publicSearch,openMusic,mixed,trackCatalogs,openTerm,get,has,isAdapter,isPrivate,byKey,portals,destination,isExcerpt,searchHint};
+  const api={sources,accounts,adapters,publicSearch,openMusic,mixed,trackCatalogs,openTerm,get,has,isAdapter,isPrivate,byKey,portals,destination,isExcerpt,searchHint,refreshHints,emptyHint};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.SourceCatalog=api;
 })(globalThis);

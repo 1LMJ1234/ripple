@@ -7,6 +7,7 @@
 *{box-sizing:border-box}
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
 body[data-companion=desktop]{
+  --desktop-highlight:var(--accent);
   --desktop-key:clamp(26px,min(24vh,calc((100vw - 105px)/10)),40px);
   --tools-height:calc(var(--desktop-key) + 10px);
   --lyric-inset:clamp(15px,3.4vw,46px);
@@ -36,6 +37,13 @@ body[data-preview] .drag-surface{-webkit-app-region:no-drag;pointer-events:none}
 #mainLine,#outgoingLine{
   font:680 clamp(14px,var(--desktop-main-size),80px)/1.23 var(--lyric-font-family);
   padding-block:1px 3px;letter-spacing:.036em;
+}
+/* Preserve the accent hue, but keep animated glyphs legible on a light plate. */
+html[data-theme=light] body[data-surface=panel] #mainLine{
+  --accent:oklch(from var(--desktop-highlight) min(l,.475) c h);
+}
+body[data-surface=clear] #mainLine[data-entrance=words]>span{
+  -webkit-text-stroke:.7px #000a;paint-order:stroke fill;
 }
 body[data-lyric-font=cinema] #mainLine{letter-spacing:.11em;font-weight:650}
 body[data-lyric-font=mono] #mainLine{letter-spacing:.025em;font-weight:600}
@@ -145,13 +153,27 @@ button[data-playing] .desktop-icon-pause{display:initial}
 .lyric-shell:hover .resize-hint{opacity:.54}
 .lyric-shell.locked :is(.toolbar,.resize-hint),.locked-controls,.locked-media[hidden]{display:none}
 .lyric-shell.locked .locked-controls{display:flex}
-.locked-media{opacity:0;translate:5px 0}
-.locked-controls:is(.hotspot-active,:focus-within) .locked-media{opacity:1;translate:0 0}
+/* The native click-through exclusion follows this box. Do not reserve space
+   for hidden playback keys, and keep it above the IPC minimum at high zoom. */
+.locked-controls button{min-width:25px;min-height:24px}
+.locked-controls:not(.hotspot-active,:focus-within) .locked-media{display:none}
+@starting-style{
+  .locked-controls:is(.hotspot-active,:focus-within) .locked-media{opacity:0;translate:5px 0}
+}
 body[data-fully-clear] .locked #desktopLockedControls,body[data-preview] :is(.toolbar,#desktopLockedControls,.resize-hint){display:none}
 @media(max-width:420px){
   body[data-companion=desktop]{--desktop-key:clamp(18px,calc((100vw - 88px)/10),32px)}
   .toolbar [data-action=form]{width:calc(var(--desktop-key) + 28px)}
   .toolbar button{font-size:11px}
+}
+@media(max-height:95px){
+  body[data-companion=desktop]{--desktop-key:clamp(18px,calc((100vw - 88px)/10),22px);--tools-height:29px}
+  .lyric-shell{padding-block:2px}
+  .toolbar,.locked-controls{top:0}
+  :root[data-form] .drag-surface{padding-bottom:5px}
+  #mainLine,#outgoingLine{padding-block:0}
+  #nextLine{margin-top:1px}
+  .progress{bottom:2px;height:2px}
 }
 @media(prefers-reduced-motion:no-preference){
   body:not([data-quiet]){

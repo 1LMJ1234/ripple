@@ -57,16 +57,38 @@
       tipX:hx+depth*felt*nx,tipY:hy+depth*felt*ny,
       turn:Math.atan2(nx,-ny),scaleY:felt*hypot(nx,ny)/1.095};
   }
+  // Pick one key along the projected path from its string to the centre
+  // of the felt. The keys on the far end have a narrower pitch.
+  function keyAt(keys,x,y){
+    let best=.61,id=null;
+    for(const key of keys){
+      if(y<key.top||y>key.bottom)continue;
+      const u=unit((y-key.top)/(key.center-key.top));
+      const d=abs(x-(key.x+(key.felt-key.x)*u))/key.pitch;
+      if(d<best){best=d;id=key.id;}
+    }
+    return id;
+  }
   // A travelling pulse on a shallow plane, seen at a grazing angle. The
-  // horizon and near shore have different apparent scales. A tap above the
-  // horizon is projected onto the waterline.
+  // horizon and near shore have different apparent scales.
+  const waterline=.502;
   function pool(x,y,seconds,ratio){
     seconds=max(0,seconds);
-    const t=unit(seconds/1.23),v=unit((y-.514)/.46),origin=max(.53,min(.967,y));
+    const t=unit(seconds/1.23),v=unit((y-.514)/.46),origin=max(waterline,min(1,y));
     const perspective=.39+.68*v;
     const r=(.013+.318*seconds)*perspective;
     return {x:unit(x),y:origin,rx:r/max(.2,ratio),ry:r*(.087+.173*v),
       alpha:(1-ease((t-.055)/.945))*exp(-seconds*1.35)};
+  }
+  // Drops share downward acceleration. Faster drops stay aloft longer.
+  // The projected foot and its reflection meet again at the water surface.
+  function drop(y,time,energy,bearing){
+    const depth=unit((y-waterline)/(1-waterline)),z=.44+.67*depth;
+    const speed=.21+.25*unit(energy),life=speed/.98;
+    if(time<0||time>=life)return null;
+    const range=time*z*(.11+.14*unit(energy));
+    return {dx:range*cos(bearing),dy:range*sin(bearing)*(.087+.173*depth),
+      height:z*time*(speed-.98*time),alpha:1-ease((time/life-.78)/.22)};
   }
   // A horizontal pull is carried by low modes of a freely hanging hem.
   // The term in v vanishes exactly at the rail. Continued movement at a
@@ -99,5 +121,5 @@
     return {distance:deep*deep,height:(.012+.045*deep)*(1-.35*ease((k-.75)/.25)),
       dissipate:sin(PI*k)**.72};
   }
-  return {stroke,ring,strike,hammer,pool,cloth,shoal};
+  return {stroke,ring,strike,hammer,keyAt,waterline,pool,drop,cloth,shoal};
 });

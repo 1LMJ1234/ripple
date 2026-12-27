@@ -2,30 +2,52 @@
 (function(root) {
   'use strict';
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  // Fractional cell widths can put an exact edge a few ulps past an integer.
+  const cellStart = n => Math.floor(n + 1e-9);
+  const cellEnd = n => Math.ceil(n - 1e-9);
   const wrap = (n, period) => n - period * Math.floor(n / period);
+
+  // The camera is copied with object spread for search and organize snapshots.
+  // Carry only the old geometry with it, never any track data or DOM references.
+  const cameraLayout = Symbol('queueWallLayout');
 
   function create(count, width, height, ordered) {
     width = Math.max(1, width);
     height = Math.max(1, height);
-    const compact = width < 900 || height < 420;
-    const unit = Math.max(compact ? 174 : 208, Math.sqrt(width * height / 72));
-    const across = Math.max(1, Math.round(width / unit));
-    // In a short queue each real slot gets its own caption and room to breathe.
-    const rowLimit = Math.max(2, Math.floor(height / (unit + 30)));
-    const finite = ordered || count <= Math.max(6, across * rowLimit);
-    const cols = Math.max(1, Math.min(count, ordered ? Math.floor(width / (compact ? 145 : 164)) : across));
+    // Grow the card size gradually. Crossing 900px or 420px used to remove
+    // a column and unexpectedly turn a short queue into a repeating wall.
+    const density = clamp((width - 840) / 300, 0, 1);
+    const nominal = 174 + 34 * density;
+    const budget = 72;
+    const unit = Math.max(nominal, Math.sqrt(width * height / budget));
+    const shallow = height < 220;
+    const minStep = height < 90 ? 176 : 145;
+    const across = size => clamp(Math.round(width / size), 1, Math.floor(width / minStep));
+    // Capacity must not drop as the window grows, even when the free wall
+    // uses larger cells to limit the number of mounted posters.
+    const capacity = across(nominal) * Math.max(2, Math.floor(height / 220));
+    const finite = ordered || count <= clamp(capacity, 6, budget);
+    const gridCols = Math.floor(width / Math.max(minStep, 145 + 19 * density));
+    const cols = Math.max(1, Math.min(count, ordered ? gridCols : across(unit)));
     const rows = Math.ceil(count / cols);
-    let step = finite ? Math.min(width / cols, ordered ? (compact ? 170 : 194) :
-      clamp(height * .51, 160, 250)) : Math.max(unit * .92, width / cols);
-    const gap = !finite ? 14 : ordered ? 18 : 28;
-    const footer = !finite ? 0 : ordered ? 47 : 68;
-    // Fit complete final rows including labels if that only costs a little art.
-    if (ordered && rows > 1 && height / rows - footer >= Math.max(125, step * .79)) {
-      step = Math.min(step, height / rows - footer);
+    const preferred = ordered ? 170 + 24 * density : clamp(height * .51, 160, 250);
+    let step = finite ? Math.min(width / cols, Math.max(minStep, preferred)) : Math.max(unit * .92, width / cols);
+    const footer = !finite || shallow ? 0 : ordered ? 47 : 68;
+    // Only a final row containing an odd column needs bottom space for stagger.
+    const staggeredTail = finite && !ordered && cols > 1 && count % cols !== 1;
+    if (footer && rows) {
+      step = Math.min(step, height - footer);
+      const fit = Math.floor((height - rows * footer) / (rows + (staggeredTail ? .1 : 0)));
+      if (fit >= Math.max(ordered ? 125 : 148, step * .79)) step = Math.min(step, fit);
     }
-    const pitch = step + footer;
-    const drift = !finite ? Math.round(step * .31) : ordered || cols < 2 ? 0 : Math.round(step * .1);
-    const span = {width:step * cols, height:pitch * rows + (finite ? drift : 0)};
+    // In a short viewport the label overlays a cropped cover. Keep a whole
+    // clickable row visible and publish the actual crop to the focus sampler.
+    const pitch = shallow ? Math.max(36, Math.min(step, height)) : step + footer;
+    const gap = Math.min(step - 1, shallow ? clamp(height - 36, 4, 12) : !finite ? 14 : ordered ? 18 : 28);
+    const stagger = finite ? Math.floor(step * .1) : Math.round(pitch * .31);
+    const drift = ordered || cols < 2 ? 0 : Math.min(stagger, Math.max(0, height - pitch));
+    const span = {width:rows ? step * cols : 0, height:pitch * rows + (staggeredTail ? drift : 0)};
+    const layout = finite ? null : Object.freeze({width, height, count, cols, rows, step, pitch, drift});
 
     function tile(column, row) {
       if (!rows || finite && (column < 0 || column >= cols || row < 0 || row >= rows)) return null;
@@ -35,16 +57,18 @@
       return {index, column, row, block:y, x:column * step, y:row * pitch + (x % 2) * drift,
         width:step, height:pitch, gap, footer, tile:Math.floor(column / cols) + ':' + Math.floor(row / rows)};
     }
-    function nearby(camera, padding) {
+    function nearby(camera, padding=0) {
       const result = [];
-      const x0 = Math.floor((-camera.x - padding) / step);
-      const x1 = Math.floor((width - camera.x + padding) / step);
-      const y0 = Math.floor((-camera.y - padding - drift) / pitch);
-      const y1 = Math.floor((height - camera.y + padding) / pitch);
-      for (let col = x0; col <= x1; col++) {
-        for (let row = y0; row <= y1; row++) {
+      if (!rows) return result;
+      const x0 = Math.max(finite ? 0 : -Infinity, cellStart((-camera.x - padding) / step));
+      const x1 = Math.min(finite ? cols : Infinity, cellEnd((width - camera.x + padding) / step));
+      for (let col = x0; col < x1; col++) {
+        const offset = camera.y + (wrap(col, cols) % 2) * drift;
+        const y0 = Math.max(finite ? 0 : -Infinity, cellStart((-offset - padding) / pitch));
+        const y1 = Math.min(finite ? rows : Infinity, cellEnd((height - offset + padding) / pitch));
+        for (let row = y0; row < y1; row++) {
           const r = tile(col, row);
-          if (r && r.y + pitch + camera.y > -padding && r.y + camera.y < height + padding) result.push(r);
+          if (r) result.push(r);
         }
       }
       return result;
@@ -68,7 +92,28 @@
       return chosen;
     }
     function constrain(point, center=false) {
-      if (!point || !finite) return;
+      if (!point) return;
+      const prior = point[cameraLayout];
+      if (!finite) {
+        if (prior === layout) return;
+        // Keep the same queue slot, repeat and fractional position under the
+        // viewport centre. A missing end-of-row filler maps to its real slot.
+        if (prior?.count === count && (prior.width !== width || prior.height !== height)) {
+          const u = (prior.width / 2 - point.x) / prior.step;
+          const col = cellStart(u), x = wrap(col, prior.cols);
+          const v = (prior.height / 2 - point.y - x % 2 * prior.drift) / prior.pitch;
+          const row = cellStart(v);
+          const index = wrap(row, prior.rows) * prior.cols + x;
+          const slot = index < cols * rows ? index : index % count;
+          const r = tile(Math.floor(col / prior.cols) * cols + slot % cols,
+            Math.floor(row / prior.rows) * rows + Math.floor(slot / cols));
+          point.x = width / 2 - r.x - (u - col) * step;
+          point.y = height / 2 - r.y - (v - row) * pitch;
+        }
+        point[cameraLayout] = layout;
+        return;
+      }
+      if (prior) delete point[cameraLayout];
       // Short free rows can be nudged without losing the records offscreen.
       const align = (n, space) => {
         if (space < 0) return clamp(n,space,0);

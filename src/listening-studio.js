@@ -539,7 +539,7 @@
       // two complete concerts on the critical path of every switch.
       let frameTime=prior?.time,word=prior?.index;
       const source=feature(stageStyle())&&previous?.surface&&prior?{
-        node:previous.surface,dispose:()=>previous.destroy(),
+        node:previous.surface,destination:concertSwap?value:null,dispose:()=>previous.destroy(),
         paint:cue=>{
           const same=!cue.seeking&&word===cue.index&&prior.generation===cue.generation&&
             prior.revision===cue.revision&&prior.seek===cue.seek&&prior.section===cue.section;
@@ -554,7 +554,10 @@
       if(SceneTransitions.prepareStage(stage,enabled&&!book()&&!LyricScenes.has(stageStyle()),source)){
         if(previous?.surface===source?.node&&source){
           featureLayer=null;featureFrame=null;
-          if(concertSwap&&previous.pen?.position)featureRenderer().continueFrom(previous.pen);
+          if(concertSwap&&previous.pen?.position){
+            previous.holdPosition();
+            featureRenderer().continueFrom(previous.pen);
+          }
         }
         else folioStage=LyricLayoutStage.create();
       }

@@ -71,7 +71,7 @@ window.OnlineWorkspace=(()=>{
     if(changed)remember();
     showingResults=on;
     if(begin||!on){
-      for(const name of ['online','online:grid','online:collage'])scroll.delete(name);
+      for(const name of ['online','online:grid','online:collage'])scroll.set(name,0);
       id('onlineList').scrollTop=0;
     }
     id('onlineStart').hidden=on;
@@ -79,7 +79,13 @@ window.OnlineWorkspace=(()=>{
     id('onlineView').dataset.results=String(on);
     field();
     const alreadyHere=current==='search';
-    if(begin)select('search');
+    if(begin){
+      select('search');
+      // A repeat search can start without changing tabs. Drop the previous
+      // gallery immediately, before its posters can start the wrong track.
+      if(alreadyHere&&resultView()!=='list')window.RoomExperience?.refreshGallery('online');
+      if(!changed&&alreadyHere)resume();
+    }
     if(changed&&alreadyHere){
       resume();
       if(state.activeView==='online')UiMotion.content(id(on?'onlineResults':'onlineStart'),on?1:-1);
@@ -88,6 +94,28 @@ window.OnlineWorkspace=(()=>{
   function focusSearch(){
     select('search',{focus:true});
     id('onlineSearch').select();
+  }
+  function enterResults(event){
+    const node=scroller();
+    if(!node?.clientHeight)return;
+    const list=resultView()==='list';
+    const items=node.querySelectorAll(list?'[data-online]':'.browse-poster');
+    const viewport=node.getBoundingClientRect();
+    // Keyboard entry should not undo the restored scroll position. Virtual
+    // galleries also keep posters mounted just outside the visible area.
+    let visible,partial;
+    for(const item of items){
+      const r=item.getBoundingClientRect();
+      if(r.bottom<=viewport.top||r.top>=viewport.bottom||r.right<=viewport.left||r.left>=viewport.right)continue;
+      partial??=item;
+      if(r.top>=viewport.top-1&&r.bottom<=viewport.bottom+1&&r.left>=viewport.left-1&&r.right<=viewport.right+1){
+        visible=item;break;
+      }
+    }
+    if(!visible&&!partial)return;
+    event.preventDefault();event.stopPropagation();
+    if(!visible&&list)focusListItem(partial);
+    else (visible||partial).focus({preventScroll:true});
   }
   function clear(){
     id('onlineSearch').value='';
@@ -102,6 +130,7 @@ window.OnlineWorkspace=(()=>{
   function account(id,auth,sync,action,connecting){
     const button=document.querySelector('[data-platform-open="'+id+'"]');
     if(!button)return;
+    window.SourceCatalog.refreshHints?.(id,auth,document.getElementById('onlineList'),state.onlineRows);
     const status=button.querySelector('small'),logged=!!auth?.logged;
     const text=logged?[auth.nickname,auth.vip?'已连接 · VIP':'已连接',sync].filter(Boolean).join(' · '):
       connecting?auth.message||'请在官方页面完成登录':
@@ -129,20 +158,29 @@ window.OnlineWorkspace=(()=>{
         (order.indexOf(current)+order.length+(key==='ArrowLeft'?-1:1))%order.length;
       select(order[index]);tabs.children[index].focus({preventScroll:true});
     });
-    id('onlineQuery').addEventListener('submit',event=>{event.preventDefault();submit();});
-    input.addEventListener('input',event=>{
-      if(!event.isComposing)handleOnlineInput();
+    let composing=false;
+    id('onlineQuery').addEventListener('submit',event=>{
+      event.preventDefault();
+      if(!composing&&current==='search'&&state.activeView==='online')submit();
     });
+    // An IME may finish without a final non-composing input event. Draft
+    // edits cancel stale work, but accepting a candidate never sends a query.
+    input.addEventListener('compositionstart',()=>{composing=true;});
+    input.addEventListener('input',handleOnlineInput);
+    input.addEventListener('compositionend',()=>{composing=false;handleOnlineInput();});
     input.addEventListener('keydown',event=>{
-      if(event.isComposing||event.keyCode===229)return;
+      if(composing||event.isComposing||event.keyCode===229){event.stopPropagation();return;}
       if(event.key==='Escape'&&(input.value||showingResults)){
         event.preventDefault();event.stopPropagation();clear();
-      }else if(event.key==='ArrowDown'&&showingResults&&resultView()==='list'){
-        const first=id('onlineList').querySelector('[data-online]');
-        if(first){event.preventDefault();event.stopPropagation();focusListItem(first);}
+      }else if(event.key==='ArrowDown'&&showingResults&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
+        enterResults(event);
       }
     });
     id('onlineClear').addEventListener('click',clear);
+    const edit=document.createElement('button');
+    edit.type='button';edit.id='onlineEditQuery';edit.textContent='返回搜索框';
+    edit.addEventListener('click',focusSearch);
+    id('onlineResults').append(edit);
     const openAccount=button=>UiLayout.openDestination('account:.account-card',{focusFrom:button});
     id('onlineAccountSettings').addEventListener('click',event=>openAccount(event.currentTarget));
     id('platformConnectGrid').addEventListener('click',event=>{

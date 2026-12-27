@@ -1,5 +1,5 @@
 /* The four sets share the audio clock and the caption layout in FeatureStage.
-   Caches contain only the current set's scenery, never words or album art. */
+   Only immutable scenery can be shared across canvases, never words or album art. */
 (()=>{
   'use strict';
   const {sin,cos,exp,PI,max,min,pow,abs,floor}=Math, tau=2*PI;
@@ -68,6 +68,29 @@
     };
     return;
   }
+  // Reversing a dissolve can put the same set on two live canvases. Share
+  // immutable plates, never the gesture, wave buffers or playback clock.
+  // One resolution per set, seven sheets total, each capped by plateScale.
+  const recent=new Map();
+  const matches=(set,id,w,h,q)=>set?.id===id&&set.w===w&&set.h===h&&set.q===q;
+  function closeUnused(set){
+    if(set.users||recent.get(set.id)===set)return;
+    for(const image of Object.values(set.layers))image.close?.();
+  }
+  function forget(id){
+    const set=recent.get(id);
+    if(!set)return;
+    clearTimeout(set.timer);recent.delete(id);closeUnused(set);
+  }
+  function remember(set){
+    if(recent.get(set.id)!==set){forget(set.id);recent.set(set.id,set);}
+    clearTimeout(set.timer);
+    set.timer=setTimeout(()=>forget(set.id),8000);
+  }
+  function reset(){
+    drop();
+    for(const id of recent.keys())forget(id);
+  }
   let next=null;
   function drop(){
     if(!next)return;
@@ -76,7 +99,7 @@
   }
   function prepare(id,w,h,q,delay){
     if(!id||!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap||!q||document.hidden||!(w>0&&h>0))return;
-    if(next?.id===id&&next.w===w&&next.h===h&&next.q===q)return;
+    if(matches(next,id,w,h,q)||matches(recent.get(id),id,w,h,q))return;
     drop();
     const job=next={id,w,h,q};
     job.timer=setTimeout(()=>{
@@ -115,9 +138,9 @@
     },delay);
   }
   if(typeof document==='object'){
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)drop()});
-    window.addEventListener('pagehide',drop);
-    document.addEventListener('ripple:view-changed',drop);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+    window.addEventListener('pagehide',reset);
+    document.addEventListener('ripple:view-changed',reset);
     const preview=e=>{
       const button=e.target.closest?.('button.qt-stage,button[data-stage-action=select]');
       if(!button)return;
@@ -129,8 +152,14 @@
     document.addEventListener('pointerover',preview,{passive:true});
   }
   function releasePlates(map){
-    const layers=staticLayers[map?.id];
-    if(layers)for(const key of Object.keys(layers))map[key]?.close?.();
+    if(!map?.plate)return;
+    map.plate.users--;
+    closeUnused(map.plate);
+    map.plate=null;
+  }
+  function release(c){
+    releasePlates(cache.get(c));
+    cache.delete(c);
   }
   function bed(f,id,key){
     const {w,h,c,q}=f;
@@ -142,9 +171,13 @@
     }
     if(fresh||q>map.q){
       const onStage=f.mainStage&&vessels[document.body.dataset.studioStage]===id;
-      const fits=next?.id===id&&next.w===w&&next.h===h&&next.q===q;
-      if(fits&&next.layers){
-        releasePlates(map);Object.assign(map,next.layers);
+      const saved=onStage&&recent.get(id),fits=matches(next,id,w,h,q);
+      if(matches(saved,id,w,h,q)){
+        releasePlates(map);
+        map.plate=saved;saved.users++;map.q=q;
+      }else if(fits&&next.layers&&onStage){
+        releasePlates(map);
+        map.plate={id,w,h,q,layers:next.layers,users:1};
         map.q=q;next.layers=null;drop();
       }else if(!fresh&&onStage){
         // Keep the last complete set while resolving a larger backing
@@ -159,17 +192,18 @@
           // If a worker failed or was displaced by a hover, upgrade once
           // on the visible renderer. Preserve geometry and contact state.
           releasePlates(map);
-          for(const name of Object.keys(staticLayers[id]))delete map[name];
           map.q=q;
         }
       }
+      map.plate??={id,w,h,q:map.q,layers:{},users:1};
       if(onStage&&map.q===q){
         if(next?.id===id)drop();
-        if(!next&&neighbor[id]&&q>=1)prepare(neighbor[id],w,h,q,640);
+        if(q&&map.plate.q===q)remember(map.plate);
+        else forget(id);
+        if(!next&&neighbor[id]&&q>=1)prepare(neighbor[id],w,h,q,180);
       }
     }
-    if(!map[key])map[key]=texture(id,key,w,h,map.q,false);
-    return map[key];
+    return map.plate.layers[key]??=texture(id,key,w,h,map.q,false);
   }
   function shade({c,w,h},color='#05050b',alpha=.45){
     const g=c.createRadialGradient(w*.5,h*.45,min(w,h)*.18,w*.5,h*.46,Math.hypot(w,h)*.56);
@@ -200,7 +234,7 @@
     words(y,on,sub,({fill,x,y,size,width,u,active,timed,rtl,screenX})=>{
       const near=f.hand?f.hand.strength*exp(-(((screenX/w-f.hand.x)/.098)**2)):0;
       let ink=!timed||u<=0?on:accent;
-      if(timed&&active){
+      if(timed&&u>0&&u<1){
         const a=(rtl?-1:1)*width*.5;
         ink=c.createLinearGradient(x-a,y,x+a,y);
         ink.addColorStop(0,accent);ink.addColorStop(u,accent);
@@ -272,6 +306,8 @@
       stroke(c,'#ffdda870',.75,u0*w,y0-.8,u1*w,y1-.8);
     }
     const notes=max(12,min(38,Math.round(w/h*15)));
+    const keys=f.mainStage?(clock.keys??=[]):null;
+    let count=0;
     for(let i=notes+6;i>=-4;i--){
       const t=(i/notes)+slide, u=(1.59*t)/(1+.59*t);
       if(u<-.17||u>1.17)continue;
@@ -295,12 +331,19 @@
         if(delta<=.52)play(mark.age,1);
         else if(delta>2.5&&delta<3.55)play(mark.age-.018,.5+.27*air,audioStep,true);
       }
-      if(f.hand)for(const mark of f.hand.points){
-        const delta=abs((u-mark.x)*w)/b;
-        if(delta<=.54)play(mark.seconds-.085,1,fingerStep);
+      if(f.hand?.notes)for(const mark of f.hand.notes){
+        if(mark.key===i)play(mark.seconds-.085,1,fingerStep);
       }
       lift=clamp(lift);
       const {rootX,rootY,hx,hy,tipX,tipY,turn,scaleY}=StageDynamics.hammer(X,contact,depth,lift);
+      if(keys){
+        const key=keys[count++]??={};
+        key.id=i;key.x=u;key.pitch=b/w;
+        key.felt=(tipX-sin(turn)*depth*.43*scaleY)/w;
+        key.top=contact/h-.018;
+        key.center=(tipY+cos(turn)*depth*.43*scaleY)/h;
+        key.bottom=(contact+depth*2.18)/h+.016;
+      }
       const gleam=clamp((.29+lift*.38+distance*.47)*light);
       const flicker=clamp(abs(ring));
       const angle=(.26-.085*u);
@@ -342,6 +385,7 @@
       if(lift>.35)spot(c,X,contact,depth*.92,'#ffcc7d',light*lift*.38,.23);
     }
     c.restore();
+    if(keys){keys.length=count;window.StageContact?.keys(keys);}
     spot(c,w*(.82+slide),h*.16,h*.75,'#ed973a',(.24+.08*p+.07*bass)*light);
     f.rect(f.grad(0,h*.63,0,h,'#0d081000','#12090c49','#060405e3'),0,h*.63,w,h*.37);
     shade(f,'#0d0503',.71);flecks(f,'#ffcd84',1.32,.04,.78);
@@ -428,12 +472,13 @@
     if(!hand||!light)return;
     const marks=hand.ripples,tip=StageDynamics.pool(hand.x,hand.y,0,w/h);
     c.save();c.lineCap='round';
-    spot(c,tip.x*w,tip.y*h,h*.142,'#91ede3',.27*hand.strength*light,.22);
+    c.beginPath();c.rect(0,StageDynamics.waterline*h,w,h);c.clip();
+    if(hand.wet)spot(c,tip.x*w,tip.y*h,h*.142,'#91ede3',.27*hand.strength*light,.22);
     for(const side of [-1,1]){
       let last;
       for(const p of hand.points){
-        if(p.seconds>.55)continue;
-        const x=p.x*w,y=Math.max(.53,p.y)*h+side*h*(.003+.028*p.seconds);
+        if(p.y<StageDynamics.waterline||p.seconds>.55){last=null;continue;}
+        const x=p.x*w,y=p.y*h+side*h*(.003+.028*p.seconds);
         if(last){
           c.globalAlpha=clamp(hand.strength*(.55-p.seconds)*light*.6);
           stroke(c,side<0?'#d2fffa':'#77bccc',max(.7,h*.0023),last.x,last.y,x,y);
@@ -442,6 +487,27 @@
       }
     }
     for(const pt of marks){
+      // A short luminous crown and ballistic spray at the actual water
+      // contact. Paint before both basalt passes, including its reflection.
+      if(pt.seconds<.47){
+        const seed=pt.x*189+pt.y*43,glow=hand.strength*light;
+        const hit=glow*exp(-pt.seconds*9);
+        c.globalAlpha=1;
+        spot(c,pt.x*w,pt.y*h,h*.061,'#c1fffe',hit*.86,.21);
+        spot(c,pt.x*w,pt.y*h,h*.027,'#ffffff',hit,.12);
+        const count=min(24,Math.ceil(16*f.particles));
+        for(let i=0;i<count;i++){
+          const k=rand(seed+i),angle=2.4*i+seed;
+          const d=StageDynamics.drop(pt.y,pt.seconds,k,angle);
+          if(!d)continue;
+          const x=pt.x*w+h*d.dx,base=pt.y*h+h*d.dy,dy=d.height*h;
+          const size=max(.65,h*(.00065+.0012*k));
+          c.globalAlpha=clamp(glow*d.alpha*.41);
+          stroke(c,'#9cffff',size,x-1.7*size,base+dy*.32,x+size,base+dy*.32);
+          c.globalAlpha=clamp(glow*d.alpha*(.57+.43*k));
+          circ(c,x,base-dy,size,'#e5fffc');
+        }
+      }
       for(let j=0;j<2;j++){
         const age=pt.seconds-j*.113;
         if(age<=0||age>=1.23)continue;
@@ -592,7 +658,7 @@
     const tide=motion*(.019*sin(m*.65)+.013*(score.bass||0))+.045*p;
     // Keep the lunar disc and its glints on the same vertical plane even at full pan.
     const pan=max(-.049,min(.049,camera*(sin(cam*.145)*.024+again*.018))),mx=(.713+pan)*w;
-    const horizon=h*.502;
+    const horizon=h*StageDynamics.waterline;
     const sky=bed(f,'reef','sky');
     c.drawImage(sky,w*(pan-.052),-h*.01,w*1.104,h*1.02);
     f.rect(f.grad(0,horizon,0,h,'#d59b82','#285e73','#143d55','#0a2b40','#071623'),0,horizon,w,h-horizon);
@@ -1111,8 +1177,8 @@
       }
     }
   }
-  FeatureStage.register('piano_action',[.8,.42,.102,560],grand);
-  FeatureStage.register('tide_reef',[.82,.40,.105,540],tide);
-  FeatureStage.register('signal_valley',[.80,.38,.098,540],valley);
-  FeatureStage.register('silk_veil',[.68,.43,.115,580],wings);
+  FeatureStage.register('piano_action',[.8,.42,.102,560],grand,undefined,release);
+  FeatureStage.register('tide_reef',[.82,.40,.105,540],tide,undefined,release);
+  FeatureStage.register('signal_valley',[.80,.38,.098,540],valley,undefined,release);
+  FeatureStage.register('silk_veil',[.68,.43,.115,580],wings,undefined,release);
 })();

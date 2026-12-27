@@ -26,6 +26,11 @@
     --room-width:calc(100vw - var(--room-left) - var(--room-right));
     --room-height:calc(100dvh - var(--rp-cap) - var(--rp-foot));
   }
+  @media(width<=1100px){
+    body[data-player-shell=standard] & {
+      --room-right:max(var(--speed-inset,0px),var(--tools-right,var(--tune-right)));
+    }
+  }
   body[data-tune-dock] & {--tune-gutter:calc(var(--tune-width) + var(--tune-edge) + 20px)}
   body:is([data-tune-dock=right],[data-tune-float=right]) & {--tune-right:var(--tune-gutter)}
   body:is([data-tune-dock=left],[data-tune-float=left]) & {--tune-left:var(--tune-gutter)}
@@ -42,6 +47,25 @@ html[data-theme] body[data-tune-dock][data-player-shell][data-view=player] {
     right:calc(16px + var(--tune-right));left:calc(16px + var(--tune-left));width:auto;
   }
   & #focusLyric.has-text{right:calc(20px + var(--tune-right));left:calc(20px + var(--tune-left));width:auto}
+}
+/* The split action stays on one contrasting surface even when the pointer
+   rests on the arrow. Its popup borrows the same colours as B pickers. */
+html[data-theme] body[data-design][data-material][data-finish] #playerTuning .qt-foot {
+  & .qt-route > button:is(.qt-primary,.qt-icon):enabled:is(:hover,:active,[aria-expanded=true]){
+    color:var(--ct-invert);background:color-mix(in srgb,var(--ct-invert) 14%,transparent);
+  }
+  & .qt-route > [data-tool=other][aria-expanded=true] svg{rotate:180deg}
+  & #quickDetailOnce{
+    transform-origin:70% 100%;padding:6px;gap:3px;
+    border:1px solid var(--finish-edge);box-shadow:0 8px 26px #06182f29,var(--finish-lift);
+    & button{display:flex;align-items:center;gap:16px;justify-content:space-between;font-weight:500}
+    & button:is(:hover,:focus,:focus-visible){background:var(--ct-on);color:var(--ct-punch)}
+    & button:focus-visible{outline-offset:-1px}
+    & button::after{content:"→";font-size:17px;color:var(--finish-muted)}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    &:not(body:is(.comfort-motion,.reduced-motion) *) .qt-route > [data-tool=other] svg{transition:rotate .17s var(--ct-ease)}
+  }
 }
 /* Keep the chosen typeface ahead of the default display serif. */
 html[data-theme] body[data-view=player][data-player-shell][data-mode-lyric-font][data-lyric-font] #playerView :is(#miniLyric .studio-line,#miniLyricNext,#focusLyricMain,#focusLyricNext){

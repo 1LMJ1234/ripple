@@ -12,7 +12,8 @@
   }
   function validSegment(a, b, duration) {
     return Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(duration)
-      && a >= 0 && b <= duration && b - a >= MIN_SEGMENT;
+      && a >= 0 && b >= MIN_SEGMENT && b <= duration
+      && MIN_SEGMENT - (b - a) <= Number.EPSILON * Math.max(1,b);
   }
   function canSeek(media, time) {
     for (let i = 0; i < media.seekable.length; i++) {
@@ -47,7 +48,7 @@
     for (const id of ['lyricEarlier', 'lyricLater', 'lyricOffsetReset']) $('#' + id).disabled = !track;
     $('#retryCurrentLyrics').disabled = !track;
     $('#listeningToolsButton').disabled=live();
-    $('#loopSetA').disabled = $('#loopSetB').disabled = !track || live() || MusicSpace.duration()<=MIN_SEGMENT;
+    $('#loopSetA').disabled = $('#loopSetB').disabled = !track || live() || MusicSpace.duration()<MIN_SEGMENT;
     $('#loopToggle').disabled = !validSegment(a, b, MusicSpace.duration());
     $('#loopToggle').textContent = enabled ? '暂停循环' : '开始循环';
     $('#loopToggle').setAttribute('aria-pressed', String(enabled));
@@ -120,9 +121,9 @@
   }
   function mark(which) {
     const time = MusicSpace.clock();
-    if (live() || !trackId() || MusicSpace.duration() <= MIN_SEGMENT) return;
+    if (live() || !trackId() || MusicSpace.duration() < MIN_SEGMENT) return;
     if (which === 'a') {
-      if (time > MusicSpace.duration() - MIN_SEGMENT) return toast('A 点距离曲尾太近，请至少保留 0.5 秒');
+      if (!validSegment(time, MusicSpace.duration(), MusicSpace.duration())) return toast('A 点距离曲尾太近，请至少保留 0.5 秒');
       disable(); a = time; if (!validSegment(a, b, MusicSpace.duration())) b = null;
     } else {
       if (!validSegment(a, time, MusicSpace.duration())) return toast('请先设置 A 点，B 点须至少比 A 点晚 0.5 秒');

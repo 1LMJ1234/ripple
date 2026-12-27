@@ -1013,9 +1013,6 @@ function boot() {
         };
         if ('requestIdleCallback' in window) requestIdleCallback(warmBoot, { timeout: 1200 });
         else setTimeout(warmBoot, 0);
-        const warm = () => warmLocalMatches();
-        if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 8000 });
-        else setTimeout(warm, 6000);
         // Account and Workshop probes yield to the first interactive view.
         setTimeout(() => {
           const deferred = () => {
@@ -3006,8 +3003,8 @@ function selectTrack(index, autoplay, options = {}) {
     if (state.tracks[state.current]?.id === track.id) suggestSceneFromTrackProfile(track, false);
   }, 900);
   if (options.deferEnrichment) {
+    state.pendingTrackEnrichment = track.id;
     if (track.source) {
-      state.pendingTrackEnrichment = track.id;
       setLyrics([], navigator.onLine ? 'deferred' : 'offline');
     } else {
       // A reselect or a manual version change can target the same library ID.
@@ -3015,7 +3012,7 @@ function selectTrack(index, autoplay, options = {}) {
       const requestAtSelection = state.lyricToken;
       const enrich = () => {
         if (state.lyricToken === requestAtSelection && state.tracks[state.current]?.id === track.id) {
-          loadTrackLyrics(track);
+          void warmLocalMatches();
         }
       };
       if ('requestIdleCallback' in window) requestIdleCallback(enrich, { timeout: 3500 });
@@ -10790,7 +10787,7 @@ function syncDesktopLyrics(force = false) {
   const shared=window.ListeningStudio?.sharedAppearance()||'fade';
   const entrance=configured==='shared'?({normal:'still',characters:'mist',highlight:'words'}[shared]||shared):configured;
   const timedEntrance=entrance==='words'||entrance==='step'||entrance==='ripple'||ListeningEngine.isInk(entrance);
-  if (!force && lineKey===desktop.lastLineKey && now - desktop.lastSync < (timedEntrance?100:520)) return;
+  if (!force && lineKey===desktop.lastLineKey && now - desktop.lastSync < (timedEntrance || line?.words?.length ? 100 : 520)) return;
   desktop.lastSync = now;
   desktop.lastLineKey = lineKey;
   const palette = THEMES[state.theme] || THEMES.aurora;
@@ -10819,7 +10816,7 @@ function syncDesktopLyrics(force = false) {
     handoff: window.ListeningStudio?.handoffStyle() || 'overlap',
     lineStart:line?.t||0,
     lineEnd:state.lyrics[index+1]?.t??((line?.t||0)+6),
-    words:timedEntrance?line?.words:undefined,
+    words:line?.words,
     time,entrance,rate:timing.rate,reduced:!motionAllowed(),
     clockRunning:Boolean(clockRunning),
     translation: grouped||state.lyricTrans ? line?.trans || '' : '',
@@ -11064,7 +11061,8 @@ function hasFreshLocalMatchFailure(track) {
   return failedAt > 0 && Date.now() - failedAt < LOCAL_MATCH_NEGATIVE_TTL;
 }
 
-async function loadTrackLyrics(track) {
+async function loadTrackLyrics(track, {cacheOnly = false} = {}) {
+  if (!cacheOnly && state.pendingTrackEnrichment === track.id) state.pendingTrackEnrichment = '';
   if (state.lyricOperationId) void window.ripple.netTaskCancel?.(state.lyricOperationId).catch(() => {});
   const token = ++state.lyricToken;
   const operationId = `lyric:${Date.now()}:${token}`;
@@ -11142,8 +11140,8 @@ async function loadTrackLyrics(track) {
         return;
       }
     }
-    if (!navigator.onLine) {
-      setLyrics([], 'offline');
+    if (cacheOnly || !navigator.onLine) {
+      setLyrics([], navigator.onLine ? 'deferred' : 'offline');
       return;
     }
     if (track.lyricSongId) {
@@ -11283,7 +11281,7 @@ async function autoMatchLocalTrack(track, token) {
     state.localMatchJobs.set(track.id, job);
   }
   const result = await job;
-  if (token !== state.lyricToken || state.tracks[state.current]?.id !== track.id) return result;
+  if (token !== state.lyricToken || state.tracks[state.current]?.id !== track.id || result?.status === 'stale') return result;
   if (result?.lrc || result?.ylrc) {
     const lines = resolveLyricTracks(result);
     setLyrics(lines, lines.length ? '' : (result.pure ? 'pure' : 'empty'));
@@ -11385,13 +11383,15 @@ function textSimilarity(a, b) {
 }
 
 async function warmLocalMatches() {
-  // Startup should stay responsive even with a large library. Only warm a few
-  // unmatched tracks while idle; every selected local track is still matched
-  // immediately by loadTrackLyrics().
-  for (const track of state.tracks.slice(0, 4)) {
-    if (track.source || track.lyricSongId || hasFreshLocalMatchFailure(track)) continue;
-    await autoMatchLocalTrack(track, state.lyricToken);
-    await new Promise((resolve) => setTimeout(resolve, 180));
+  // Restoring a session can read local lyrics, but it must not submit song
+  // names to a provider. Playback requests enrichment only on a cache miss.
+  const track = state.tracks[state.current];
+  if (!track || track.source || state.pendingTrackEnrichment !== track.id || state.lyrics.length) return;
+  const token = state.lyricToken + 1;
+  await loadTrackLyrics(track, { cacheOnly: true });
+  if (state.lyricToken === token && state.tracks[state.current] === track
+      && (state.lyrics.length || state.lyricEmptyReason === 'pure')) {
+    state.pendingTrackEnrichment = '';
   }
 }
 

@@ -6,42 +6,55 @@
   if (!Core) return;
 
   function readEvents() {
-    try { return Core.normalize(JSON.parse(localStorage.getItem(KEY))).events; } catch { return []; }
+    try {
+      const value = localStorage.getItem(KEY);
+      if (value === null) return [];
+      const raw = JSON.parse(value);
+      if (!Array.isArray(raw?.events)) return null;
+      return Core.normalize(raw).events;
+    } catch { return null; } // 读取失败不能视为空记录，否则下一次写入会覆盖原数据。
   }
   function writeEvents(events) {
     try { localStorage.setItem(KEY, JSON.stringify(Core.normalize({ events })));return true; } catch { return false; }
   }
   function record(track) {
-    if (!track?.id || typeof track.id !== 'string') return;
-    writeEvents(Core.append(readEvents(), { id: track.id, title: track.title || '', artist: track.artist || '', t: Date.now() }));
-    updateBadge();
+    if (!track?.id || typeof track.id !== 'string' || !window.ExperienceTools?.canRecord?.()) return;
+    const t = Date.now(), events = readEvents();
+    if (!events) return render(null);
+    const next = Core.append(events, { id: track.id, title: track.title, artist: track.artist, t });
+    if (next !== events && writeEvents(next)) render(next);
   }
-  function updateBadge() {
-    const el = document.getElementById('quickStatsMeta');
-    if (!el) return;
-    const stats = Core.aggregate(readEvents(), { days: 7 });
-    el.textContent = stats.total ? `累计 ${stats.total} 次 · 近 7 天 ${stats.days.reduce((sum, d) => sum + d.count, 0)} 次` : '最近 14 天的收听曲线';
+  function scheduleMidnight() {
+    const now = Date.now(), next = new Date(now);
+    next.setHours(24, 0, 0, 0);
+    setTimeout(() => {
+      scheduleMidnight();
+      render();
+    }, next.getTime() - now);
   }
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
   const get = id => document.getElementById(id);
-  let selected='',calendar=[],shown=[];
-  function rankings(){
-    const subset=selected ? shown.filter(e=>Core.dayKey(e.t)===selected):shown;
-    const stats=Core.aggregate(subset,{days:1});
+  let selected='',shown=[];
+  function rankings(all){
+    const stats=selected ? Core.aggregate(shown.filter(e=>Core.dayKey(e.t)===selected),{days:1})
+      : all || Core.aggregate(shown,{days:1});
     get('statsRange').textContent=selected?selected+' · '+stats.total+' 次播放':'全部记录 · 选择一天查看当天收听排行';
     get('statsAllDays').hidden=!selected;
     const tracks=get('statsTopTracks');
+    const focused=tracks.contains(document.activeElement) && document.activeElement.dataset.trackId;
     tracks.innerHTML=stats.topTracks.length?stats.topTracks.map((t,i)=>
-      `<button class="stats-row" type="button" data-track-id="${esc(t.id)}"><span class="stats-rank">${String(i+1).padStart(2,'0')}</span><span class="stats-name"><strong>${esc(t.title)}</strong><small>${esc(t.artist)}</small></span><span class="stats-count">${t.count} 次</span></button>`).join('')
+      `<button class="stats-row" type="button" data-track-id="${esc(t.id)}"><span class="stats-rank">${String(i+1).padStart(2,'0')}</span><span class="stats-name" title="${esc([t.title,t.artist].filter(Boolean).join(' · '))}"><strong>${esc(t.title)}</strong><small>${esc(t.artist)}</small></span><span class="stats-count">${t.count} 次</span></button>`).join('')
       :'<p class="studio-note">'+(selected?'当天没有收听记录。':'播放歌曲后会在这里显示排行。')+'</p>';
     const lookup=queueTrackLookup();
-    for(const row of tracks.querySelectorAll('[data-track-id]')){
+    const rows=Array.from(tracks.querySelectorAll('[data-track-id]'));
+    for(const row of rows){
       row.firstElementChild.after(CollectionConsole.jacket(lookup.get(row.dataset.trackId)));
     }
+    if(focused)(rows.find(row=>row.dataset.trackId===focused)||rows[0]||get('statsBack')).focus({preventScroll:true});
     get('statsTopArtists').innerHTML=stats.topArtists.length?stats.topArtists.map((a,i)=>
-      `<div class="stats-row"><span class="stats-rank">${String(i+1).padStart(2,'0')}</span><span class="stats-name"><strong>${esc(a.artist)}</strong></span><span class="stats-count">${a.count} 次</span></div>`).join('')
+      `<div class="stats-row"><span class="stats-rank">${String(i+1).padStart(2,'0')}</span><span class="stats-name" title="${esc(a.artist)}"><strong>${esc(a.artist)}</strong></span><span class="stats-count">${a.count} 次</span></div>`).join('')
       :'<p class="studio-note">还没有歌手记录。</p>';
   }
   function selectDay(day){
@@ -55,7 +68,9 @@
   function dates(id,days,bars){
     const grid=get(id),batch=document.createDocumentFragment();
     const max=Math.max(1,...days.map(d=>d.count));
-    for(const [i,{day,count}] of days.entries()){
+    const focused=grid.contains(document.activeElement) && document.activeElement.dataset.day;
+    const target=days.find(d=>d.day===focused) || days.find(d=>d.day===selected) || days.at(-1);
+    for(const {day,count} of days){
       const button=document.createElement('button');
       button.type='button';
       button.dataset.day=day;
@@ -63,11 +78,13 @@
       button.setAttribute('aria-label',button.title);
       button.setAttribute('aria-pressed',String(day===selected));
       button.setAttribute('aria-controls','statsTopTracks statsTopArtists');
-      button.tabIndex=i===days.length-1?0:-1;
+      button.tabIndex=day===target.day?0:-1;
       if(bars){
         button.className='stats-bar';
         const bar=document.createElement('i'),label=document.createElement('span');
-        bar.style.height=Math.round(count/max*100)+'%';
+        bar.hidden=count===0;
+        // 与 .stats-bar i 的上限一致，先为日期和间距留出 25px，再按次数缩放。
+        bar.style.height=`calc((100% - 25px) * ${count/max})`;
         label.textContent=day.slice(5).replace('-','/');
         button.append(bar,label);
       }else{
@@ -77,17 +94,25 @@
       batch.append(button);
     }
     grid.replaceChildren(batch);
+    if(focused)grid.querySelector('[tabindex="0"]').focus({preventScroll:true});
   }
-  function render(){
-    if(get('statsStudio').hidden)return;
-    shown=readEvents();
-    const stats=Core.aggregate(shown,{days:84});
-    calendar=stats.days;
-    if(selected&&!calendar.some(cell=>cell.day===selected))selected='';
-    get('statsSpan').textContent=calendar[0].day.slice(5).replace('-','/')+' – '+calendar.at(-1).day.slice(5).replace('-','/');
-    const fortnight=calendar.slice(-14);
+  function render(events=readEvents()){
+    const visible=get('statsStudio')?.hidden===false;
+    const stats=Core.aggregate(events,{days:visible?84:7});
     const sum=days=>days.reduce((n,d)=>n+d.count,0);
-    const current=sum(fortnight.slice(7)),before=sum(fortnight.slice(0,7));
+    const current=sum(stats.days.slice(-7));
+    const badge=get('quickStatsMeta');
+    if(badge)badge.textContent=!events?'本机统计暂时无法读取':stats.total
+      ? `累计 ${stats.total} 次 · 近 7 天 ${current} 次`:'最近 14 天的收听曲线';
+    if(!visible)return;
+    shown=events||[];
+    const calendar=stats.days;
+    if(!events || (selected&&!calendar.some(cell=>cell.day===selected)))selected='';
+    const from=calendar[0].day,to=calendar.at(-1).day;
+    const shortDate=day=>day.slice(from.slice(0,4)===to.slice(0,4)?5:0).replaceAll('-','/');
+    get('statsSpan').textContent=shortDate(from)+' – '+shortDate(to);
+    const fortnight=calendar.slice(-14);
+    const before=sum(fortnight.slice(0,7));
     const change=before?Math.round((current-before)/before*100):null;
     const summary=change===null?'近 7 天':'近 7 天 · '+(change>0?'+':'')+change+'%';
     get('statsSummary').innerHTML=[
@@ -97,7 +122,8 @@
     get('statsClear').disabled=!shown.length;
     dates('statsBars',fortnight,true);
     dates('statsHeatmap',calendar,false);
-    rankings();
+    rankings(stats);
+    if(!events)get('statsRange').textContent='本机统计暂时无法读取，已保留原记录。';
   }
   function installCharts(){
     const charts=get('statsCharts');
@@ -129,31 +155,37 @@
     if (!studio) return;
     installCharts();
     studio.addEventListener('ripple:studio-hide',()=>{
-      selected='';calendar=[];shown=[];
+      selected='';shown=[];
       for(const id of ['statsSummary','statsBars','statsHeatmap','statsTopTracks','statsTopArtists','statsRange'])get(id).replaceChildren();
     });
     FeatureStudios.register(studio,'quickStats','statsBack',render);
     document.getElementById('statsClear').addEventListener('click', () => {
       const snapshot = readEvents();
+      if (!snapshot) return toast('本机统计暂时无法读取');
       if (!snapshot.length) return toast('还没有可清空的统计');
       if(!writeEvents([]))return toast('本机统计暂时无法清空');
-      selected='';render();
-      updateBadge();
+      selected='';render([]);
       toast('听歌统计已清空', {
         actionLabel: '撤销',
-        action: () => { if(writeEvents([...snapshot,...readEvents()])){render();updateBadge();} },
+        action: () => {
+          const current=readEvents();
+          if(!current||!writeEvents([...snapshot,...current]))return toast('本机统计暂时无法恢复');
+          render();
+        },
       });
     });
     document.getElementById('statsTopTracks').addEventListener('click', (event) => {
       const row = event.target.closest('[data-track-id]');
       if (!row) return;
-      const index = state.tracks.findIndex((track) => track.id === row.dataset.trackId);
+      const index = state.tracks.findIndex((track) => track?.id === row.dataset.trackId);
       if (index < 0) return toast('这首歌已不在曲库中');
+      if (state.tracks[index].sourceUnavailable) return toast('来源已移除，收听记录已保留');
       switchView('player');
       selectTrack(index, true);
     });
-    updateBadge();
+    render();
+    scheduleMidnight();
   });
 
-  window.ListeningStatsUI = { record, updateBadge };
+  window.ListeningStatsUI = { record, updateBadge: () => render() };
 })();

@@ -24,9 +24,18 @@
     const { node, trigger } = entry;
     if (node.hidden) { if (opened(node)) node.hidePopover(); }
     else {
-      if (!opened(node)) { node.showPopover(); trigger.focus({ preventScroll: true }); }
+      const entering = !opened(node);
+      if (entering) node.showPopover();
       position(entry);
       if (node.hidden && opened(node)) node.hidePopover();
+      if (entering && !node.hidden) {
+        // The parent palette is invisible behind the tool. Move focus once
+        // on entry so arrows and Tab start inside the visible dialog.
+        const group = node.querySelector?.('.console-duration,.noise-mode-switch,.listening-tool-buttons');
+        const first = group?.querySelector('button:is(.active,[aria-pressed=true]):enabled') ||
+          group?.querySelector('button:enabled') || node.querySelector?.('[data-popover-close]');
+        (first || trigger).focus({ preventScroll: true });
+      }
     }
     trigger.setAttribute('aria-expanded', String(!node.hidden && opened(node)));
   }
@@ -93,16 +102,25 @@
     return true;
   }
   function key(event) {
-    const current = entries.find(entry => !entry.node.hidden); if (!current) return;
-    if (event.isComposing) return;
-    if (event.key === 'Escape' || (event.altKey && event.key==='ArrowLeft')) {
-      event.preventDefault(); event.stopImmediatePropagation(); dismiss();
-    } else if (current.node.contains?.(event.target) &&
+    if (event.isComposing || event.defaultPrevented) return;
+    // Speed handles its own choice keys and placement. Let it share the
+    // visible layer's Tab and Escape handling without suspending bar reflow.
+    const back = event.key === 'Escape' || (event.altKey && event.key === 'ArrowLeft');
+    const speed = back || event.key === 'Tab' ? document.getElementById('speedChoices') : null;
+    const current = speed?.matches(':popover-open') ? speed : entries.find(entry => !entry.node.hidden)?.node;
+    if (!current || current.querySelector?.('select:open')) return;
+    if (back) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (current === speed) {
+        speed.hidePopover();
+        document.getElementById('playbackRate').focus({preventScroll:true});
+      } else dismiss();
+    } else if (current.contains?.(event.target) &&
       moveChoice(event,event.target.closest('.noise-mode-switch,.noise-preset-grid,.amb-picker,#sleepMenu,#abMenu .listening-tool-buttons'))) {
       event.stopImmediatePropagation();
     }
     else if (event.key === 'Tab') {
-      const nodes = [...current.node.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter(node => node.getClientRects().length);
+      const nodes = [...current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter(node => node.tabIndex >= 0 && node.getClientRects().length);
       const index = nodes.indexOf(document.activeElement);
       if (index < 0 || !event.shiftKey && index === nodes.length - 1 || event.shiftKey && index === 0) {
         event.preventDefault(); event.stopImmediatePropagation(); (event.shiftKey ? nodes.at(-1) : nodes[0])?.focus();

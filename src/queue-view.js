@@ -78,8 +78,13 @@
   function reorder(slots,id,relativeOrId){
     const from=slots.findIndex(slot=>slot.queueEntryId===id);
     if(from<0)return null;
+    // Only the explicit “play next” command overrides album transitions.
+    // Dragging or nudging the same occurrence to the top is ordinary sorting.
+    const promote=relativeOrId?.playNext===true;
     let to;
-    if(Number.isInteger(relativeOrId)){
+    if(promote){
+      to=0;
+    }else if(Number.isInteger(relativeOrId)){
       to=Math.min(slots.length-1,Math.max(0,from+relativeOrId));
     }else{
       to=slots.findIndex(slot=>slot.queueEntryId===relativeOrId);
@@ -87,7 +92,7 @@
     if(to<0||to===from)return null;
     const items=slots.slice();
     const [slot]=items.splice(from,1);
-    items.splice(to,0,slot);
+    items.splice(to,0,promote?{...slot,playNext:true}:slot);
     return {items,to};
   }
   function removal(slots,keys){

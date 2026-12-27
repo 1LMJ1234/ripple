@@ -7,18 +7,35 @@
     const window=input.ownerDocument.defaultView;
     const owner=()=>{
       const state=read();
-      return state?.duration>0&&state.selection?{selection:state.selection,duration:state.duration}:null;
+      if(input.disabled||!state?.selection||!Number.isFinite(state.duration)||state.duration<=0)return null;
+      return {selection:state.selection,duration:state.duration};
     };
+    function clearRelease(){
+      clearTimeout(release);release=0;
+    }
     function cancel(){
-      clearTimeout(release);
-      if(!draft&&pointer===null)return;
-      pointer=null;draft=null;cancelled=true;refresh();
+      clearRelease();
+      if(!draft)return;
+      // Esc or a song switch invalidates the draft, but the finger can still
+      // be down. Don't let an arrow key re-arm that same physical drag.
+      draft=null;cancelled=true;refresh();
+    }
+    function interrupt(){
+      pointer=null;cancel();
     }
     function reconcile(){
-      if(draft&&draft.selection!==owner()?.selection)cancel();
+      if(!draft)return;
+      const latest=owner();
+      if(draft.selection!==latest?.selection){cancel();return;}
+      // Metadata can correct the length during a drag. Keep the thumb's
+      // fraction and preview in sync with the seek that will be committed.
+      if(draft.duration!==latest.duration){
+        draft.duration=latest.duration;
+        preview(position());
+      }
     }
     function capture(id=null){
-      clearTimeout(release);
+      clearRelease();
       pointer=id;draft=owner();cancelled=!draft;
     }
     function valid(){
@@ -33,8 +50,9 @@
     });
     input.addEventListener('keydown',event=>{
       if(event.key==='Escape'){cancel();return;}
-      if(pointer===null&&!event.altKey&&!event.ctrlKey&&
+      if(!event.altKey&&!event.ctrlKey&&
          ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key)){
+        if(pointer!==null){event.preventDefault();return;}
         cancelled=false;
       }
     });
@@ -46,20 +64,29 @@
     });
     input.addEventListener('change',()=>{
       if(!valid()){refresh();return;}
+      // Chromium can fire change *before* blur (Tab, disabled) or for
+      // a key pressed mid-drag. Only a matching pointerup ends a drag.
+      if(pointer!==null)return;
       const destination=position(),selection=draft.selection;
-      pointer=null;draft=null;
+      clearRelease();draft=null;
       commit(destination,selection);refresh();
     });
     window.addEventListener('pointerup',event=>{
       if(pointer!==event.pointerId)return;
-      release=setTimeout(()=>{if(pointer===event.pointerId)cancel()},0);
+      pointer=null;
+      // Native change may follow focus transfer or lostpointercapture on
+      // touch. Restore the live clock if no change arrives (unchanged value).
+      if(draft)release=setTimeout(cancel,0);
     },true);
-    window.addEventListener('pointercancel',event=>{
-      if(pointer===event.pointerId)cancel();
-    },true);
-    window.addEventListener('blur',cancel);
+    function lost(event){
+      if(pointer===event.pointerId)interrupt();
+    }
+    window.addEventListener('pointercancel',lost,true);
+    input.addEventListener('lostpointercapture',lost);
+    input.addEventListener('blur',()=>{if(!release)cancel();});
+    window.addEventListener('blur',interrupt);
     input.ownerDocument.addEventListener('visibilitychange',()=>{
-      if(input.ownerDocument.hidden)cancel();
+      if(input.ownerDocument.hidden)interrupt();
       else refresh();
     });
     return {cancel,reconcile,get dragging(){return !!draft}};

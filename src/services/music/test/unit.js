@@ -732,7 +732,7 @@ function testPlaybackReliabilityRegressions() {
   assert.match(renderer, /async function clearCacheScope[\s\S]*?Promise\.allSettled\(\[\.\.\.state\.cacheMutationJobs\[normalizedScope\]\]\)/);
   assert.match(mainSource, /async function runCacheMutation[\s\S]*?cacheMutationJobs/);
   assert.match(mainSource, /async function clearAppCache[\s\S]*?cacheClearingScopes\.add\(scope\)[\s\S]*?Promise\.allSettled\(\[\.\.\.cacheMutationJobs\[scope\]\]\)/);
-  assert.match(renderer, /async function loadTrackLyrics\(track\)[\s\S]*?try \{[\s\S]*?\} catch \(error\) \{\s*if \(token !== state\.lyricToken[\s\S]*?setLyrics\(\[\], navigator\.onLine/);
+  assert.match(renderer, /async function loadTrackLyrics\(track, \{cacheOnly = false\} = \{\}\)[\s\S]*?try \{[\s\S]*?\} catch \(error\) \{\s*if \(token !== state\.lyricToken[\s\S]*?setLyrics\(\[\], navigator\.onLine/);
   // Reading shares the player's navigation and transport. Inactive pages
   // are inert, but an open reader must not trap Tab or claim modal focus.
   const reader = html.match(/<section\b[^>]*\bid="lyricStage"[^>]*>/)?.[0];

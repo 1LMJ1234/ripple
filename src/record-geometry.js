@@ -40,7 +40,8 @@
   // Coordinates are SVG pixels in plan view and metres in the 3D scene.
   const discRadius=186, unit=.139/discRadius;
   const deck=Object.freeze({recordX:-.038,recordZ:.004,recordRadius:.139,
-    surface:.0845,pivotY:.113,length:L*unit,park:.074,unit,discRadius,
+    surface:.0845,pivotY:.113,length:L*unit,park:.074,restLift:.978,unit,discRadius,
+    spindleClearance:.015,
     faderX:.192,faderMin:.139,faderMax:.022});
   const axis=Object.freeze({x:deck.recordX+(P.x-C.x)*unit,z:deck.recordZ+(P.y-C.y)*unit});
   const yaw=value=>Math.PI/2-needle(value).angle;

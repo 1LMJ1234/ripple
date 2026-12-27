@@ -10,21 +10,48 @@ const { positionAt } = require('./playback-clock');
 const { preset } = require('./companion-finish');
 
 const ACTIONS = new Set(['toggle', 'next', 'prev', 'volume', 'seek', 'mute']);
-const RATE_LIMIT = 180; // 每分钟
+const RATE_LIMIT = 180; // 每分钟指令上限
+const MAX_STREAMS = 8;
+const READ_LIMIT = MAX_STREAMS * 360; // 各页面的轮询和事件刷新不挤占指令额度。
+
+function rateLimited(times, limit = RATE_LIMIT) {
+  const now = Date.now();
+  while (times.length && now - times[0] >= 60000) times.shift();
+  if (times.length >= limit) return true;
+  times.push(now);
+  return false;
+}
+
+function playbackChanged(before, next) {
+  if (before.playing !== next.playing || before.volume !== next.volume || before.muted !== next.muted) return true;
+  if (next.private) return false;
+  // A projected clock tick on its own does not need another fetch.
+  if (Math.abs(positionAt(before, next.updatedAt) - next.position) >= (next.clockRunning ? .16 : .001)) return true;
+  for (const key of ['title', 'artist', 'album', 'duration', 'rate', 'clockRunning', 'buffering', 'lyric', 'cover']) {
+    if (before[key] !== next[key]) return true;
+  }
+  if (JSON.stringify(before.palette) !== JSON.stringify(next.palette)) return true;
+  if (before.queue?.length !== next.queue?.length) return true;
+  return next.queue?.some(({key, title, artist}, i) => {
+    const old = before.queue[i];
+    return key !== old.key || title !== old.title || artist !== old.artist;
+  });
+}
 
 function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, loopbackOnly=false }) {
   let server = null;
   let port = 0;
   let enabled = false;
-  let restoreRequested = false, starting = null, generation = 0;
-  let token = '';
+  let restoreRequested = false, starting = null;
+  let token = '', sessionId = '', taggedPublisher = false, qrCache = null;
   let snapshot = null;
-  let requestTimes = [];
+  const readTimes = [], commandTimes = [], rejectedTimes = [];
+  let refreshTimer = null, lastRefresh = 0;
   // Only invalidations travel over the stream. The client always fetches an
   // authorised state again, even if permissions change during a slow response.
   const listeners=new Set();
   function subscribe(res){
-    if(listeners.size>=8)return send(res,503,'{"error":"busy"}');
+    if(listeners.size>=MAX_STREAMS)return send(res,503,'{"error":"busy"}');
     res.writeHead(200,{
       'Content-Type':'text/event-stream; charset=utf-8',
       'Cache-Control':'no-store, no-transform'
@@ -34,10 +61,35 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
       if(!res.writableNeedDrain)res.write(': ping\n\n');
     },20000);
     keepAlive.unref?.();
-    res.once('close',()=>{clearInterval(keepAlive);listeners.delete(res);});
+    res.once('close', () => {
+      clearInterval(keepAlive);
+      listeners.delete(res);
+      if (!listeners.size) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+    });
     res.write('retry: 5000\n: connected\n\n');
   }
   function notify(change){
+    // Coalesce rapid playback changes only. A revocation or disconnect must
+    // always overtake a pending refresh, even while a slider is moving.
+    if (change === 'refresh') {
+      if (!listeners.size || refreshTimer) return;
+      const delay = lastRefresh + 250 - Date.now();
+      if (delay > 0) {
+        refreshTimer = setTimeout(() => {
+          refreshTimer = null;
+          notify('refresh');
+        }, delay);
+        return;
+      }
+      lastRefresh = Date.now();
+    } else {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      lastRefresh = 0;
+    }
     for(const res of listeners){
       if(res.destroyed||res.writableEnded)continue;
       const data='data: '+change+'\n\n';
@@ -51,13 +103,11 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
   function loadConfig() {
     try {
       const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (typeof raw?.token === 'string' && /^[0-9a-f]{16,64}$/.test(raw.token)) token = raw.token;
       restoreRequested = raw?.enabled === true;
     } catch {}
-    if (!token) token = crypto.randomBytes(16).toString('hex');
   }
   function saveConfig() {
-    try { fs.writeFileSync(configPath, JSON.stringify({ token, enabled, port })); } catch {}
+    try { fs.writeFileSync(configPath, JSON.stringify({ enabled, port })); } catch {}
   }
   loadConfig();
 
@@ -71,7 +121,6 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
     return '127.0.0.1';
   }
   function shareUrl() { return `http://${lanAddress()}:${port}/#tk=${token}`; }
-  function qr() { return QrEncode.qrSvg(shareUrl(), 4, 'currentColor', 'transparent'); }
 
   function tokenOk(candidate) {
     if (typeof candidate !== 'string') return false;
@@ -79,49 +128,67 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
     const b = Buffer.from(token);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
-  function rateLimited() {
-    const now = Date.now();
-    requestTimes = requestTimes.filter((t) => now - t < 60000);
-    requestTimes.push(now);
-    return requestTimes.length > RATE_LIMIT;
-  }
-
   function status() {
-    return { enabled, port, url: enabled ? shareUrl() : '', qr: enabled ? qr() : '' };
+    const url = enabled ? shareUrl() : '';
+    if (url && qrCache?.url !== url) {
+      qrCache = { url, svg: QrEncode.qrSvg(url, 4, 'currentColor', 'transparent') };
+    }
+    return { enabled, port, url, qr: qrCache?.svg || '', clients: listeners.size, sessionId };
   }
 
   function start() {
     if (starting) return starting;
     if (server?.listening) return Promise.resolve(true);
-    restoreRequested=false;
-    const ticket=++generation;
+    restoreRequested = false;
     const candidate = http.createServer((req, res) => {
-      void handle(req, res).catch(()=>{if(!res.headersSent)res.statusCode=500;res.end();});
-    });
-    server=candidate;
-    starting=new Promise((resolve) => {
-      candidate.once('error', () => { if(server===candidate){server=null;enabled=false;port=0;}resolve(false); });
-      // Let the OS reserve a free port atomically, including on rapid restarts.
-      candidate.listen(0, loopbackOnly?'127.0.0.1':'0.0.0.0', () => {
-        if(ticket!==generation){candidate.close();resolve(false);return;}
-        port=candidate.address().port;enabled=true;saveConfig();resolve(true);
+      if (candidate !== server) return res.destroy();
+      void handle(req, res).catch(() => {
+        if (res.destroyed || res.writableEnded) return;
+        if (!res.headersSent) res.statusCode = 500;
+        res.end();
       });
-    }).finally(()=>{starting=null;});
-    return starting;
+    });
+    server = candidate;
+    const pending = new Promise(resolve => {
+      candidate.once('error', () => {
+        if (server === candidate) void stop();
+        resolve(false);
+      });
+      candidate.listen(0, loopbackOnly ? '127.0.0.1' : '0.0.0.0', () => {
+        if (server !== candidate) return candidate.close(() => resolve(false));
+        // Restore the on/off preference only. Pairing and grants live for
+        // exactly one listener, even if the OS later assigns the same port.
+        token = crypto.randomBytes(16).toString('hex');
+        sessionId = crypto.randomUUID();
+        port = candidate.address().port;
+        enabled = true;
+        saveConfig();
+        resolve(true);
+      });
+    }).finally(() => { if (starting === pending) starting = null; });
+    starting = pending;
+    return pending;
   }
+
   function stop() {
-    generation++;restoreRequested=false;
-    enabled = false;
-    // A disconnected phone must not regain access if the same port is reused.
-    token=crypto.randomBytes(16).toString('hex');
-    snapshot=null;requestTimes=[];
+    const previous = server, pending = starting, wasEnabled = enabled;
+    server = starting = null;
+    restoreRequested = enabled = false;
+    port = 0;
+    token = sessionId = '';
+    snapshot = qrCache = null;
+    commandTimes.length = readTimes.length = rejectedTimes.length = 0;
     notify('closed');
     saveConfig();
-    return new Promise((resolve) => {
-      if (!server) return resolve();
-      server.close(() => resolve());
-      server = null;
-      port = 0;
+    if (!previous) return Promise.resolve();
+    // Node can report a bound socket before the listen callback has run.
+    // Let the detached candidate close itself so its promise always settles.
+    if (!wasEnabled) return pending?.then(() => {}) || Promise.resolve();
+    return new Promise(resolve => {
+      // Give event streams a chance to flush "closed" without waiting for
+      // an unfinished command body or a suspended browser indefinitely.
+      const deadline = setTimeout(() => previous.closeAllConnections(), 250);
+      previous.close(() => { clearTimeout(deadline); resolve(); });
     });
   }
 
@@ -147,8 +214,12 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
       catch { send(res, 500, 'remote page missing'); }
       return;
     }
-    if (rateLimited()) return send(res, 429, '{"error":"rate"}');
-    if (!enabled || !tokenOk(url.searchParams.get('tk'))) return send(res, 403, '{"error":"forbidden"}');
+    if (!enabled || !tokenOk(url.searchParams.get('tk'))) {
+      if (rateLimited(rejectedTimes)) return send(res, 429, '{"error":"rate"}');
+      return send(res, 403, '{"error":"forbidden"}');
+    }
+    const reading = req.method === 'GET' && (url.pathname === '/api/state' || url.pathname === '/api/events');
+    if (reading ? rateLimited(readTimes, READ_LIMIT) : rateLimited(commandTimes)) return send(res, 429, '{"error":"rate"}');
     if (url.pathname === '/api/events' && req.method === 'GET') return subscribe(res);
     if (url.pathname === '/api/state' && req.method === 'GET') {
       const snap = snapshot&&!snapshot.private ? { ...snapshot, position: positionAt(snapshot) } : snapshot;
@@ -183,32 +254,42 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
     start,
     stop,
     setSnapshot(snap) {
-      const before=snapshot;
+      if (!enabled) return;
+      const before = snapshot;
       if (!snap || typeof snap !== 'object') {
-        snapshot=null;
-        if(before)notify('clear');
+        snapshot = null;
+        if (before) notify('clear');
+        return;
+      }
+      // Legacy in-process publishers omit the tag. Once the desktop is
+      // identified, never allow an untagged or earlier session to override it.
+      const shared = snap.share;
+      if (shared?.sessionId !== undefined || taggedPublisher) {
+        if (shared?.sessionId !== sessionId) return;
+        taggedPublisher = true;
+      }
+      const controls = {
+        playing: snap.playing === true,
+        volume: Number.isFinite(snap.volume) ? Math.max(0, Math.min(100, snap.volume)) : 0,
+        muted: snap.muted === true,
+      };
+      if (snap.private === true) {
+        snapshot = { private: true, ...controls };
+        if (!before?.private) notify('clear');
+        else if (playbackChanged(before, snapshot)) notify('refresh');
         return;
       }
       snapshot = {
+        ...controls,
         title: String(snap.title ?? '').slice(0, 160),
         artist: String(snap.artist ?? '').slice(0, 120),
         album: String(snap.album ?? '').slice(0, 120),
-        playing: snap.playing === true,
         clockRunning: snap.clockRunning === true || (snap.clockRunning === undefined && snap.playing === true),
         rate: Number.isFinite(snap.rate) && snap.rate > 0 ? snap.rate : 1,
         position: Number.isFinite(snap.position) ? snap.position : 0,
         duration: Number.isFinite(snap.duration) ? snap.duration : 0,
-        volume: Number.isFinite(snap.volume) ? snap.volume : 0,
-        muted: snap.muted === true,
         updatedAt: Date.now(),
       };
-      const shared=snap.share;
-      if(snap.private===true){
-        // No track, duration or previously authorised fields survive this change.
-        snapshot={private:true,playing:snapshot.playing,volume:snapshot.volume,muted:snapshot.muted};
-        if(!before?.private)notify('clear');
-        return;
-      }
       if(selectionKey(snap.selection))snapshot.selection=snap.selection;
       snapshot.buffering=snap.buffering===true;
       if(shared?.allowCover===true&&typeof shared.cover==='string'&&shared.cover.length<=180000&&/^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(shared.cover))snapshot.cover=shared.cover;
@@ -219,11 +300,10 @@ function createRemoteControlServer({ configPath, pagePath, onCommand, onPick, lo
           .map(row=>({key:row.key,title:String(row.title||'').slice(0,160),artist:String(row.artist||'').slice(0,120)}));
       }
       if(!listeners.size)return;
-      if(before?.selection!==snapshot.selection||before?.private)notify('clear');
+      if(!before||before.selection!==snapshot.selection||before.private)notify('clear');
       else if((before?.queue&&!snapshot.queue)||(before?.cover&&!snapshot.cover)||
           (before?.lyric!==undefined&&snapshot.lyric===undefined))notify('revoke');
-      else if(before?.queue?.[0]?.key!==snapshot.queue?.[0]?.key||
-          !!before?.cover!==!!snapshot.cover||(before?.lyric===undefined&&snapshot.lyric!==undefined))notify('refresh');
+      else if (playbackChanged(before, snapshot)) notify('refresh');
     },
     configPath,
     get enabled() { return enabled; },

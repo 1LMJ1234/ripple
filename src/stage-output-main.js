@@ -48,13 +48,24 @@ module.exports=function installStageOutput(getHost,diagnostic){
     wc.on('render-process-gone',()=>{if(win===target)close('failed');});
     try{
       await win.loadFile(entry);
-      if(win!==target||!host())throw Error('Cancelled');
-      if(display)win.setFullScreen(true);
+      // Loading can outlive a cancellation, a display change or a new request.
+      if(win!==target)return null;
+      if(!host()){close();return null;}
+      if(display){
+        const live=screen.getAllDisplays().find(d=>d.id===id);
+        if(!live){close('removed');return null;}
+        if(screen.getDisplayMatching(getHost().getBounds()).id===id){close('unavailable');return null;}
+        win.setBounds(live.bounds);
+        win.setFullScreen(true);
+      }
       if(diagnostic)win.setPosition(64+Math.max(...screen.getAllDisplays().map(d=>d.bounds.x+d.bounds.width)),950);
       win.showInactive();
       previousThrottle=host().getBackgroundThrottling();
       host().setBackgroundThrottling(false);active=true;announce('opened');return status();
-    }catch(err){if(target===win)close('failed');throw err;}
+    }catch(err){
+      if(target!==win)return null;
+      close('failed');throw err;
+    }
   }
   ipcMain.handle('stage:control',async(e,action,id)=>{
     if(!owner(e))return null;

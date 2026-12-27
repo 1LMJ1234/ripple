@@ -53,11 +53,14 @@
   }
   function read(player){
     const {viewportWidth:w,viewportHeight:h,activeView,scene,sceneViewing,focusHidden,lyricStage,mode}=player;
-    const {captionLayout,captionAlign,captionCover,coverSize,playerShell}=body.dataset;
+    const {captionLayout,captionAlign,captionCover,coverSize,coverPlacement,playerShell}=body.dataset;
     const hasText=!sceneViewing&&lyric.classList.contains('has-text');
     const miniVisible=!focusHidden&&mini.classList.contains('show');
-    const next=[w,h,activeView,scene,sceneViewing,focusHidden,lyricStage,mode,playerShell,hasText,miniVisible,
-      captionLayout,captionAlign,captionCover,coverSize,player.lyricScaleImmersive,player.lyricScaleLite].join(':');
+    // These canvas rooms differ only behind the same player chrome. Keep
+    // its safe rectangles until a real layout change invalidates them.
+    const layout=playerShell==='immersive'&&root.ImmersiveScenes?.ids?.includes(scene)?'procedural':scene;
+    const next=[w,h,activeView,layout,sceneViewing,focusHidden,lyricStage,mode,playerShell,hasText,miniVisible,
+      captionLayout,captionAlign,captionCover,coverSize,coverPlacement,player.lyricScaleImmersive,player.lyricScaleLite].join(':');
     if(next===key)return snapshot;
     const bounds=playerShell==='immersive'&&!sceneViewing?region(w,start,end):region(w,0,0);
     const safeRects=[];

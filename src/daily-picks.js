@@ -5,11 +5,19 @@
   const localDay=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   const norm=v=>String(v||'').normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ');
   const songKey=t=>norm(t.artist)+'\0'+norm(t.title);
-  function order(tracks,{day,liked,recent,blocked,offline,privateMode,penalty,random}){
-    const history=new Map(privateMode?[]:recent.slice(0,60).map((id,i)=>[id,i]));
-    const pool=tracks.filter(t=>t?.id&&t.title&&!t.live&&!t.sourceUnavailable&&!blocked.has(t.id)
+  function eligible(t,blocked,offline){
+    return typeof t?.id==='string'&&t.id.trim()&&typeof t.title==='string'&&t.title.trim()&&!t.live&&!t.sourceUnavailable&&!blocked.has(t.id)
       &&(!t.source||t.source==='local'||t.offlineAudio||!offline&&['netease','qq','kugou'].includes(t.source))
-      &&!['studio','podcast','feeds','radio','direct','webdav','jellyfin','navidrome'].includes(t.source));
+      &&!['studio','podcast','feeds','radio','direct','webdav','jellyfin','navidrome'].includes(t.source);
+  }
+  function order(tracks,{day,liked,recent,blocked,offline,privateMode,penalty,random}){
+    const history=new Map(),ids=new Set(),pool=[];
+    // Most recent first. An older duplicate must not erase the recent-play penalty.
+    if(!privateMode&&Array.isArray(recent))for(let i=Math.min(60,recent.length)-1;i>=0;i--)history.set(recent[i],i);
+    for(const t of tracks){
+      if(!eligible(t,blocked,offline)||ids.has(t.id))continue;
+      ids.add(t.id);pool.push(t);
+    }
     const artists=new Map();
     if(!privateMode)for(const t of pool){
       const a=norm(t.artist);
@@ -23,7 +31,7 @@
       const bias=privateMode?0:affinity*.23+(love?.2:0)+(i===undefined?.13:i<8?-.47:.04)-Math.min(.8,penalty(t)/65);
       const score=random(t,day)+bias+((t.offlineAudio||t.path) ? .03 : 0);
       return {t,a,score};
-    }).sort((a,b)=>b.score-a.score);
+    }).sort((a,b)=>b.score-a.score||(a.t.id<b.t.id?-1:a.t.id>b.t.id?1:0));
     for(const {t,a} of scored){
       const key=songKey(t);
       if(seen.has(key))continue;
@@ -45,8 +53,8 @@
   const next=icon('<path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/>');
   const labels={netease:'网易云',qq:'QQ 音乐',kugou:'酷狗'};
   let host,deck,list,empty,title,more,all,note,detail;
-  let tab='picks',stamp='',pool=[],shown=[],page=0,per=9,requested='',sequence=0,operation='',pending=false;
-  let lastState='',lastLibrary=null,librarySize=0,privacy=false,lastDay='',timer=0;
+  let tab='picks',pool=[],shown=[],page=0,per=9,requested='',sequence=0,operation='',pending=false;
+  let lastState='',local=null,resume=false,privacy=false,lastDay='',timer=0;
   const memory=new Map();
   const active=()=>!!host?.isConnected&&state.activeView==='online'&&state.onlineSource==='mix'&&!$('#sourceHome').hidden;
   function cancel(){
@@ -56,9 +64,10 @@
     list?.querySelectorAll("[aria-busy]").forEach(b=>b.removeAttribute("aria-busy"));
   }
   function leave(){
-    if(pending)stamp='';
+    if(local)local.recheck=true;
+    if(pending||tab==='cloud')resume=true;
     cancel();requested='';
-    if(tab==='cloud'){stamp='';pool=[];shown=[];deck?.replaceChildren();}
+    if(tab==='cloud'){pool=[];shown=[];deck?.replaceChildren();showDetail(null);}
   }
   function mount(box,trial){
     cancel();
@@ -99,8 +108,11 @@
       if(focus&&!lightFrame)lightFrame=requestAnimationFrame(paintLight);
     },{passive:true});
     host.addEventListener('pointerleave',()=>{focus=null;});
-    tab='picks';stamp='';page=0;pool=[];requested='';
+    tab='picks';resume=true;page=0;pool=[];shown=[];requested='';
   }
+  // :focus stops matching while the window is inactive, even if the keyboard
+  // target survives a move to another display.
+  const focusedControl=()=>deck.contains(document.activeElement)?document.activeElement.closest('button'):null;
   function showDetail(control){
     const button=control?.closest('article')?.querySelector('[data-listen]');
     const text=button?.title||'';
@@ -142,7 +154,7 @@
       button.setAttribute('aria-label',(playing?'暂停 ':'播放 ')+summary);
       row.querySelector('[data-next]').setAttribute('aria-label','下一首播放 '+summary);
     });
-    showDetail(deck.querySelector('button:focus'));
+    showDetail(focusedControl());
   }
   function render(){
     title.textContent=headings[tab];
@@ -151,13 +163,14 @@
     for(const b of list.children)b.setAttribute('aria-pressed',String(b.dataset.shelf===tab));
     const size=Math.min(per,pool.length);
     if(page>=pool.length)page=0;
+    if(tab==='picks'&&local)local.page=page;
     shown=pool.slice(page,page+size);
     more.disabled=pool.length<=per||pending;all.disabled=!shown.length||pending;
     deck.hidden=!shown.length;empty.hidden=!!shown.length;
     deck.dataset.count=String(shown.length);
     if(!shown.length){
       const terms=['晴天','茉莉花','喜欢你','夜曲'];
-      empty.innerHTML='<strong>今天想听什么？</strong><div>'+terms.map(q=>'<button type="button" data-find="'+q+'">'+q+'</button>').join('')+'</div>';
+      empty.innerHTML='<strong>暂无可推荐的歌曲</strong><div>'+terms.map(q=>'<button type="button" data-find="'+q+'">'+q+'</button>').join('')+'</div>';
     }
     const card=(t,i)=>{
       const name=e(t.title),artist=e(t.artist||'未知歌手'),id=e(t.id);
@@ -188,18 +201,42 @@
       const apply=()=>hero.style.setProperty('--sleeve','url('+JSON.stringify(img.src)+')');
       if(img.complete&&img.naturalWidth)apply();else img.addEventListener('load',apply,{once:true});
     }
-    note.textContent=pending?'正在读取网易云歌曲…':tab==='picks'?(pool.length?(privacy?'仅使用曲库歌曲':'根据曲库、收藏与最近播放在本机挑选')+' · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length:'点歌名一起搜，或在下方试听原声'):'网易云 · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length+' · 实际可听版本以平台为准';
+    note.textContent=pending?'正在读取网易云歌曲…':tab==='picks'?(pool.length?(privacy?'仅使用曲库歌曲':'根据曲库、收藏与最近播放在本机挑选')+' · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length:'导入本地歌曲后，在这里查看每日推荐。也可以点歌名搜索，或试听下方原声。'):'网易云 · '+(page+1)+'–'+(page+shown.length)+' / '+pool.length+' · 实际可听版本以平台为准';
     refreshAccess();
     if(motionAllowed()&&shown.length){
       const rows=deck.querySelectorAll('article');
       rows.forEach((row,i)=>row.animate([{opacity:.35,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:330,delay:i*17,fill:'backwards',easing:'cubic-bezier(.18,.8,.21,1)'}));
     }
   }
+  function sameMembers(a,b){
+    if(a.size!==b.size)return false;
+    for(const id of a)if(!b.has(id))return false;
+    return true;
+  }
+  // Keep one in-memory local shelf across chart visits. Playback can update
+  // history and append a stream without moving the group under the pointer.
+  function localChanged(){
+    const {tracks,liked,radioBlocked,libraryRevision}=state;
+    if(local.library!==tracks||tracks.length<local.snapshot.length||local.online!==navigator.onLine||
+      !sameMembers(local.blocked,radioBlocked)||!privacy&&!sameMembers(local.liked,liked))return true;
+    if(local.pool.some(t=>!eligible(t,radioBlocked,!navigator.onLine)))return true;
+    if(local.recheck||local.revision!==libraryRevision){
+      if(local.snapshot.some((t,i)=>tracks[i]!==t))return true;
+      local.revision=libraryRevision;local.recheck=false;
+    }
+    if(tracks.length>local.snapshot.length){
+      const added=tracks.slice(local.snapshot.length);
+      if(!local.pool.length||added.some(t=>t&&(!t.source||t.source==='local'||t.offlineAudio)))return true;
+      local.snapshot.push(...added);
+    }
+    return false;
+  }
   function chooseLocal(){
-    cancel();tab='picks';page=0;scheduleDay();
-    lastLibrary=state.tracks;librarySize=state.tracks.length;
+    cancel();tab='picks';page=0;
     pool=order(state.tracks,{day:lastDay,liked:state.liked,recent:state.recentTracks,blocked:state.radioBlocked,
       offline:!navigator.onLine,privateMode:privacy,penalty:t=>ExperienceTools.feedbackPenalty(t),random:stableTrackNoise});
+    local={pool,page,library:state.tracks,snapshot:state.tracks.slice(),revision:state.libraryRevision,
+      liked:privacy?null:new Set(state.liked),blocked:new Set(state.radioBlocked),online:navigator.onLine};
     render();
   }
   async function fetchSet(name){
@@ -231,26 +268,29 @@
     if(!privacy&&name!=='cloud')memory.set(name,{day:lastDay,pool:tracks});
     tab=name;pool=tracks;page=0;render();
   }
-  function scheduleDay(){if(!timer&&active())timer=setTimeout(()=>{timer=0;if(localDay(new Date())!==lastDay)refresh();else scheduleDay();},60000);}
+  function scheduleDay(){
+    if(timer||!active())return;
+    const now=new Date(),midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+    timer=setTimeout(()=>{
+      timer=0;
+      if(localDay(new Date())!==lastDay)refresh();else scheduleDay();
+    },Math.min(60000,midnight-now));
+  }
   function refresh(force=false){
     if(!active()||document.body.classList.contains('app-booting'))return;
     const day=localDay(new Date()),priv=ExperienceTools.privateMode();
-    const signature=[day,state.liked.size,state.radioBlocked.size,priv,navigator.onLine].join('|');
     const n=host.clientWidth<880?5:9;
-    const resize=per!==n;per=n;
-    // Playback updates recentTracks and may append a stream. Keep the visible
-    // page until a new local import, library replacement or explicit refresh.
-    const libraryChanged=lastLibrary!==state.tracks||librarySize>state.tracks.length||
-      (librarySize<state.tracks.length&&(!pool.length||state.tracks.slice(librarySize).some(t=>!t.source||t.source==='local')));
-    librarySize=state.tracks.length;
-    if(force||!stamp||day!==lastDay||priv!==privacy||(tab==='picks'&&(stamp!==signature||libraryChanged))){
+    const resize=per!==n,returning=resume;per=n;resume=false;
+    if(force||!local||day!==lastDay||priv!==privacy||((returning||tab==='picks')&&localChanged())){
       if(priv!==privacy)memory.clear();
-      privacy=priv;lastDay=day;stamp=signature;
+      privacy=priv;lastDay=day;
       chooseLocal();
-      if(!pool.length&&navigator.onLine&&!priv)void fetchSet('hot');
+    }else if(returning){
+      cancel();tab='picks';pool=local.pool;page=Math.floor(local.page/per)*per;
+      render();
     }else if(resize){
       // Keep the visible collection in reach when moving between monitors.
-      const focused=deck.querySelector('button:focus');
+      const focused=focusedControl();
       const pos=Number(focused?.dataset.listen??focused?.dataset.next??0);
       const index=page+pos;
       page=Math.floor(index/per)*per;
@@ -266,7 +306,7 @@
   async function action(ev){
     const b=ev.target.closest('button');if(!b||b.disabled)return;
     if(b.dataset.shelf){
-      if(b.dataset.shelf==='picks')chooseLocal();else void fetchSet(b.dataset.shelf);
+      if(b.dataset.shelf==='picks'){resume=true;refresh();}else void fetchSet(b.dataset.shelf);
       return;
     }
     if(b.dataset.find)return void SourceBrowser.pick('mix',b.dataset.find);
@@ -276,7 +316,8 @@
     const group=b.hasAttribute('data-group');
     const t=shown[group?0:Number(b.dataset.listen??b.dataset.next)];
     if(!t)return;
-    const index=state.tracks.findIndex(x=>x.id===t.id);
+    const index=state.tracks.findIndex(x=>x?.id===t.id);
+    if(!t.remote&&!eligible(state.tracks[index],state.radioBlocked,!navigator.onLine))return refresh(true);
     if(b.dataset.next!==undefined){
       if(t.remote)return queueOnlineNext(t.remote);
       if(index>=0&&enqueueTrackNext(state.tracks[index]))toast('下一首播放「'+t.title+'」');
@@ -293,10 +334,11 @@
     if(state.tracks[state.current]?.id!==t.id)return;
     if(batch.length){
       const slots=[],available=MAX_PLAY_QUEUE_TRACKS-state.playQueue.length;
-      const lookup=new Set(state.tracks.map(x=>x.id));
+      const lookup=new Set(state.tracks.filter(x=>x&&!x.sourceUnavailable).map(x=>x.id));
       let added=false;
       for(const song of batch){
         if(slots.length>=available)break;
+        if(!song.remote&&!eligible(song,state.radioBlocked,!navigator.onLine))continue;
         if(!lookup.has(song.id)&&song.remote&&appendTrackRecord(queuedTrackFromOnline(song.remote))>=0){
           lookup.add(song.id);added=true;
         }

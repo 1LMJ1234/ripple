@@ -503,9 +503,10 @@
       });
       // The bank and the mushroom caps occlude the distant population. Only
       // a few near insects cast moving light on the dew and gills.
-      const flies=Array.from({length:46},(_,i)=>({z:hash(i+66),u:hash(i+718),phase:hash(i+99)*TWO}));
-      let speed=0,chasing=0;
+      const swarm=()=>Array.from({length:46},(_,i)=>({z:hash(i+66),u:hash(i+718),phase:hash(i+99)*TWO}));
+      let flies=swarm(),speed=0,chasing=0;
       return {
+        reset(){flies=swarm();speed=chasing=0;},
         inspect:()=>({flySpeed:speed,chasing}),
         draw(c,r,f){
           const t=r.time,n=min(flies.length,round(26*r.detail)),boost=r.hand.strength;

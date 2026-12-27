@@ -16,13 +16,15 @@
   function plan(result, settings, prefs = {}) {
     const p = profile(settings);
     const mix = p.amount / 100;
-    const filters = acoustic.frequencies.map((frequency, i) => {
-      let db = bounded(result.correction?.[i], -4.5, 1.2) * mix;
-      if (frequency === 100) db += p.bass;
-      if (frequency === 400) db -= p.focus * .011;
-      if (frequency === 2500) db += p.focus * .018;
-      return {frequency, db:bounded(db, -5, 2.5), q:frequency < 400 ? 1.66 : 1.34};
-    });
+    const filters = acoustic.correctionFilters(result, mix);
+    for (const [i, filter] of filters.entries()) {
+      if (i >= acoustic.frequencies.length) break;
+      if (filter.frequency === 100) filter.db += p.bass;
+      if (filter.frequency === 400) filter.db -= p.focus * .011;
+      if (filter.frequency === 2500) filter.db += p.focus * .018;
+      const floor = result.correction?.[i] < -4.5 ? -6 : -5;
+      filter.db = bounded(filter.db, floor, 2.5);
+    }
     // Keep the original Mid. Do not synthesize a second center or throw
     // vocal energy at the opposite speaker. For a dry mono source L-R=0.
     const existing = prefs.enabled && prefs.surround ? bounded(prefs.intensity, 0, 100) / 100 : 0;
@@ -130,7 +132,42 @@
       band.connect(pan);
       band.connect(first).connect(slap);
       band.connect(second).connect(eq('lowpass', 4400, -2)).connect(far);
-      const balance = [], filters = p.trim.map((_, i) => {
+      // Keep the EQ and the opposite channel alive when dragging strength.
+      // Retune only the silent delay tap. Multiple edits during a transition
+      // share one pending handoff on the audio clock (no wall-clock timers).
+      function align(tail, volume, initial) {
+        if (instant) {
+          if (!initial) { tail.connect(volume); return null; }
+          const delay = track(context.createDelay(.004));
+          delay.delayTime.value = initial / 1000;
+          tail.connect(delay).connect(volume);
+          return null;
+        }
+        const taps = [1, 0].map(level => {
+          const delay = track(context.createDelay(.004)), mix = scale(level);
+          delay.delayTime.value = initial / 1000;
+          tail.connect(delay).connect(mix).connect(volume);
+          return {time:delay.delayTime, gain:mix.gain};
+        });
+        let current = 0, wanted = initial, at = -1;
+        return ms => {
+          if (wanted === ms) return;
+          const now = context.currentTime, fade = .012;
+          if (at <= now) {
+            at = Math.max(now, at + fade);
+            const from = taps[current], to = taps[1 - current];
+            from.gain.setValueAtTime(1, at);
+            from.gain.linearRampToValueAtTime(0, at + fade);
+            to.gain.setValueAtTime(0, at);
+            to.gain.linearRampToValueAtTime(1, at + fade);
+            current = 1 - current;
+          }
+          taps[current].time.cancelScheduledValues(at);
+          taps[current].time.setValueAtTime(ms / 1000, at);
+          wanted = ms;
+        };
+      }
+      const balance = [], alignment = [], filters = p.trim.map((_, i) => {
         const branch = scale(1), polarity = scale(i ? -1 : 1);
         branch.channelCount = polarity.channelCount = 1;
         branch.channelCountMode = polarity.channelCountMode = 'explicit';
@@ -138,21 +175,20 @@
         for (const send of [pan, slap, far]) send.connect(polarity);
         polarity.connect(branch);
         let tail = branch;
-        const chain = p.filters.map(filter => (tail = tail.connect(eq('peaking', filter.frequency, filter.q))));
-        // The delay never changes on a sounding branch. A different seating
-        // position is brought in with a new, crossfaded branch.
-        if (p.delay[i] > 0) {
-          const node = track(context.createDelay(.004));
-          node.delayTime.value = p.delay[i] / 1000;
-          tail = tail.connect(node);
-        }
+        // Keep fixed, unity-gain slots when switching between saved rooms
+        // with different numbers of narrow filters. No graph rebuild or gap.
+        const chain = Array.from({length:acoustic.frequencies.length + acoustic.maxResonances}, (_, j) => {
+          const filter = p.filters[j];
+          return tail = tail.connect(eq('peaking', filter?.frequency ?? 120, filter?.q ?? 5));
+        });
         const volume = scale(1); balance.push(volume);
-        tail.connect(volume).connect(merge, 0, i);
+        alignment.push(align(tail, volume, p.delay[i]));
+        volume.connect(merge, 0, i);
         return chain;
       });
       const master = scale(0);
       merge.connect(master).connect(bus);
-      return {source, nodes, filters, master, balance, pan, slap, far, delay:p.delay};
+      return {source, nodes, filters, master, balance, pan, slap, far, alignment, delay:p.delay};
     }
     function disposeBank(bank) {
       if (!bank) return;
@@ -170,15 +206,27 @@
     function configure(p, bypassPersonal = false) {
       dry = !!bypassPersonal;
       const on = p && !dry;
-      if (!on || active?.delay.some((v, i) => v !== p.delay[i])) retire();
+      if (!on || (instant && active?.delay.some((v, i) => v !== p.delay[i]))) retire();
+      if (on && retired) {
+        clearTimeout(timeout);
+        active = retired; retired = null;
+      }
       change(original.gain, on ? 0 : 1);
       listen();
       if (!on) return;
       const fresh = !active;
       active ||= make(p);
       active.filters.forEach((chain, i) => {
-        chain.forEach((filter, j) => change(filter.gain, p.filters[j].db, fresh));
+        chain.forEach((filter, j) => {
+          const setting = p.filters[j];
+          if (j >= acoustic.frequencies.length && setting) {
+            change(filter.frequency, setting.frequency, fresh);
+            change(filter.Q, setting.q, fresh);
+          }
+          change(filter.gain, setting?.db ?? 0, fresh);
+        });
         change(active.balance[i].gain, gain(p.trim[i]), fresh);
+        active.alignment[i]?.(p.delay[i]);
       });
       change(active.pan.gain, p.width, fresh);
       change(active.slap.gain, p.reflections * .113, fresh);
@@ -199,15 +247,8 @@
     const rate = result.rate;
     return acoustic.frequencies.map((frequency, i) => {
       if (result.measured[i] == null) return null;
-      const w = 2 * Math.PI * frequency / rate;
       let value = result.measured[i];
-      for (const filter of p.filters) {
-        const w0 = 2 * Math.PI * Math.min(filter.frequency, rate * .45) / rate;
-        const alpha = Math.sin(w0) / (2 * filter.q), a = 10 ** (filter.db / 40);
-        const phase = (Math.cos(w) - Math.cos(w0)) ** 2;
-        const amplitude = (alpha * Math.sin(w)) ** 2;
-        value += 10 * Math.log10((phase + amplitude * a * a) / (phase + amplitude / (a * a)));
-      }
+      for (const filter of p.filters) value += acoustic.filterDb(rate, frequency, filter);
       return Math.round(value * 100) / 100;
     });
   }

@@ -30,6 +30,32 @@ module.exports=async({theme,go,runJS,e,wait,test,snap,report,home,close})=>{
   await e("PlayerTuning.open('lyrics',document.querySelector('#duetTuneLyrics'))");await inspect('quick');
   await e('PlayerTuning.close()');await wait(430);await home();await inspect('desk');await close();
   await theme('dark','liquid');await go('stage');await wait(580);
+  const overlay=await runJS(async()=>{
+    const dialog=document.createElement('dialog'),menu=document.createElement('div');
+    menu.popover='manual';menu.className='workflow-popover';
+    document.body.append(dialog,menu);
+    try {
+      await new Promise(done=>requestAnimationFrame(done));
+      const rig=()=>document.getElementById('playerView').style.getPropertyValue('--room-key');
+      const keys=()=>[dialog,menu].map(el=>el.style.getPropertyValue('--room-key'));
+      const closed=keys();
+      dialog.show();menu.showPopover();
+      const first=keys(),source=rig();
+      menu.hidePopover();dialog.close();
+      const prev=document.body.dataset.studioStage;
+      const next=prev==='tide_reef'?'piano_action':'tide_reef';
+      ListeningStudio.set('stageStyle',next);
+      await new Promise(done=>requestAnimationFrame(done));
+      const retained=keys(),updated=rig();
+      dialog.show();menu.showPopover();
+      const reopened=keys();
+      return {closed,first,source,retained,updated,reopened};
+    }finally{dialog.remove();menu.remove();}
+  });
+  test('native overlays wait for the first open',overlay.closed.every(k=>!k));
+  test('open overlays use current stage light',overlay.source&&overlay.first.every(k=>k===overlay.source));
+  test('no hidden overlay writes on stage change',overlay.retained.every(k=>k===overlay.source));
+  test('overlay light refreshes before reopening',overlay.updated&&overlay.reopened.every(k=>k===overlay.updated));
   for(const [id,shell] of [
     ['piano_action','regular'],['tide_reef','regular'],['signal_valley','regular'],['silk_veil','regular'],
     ['lyric_paper','book'],['lyric_book','book'],['bound_book','book'],

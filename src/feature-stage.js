@@ -24,6 +24,30 @@ window.FeatureStage=(()=>{
     function dot(x,y,r,color){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();}
     return {rect,grad,glow,poly,line,dot};
   }
+  // Canvas paints timed tokens separately. Preserve the reading order
+  // of an opposite-direction run, including spaces inside the run, while
+  // retaining the logical token indices used by the clock and the hammers.
+  function positionRuns(items,rtl){
+    let start=-1,last=-1;
+    function finish(){
+      if(start<0)return;
+      const edge=items[start].x+items[last].x+items[last].w;
+      for(let i=start;i<=last;i++){
+        const item=items[i];
+        item.x=edge-item.x-item.w;
+        item.rtl=!rtl;
+      }
+      start=-1;
+    }
+    for(let i=0;i<items.length;i++){
+      const text=items[i].token.text;
+      if(!/[\p{L}\p{N}]/u.test(text))continue;
+      if((ListeningEngine.textDirection(text)==='rtl')===rtl){finish();continue;}
+      if(start<0)start=i;
+      last=i;
+    }
+    finish();
+  }
   // Layout, including measurement of actual font glyphs, is cached across frames.
   function layout(c,plan,rows,o,w,h,box){
     const width=w*box[0],height=h*box[1],face=o.face||'"Microsoft YaHei UI",sans-serif';
@@ -76,6 +100,8 @@ window.FeatureStage=(()=>{
       if(size<10||n===15)break;
       size*=.88;
     }
+    if(ListeningEngine.joinsLetters(plan.text))
+      for(const row of main)positionRuns(row.items,plan.direction==='rtl');
     return {main,others,total,size,fit:Math.min(1,height/total,...[...main,...others].map(l=>width/Math.max(1,l.width)))};
   }
   // Both canvases must print the SAME cue at the same coordinates until
@@ -86,6 +112,16 @@ window.FeatureStage=(()=>{
     if(progress<=0)return a;
     if(progress>=1)return b;
     const blend=(x,y)=>x+(y-x)*progress;
+    // A glyph that changes rows would travel diagonally through the words
+    // on both lines. Keep each layout intact and rewrap once at a matching
+    // type size. Both halves stay within their own measured bounds.
+    const sameWrap=(left,right)=>left.length===right.length&&
+      left.every((row,i)=>row.items.length===right[i].items.length);
+    if(!sameWrap(a.main,b.main)||!sameWrap(a.others,b.others)){
+      const smaller=Math.min(a.size*a.fit,b.size*b.fit);
+      const block=progress<.5?a:b,towardMiddle=1-Math.abs(progress*2-1);
+      return {...block,fit:block.fit+(smaller/block.size-block.fit)*towardMiddle};
+    }
     const ratio=a.size/b.size;
     const fit=blend(a.fit*ratio,b.fit);
     const map=(old,now)=>blend(old*a.fit,now*b.fit)/fit;
@@ -147,7 +183,11 @@ window.FeatureStage=(()=>{
         canvas=document.createElement('canvas');root.append(canvas);if(!pendingMount)host.append(root);
         c=canvas.getContext('2d',{alpha:false});
       }
-      root.hidden=false;if(root.dataset.feature!==id)root.dataset.feature=id;
+      root.hidden=false;
+      if(root.dataset.feature!==id){
+        scenes.get(root.dataset.feature)?.release?.(c);
+        root.dataset.feature=id;
+      }
       const w=fixed?.w||root.clientWidth,h=fixed?.h||root.clientHeight;
       if(!w||!h){transfer=null;pen.position=null;return;}
       const q=o.quality??2,r=Math.min(window.devicePixelRatio||1,[1,1.35,2][q]||1,Math.sqrt(3300000/(w*h)));
@@ -224,17 +264,24 @@ window.FeatureStage=(()=>{
       const b=brushes(c,w,h);
       // Follow the actual wrapped word. Inter-word rests must not turn into a
       // free-running light sweep. Camera travel does not own lyric time.
+      // A shaped word can contain several syllables separated by silence.
+      // Keep its partial fill but stop the light and relief during the rest.
+      const voicing=token=>!token.parts||token.parts.some(part=>time>=part.startTime&&time<part.endTime);
       let beat=null;
       if(sung&&cache&&plan.timed&&motion>0&&plan.ranges.length){
         const front=LyricChoreography.phase({items:plan.ranges},time);
-        const n=Math.min(plan.ranges.length-1,Math.floor(front));
+        let n=Math.min(plan.ranges.length-1,Math.floor(front));
+        if(n>0&&time<plan.ranges[n].startTime)n--;
+        // A multi-word provider block can allocate time to the space.
+        // Let the clock advance, but leave the highlight on visible ink.
+        while(n>0&&!plan.ranges[n].text.trim())n--;
         let index=n;
         for(const row of type.main){
           if(index>=row.items.length){index-=row.items.length;continue;}
           const item=row.items[index],signed=plan.direction==='rtl'?-1:1;
           const origin=(item.at??item.x+item.w*.5-row.width*.5)*signed*type.fit;
           beat={x:clamp((center+origin)/w),phase:clamp(front-n),
-            progress:front/plan.ranges.length,strength:clamp(Math.sin(Math.PI*(front-n)))*Number(!!item.token.text.trim())};
+            progress:front/plan.ranges.length,strength:front<n+1&&item.token.text.trim()&&voicing(item.token)?clamp(Math.sin(Math.PI*(front-n))):0};
           break;
         }
       }
@@ -298,19 +345,19 @@ window.FeatureStage=(()=>{
         const image=cache.pool,left=center+(x-w*.5)-image.width*scale/2;
         const top=Math.max(.532*h,y+offsetY);
         const stride=q===0?4:q===1?3:2;
-        const sweep=hand&&StageDynamics.pool(hand.x,hand.y,0,w/h);
+        const sweep=hand?.wet&&StageDynamics.pool(hand.x,hand.y,0,w/h);
         for(let j=0;j<image.height;j+=stride){
           const dz=Math.min(stride,image.height-j),v=j/image.height;
           const chop=Math.sin(m*2.7-j*.37)+.65*Math.sin(m*2.02+j*.79);
           const shift=(chop*(1.6+v*5.3)-j*shear)*motion;
           const worldY=top+j*scale;
-          const bend=hand?Math.exp(-(((worldY-h*sweep.y)/(.12*h))**2))*hand.strength:0;
+          const bend=sweep?Math.exp(-(((worldY-h*sweep.y)/(.12*h))**2))*hand.strength:0;
           c.globalAlpha=readingAlpha*clamp(light*opacity*(.83+.16*chop));
           const step=bend>.02?Math.ceil(image.width/7):image.width;
           for(let i=0;i<image.width;i+=step){
             const dx=Math.min(step,image.width-i);
             const worldX=left+i*scale;
-            const d=hand?Math.hypot((worldX+dx*.5*scale-w*hand.x)/h,(worldY-h*sweep.y)*4/h):0;
+            const d=bend?Math.hypot((worldX+dx*.5*scale-w*hand.x)/h,(worldY-h*sweep.y)*4/h):0;
             const contact=bend?9*bend*Math.exp(-d*5)*Math.sin(34*d-13*hand.seconds):0;
             c.drawImage(image,i,j,dx,dz,worldX+shift+contact,worldY,dx*scale,dz*scale+.15);
           }
@@ -330,10 +377,10 @@ window.FeatureStage=(()=>{
         for(const row of type.main){
           c.font=row.font;c.direction=plan.direction==='rtl'?'rtl':'ltr';
           const base=top+row.size*.67;
-          for(const {token,w:a,x,at,baseline=base} of row.items){
+          for(const {token,w:a,x,at,baseline=base,rtl=c.direction==='rtl'} of row.items){
             const X=(at??x+a/2-row.width/2)*(c.direction==='rtl'?-1:1);
             const u=plan.timed?ListeningEngine.sweepProgress(token,time):progress;
-            const active=plan.timed?u>0&&u<1:true;
+            const active=plan.timed?u>0&&u<1&&voicing(token):true;
             const ix=ordinal++;
             const fx=entry&&StageEntrance.motion(entry,time-line.t,plan.duration,ix,plan.ranges.length,motion,rowIndex,type.main.length,c.direction==='rtl');
             // Transform a letter's relief, ink and glints together. A glass
@@ -344,13 +391,13 @@ window.FeatureStage=(()=>{
               c.translate(-X,-baseline);
             }
             const fill=(ink=color,dx=0,dy=0)=>{c.fillStyle=ink;c.fillText(token.text,X+dx,baseline+dy);};
-            if(paint&&token.text.trim())paint({x:X,y:baseline,size:row.size,width:a,active,u,fill,text:token.text,timed:plan.timed,rtl:c.direction==='rtl',screenX:position.x+X*type.fit});
+            if(paint&&token.text.trim())paint({x:X,y:baseline,size:row.size,width:a,active,u,fill,text:token.text,timed:plan.timed,rtl,screenX:position.x+X*type.fit});
             else fill();
             if(glitter&&token.text.trim()){
               const age=(time-LyricParticles.timing(plan,ix,plan.ranges.length))*1000/dust.life;
               if(age>=0&&age<1){
                 c.save();c.shadowColor='transparent';c.translate(X,baseline);
-                LyricParticles.paint(c,row.size,a,dust,age,ix,plan.direction==='rtl',q,g.particles??1);
+                LyricParticles.paint(c,row.size,a,dust,age,ix,rtl,q,g.particles??1);
                 c.restore();
               }
             }
@@ -383,11 +430,16 @@ window.FeatureStage=(()=>{
       transfer=null;
       if(!root)return;
       pen.released=performance.now();pen={position:null,released:null};
+      scenes.get(root.dataset.feature)?.release?.(c);
       prev=null;discard();root.remove();root=canvas=c=cache=measureKey=geometry=null;
     }
     return {render,hide,destroy:hide,continueFrom(source){transfer=source;},
+      // A second switch can interrupt the glide from an even older set.
+      // Anchor this departing layout to what was actually printed. Its word
+      // fill still uses live media time until the surface is released.
+      holdPosition(){if(transfer&&pen.position)transfer={position:pen.position,released:null};},
       get pen(){return pen;},get settling(){return !!transfer;},get surface(){return root;},get geometry(){return geometry;}};
   }
-  return {register:(id,box,paint,controls=fields)=>scenes.set(id,{box,paint,controls}),
+  return {register:(id,box,paint,controls=fields,release)=>scenes.set(id,{box,paint,controls,release}),
     has:id=>scenes.has(id),controls:id=>scenes.get(id)?.controls||[],create};
 })();
